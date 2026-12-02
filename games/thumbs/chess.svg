@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="鳩特西洋棋">
+<defs>
+<clipPath id="c"><rect width="200" height="200" rx="26"/></clipPath>
+<radialGradient id="bg" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#2a3647"/><stop offset=".6" stop-color="#141b25"/><stop offset="1" stop-color="#0a0d12"/></radialGradient>
+<filter id="vein" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".02 .05" numOctaves="4" seed="5"/><feColorMatrix values="0 0 0 0 .4 0 0 0 0 .4 0 0 0 0 .38 0 0 -2.4 0 1.2"/></filter>
+<radialGradient id="seal" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#e2685a"/><stop offset=".6" stop-color="#a52e22"/><stop offset="1" stop-color="#6d1a13"/></radialGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity=".7"/></filter>
+</defs>
+<g clip-path="url(#c)">
+<rect width="200" height="200" fill="url(#bg)"/>
+<g transform="translate(100 156) scale(1 .45) rotate(45) translate(-80 -80)"><rect width="160" height="160" fill="#ece6dc"/><rect width="160" height="160" filter="url(#vein)" opacity=".5"/><path d="M20 0h20v20h-20zM60 0h20v20h-20zM100 0h20v20h-20zM140 0h20v20h-20zM0 20h20v20h-20zM40 20h20v20h-20zM80 20h20v20h-20zM120 20h20v20h-20zM20 40h20v20h-20zM60 40h20v20h-20zM100 40h20v20h-20zM140 40h20v20h-20zM0 60h20v20h-20zM40 60h20v20h-20zM80 60h20v20h-20zM120 60h20v20h-20zM20 80h20v20h-20zM60 80h20v20h-20zM100 80h20v20h-20zM140 80h20v20h-20zM0 100h20v20h-20zM40 100h20v20h-20zM80 100h20v20h-20zM120 100h20v20h-20zM20 120h20v20h-20zM60 120h20v20h-20zM100 120h20v20h-20zM140 120h20v20h-20zM0 140h20v20h-20zM40 140h20v20h-20zM80 140h20v20h-20zM120 140h20v20h-20z" fill="#4e5f5a"/><rect width="160" height="160" fill="none" stroke="#c9a55c" stroke-width="4"/></g>
+<g filter="url(#sh)" transform="translate(30 4) scale(3.1)"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22.5 11.63V6M20 8h5" stroke-linejoin="miter"/><path d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5" fill="#fff" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z" fill="#fff"/><path d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></g>
+<circle cx="100" cy="104" r="21" fill="url(#seal)" stroke="#f3b9a9" stroke-opacity=".6" stroke-width="2"/>
+<circle cx="100" cy="104" r="16.5" fill="none" stroke="#ffe9df" stroke-opacity=".55" stroke-width="1"/>
+<text x="100" y="105" fill="#fff3e2" font-family="'Noto Serif TC','Songti TC','PMingLiU',serif" font-weight="700" font-size="24" text-anchor="middle" dominant-baseline="central">鳩</text>
+<rect width="200" height="200" rx="26" fill="none" stroke="#d6b46a" stroke-opacity=".45" stroke-width="3"/>
+</g>
+</svg>

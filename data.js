@@ -1,6 +1,6 @@
 // --- 網站設定區 ---
 const siteConfig = {
-    lastUpdated: "2026年11月27日"
+    lastUpdated: "2026年12月2日"
 };
 
 // --- 課程資料區 ---
@@ -55,6 +55,15 @@ const lessonData = [
         tagClass: "game",
         tagName: "益智遊戲",
         desc: "和五位鳩特（嬰兒到大師）下象棋：標準九路十線、同機雙人對戰、16 課新手教學、實戰一、三、五、七手殺各 100 題、戰術學習（含 110 多題中盤戰術與依殺法形狀分類的實戰殺局）、走法與提示、悔棋續玩，以及最少手數榮譽榜。"
+    },
+    {
+        title: "鳩特西洋棋",
+        category: "games",
+        url: "games/chess.html",
+        thumb: "games/thumbs/chess.svg",
+        tagClass: "game",
+        tagName: "益智遊戲",
+        desc: "和五位鳩特（嬰兒到大師）下西洋棋：完整國際規則（Castling、En passant、Promotion、Checkmate、Stalemate 與各種和棋）、同機雙人對戰、棋子可顯示中文名稱、國際記法附中文說明、提示與悔棋、Stalemate 警告、「下棋學英文」大理石單字卡、管風琴〈卡農〉配樂，以及最少手數榮譽榜。新手教學、Checkmate 挑戰與 3D 棋盤陸續推出。"
     },
     {
         title: "鳩特踩地雷",
