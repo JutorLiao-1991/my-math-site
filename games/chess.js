@@ -13,7 +13,7 @@
   const jobs=new Set(),RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt=ms=>{const sec=Math.floor(ms/1000);return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')};
   const PT=[0,1,3,3,5,9,0];
-  function savePrefs(){LS.set('cs_prefs',{level:OPT.level,side:OPT.side,hc:OPT.hc,autoFlip:OPT.autoFlip,muted,guides,names,music:musicWanted})}
+  function savePrefs(){LS.set('cs_prefs',{level:OPT.level,side:OPT.side,hc:OPT.hc,autoFlip:OPT.autoFlip,dim:OPT.dim,muted,guides,names,music:musicWanted})}
   function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
   /* 大理石牌匾裝飾：左下倚著一支權杖、右上角掛著十字架項鏈 */
   let decoId=0;
@@ -74,6 +74,9 @@
     const lift=cap?150:100,travel=Math.round(Math.min(cap?440:380,(cap?210:170)+dist*.42))+(jump?120:0),hover=cap?320:0,drop=cap?110:90,castle=info.castle?260:0,total=lift+travel+hover+drop+castle;
     return {sqW,dx,dy,jump,lift,travel,hover,drop,castle,total,rect}}
   function animateMove(info,impact){const g=G,tok=g.anim;if(!tok||!tok.plan){g.anim=null;return impact()}
+    if(v3){const {lift,travel,hover,drop,total}=tok.plan,main=lift+travel+hover+drop;v3.animate(info,tok.plan);if(info.cap){sfx('lift');setTimeout(()=>{if(G===g)sfx('capture')},lift+travel+60)}
+      if(info.castle)setTimeout(()=>{if(G===g)sfx('move')},total-20);
+      setTimeout(()=>{if(G!==g||g.anim!==tok)return;impact()},main);setTimeout(()=>{if(G!==g||g.anim!==tok)return;g.anim=null;render()},total);return}
     const {sqW,dx,dy,jump,lift,travel,hover,castle,total,rect}=tok.plan,cap=!!info.cap,B=posOf(info.t),main=total-castle;
     const L=sqW*(cap?.42:.18),sh=h=>`drop-shadow(0 ${(4+h*.5).toFixed(1)}px ${(3+h*.45).toFixed(1)}px rgba(8,10,14,${(.5-h/sqW*.18).toFixed(2)}))`;
     const fl=flyer(B.x,B.y,info.v,12),k=[{offset:0,transform:`translate(${dx}px,${dy}px) scale(1)`,filter:sh(0)},{offset:lift/main,transform:`translate(${dx}px,${dy-L}px) scale(${cap?1.18:1.1})`,filter:sh(L),easing:cap?'cubic-bezier(.45,0,.4,1)':'ease-in-out'}];
@@ -108,7 +111,7 @@
     clearAnim();G.moves.push({m,san,zh,mover:info.mover,cap:info.cap,check,mate});G.history.push({key:C.key(p),h1:p.h1,mover:info.mover});selected=-1;G.newCap=!!info.cap&&animate;G.tip=null;$('tipBox').hidden=true;
     const plan=animate?planMove(info):null;G.anim=plan?{hold:[info.t,info.castle?.rt].filter(x=>x!=null),end:performance.now()+plan.total,plan}:null;render();
     const impact=()=>{if(!G)return;SND.tension(check&&!mate);sfx(info.cap&&!plan?'capture':info.castle?'castle':'move');if(info.promo)setTimeout(()=>sfx('promote'),120);if(check)setTimeout(()=>sfx('check'),info.cap?90:50);
-      const B=posOf(info.t);if(!RM)fx('ripple',B.x,B.y,520);if(mate)banner('Checkmate','mate');else if(check)banner('Check')};
+      const B=posOf(info.t);if(!RM&&!v3)fx('ripple',B.x,B.y,520);if(mate)banner('Checkmate','mate');else if(check)banner('Check')};
     if(plan)animateMove(info,impact);else{impact();G.anim=null}
     saveGame();return info}
   function rebuild(n){const old=G.moves.slice(0,n);G.p=C.fromFEN(G.initial);G.moves=[];G.history=[{key:C.key(G.p),h1:G.p.h1}];
@@ -130,14 +133,14 @@
       pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
   async function requestEval(){if(!G||G.mode!=='game'||G.over||G.thinking)return;const g=G,e=epoch,k=C.key(g.p),side=g.p.side;const r=await ask(g.p,{level:3,time:220,depth:5,noise:0,hist:histHashes()});if(r&&G===g&&epoch===e&&C.key(g.p)===k){g.eval=r.score*side;renderEval()}}
   function settle(){if(!G||G.preview||G.mode!=='game'||G.over)return;const r=C.status(G.p,G.history);if(r.over)return finish(r.winner,r.reason);
-    if(G.pvp&&G.autoFlip&&G.view!==G.p.side){later(()=>{if(G&&!G.over&&G.pvp&&G.autoFlip){G.view=G.p.side;render()}},350)}
+    if(G.pvp&&G.autoFlip&&G.view!==G.p.side){later(()=>{if(G&&!G.over&&G.pvp&&G.autoFlip){G.view=G.p.side;G.flipAnim=true;render()}},350)}
     render();if(!G.pvp&&G.p.side!==G.me){if(!paused())aiTurn()}else requestEval()}
 
   /* ---------- 繪製 ---------- */
   function renderEval(){const v=G?.eval??0,mateish=Math.abs(v)>C.MATE-1000,percent=mateish?(v>0?96:4):100/(1+Math.exp(-v/420));$('evalFill').style.width=percent+'%';
     const a=Math.abs(v),side=v>0?'白方':'黑方';$('evalText').textContent=a<60?'均勢':mateish?side+'可 Checkmate':a<250?side+'稍優':a<650?side+'優勢':side+'勝勢';$('evaluation').hidden=G?.mode!=='game'}
   function boardSize(){const de=document.documentElement,w=Math.min(innerWidth,de.clientWidth||innerWidth),land=w>760&&w>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(innerHeight<=650?30:56);
-    let b=land?Math.min((innerHeight-head-extra)*.94,w-400,680):Math.min(w-24,560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
+    const ar=is3d?1.28:1;let b=land?Math.min((innerHeight-head-extra)*.94*ar,w-400,is3d?820:680):Math.min(w-24,is3d?640:560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
   const guideTexts={1:'士兵：往前走一格；還沒動過時可以一次走兩格。吃子要斜前方一格。走到對方底線要 Promotion（升變）成皇后、城堡、主教或騎士。對方士兵剛走兩格停在你旁邊時，可以 En passant（吃過路兵）。',2:'騎士：走「L」形，直兩格再橫一格（或橫兩格再直一格），是唯一能跳過其他棋子的棋子。',3:'主教：斜著走，格數不限，中間不能跳過棋子。主教永遠停在同一種顏色的格子上。',4:'城堡：直走或橫走，格數不限，中間不能跳過棋子。國王和城堡都還沒動過時，可以 Castling（入堡）。',5:'皇后：直、橫、斜八個方向都能走，格數不限，是最強的棋子。',6:'國王：往任何方向走一格，不能走到會被吃的格子。Castling（入堡）：國王往城堡方向走兩格，城堡跳到國王另一邊；國王正被 Check、經過或落在被攻擊的格子時不能 Castling。'};
   function render(){if(!G)return;const p=G.p,ms=C.legal(p),selMoves=selected>=0?ms.filter(m=>C.from(m)===selected):[],targets=new Map();for(const m of selMoves)targets.set(C.to(m),m);
     const checked=C.inCheck(p)?C.king(p,p.side):-1,lastM=G.moves.at(-1)?.m,can=canPlay(),hint=G.tip,hold=new Set(G.anim?.hold||[]);
@@ -146,6 +149,8 @@
       const label=c?(c>0?'白方':'黑方')+C.names(c):'空格';
       html+=`<button class="${cls.join(' ')}" data-sq="${sq}" style="left:${cl*12.5}%;top:${r*12.5}%" aria-label="${C.sqName(sq)}，${label}"${!can?' aria-disabled="true"':''}>${cl===0?`<em class="rk">${8-C.row(sq)}</em>`:''}${r===7?`<em class="fl">${'abcdefgh'[C.col(sq)]}</em>`:''}${c?pieceHTML(c,hold.has(sq)?' hold':''):''}</button>`}
     $('squares').innerHTML=html;$('board').classList.toggle('named',names);
+    if(v3){const tk=new Map();for(const [q,m] of targets)tk.set(q,p.b[q]||C.flags(m)&C.EP?'c':'t');v3.update({board:Int8Array.from(p.b),view:G.view,animateView:!!G.flipAnim,selected,targets:tk,last:lastM!==undefined?[C.from(lastM),C.to(lastM)]:null,checked,goal:hint?[C.from(hint),C.to(hint)]:null,hold,names});G.flipAnim=false}
+    $('dim').setAttribute('aria-pressed',String(is3d));$('dim').classList.toggle('off',!is3d);$('dim').setAttribute('aria-label',loading3d?'3D 棋盤載入中':is3d?'3D 棋盤（按一下切換成 2D）':'2D 棋盤（按一下切換成 3D）');$('dim').querySelector('.dimtxt').textContent=loading3d?'…':'3D';
     const top=-G.view,bottom=G.view,sideName=s=>s===1?'白方':'黑方',name=s=>G.pvp?sideName(s):s===G.me?'你':LEVELS[G.level];
     $('opponentName').textContent=name(top);$('selfName').textContent=name(bottom);$('opponentSide').textContent=top===1?'白方・先手':'黑方・後手';$('selfSide').textContent=bottom===1?'白方・先手':'黑方・後手';
     const aiSide=G.mode==='game'&&!G.pvp?-G.me:0;for(const [id,s] of [['opponent',top],['self',bottom]]){const m=$(id).querySelector('.player-mark');if(m)m.className='player-mark '+pcCls(s*C.K);$(id).classList.toggle('active',p.side===s&&!G.over);$(id).classList.toggle('thinking',!!G.thinking&&s===aiSide)}
@@ -185,8 +190,8 @@
       return modal(`<h2 id="modalTitle">小心 Stalemate！</h2><p>走完這步，對方沒有被 Check，卻沒有任何合法的棋可走，依規則判定<b>和棋（Stalemate／逼和）</b>。</p><p class="note">你目前子力領先，建議換一步，把對方 Checkmate。需要的話可以按「提示」。</p><div class="actions"><button data-act="stalemateyes">仍然要走</button><button class="pri" data-act="stalemateno">換一步</button></div>`)}
     play(m)}
   /* 升變：在目標格旁跳出四顆棋子，皇后最顯眼 */
-  function openPromo(cand,sq){const s=G.p.side,P=posOf(sq),order=[C.Q,C.R,C.B,C.N],box=$('promo'),down=P.y<50;promoPick={cand};
-    box.innerHTML=`<div class="promo-card ${down?'down':'up'}" style="left:${Math.min(Math.max(P.x,18),82)}%;top:${P.y}%"><p>Promotion</p>${order.map(t=>`<button data-promo="${t}" class="${t===C.Q?'queen':''}" aria-label="Promotion 成${C.names(t)}">${pieceHTML(s*t)}<span>${C.names(t)}</span></button>`).join('')}</div>`;box.hidden=false;sfx('tap');box.querySelector('button')?.focus()}
+  function openPromo(cand,sq){const s=G.p.side,P=v3?{x:50,y:54}:posOf(sq),order=[C.Q,C.R,C.B,C.N],box=$('promo'),down=P.y<50;promoPick={cand};
+    box.innerHTML=`<div class="promo-card ${v3?'mid':down?'down':'up'}" style="left:${Math.min(Math.max(P.x,18),82)}%;top:${P.y}%"><p>Promotion</p>${order.map(t=>`<button data-promo="${t}" class="${t===C.Q?'queen':''}" aria-label="Promotion 成${C.names(t)}">${pieceHTML(s*t)}<span>${C.names(t)}</span></button>`).join('')}</div>`;box.hidden=false;sfx('tap');box.querySelector('button')?.focus()}
   function closePromo(){if(!promoPick)return;promoPick=null;const b=$('promo');if(b){b.hidden=true;b.innerHTML=''}}
   function choosePromo(t){if(!promoPick)return;const m=promoPick.cand.find(x=>C.promo(x)===t);closePromo();if(m&&canPlay())tryPlay(m)}
 
@@ -241,9 +246,10 @@
     <li>其他 <b>Draw</b>（和棋）：同一局面第三次出現；連續五十回合雙方都沒吃子也沒動士兵；剩下的子力不可能 Checkmate（例如只剩國王，或國王加一個騎士或主教）。</li>
     <li>電腦鳩特判斷大勢已去時會主動認輸（Resign），算你獲勝。</li>
     <li>棋譜用國際通用記法：K 國王、Q 皇后、R 城堡、B 主教、N 騎士（K 已經給國王用了），士兵不寫字母；x 表示吃子，+ 是 Check，# 是 Checkmate，O-O 短 Castling，O-O-O 長 Castling，=Q 是 Promotion 成皇后。右邊附中文說明。</li>
+    <li>右上角「3D」可以切換成 3D 大理石棋盤，一樣點棋子再點目的地；較舊或較慢的裝置會自動使用 2D，你的選擇會記在這台裝置。</li>
     <li>形勢條是局面分數估計，並非實際勝率。電腦在瀏覽器內運算。</li>
     <li>最少手數榜按雙方合計步數排名，同手數比用時。只收不讓子、執白先手、未悔棋、未用提示的電腦對局勝局。</li>
-    <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：帕海貝爾〈D 大調卡農〉改編，使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。</li></ul>
+    <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：帕海貝爾〈D 大調卡農〉改編，使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。3D 棋盤：<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a>（MIT 授權）。</li></ul>
     <p class="note">走子與勝負依 <a href="https://handbook.fide.com/chapter/E012023" target="_blank" rel="noopener">國際棋聯 FIDE 西洋棋規則</a>。對局進度會記在這台裝置。</p><div class="actions"><button class="pri" data-act="menu">回選單</button></div>`)}
 
   /* ---------- 下棋學英文：兩欄大理石碑，正面英文、背面中文，可聽發音 ---------- */
@@ -308,14 +314,30 @@
     const text='鳩特西洋棋\n'+(G.initial!==C.START?'起始局面：'+G.initial+'\n':'')+lines.map(s=>s.trim()).join('\n')+(G.over?'\n結果：'+G.result.reason:'');
     try{await navigator.clipboard.writeText(text);toast('棋譜已複製。')}catch(e){modal(`<h2 id="modalTitle">棋譜</h2><p class="note">可以選取下方文字複製。</p><textarea id="kifuText" readonly style="width:100%;height:260px;font:15px/1.8 monospace">${esc(text)}</textarea><div class="actions"><button data-act="continue">返回棋盤</button></div>`);$('kifuText').select()}}
 
+  /* ---------- 3D 棋盤：載入、裝置偵測、流暢度測試、切換 ---------- */
+  let v3=null,is3d=false,loading3d=false;
+  /* 先看規格：沒有 WebGL2、處理器核心或記憶體太少、省流量、減少動態效果 → 直接用 2D */
+  function capable3D(){if(RM)return false;try{const c=document.createElement('canvas');if(!c.getContext('webgl2'))return false}catch(e){return false}
+    const hc=navigator.hardwareConcurrency||4,dm=navigator.deviceMemory||8;if(hc<4||dm<4)return false;if(navigator.connection&&navigator.connection.saveData)return false;return true}
+  function load3D(auto){if(v3||loading3d)return;loading3d=true;if(G)render();
+    import('./chess3d.js').then(mod=>{loading3d=false;const wrap=$('boardWrap');
+      v3=mod.create(wrap,{lowPower:auto&&(navigator.hardwareConcurrency||8)<6,onPick:sq=>{if(sq>=0)onSquare(sq);else if(selected>=0&&canPlay()){selected=-1;render()}}});
+      is3d=true;wrap.classList.add('is3d');render();
+      /* 自動選 3D 時，畫兩秒左右測流暢度；太卡就退回 2D（使用者手動選的不測） */
+      if(auto)setTimeout(()=>{if(!v3)return;v3.perfTest(avg=>{if(!v3||document.hidden||OPT.dim)return;if(avg>42){disable3D();toast('這台裝置跑 3D 不太順，已切換成 2D 以保持流暢。右上角「3D」可以再切回來。')}},45)},900)})
+    .catch(()=>{loading3d=false;if(G)render();if(!auto)toast('3D 棋盤載入失敗，先用 2D。')})}
+  function disable3D(){if(!v3)return;v3.destroy();v3=null;is3d=false;$('boardWrap').classList.remove('is3d');if(G)render()}
+  function toggle3D(){if(loading3d)return;if(is3d){disable3D();OPT.dim='2d';toast('已切換成 2D 棋盤。')}else{OPT.dim='3d';load3D(false)}savePrefs()}
+  function init3D(){if(OPT.dim==='3d')load3D(false);else if(!OPT.dim&&capable3D())load3D(true)}
+
   /* ---------- 動作 ---------- */
   function action(a,el){ac();const i=Number(el?.dataset.i);
-    if(a==='sound'){muted=!muted;savePrefs();render();return}if(a==='music'){musicOn=!musicOn;musicWanted=musicOn;savePrefs();music();render();return}
+    if(a==='dim')return toggle3D();if(a==='sound'){muted=!muted;savePrefs();render();return}if(a==='music'){musicOn=!musicOn;musicWanted=musicOn;savePrefs();music();render();return}
     if(a==='guides'){guides=!guides;savePrefs();render();return}if(a==='names'){names=!names;savePrefs();render();toast(names?'棋子顯示中文名稱。':'已隱藏中文名稱。');return}
     if(a==='menu')return showMenu();if(a==='continue'||a==='review')return closeModal();if(a==='solo')return setup(false);if(a==='pvp')return setup(true);
     if(a==='option'){let v=el.dataset.v;if(['level','side'].includes(el.dataset.k))v=Number(v);if(el.dataset.k==='autoFlip')v=v==='true';OPT[el.dataset.k]=v;savePrefs();return setup(setupPvp)}
     if(a==='start')return newGame(setupPvp);if(a==='again'){const pvp=G.pvp;OPT.level=G.level;OPT.side=G.pvp?OPT.side:G.me;OPT.hc=G.hc;return newGame(pvp)}if(a==='resume')return resume();if(a==='rules')return showRules();
-    if(a==='hint')return hint();if(a==='undo')return undo();if(a==='flip'){if(!G||G.preview)return;G.view=-G.view;if(G.pvp)G.autoFlip=false;closePromo();sfx('tap');render();saveGame();return}
+    if(a==='hint')return hint();if(a==='undo')return undo();if(a==='flip'){if(!G||G.preview)return;G.view=-G.view;G.flipAnim=true;if(G.pvp)G.autoFlip=false;closePromo();sfx('tap');render();saveGame();return}
     if(a==='resign'){if(!G||G.over)return;return modal(`<h2 id="modalTitle">認輸</h2><p>確定要結束這盤對局嗎？</p><div class="actions"><button data-act="continue">繼續下棋</button><button class="danger" data-act="resignyes">確定認輸</button></div>`)}
     if(a==='resignyes')return finish(G.pvp?-G.p.side:-G.me,(G.pvp?(G.p.side>0?'白方':'黑方'):'你')+'認輸（Resign）');
     if(a==='stalemateno'){stalePending=0;selected=-1;return closeModal()}
@@ -327,7 +349,7 @@
     if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}
   document.addEventListener('click',e=>{const pr=e.target.closest('[data-promo]');if(pr)return choosePromo(Number(pr.dataset.promo));const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));
-    const el=e.target.closest('[data-act]');if(el&&!el.disabled)action(el.dataset.act,el);else if(promoPick&&!e.target.closest('#promo'))closePromo()});
+    const el=e.target.closest('[data-act]');if(el&&!el.disabled)action(el.dataset.act,el);else if(promoPick&&!e.target.closest('#promo')&&!e.target.closest('.board3d'))closePromo()});
   document.addEventListener('pointerdown',function first(e){document.removeEventListener('pointerdown',first);ac();if(musicWanted&&!musicOn&&!e.target?.closest?.('[data-act=music]')){musicOn=true;music();render()}});
   document.addEventListener('submit',e=>{if(e.target.id==='nameForm')submitRank(e)});
   document.addEventListener('keydown',e=>{if(!$('modal').hidden){if(e.key==='Escape'){e.preventDefault();closeModal()}if(e.key==='Tab'){const a=[...$('box').querySelectorAll('button:not(:disabled),a,input,textarea')];if(!a.length)return;const f=a[0],l=a.at(-1);if(e.shiftKey&&(document.activeElement===f||document.activeElement===$('box'))){e.preventDefault();l.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f.focus()}}return}
@@ -335,6 +357,6 @@
   addEventListener('resize',boardSize);addEventListener('pagehide',()=>{tick();saveGame()});document.addEventListener('visibilitychange',()=>{tick();saveGame();if(!document.hidden&&G?.pending&&$('modal').hidden){const f=G.pending;G.pending=null;f()}});setInterval(tick,1000);setInterval(saveGame,10000);
   /* 深色格的剪裁路徑 */
   (function darkSquares(){let d='';for(let r=0;r<8;r++)for(let c=0;c<8;c++)if((r+c)&1)d+=`M${c*100} ${r*100}h100v100h-100z`;$('darkPath')?.setAttribute('d',d)})();
-  window.__chessTest={get G(){return G},C,pushMove,settle,newGame,undo,finish,resume,choosePromo,onSquare,OPT};
-  state(C.start(),'game',{preview:true});render();showMenu();
+  window.__chessTest={get G(){return G},get v3(){return v3},get is3d(){return is3d},C,pushMove,settle,newGame,undo,finish,resume,choosePromo,onSquare,OPT};
+  state(C.start(),'game',{preview:true});render();showMenu();init3D();
 })();
