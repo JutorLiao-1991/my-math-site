@@ -94,7 +94,7 @@
       if(v>best){best=v;bm=m}alpha=Math.max(alpha,v);if(alpha>=beta){if(!u.cap){ctx.killers[ply]=m;ctx.hist[m]=(ctx.hist[m]||0)+d*d}break}}
     ctx.path.delete(h);if(ctx.tt.size>100000)ctx.tt.clear();ctx.tt.set(h,{d,v:ttScore(best,ply),m:bm,flag:best<=old?2:best>=beta?1:0});return best}
   function think(pos,opt={}){const p=clone(pos),root=legal(p),level=opt.level??2;if(!root.length)return {m:0,score:-MATE,depth:0,nodes:0};
-    if(level===0&&Math.random()<.22)return {m:root[Math.random()*root.length|0],score:0,depth:0,nodes:0};
+    const slip=[.22,1/12,0,0,0][level]||0;if(slip&&Math.random()<slip)return {m:root[Math.random()*root.length|0],score:0,depth:0,nodes:0};
     if(level===4&&opt.book?.length){const book=opt.book.filter(m=>root.includes(m));if(book.length)return {m:book[Math.random()*book.length|0],score:0,depth:0,nodes:0,book:true}}
     const times=[100,220,650,1500,4500],depths=[1,2,3,5,10],ctx={nodes:0,deadline:performance.now()+(opt.time||times[level]),stop:false,tt:new Map(),killers:[],hist:{},path:new Set()};
     let best=root[0],score=evaluate(p),done=0;const h=hash(p),scores=new Map(),noise=[220,65,12,0,0][level];
