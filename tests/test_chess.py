@@ -38,6 +38,9 @@ class ChessTests(unittest.TestCase):
         self.assertIn("from './three.module.js'", (ROOT / "games/vendor/three/RoomEnvironment.js").read_text())
         self.assertIn("import('./chess3d.js')", script)
         self.assertIn('data-act="dim"', page)
+        self.assertIn('data-v="top"', script)
+        self.assertIn('function slice(', view3d)
+        self.assertIn('function applyFall(', view3d)
         organ = ROOT / "games/audio/chess/organ"
         for note in ["D2", "A2", "Gb4", "Db5", "B5", "D6"]:
             self.assertTrue((organ / f"{note}.mp3").is_file(), note)

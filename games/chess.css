@@ -329,3 +329,10 @@ main{display:flex;min-height:0;flex:1}
 #boardWrap.is3d #promo{pointer-events:auto}
 @media(max-width:430px){header{gap:3px;padding:7px 8px}.title b{font-size:17px;letter-spacing:.03em}.icon-btn{padding:6px 7px}.dim-btn .dimtxt{font-size:12px}}
 .icon-btn[aria-pressed=true]:hover:not(:disabled){border-color:#d6b46a77;color:var(--gold2)}
+#boardWrap.is3d.top #board{aspect-ratio:1.02}
+.camrow{width:var(--board);max-width:100%;display:flex;justify-content:flex-end;flex-shrink:0;margin:-2px 0 -2px}
+.camseg{display:flex;align-items:center;padding:3px;gap:2px;border-radius:99px;background:#0d1117cc;border:1px solid #d6b46a55;box-shadow:0 4px 12px #0008;backdrop-filter:blur(4px)}
+.camseg button{min-height:30px;padding:3px 12px;border-radius:99px;border:0;background:transparent;box-shadow:none;font-size:13px;color:#cfc8b8}
+.camseg button:hover:not(:disabled){background:#ffffff14}
+.camlbl{font-size:12.5px;color:var(--mut);padding:0 6px 0 10px}
+.camseg button[aria-pressed=true],.camseg button[aria-pressed=true]:hover:not(:disabled){background:linear-gradient(180deg,#ecd08e,#c99f4f);color:#1f1608;font-weight:800}
