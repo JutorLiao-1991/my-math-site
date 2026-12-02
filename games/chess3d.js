@@ -136,7 +136,8 @@ export function create(host,opts={}){
     anims.push({t0:now,dur:main,step(p){const t=p*main;let x=fx,z=fz,y;
       if(t<lift)y=L*easeOut(t/lift);else if(t<lift+travel){const u=(t-lift)/travel,e=ease(u);x=fx+(tx-fx)*e;z=fz+(tz-fz)*e;y=L+H*Math.sin(Math.PI*u)}
       else if(t<lift+travel+hover){x=tx;z=tz;y=L+(L*.25)*easeOut((t-lift-travel)/hover)}else{x=tx;z=tz;const u=(t-lift-travel-hover)/drop;y=(cap?L*1.25:L)*(1-easeIn(u))}
-      mover.position.set(x,y,z)},end(){temps.remove(mover)}});
+      mover.position.set(x,y,z);if(info.promo&&t>lift+travel)glowMesh(mover,1.8*Math.pow((t-lift-travel)/(hover+drop),1.6))},end(){temps.remove(mover)}});
+    if(info.promo)promote(info.t,now+main);
     if(cap){const cm=tmpMesh(info.cap,info.capSq),sliceAt=lift+travel+60;
       anims.push({t0:now+sliceAt-90,dur:90,step(p){cm.scale.set(1+.04*p,1-.06*p,1+.04*p)},end(){temps.remove(cm);slice(info.cap,info.capSq,info.mover)}})}
     if(info.castle){const rm=tmpMesh(info.castle.rv,info.castle.rf),a=wx(info.castle.rf),bx=wx(info.castle.rt),z=wz(info.castle.rf);
@@ -157,6 +158,25 @@ export function create(host,opts={}){
     const cnt=28,pos=new Float32Array(cnt*3),vel=[];for(let i=0;i<cnt;i++){pos.set([c0.x,c0.y,c0.z],i*3);const a=Math.random()*Math.PI*2,u=Math.random()*.9+.2,sp2=1.6+Math.random()*2.2;vel.push(new THREE.Vector3(Math.cos(a)*sp2*.8,u*sp2,Math.sin(a)*sp2*.8))}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xffd27a,size:.07,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pts=new THREE.Points(geo,pm);temps.add(pts);
     anims.push({t0:now,dur:650,step(p){const t=p*.65,a=geo.attributes.position;for(let i=0;i<cnt;i++){const w=vel[i];a.setXYZ(i,c0.x+w.x*t,c0.y+w.y*t-4.5*t*t,c0.z+w.z*t)}a.needsUpdate=true;pm.opacity=1-p},end(){temps.remove(pts);geo.dispose()}});kick()}
+
+  /* 升變：士兵落地前全身漸亮，換成新棋子的瞬間金光最盛，再脈動兩下淡去；光柱升起、地面光環擴散、光點盤旋上升 */
+  const radTex=(stops)=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);for(const [o,col] of stops)g.addColorStop(o,col);x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)};
+  const haloTex=radTex([[0,'rgba(255,250,225,1)'],[.3,'rgba(255,214,120,.8)'],[.7,'rgba(255,170,60,.25)'],[1,'rgba(255,170,60,0)']]);
+  const beamTex=(()=>{const c=document.createElement('canvas');c.width=64;c.height=256;const x=c.getContext('2d'),h=x.createLinearGradient(0,0,64,0);h.addColorStop(0,'rgba(255,220,140,0)');h.addColorStop(.5,'rgba(255,250,230,1)');h.addColorStop(1,'rgba(255,220,140,0)');x.fillStyle=h;x.fillRect(0,0,64,256);
+    x.globalCompositeOperation='destination-in';const v=x.createLinearGradient(0,0,0,256);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(.55,'rgba(0,0,0,.75)');v.addColorStop(1,'rgba(0,0,0,1)');x.fillStyle=v;x.fillRect(0,0,64,256);return new THREE.CanvasTexture(c)})();
+  function glowMesh(g,amt){if(!g.userData.ownMat){g.traverse(o=>{if(o.isMesh)o.material=o.material.clone()});g.userData.ownMat=true}
+    g.traverse(o=>{if(o.isMesh&&o.material.emissive){o.material.emissive.setHex(0xffa62b);o.material.emissiveIntensity=amt}})}
+  let promoFx=null;
+  function promote(sq,t0){promoFx={sq,t0};const x=wx(sq),z=wz(sq);
+    const ring=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:haloTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));ring.rotation.x=-Math.PI/2;ring.position.set(x,.012,z);ring.renderOrder=4;ring.visible=false;temps.add(ring);
+    anims.push({t0,dur:1100,step(p){ring.visible=true;const s=.6+2.4*easeOut(p);ring.scale.set(s,s,1);ring.material.opacity=p<.15?p/.15:1-(p-.15)/.85},end(){temps.remove(ring)}});
+    const bm=new THREE.SpriteMaterial({map:beamTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}),beam=new THREE.Sprite(bm);beam.center.set(.5,0);beam.position.set(x,0,z);beam.renderOrder=21;beam.visible=false;temps.add(beam);
+    anims.push({t0:t0-60,dur:1300,step(p){beam.visible=true;const up=easeOut(Math.min(1,p/.25));beam.scale.set(1.15*(1-.45*p),4.2*up,1);bm.opacity=p<.25?1:1-(p-.25)/.75},end(){temps.remove(beam)}});
+    const cnt=34,pos=new Float32Array(cnt*3),seed=[];for(let i=0;i<cnt;i++){seed.push({a:Math.random()*Math.PI*2,r:.22+Math.random()*.25,v:1.2+Math.random()*1.6,d:Math.random()*.35});pos.set([x,0,z],i*3)}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xffe08a,size:.075,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pts=new THREE.Points(geo,pm);pts.visible=false;temps.add(pts);
+    anims.push({t0,dur:1500,step(p){pts.visible=true;const a=geo.attributes.position;for(let i=0;i<cnt;i++){const q=seed[i],u=Math.max(0,p-q.d)/(1-q.d),ang=q.a+u*4.2,rr=q.r*(1-.35*u);a.setXYZ(i,x+Math.cos(ang)*rr,.15+q.v*u*1.6,z+Math.sin(ang)*rr)}a.needsUpdate=true;pm.opacity=p<.2?p/.2:1-(p-.2)/.8},end(){temps.remove(pts);geo.dispose()}});kick()}
+  function applyPromo(now){if(!promoFx)return false;const p=(now-promoFx.t0)/1500;if(p<0)return true;const g=pieces.children.find(o=>o.userData.sq===promoFx.sq);
+    const amt=p>=1?0:2.6*Math.pow(1-p,1.5)*(.78+.22*Math.cos(p*Math.PI*4));if(g)glowMesh(g,amt);if(p>=1){promoFx=null;return false}return true}
 
   /* Checkmate：被將死的國王以底邊為軸往自己陣地倒下，彈一下後躺平 */
   let fall=null;
@@ -180,7 +200,7 @@ export function create(host,opts={}){
   const ro=new ResizeObserver(resize);ro.observe(host);
   function frame(){const now=clk();raf=0;let busy=false;
     if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
-    if(fall&&applyFall(now))busy=true;
+    if(fall&&applyFall(now))busy=true;if(promoFx&&applyPromo(now))busy=true;
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=view===1?0:Math.PI;camAnim=null}busy=true}
     for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);a.step(p);if(p>=1){a.end();anims.splice(anims.indexOf(a),1)}else busy=true}
     placeCam();renderer.render(scene,camera);dirty=false;

@@ -101,8 +101,12 @@
     if(info.castle){const RF=posOf(info.castle.rf),RT=posOf(info.castle.rt),rf=flyer(RT.x,RT.y,info.castle.rv,11),rdx=(RF.x-RT.x)/100*rect.width;
       rf.animate([{transform:`translate(${rdx}px,0) scale(1)`,filter:sh(0)},{offset:.25,transform:`translate(${rdx}px,${-sqW*.15}px) scale(1.08)`,filter:sh(sqW*.15)},{offset:.8,transform:`translate(0px,${-sqW*.15}px) scale(1.08)`,filter:sh(sqW*.15)},{transform:'translate(0,0) scale(1)',filter:sh(0)}],{duration:castle+120,delay:main-120,fill:'forwards',easing:'ease-in-out'});
       setTimeout(()=>{if(G===g)sfx('move')},main+castle-20);setTimeout(()=>rf.remove(),total+40)}
+    if(info.promo&&!RM){const ch=Math.max(160,main-lift-travel);setTimeout(()=>{fl.style.setProperty('--ch',ch+'ms');fl.classList.add('charging')},lift+travel)}
     setTimeout(()=>{if(G!==g||g.anim!==tok)return fl.remove();impact()},main);
-    setTimeout(()=>{fl.remove();if(G!==g||g.anim!==tok)return;g.anim=null;render();if(info.promo&&!RM){const P=posOf(info.t);fx('promo-burst',P.x,P.y,900)}},total)}
+    setTimeout(()=>{fl.remove();if(G!==g||g.anim!==tok)return;g.anim=null;render();if(info.promo&&!RM)promoGlow(info.t,info.mover*info.promo,rect.width)},total)}
+  /* 升變 2D：新棋子整顆發出金光（脈動兩下淡去），背後升起光柱，光點往上飄 */
+  function promoGlow(sq,v,bw){const P=posOf(sq);fx('promo-burst',P.x,P.y,900);fx('promo-beam',P.x,P.y,1400);const gl=flyer(P.x,P.y,v,12);gl.classList.add('promo-glow');setTimeout(()=>gl.remove(),1600);
+    for(let i=0;i<16;i++){const dx=(Math.random()*2-1)*bw*.05,dy=-bw*(.1+Math.random()*.12);fx('promo-spark',P.x,P.y,1500,e=>{e.style.setProperty('--dx',dx+'px');e.style.setProperty('--dy',dy+'px');e.style.animationDelay=Math.round(Math.random()*450)+'ms'})}}
 
   /* ---------- 走子 ---------- */
   function moveInfo(p,m){const f=C.from(m),t=C.to(m),fl=C.flags(m),v=p.b[f];let cap=p.b[t],capSq=t;if(fl&C.EP){capSq=t+(p.side>0?16:-16);cap=p.b[capSq]}
