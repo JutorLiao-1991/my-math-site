@@ -175,6 +175,13 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
 #toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translate(-50%,40px);opacity:0;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:700;transition:.25s;z-index:30;pointer-events:none;max-width:92vw;text-align:center}
 #toast.show{transform:translate(-50%,0);opacity:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.mate-bubble{position:absolute;z-index:40;pointer-events:none;padding:10px 16px;border-radius:18px;background:linear-gradient(180deg,#fffdf7,#f3e9d6);color:#2b2014;font-weight:700;font-size:16px;line-height:1.35;letter-spacing:.04em;white-space:nowrap;box-shadow:0 10px 22px #0005,0 0 0 1.5px #b9a98a,inset 0 1px 0 #fff;transform-origin:22px calc(100% + 12px);animation:bubbleGrow .5s cubic-bezier(.2,1.5,.4,1) both}
+.mate-bubble b{font-size:20px;color:#b3261e;margin:0 2px}
+.mate-bubble:after{content:"";position:absolute;left:16px;top:calc(100% - 1px);border:10px solid transparent;border-top-color:#f3e9d6;border-bottom:0;filter:drop-shadow(0 1.5px 0 #b9a98a)}
+.mate-bubble.out{animation:bubbleShrink .3s ease-in both}
+@keyframes bubbleGrow{0%{transform:scale(.1) translateY(14px);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes bubbleShrink{to{transform:scale(.1) translateY(14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}
 </style>
 <script src="../page_views.js" defer></script>
 </head>
@@ -653,6 +660,32 @@ function render() {
   const canUndo = G.started && !G.over && !G.busy && G.turns.some(t => t.c === G.me);
   $('undoBtn').disabled = !canUndo; $('hintBtn').disabled = !myTurn();
   $('sfxBtn').classList.toggle('off', !cfg.sfx); $('musicBtn').classList.toggle('on', cfg.music);
+  senseCheck();
+}
+/* 新手鼓勵：幼年、青年鳩特對局時，輪到玩家且能靠「連續衝四」連成五子，就從玩家這側冒出對話框，只說幾步殺，不說下哪裡 */
+let senseTok = 0, senseKey = '', senseN = 0, senseT = 0;
+const senseOn = () => G && !G.puz && !G.lesson && !G.pvp && G.level <= 1 && G.N === 1 && !cheat();
+function bubbleEl() {
+  const me = $('me'), par = me.parentNode; let b = $('mateBubble');
+  if (!b) { b = document.createElement('div'); b.id = 'mateBubble'; b.className = 'mate-bubble'; b.setAttribute('role', 'status'); b.hidden = true; par.appendChild(b); if (getComputedStyle(par).position === 'static') par.style.position = 'relative'; }
+  b.style.left = (me.offsetLeft + 4) + 'px'; b.style.bottom = (par.clientHeight - me.offsetTop + 12) + 'px'; return b;
+}
+function hideBubble() { clearTimeout(senseT); const b = $('mateBubble'); if (!b || b.hidden) return; b.classList.add('out'); senseT = setTimeout(() => { b.hidden = true; b.classList.remove('out'); }, 300); }
+function showBubble(n) { const b = bubbleEl(); clearTimeout(senseT); b.classList.remove('out'); b.innerHTML = `看來我可以 <b>${n}</b> 步殺……`; b.hidden = false; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; senseT = setTimeout(hideBubble, 6500); }
+function scanAsk(color) {
+  const job = { S: G.S, N: G.N, renju: G.renju, stones: stonesOf(G.turns, G.flp), color, scan: true };
+  return new Promise(resolve => {
+    const local = () => setTimeout(() => { const pos = E.build(job.S, job.N, job.renju, job.stones); resolve({ mate: E.mateScan(pos, color) }); }, 30);
+    const w = ensureWorker(); if (!w) { local(); return; }
+    const id = ++wid; waiting[id] = { ok: resolve, fail: local }; w.postMessage(Object.assign({ id }, job));
+  });
+}
+window.__gmTest = { get G() { return G; }, render, newGame, E: () => E };
+function senseCheck() {
+  if (!senseOn() || !myTurn()) { if (senseN) { senseN = 0; hideBubble(); } senseKey = ''; senseTok++; return; }
+  const k = String(G.turns.length); if (k === senseKey) return;
+  senseKey = k; senseN = 0; hideBubble(); const tok = ++senseTok, game = G;
+  scanAsk(G.me).then(r => { if (tok !== senseTok || G !== game || !myTurn() || String(G.turns.length) !== k || !r || !r.mate) return; senseN = r.mate; setTimeout(() => { if (tok === senseTok && G === game && myTurn()) showBubble(senseN); }, 250); });
 }
 function renderPvp() {
   const tc = turnColor(), active = G.started && !G.over;
@@ -797,6 +830,7 @@ async function hint() {
 }
 
 document.addEventListener('click', e => {
+  if (senseN && e.target.closest('#me') && !e.target.closest('button')) { showBubble(senseN); return; }
   const t = e.target.closest('[data-act],[data-lv],[data-n],[data-s],[data-me],[data-md],[data-pk],[data-rl],[data-rn]'); if (!t) return;
   AU.unlock();
   if (t.dataset.rl !== undefined) { battleRank(+t.dataset.rl, bn); return; }

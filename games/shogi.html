@@ -161,6 +161,14 @@ body.hint .hints,.showhint .hints{display:block}
 .rkl li.me{outline:3px solid #ff7565;outline-offset:1px}
 .rkf{display:flex;gap:8px;margin:8px 0}.rkf input{flex:1;min-width:0;font-size:16px;font-weight:700;padding:10px 12px;border-radius:8px;border:2px solid var(--gold);background:#1b140e;color:inherit}
 .rkm{text-align:center;margin:4px 0}
+#row0{position:relative}
+.mate-bubble{position:absolute;left:0;bottom:calc(100% + 10px);z-index:40;pointer-events:none;padding:10px 16px;border-radius:18px;background:linear-gradient(180deg,#fffaf0,#efe3cc);color:#2b2014;font:700 16px/1.35 "Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;letter-spacing:.04em;white-space:nowrap;box-shadow:0 10px 24px #000b,0 0 0 1.5px #c9a55c,inset 0 1px 0 #fff;transform-origin:22px calc(100% + 10px);animation:bubbleGrow .5s cubic-bezier(.2,1.5,.4,1) both}
+.mate-bubble b{font-size:20px;color:#a8281c;margin:0 2px}
+.mate-bubble:after{content:"";position:absolute;left:16px;top:calc(100% - 1px);border:10px solid transparent;border-top-color:#efe3cc;border-bottom:0;filter:drop-shadow(0 1.5px 0 #c9a55c)}
+.mate-bubble.out{animation:bubbleShrink .3s ease-in both}
+@keyframes bubbleGrow{0%{transform:scale(.1) translateY(14px);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes bubbleShrink{to{transform:scale(.1) translateY(14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}
 </style>
 <script src="../page_views.js" defer></script>
 </head>
@@ -344,7 +352,7 @@ function thinkMaster(p,root,opt){
   for(const m of root){const h2=zNext(p,m,h0),cap=doMove(p,m);const v=-searchM(p,depth-1,-INF,-a,1,ctx,h2);undoMove(p,m,cap);if(ctx.stop)break;sc.set(m,v);if(v>bs){bs=v;bm=m}if(v>a)a=v}
   if(ctx.stop&&depth>1)break;if(bm){best=bm;bestS=bs}if(Math.abs(bs)>INF/2||Date.now()>ctx.dl-200)break}
  return{m:best,s:bestS,nodes:ctx.nodes}}
-function think(po,opt){const p=clone(po),root=legal(p);if(!root.length)return{m:0,s:-INF};
+function think(po,opt){if(opt.scan)return{mate:mateScan(clone(po),opt.scan,opt.time||1000)};const p=clone(po),root=legal(p);if(!root.length)return{m:0,s:-INF};
  if(opt.diff===4)return thinkMaster(p,root,opt);
  const d=opt.diff,W=p.W,LV=[[1,150,180,.2],[1,250,70,.04],[2,700,30,0],[W===9?4:6,2200,0,0]][d]||[2,700,30,0];
  const maxD=LV[0],tl=opt.time||LV[1],noise=LV[2];
@@ -357,6 +365,12 @@ function think(po,opt){const p=clone(po),root=legal(p);if(!root.length)return{m:
   if(ctx.stop&&depth>1)break;if(bm){best=bm;bestS=bs}if(Math.abs(bs)>INF/2)break}
  return{m:best,s:bestS,nodes:ctx.nodes}}
 /* ---------- 詰將棋：攻方每步都要王手 ---------- */
+/* 連續王手的詰み掃描（新手鼓勵用）：攻方每步都要王手，回傳最短的 1／3／5 手詰，沒有回傳 0；超時放棄 */
+function mateScan(p,maxN,ms){const dl=Date.now()+ms,memo=new Map();let n=0;
+ const att=k=>{if((++n&127)===0&&Date.now()>dl)throw 0;
+  for(const m of legal(p)){const c=doMove(p,m);let ok=false;if(inCheck(p)){const rs=legal(p);ok=!rs.length||(k>=3&&rs.every(r=>{const c2=doMove(p,r),kk=key(p)+':'+(k-2);let a=memo.get(kk);if(a===undefined){a=att(k-2);memo.set(kk,a)}undoMove(p,r,c2);return a}))}undoMove(p,m,c);if(ok)return true}return false};
+ try{for(const k of [1,3,5])if(k<=maxN&&att(k))return k}catch(e){}return 0}
+
 function defMated(p,n){const ms=legal(p);if(!ms.length)return true;if(n<=0)return false;for(const m of ms){const c=doMove(p,m);const r=mateIn(p,n-1);undoMove(p,m,c);if(!r)return false}return true}
 function mateIn(p,n){if(n<=0)return 0;for(const m of legal(p)){const c=doMove(p,m);const ok=inCheck(p)&&defMated(p,n-1);undoMove(p,m,c);if(ok)return m}return 0}
 function mateMoves(p,n){const out=[];for(const m of legal(p)){const c=doMove(p,m);if(inCheck(p)&&defMated(p,n-1))out.push(m);undoMove(p,m,c)}return out}
@@ -542,7 +556,15 @@ function newGame(){
  NAME=nameOf();SEL=null;G.legal=ENG.legal(P);G.reps.set(ENG.key(P),1);
  closeModal();layout();render();BGM.start();saveGame();afterTurnStart();
 }
-function afterTurnStart(){if(!G||G.over||G.mode!=='game')return;if(!G.pvp&&G.pos.side!==G.me)aiTurn();else requestEval()}
+/* ===== 新手鼓勵：嬰兒、幼年、青年鳩特對局時，輪到玩家且有「連續王手」的詰み就從玩家這側冒出對話框，只說幾步殺，不說怎麼走 ===== */
+let senseTok=0,senseKey='',senseN=0,senseT=0;
+function bubbleEl(){let b=$('mateBubble');if(!b){b=document.createElement('div');b.id='mateBubble';b.className='mate-bubble';b.setAttribute('role','status');b.hidden=true;$('row0').appendChild(b)}return b}
+function hideBubble(){clearTimeout(senseT);const b=$('mateBubble');if(!b||b.hidden)return;b.classList.add('out');senseT=setTimeout(()=>{b.hidden=true;b.classList.remove('out')},300)}
+function showBubble(n){const b=bubbleEl();clearTimeout(senseT);b.classList.remove('out');b.innerHTML=`看來我可以 <b>${n}</b> 步殺……`;b.hidden=false;b.style.animation='none';void b.offsetWidth;b.style.animation='';senseT=setTimeout(hideBubble,6500)}
+function mateSense(){senseTok++;senseN=0;hideBubble();const g=G;if(!g||g.mode!=='game'||g.pvp||g.over||g.diff>2||g.pos.side!==g.me)return;const tok=senseTok,k=ENG.key(g.pos);
+ askEngine(g.pos,{scan:5,time:900}).then(r=>{if(tok!==senseTok||G!==g||g.over||ENG.key(g.pos)!==k||!r||!r.mate)return;senseKey=k;senseN=r.mate;setTimeout(()=>{if(tok===senseTok&&G===g&&!g.over&&ENG.key(g.pos)===k)showBubble(r.mate)},250)})}
+window.__sgTest={get G(){return G},get OPT(){return OPT},ENG,newGame,render,afterTurnStart};
+function afterTurnStart(){if(!G||G.over||G.mode!=='game')return;mateSense();if(!G.pvp&&G.pos.side!==G.me)aiTurn();else requestEval()}
 /* ===== 形勢判斷與提示 ===== */
 function requestEval(){if(!G||G.mode!=='game'||G.over)return;const g=G,key=ENG.key(G.pos),side=G.pos.side;
  askEngine(G.pos,{diff:4,time:650}).then(r=>{if(G!==g||G.over||ENG.key(G.pos)!==key)return;
@@ -617,7 +639,7 @@ function layout(){
  const r=document.documentElement.style;r.setProperty('--sq',sq.toFixed(1)+'px');r.setProperty('--n',W);
 }
 function snap(){const m=new Map();document.querySelectorAll('#stage .pc[data-pid]').forEach(e=>m.set(e.dataset.pid,e.getBoundingClientRect()));return m}
-function render(){if(!G)return;const prev=snap();draw();if(RM)return;
+function render(){if(!G)return;if(senseN&&(G.mode!=='game'||G.over||ENG.key(G.pos)!==senseKey)){senseN=0;senseTok++;hideBubble()}const prev=snap();draw();if(RM)return;
  document.querySelectorAll('#stage .pc[data-pid]').forEach(e=>{const p=prev.get(e.dataset.pid);if(!p)return;const r=e.getBoundingClientRect(),dx=p.left-r.left,dy=p.top-r.top;if(Math.abs(dx)+Math.abs(dy)<2)return;
   e.animate([{transform:`translate(${dx}px,${dy}px) scale(${(p.width/r.width).toFixed(3)})`},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.7,.3,1)'})})}
 function targets(){const t=new Set();if(SEL===null)return t;for(const m of G.legal){if(typeof SEL==='string'){if((m>>15)===+SEL.slice(1))t.add((m>>7)&127)}else if(!(m>>15)&&(m&127)===SEL)t.add((m>>7)&127)}return t}
@@ -1008,6 +1030,7 @@ addEventListener('resize',()=>{layout()});
 document.addEventListener('visibilitychange',()=>{document.hidden?BGM.stop():(G&&BGM.start())});
 document.addEventListener('click',e=>{
  ac();if(G)BGM.start();
+ if(senseN&&e.target.closest('#row0 .who')){showBubble(senseN);return}
  if(e.target.id==='modal'&&$('modal').dataset.kind==='menu'&&canResume())return closeModal();
  const a=e.target.closest('[data-act]');if(a)return act(a.dataset.act,a);
  if($('modal').contains(e.target)&&!$('modal').hidden)return;

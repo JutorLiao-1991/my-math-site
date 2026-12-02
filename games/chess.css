@@ -400,3 +400,13 @@ main{display:flex;min-height:0;flex:1}
 @keyframes promoBeam{0%{transform:scaleY(0) scaleX(1.1);opacity:1}22%{transform:scaleY(1) scaleX(1);opacity:1}100%{transform:scaleY(1.08) scaleX(.35);opacity:0}}
 .promo-spark{position:absolute;width:.9%;aspect-ratio:1;border-radius:50%;translate:-50% -50%;z-index:13;background:#fff3c4;box-shadow:0 0 5px #ffd77a,0 0 10px #ffb43a;animation:promoSpark 1s ease-out both}
 @keyframes promoSpark{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
+
+/* 新手鼓勵對話框：從玩家這側長出來 */
+#self{position:relative}
+.mate-bubble{position:absolute;left:2px;bottom:calc(100% + 12px);z-index:40;pointer-events:none;padding:10px 16px;border-radius:18px;background:linear-gradient(180deg,#fffaf0,#efe3cc);color:#2b2014;font:700 16px/1.35 var(--serif);letter-spacing:.04em;white-space:nowrap;box-shadow:0 10px 24px #000b,0 0 0 1.5px #d6b46a,inset 0 1px 0 #fff;transform-origin:24px calc(100% + 12px);animation:bubbleGrow .5s cubic-bezier(.2,1.5,.4,1) both}
+.mate-bubble b{font-size:20px;color:#a8281c;margin:0 2px}
+.mate-bubble:after{content:"";position:absolute;left:18px;top:calc(100% - 1px);border:10px solid transparent;border-top-color:#efe3cc;border-bottom:0;filter:drop-shadow(0 1.5px 0 #d6b46a)}
+.mate-bubble.out{animation:bubbleShrink .3s ease-in both}
+@keyframes bubbleGrow{0%{transform:scale(.1) translateY(14px);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes bubbleShrink{to{transform:scale(.1) translateY(14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}

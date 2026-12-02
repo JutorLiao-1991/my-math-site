@@ -212,7 +212,7 @@
     const tv=best>MATE-1000?best+ply:best<-MATE+1000?best-ply:best;ctx.tt.set(p.h1,{h2:p.h2,d,v:tv,m:bm,f:best<=old?2:best>=beta?1:0});return best}
 
   const TIMES=[80,200,600,1600,4200],DEPTHS=[1,2,4,7,30],NOISE=[160,70,18,0,0],BLUNDER=[.25,.08,0,0,0];
-  function think(pos,opt={}){const p=clone(pos),level=opt.level??2,root=legal(p);if(!root.length)return {m:0,score:inCheck(p)?-MATE:0,depth:0,nodes:0};
+  function think(pos,opt={}){if(opt.scan)return {mate:mateScan(clone(pos),opt.scan,opt.time||1500)};const p=clone(pos),level=opt.level??2,root=legal(p);if(!root.length)return {m:0,score:inCheck(p)?-MATE:0,depth:0,nodes:0};
     if(root.length===1&&!opt.analyze)return {m:root[0],score:evaluate(p),depth:0,nodes:0};
     if(Math.random()<(BLUNDER[level]||0))return {m:root[Math.random()*root.length|0],score:0,depth:0,nodes:0};
     if(opt.book&&opt.book.length){const bk=opt.book.map(u=>parseUci(p,u)).filter(Boolean);if(bk.length)return {m:bk[Math.random()*bk.length|0],score:0,depth:0,nodes:0,book:true}}
@@ -232,6 +232,12 @@
     for(const m of legal(p)){const u=make(p,m);let yes=false;const chk=inCheck(p);
       if(chk||!checksOnly){const rs=legal(p);if(!rs.length)yes=chk;else if(plies>=3){yes=rs.every(r=>{const z=make(p,r),k=p.h1+':'+p.h2+':'+(plies-2);let a=memo.get(k);if(a===undefined){a=mateMoves(p,plies-2,memo,checksOnly).length>0;memo.set(k,a)}unmake(p,r,z);return a})}}
       unmake(p,m,u);if(yes)out.push(m)}void s;return out}
+  /* 連將殺掃描（新手鼓勵用）：攻方每一步都要 Check，回傳最短的 1／3／5 步殺，沒有就回傳 0；超過時間就放棄 */
+  function mateScan(p,maxPlies=5,ms=1500){const dl=now()+ms,memo=new Map();let n=0;
+    const can=plies=>{if((++n&255)===0&&now()>dl)throw 0;
+      for(const m of legal(p)){const u=make(p,m);let yes=false;if(inCheck(p)){const rs=legal(p);yes=!rs.length||(plies>=3&&rs.every(r=>{const z=make(p,r),k=p.h1+':'+p.h2+':'+(plies-2);let a=memo.get(k);if(a===undefined){a=can(plies-2);memo.set(k,a)}unmake(p,r,z);return a}))}
+        unmake(p,m,u);if(yes)return true}return false};
+    try{for(const k of [1,3,5])if(k<=maxPlies&&can(k))return k}catch(e){}return 0}
   function escape(p,plies){const ms=legal(p);for(const m of ms){const u=make(p,m),safe=plies<1||!mateMoves(p,plies).length;unmake(p,m,u);if(safe)return m}return ms[0]||0}
 
   /* ---------- 開局庫（大師鳩特用）：常見主流變化，雙方都可依此應對 ---------- */

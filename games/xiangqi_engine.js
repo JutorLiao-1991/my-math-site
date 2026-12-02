@@ -93,7 +93,7 @@
     for(const m of ordered(p,ms,tt?.m,ctx,ply)){const nh=nextHash(p,m,h),u=make(p,m),v=-search(p,d-1,-beta,-alpha,ctx,ply+1,nh);unmake(p,m,u);if(ctx.stop){ctx.path.delete(h);return 0}
       if(v>best){best=v;bm=m}alpha=Math.max(alpha,v);if(alpha>=beta){if(!u.cap){ctx.killers[ply]=m;ctx.hist[m]=(ctx.hist[m]||0)+d*d}break}}
     ctx.path.delete(h);if(ctx.tt.size>100000)ctx.tt.clear();ctx.tt.set(h,{d,v:ttScore(best,ply),m:bm,flag:best<=old?2:best>=beta?1:0});return best}
-  function think(pos,opt={}){const p=clone(pos),root=legal(p),level=opt.level??2;if(!root.length)return {m:0,score:-MATE,depth:0,nodes:0};
+  function think(pos,opt={}){if(opt.scan)return {mate:mateScan(clone(pos),opt.scan,opt.time||1500)};const p=clone(pos),root=legal(p),level=opt.level??2;if(!root.length)return {m:0,score:-MATE,depth:0,nodes:0};
     const slip=[.22,1/12,0,0,0][level]||0;if(slip&&Math.random()<slip)return {m:root[Math.random()*root.length|0],score:0,depth:0,nodes:0};
     if(level===4&&opt.book?.length){const book=opt.book.filter(m=>root.includes(m));if(book.length)return {m:book[Math.random()*book.length|0],score:0,depth:0,nodes:0,book:true}}
     const times=[100,220,650,1500,4500],depths=[1,2,3,5,10],ctx={nodes:0,deadline:performance.now()+(opt.time||times[level]),stop:false,tt:new Map(),killers:[],hist:{},path:new Set()};
@@ -108,6 +108,12 @@
   function mateMoves(p,plies,memo=new Map()){const out=[];for(const m of legal(p)){const u=make(p,m);let yes=false;
       if(inCheck(p)){const replies=legal(p);yes=replies.length===0;if(!yes&&plies>=3)yes=replies.every(r=>{const z=make(p,r),k=key(p)+':'+(plies-2);let a=memo.get(k);if(a===undefined){a=mateMoves(p,plies-2,memo).length>0;memo.set(k,a)}unmake(p,r,z);return a})}
       unmake(p,m,u);if(yes)out.push(m)}return out}
+  /* 連將殺掃描（新手鼓勵用）：攻方每一步都要 Check，回傳最短的 1／3／5 步殺，沒有就回傳 0；超過時間就放棄 */
+  function mateScan(p,maxPlies=5,ms=1500){const dl=performance.now()+ms,memo=new Map();let n=0;
+    const can=plies=>{if((++n&255)===0&&performance.now()>dl)throw 0;
+      for(const m of legal(p)){const u=make(p,m);let yes=false;if(inCheck(p)){const rs=legal(p);yes=!rs.length||(plies>=3&&rs.every(r=>{const z=make(p,r),k=key(p)+':'+(plies-2);let a=memo.get(k);if(a===undefined){a=can(plies-2);memo.set(k,a)}unmake(p,r,z);return a}))}
+        unmake(p,m,u);if(yes)return true}return false};
+    try{for(const k of [1,3,5])if(k<=maxPlies&&can(k))return k}catch(e){}return 0}
   function escape(p,plies){const ms=legal(p);for(const m of ms){const u=make(p,m),safe=plies<1||!mateMoves(p,plies).length;unmake(p,m,u);if(safe)return m}return ms[0]||0}
   const api={K,A,E,H,R,C,P,VALUE,INF,MATE,start,clone,key,king,attacked,inCheck,pseudo,legal,make,unmake,perft,move,from,to,names,notation,status,evaluate,think,mateMoves,escape,palace,ownHalf};
   root.Xiangqi=api;if(typeof module!=='undefined')module.exports=api;

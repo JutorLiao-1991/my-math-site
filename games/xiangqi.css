@@ -312,3 +312,13 @@ main{display:flex;min-height:0;flex:1}
 .pz-sec summary b{flex:1}.pz-sec summary span{font:600 14px/1 -apple-system,sans-serif;color:var(--mut);letter-spacing:0}
 .pz-sec .progress-line{margin:0 0 10px}.pz-sec .tgrid{padding-bottom:12px}
 .credit{font-size:12.5px!important}
+
+/* 新手鼓勵對話框：從玩家這側長出來 */
+#self{position:relative}
+.mate-bubble{position:absolute;left:2px;bottom:calc(100% + 12px);z-index:40;pointer-events:none;padding:10px 16px;border-radius:18px;background:linear-gradient(180deg,#fffaf0,#efe3cc);color:#2b2014;font:700 16px/1.35 var(--serif);letter-spacing:.04em;white-space:nowrap;box-shadow:0 10px 24px #000b,0 0 0 1.5px #e0b25a,inset 0 1px 0 #fff;transform-origin:24px calc(100% + 12px);animation:bubbleGrow .5s cubic-bezier(.2,1.5,.4,1) both}
+.mate-bubble b{font-size:20px;color:#a8281c;margin:0 2px}
+.mate-bubble:after{content:"";position:absolute;left:18px;top:calc(100% - 1px);border:10px solid transparent;border-top-color:#efe3cc;border-bottom:0;filter:drop-shadow(0 1.5px 0 #e0b25a)}
+.mate-bubble.out{animation:bubbleShrink .3s ease-in both}
+@keyframes bubbleGrow{0%{transform:scale(.1) translateY(14px);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes bubbleShrink{to{transform:scale(.1) translateY(14px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}
