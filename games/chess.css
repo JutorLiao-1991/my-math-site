@@ -388,3 +388,15 @@ main{display:flex;min-height:0;flex:1}
 .title{flex:0 1 auto;min-width:0}.title b{overflow:hidden;text-overflow:clip}
 @media(max-width:400px){.title b{font-size:14.5px;letter-spacing:0}}
 @media(max-width:370px){.title b{font-size:14px}.icon-btn{padding:6px 5px}}
+/* 升變發光 */
+.flyer.charging .pc{animation:promoCharge var(--ch,300ms) ease-in both}
+@keyframes promoCharge{from{filter:drop-shadow(0 0 0 #ffd77a00)}to{filter:brightness(2.4) saturate(.7) drop-shadow(0 0 3px #fff6d6) drop-shadow(0 0 12px #ffd77a) drop-shadow(0 0 22px #ffb43a)}}
+.promo-glow .pc{animation:promoGlow 1.5s ease-out both}
+@keyframes promoGlow{0%{filter:brightness(2.8) saturate(.6) drop-shadow(0 0 3px #fff) drop-shadow(0 0 12px #ffd77a) drop-shadow(0 0 26px #ffb43a);transform:scale(1.16);opacity:1}
+  22%{filter:brightness(1.5) drop-shadow(0 0 2px #fff6d6) drop-shadow(0 0 8px #ffd77a) drop-shadow(0 0 16px #ffb43a88);transform:scale(1.03)}
+  42%{filter:brightness(2.1) drop-shadow(0 0 3px #fff6d6) drop-shadow(0 0 12px #ffd77a) drop-shadow(0 0 22px #ffb43a);transform:scale(1.08);opacity:1}
+  100%{filter:brightness(1) drop-shadow(0 0 0 #ffd77a00);transform:scale(1);opacity:0}}
+.promo-beam{position:absolute;width:8%;height:34%;translate:-50% -92%;transform-origin:50% 100%;z-index:11;border-radius:50% 50% 30% 30%/18% 18% 10% 10%;background:linear-gradient(to top,#fff8e0f0,#ffd77aa0 38%,#ffd77a00);filter:blur(1.5px);mix-blend-mode:screen;animation:promoBeam 1.4s ease-out both}
+@keyframes promoBeam{0%{transform:scaleY(0) scaleX(1.1);opacity:1}22%{transform:scaleY(1) scaleX(1);opacity:1}100%{transform:scaleY(1.08) scaleX(.35);opacity:0}}
+.promo-spark{position:absolute;width:.9%;aspect-ratio:1;border-radius:50%;translate:-50% -50%;z-index:13;background:#fff3c4;box-shadow:0 0 5px #ffd77a,0 0 10px #ffb43a;animation:promoSpark 1s ease-out both}
+@keyframes promoSpark{0%{opacity:0;transform:translate(0,0) scale(.6)}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)}}
