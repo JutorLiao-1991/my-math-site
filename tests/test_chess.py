@@ -30,6 +30,14 @@ class ChessTests(unittest.TestCase):
         for word in ["Pawn", "Checkmate", "Stalemate", "En passant", "Castling"]:
             self.assertIn(f"['{word}',", script)
         self.assertTrue((ROOT / "games/chess_pieces_LICENSE.txt").is_file())
+        view3d = (ROOT / "games/chess3d.js").read_text()
+        self.assertIn("./vendor/three/three.module.js", view3d)
+        self.assertIn("export function create", view3d)
+        for name in ["three.module.js", "three.core.js", "RoomEnvironment.js", "LICENSE"]:
+            self.assertTrue((ROOT / "games/vendor/three" / name).is_file(), name)
+        self.assertIn("from './three.module.js'", (ROOT / "games/vendor/three/RoomEnvironment.js").read_text())
+        self.assertIn("import('./chess3d.js')", script)
+        self.assertIn('data-act="dim"', page)
         organ = ROOT / "games/audio/chess/organ"
         for note in ["D2", "A2", "Gb4", "Db5", "B5", "D6"]:
             self.assertTrue((organ / f"{note}.mp3").is_file(), note)
