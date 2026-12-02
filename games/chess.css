@@ -327,7 +327,7 @@ main{display:flex;min-height:0;flex:1}
 #boardWrap.is3d #board{pointer-events:none;box-shadow:none;z-index:2;aspect-ratio:1.28}#boardWrap.is3d #board:after{display:none}
 #boardWrap.is3d #boardArt{display:none}#boardWrap.is3d #squares{opacity:0;pointer-events:none}
 #boardWrap.is3d #promo{pointer-events:auto}
-@media(max-width:430px){header{gap:3px;padding:7px 8px}.title b{font-size:17px;letter-spacing:.03em}.icon-btn{padding:6px 7px}.dim-btn .dimtxt{font-size:12px}}
+@media(max-width:460px){header{gap:3px;padding:7px 8px}.title b{font-size:17px;letter-spacing:.03em}.icon-btn{padding:6px 7px}.dim-btn .dimtxt{font-size:12px}}
 .icon-btn[aria-pressed=true]:hover:not(:disabled){border-color:#d6b46a77;color:var(--gold2)}
 #boardWrap.is3d.top #board{aspect-ratio:1.02}
 .camrow{width:var(--board);max-width:100%;display:flex;justify-content:flex-end;flex-shrink:0;margin:-2px 0 -2px}
@@ -383,3 +383,8 @@ main{display:flex;min-height:0;flex:1}
 .mate-tags{display:flex;flex-wrap:wrap;gap:6px}.mate-tags span{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid #c99f4f88;color:var(--gold2);background:#c99f4f14}
 .mode b.lt{font-family:var(--latin);font-size:17px;letter-spacing:0;word-break:keep-all;overflow-wrap:normal}
 @media(max-width:400px){.mode b.lt{font-size:17px;hyphens:manual}}
+/* 大理石牌匾：固定定位時寬度跟著字走，避免 iPhone 大螢幕字超出底圖 */
+#banner.latin{width:max-content;max-width:94vw;font-size:clamp(36px,9vw,80px)}
+.title{flex:0 1 auto;min-width:0}.title b{overflow:hidden;text-overflow:clip}
+@media(max-width:400px){.title b{font-size:14.5px;letter-spacing:0}}
+@media(max-width:370px){.title b{font-size:14px}.icon-btn{padding:6px 5px}}
