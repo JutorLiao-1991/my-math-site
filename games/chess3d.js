@@ -49,10 +49,12 @@ function dove(mat){const g=new THREE.Group(),sp=(r,sx,sy,sz,x,y,z,rx=0,rz=0)=>{c
   const eyeM=new THREE.MeshStandardMaterial({color:0x1a1410,roughness:.4});for(const z of [.04,-.04]){const e=new THREE.Mesh(new THREE.SphereGeometry(.009,8,6),eyeM);e.position.set(.125,.145,z);g.add(e)}
   return g}
 
+/* 時鐘（測試時可用 window.__CHESS3D_SLOW 放慢動畫檢查畫面） */
+const clk=()=>performance.now()/((typeof window!=='undefined'&&window.__CHESS3D_SLOW)||1);
 export function create(host,opts={}){
   const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,opts.lowPower?1.25:2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.localClippingEnabled=true;
   const canvas=renderer.domElement;canvas.className='board3d';canvas.setAttribute('aria-hidden','true');host.appendChild(canvas);
   const scene=new THREE.Scene(),pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.45;
   const camera=new THREE.PerspectiveCamera(30,1,.1,100);
@@ -107,32 +109,59 @@ export function create(host,opts={}){
     for(const [q,kind] of s.targets||[]){if(kind==='c')at(flat(ringG,0xd8402f,.95),q,.006);else at(flat(dotG,0x2a9c80,.92),q,.006)}
     if(s.checked>=0){const m=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,opacity:.9}));m.rotation.x=-Math.PI/2;m.renderOrder=3;at(m,s.checked,.008)}
     if(s.goal)for(const q of s.goal)at(flat(goalG,0x3fbf9a,.95),q,.007);
+    if(s.fallen>=0){if(!fall||fall.sq!==s.fallen)fall={sq:s.fallen,t0:clk()+(s.fallDelay||0)};fall.mesh=pieces.children.find(g=>g.userData.sq===s.fallen)||null;
+      if(fall.mesh){const white=b[s.fallen]>0,yk=(white?0:Math.PI)+(white?.85:-.85);fall.mesh.rotation.y=yk;fall.mesh.userData.dir={x:Math.sin(yk),z:Math.cos(yk)};applyFall(clk())}}else fall=null;
+    if(s.cam)setCam(s.cam,true);
     if(s.view!==view)setView(s.view,!!s.animateView);dirty=true;kick()}
 
-  /* 相機：從自己這一側斜看，翻轉時繞棋盤轉半圈 */
-  const CAM={h:14.6,r:11.4,ty:-.7,tz:.62};
-  let fitK=1;
-  function placeCam(){const k=fitK;camera.position.set(Math.sin(yaw)*CAM.r*k,CAM.h*k,Math.cos(yaw)*CAM.r*k);camera.lookAt(Math.sin(yaw)*CAM.tz,CAM.ty,Math.cos(yaw)*CAM.tz)}
-  /* 依畫面比例調整相機距離，讓整張棋盤剛好塞滿畫布 */
-  function fit(){const save=yaw;yaw=0;const v=new THREE.Vector3();for(let i=0;i<6;i++){placeCam();camera.updateMatrixWorld();let mx=0,my=0;
+  /* 相機：「斜視」從自己這一側斜看；「俯瞰」幾乎從正上方往下看，不怕前排擋住。翻轉時繞棋盤轉半圈 */
+  const CAMS={oblique:{h:14.6,r:11.4,ty:-.7,tz:.62},top:{h:18,r:3.3,ty:-.15,tz:.18}},fitK={oblique:1,top:1};
+  let camName=opts.cam==='top'?'top':'oblique',camMix=null;
+  function camParams(){const b={...CAMS[camName],k:fitK[camName]};if(!camMix)return b;const a={...CAMS[camMix.from],k:fitK[camMix.from]},t=camMix.e;const o={};for(const key in b)o[key]=a[key]+(b[key]-a[key])*t;return o}
+  function placeCam(){const c=camParams();camera.position.set(Math.sin(yaw)*c.r*c.k,c.h*c.k,Math.cos(yaw)*c.r*c.k);camera.lookAt(Math.sin(yaw)*c.tz,c.ty,Math.cos(yaw)*c.tz)}
+  /* 依畫面比例調整相機距離，讓整張棋盤剛好塞滿畫布（兩種視角各算一次） */
+  function fit(){const saveY=yaw,saveN=camName,saveM=camMix,v=new THREE.Vector3();yaw=0;camMix=null;
+    for(const name of Object.keys(CAMS)){camName=name;for(let i=0;i<6;i++){placeCam();camera.updateMatrixWorld();let mx=0,my=0;
       for(const [x,y,z] of [[-4.6,0,-4.6],[4.6,0,-4.6],[-4.75,-.48,4.75],[4.75,-.48,4.75],[0,1.45,-3.5]]){v.set(x,y,z).project(camera);mx=Math.max(mx,Math.abs(v.x));my=Math.max(my,Math.abs(v.y))}
-      fitK*=Math.max(mx/.97,my/.95)}yaw=save}
-  function setView(v,animate){view=v;const target=v===1?0:Math.PI;if(!animate){yaw=target;camAnim=null;dirty=true;return}camAnim={from:yaw,to:yaw+Math.PI,t0:performance.now(),dur:800};kick()}
+      fitK[name]*=Math.max(mx/.97,my/.95)}}
+    yaw=saveY;camName=saveN;camMix=saveM}
+  function setCam(name,animate=true){name=name==='top'?'top':'oblique';if(name===camName)return;camMix=animate?{from:camName,t0:clk(),dur:700,e:0}:null;camName=name;dirty=true;kick()}
+  function setView(v,animate){view=v;const target=v===1?0:Math.PI;if(!animate){yaw=target;camAnim=null;dirty=true;return}camAnim={from:yaw,to:yaw+Math.PI,t0:clk(),dur:800};kick()}
 
   /* 走子動畫：拿起→移動（騎士高高跳起）→落下；吃子時被吃的棋子沉下淡出；入堡時城堡滑過去 */
   function tmpMesh(v,sq){const g=pieceMesh(v);g.position.set(wx(sq),0,wz(sq));if(Math.abs(v)===N)faceKnight(g,sq,v>0);temps.add(g);return g}
   function fadeable(g){g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true}})}
-  function animate(info,plan){const now=performance.now(),{lift,travel,hover,drop,castle}=plan,main=lift+travel+hover+drop,cap=!!info.cap,jump=Math.abs(info.v)===N;
+  function animate(info,plan){const now=clk(),{lift,travel,hover,drop,castle}=plan,main=lift+travel+hover+drop,cap=!!info.cap,jump=Math.abs(info.v)===N;
     const mover=tmpMesh(info.promo?(info.mover*P):info.v,info.f),L=cap?.5:.32,H=jump?1.25:0,fx=wx(info.f),fz=wz(info.f),tx=wx(info.t),tz=wz(info.t);
     anims.push({t0:now,dur:main,step(p){const t=p*main;let x=fx,z=fz,y;
       if(t<lift)y=L*easeOut(t/lift);else if(t<lift+travel){const u=(t-lift)/travel,e=ease(u);x=fx+(tx-fx)*e;z=fz+(tz-fz)*e;y=L+H*Math.sin(Math.PI*u)}
       else if(t<lift+travel+hover){x=tx;z=tz;y=L+(L*.25)*easeOut((t-lift-travel)/hover)}else{x=tx;z=tz;const u=(t-lift-travel-hover)/drop;y=(cap?L*1.25:L)*(1-easeIn(u))}
       mover.position.set(x,y,z)},end(){temps.remove(mover)}});
-    if(cap){const cm=tmpMesh(info.cap,info.capSq),sliceAt=lift+travel+60;fadeable(cm);
-      anims.push({t0:now+sliceAt,dur:520,step(p){cm.position.y=-.35*easeIn(p);cm.scale.setScalar(1-.25*p);cm.traverse(o=>{if(o.isMesh)o.material.opacity=1-p})},end(){temps.remove(cm)}})}
+    if(cap){const cm=tmpMesh(info.cap,info.capSq),sliceAt=lift+travel+60;
+      anims.push({t0:now+sliceAt-90,dur:90,step(p){cm.scale.set(1+.04*p,1-.06*p,1+.04*p)},end(){temps.remove(cm);slice(info.cap,info.capSq,info.mover)}})}
     if(info.castle){const rm=tmpMesh(info.castle.rv,info.castle.rf),a=wx(info.castle.rf),bx=wx(info.castle.rt),z=wz(info.castle.rf);
       anims.push({t0:now+main-120,dur:castle+120,step(p){const e=ease(p);rm.position.set(a+(bx-a)*e,.16*Math.sin(Math.PI*p),z)},end(){temps.remove(rm)}})}
     kick()}
+
+  /* 吃子切割：一道斜向刀光，裁切平面把被吃的棋子切成兩半，沿刀痕兩側滑開、下墜、淡出，迸出金色火花 */
+  const streakTex=(()=>{const c=document.createElement('canvas');c.width=256;c.height=32;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,256,0);g.addColorStop(0,'rgba(255,240,200,0)');g.addColorStop(.3,'rgba(255,255,255,.95)');g.addColorStop(.5,'rgba(255,255,255,1)');g.addColorStop(.7,'rgba(255,255,255,.95)');g.addColorStop(1,'rgba(255,240,200,0)');
+    x.fillStyle=g;x.fillRect(0,12,256,8);const v=x.createLinearGradient(0,0,0,32);v.addColorStop(0,'rgba(255,215,140,0)');v.addColorStop(.5,'rgba(255,215,140,.5)');v.addColorStop(1,'rgba(255,215,140,0)');x.globalCompositeOperation='lighter';x.fillStyle=v;x.fillRect(40,0,176,32);return new THREE.CanvasTexture(c)})();
+  function slice(v,sq,mover){const now=clk(),sg0=mover>0?1:-1,c0=new THREE.Vector3(wx(sq),.5,wz(sq)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw)),n=right.clone().multiplyScalar(Math.SQRT1_2).add(new THREE.Vector3(0,Math.SQRT1_2*sg0,0)).normalize();
+    for(const side of [1,-1]){const g=pieceMesh(v),pl=new THREE.Plane();g.position.set(wx(sq),0,wz(sq));if(Math.abs(v)===N)faceKnight(g,sq,v>0);
+      g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();Object.assign(o.material,{transparent:true,clippingPlanes:[pl],clipShadows:true,side:THREE.DoubleSide})}});temps.add(g);
+      const nn=n.clone().multiplyScalar(side),base=g.position.clone(),off=new THREE.Vector3();
+      const apply=p=>{off.copy(nn).multiplyScalar(.85*easeOut(p));off.y-=.3*p*p;g.position.copy(base).add(off);pl.setFromNormalAndCoplanarPoint(nn,c0.clone().add(off));const op=p<.5?1:1-(p-.5)/.5;g.traverse(o=>{if(o.isMesh)o.material.opacity=op})};apply(0);
+      anims.push({t0:now,dur:820,step:apply,end(){temps.remove(g)}})}
+    const sm=new THREE.SpriteMaterial({map:streakTex,transparent:true,depthTest:false,blending:THREE.AdditiveBlending,rotation:-sg0*Math.PI/4}),sp=new THREE.Sprite(sm);sp.position.copy(c0);sp.renderOrder=20;temps.add(sp);
+    anims.push({t0:now-40,dur:460,step(p){const grow=Math.min(1,p/.3);sp.scale.set(2.3*easeOut(grow),.2*(1-.6*p),1);sm.opacity=p<.4?1:1-(p-.4)/.6},end(){temps.remove(sp)}});
+    const cnt=28,pos=new Float32Array(cnt*3),vel=[];for(let i=0;i<cnt;i++){pos.set([c0.x,c0.y,c0.z],i*3);const a=Math.random()*Math.PI*2,u=Math.random()*.9+.2,sp2=1.6+Math.random()*2.2;vel.push(new THREE.Vector3(Math.cos(a)*sp2*.8,u*sp2,Math.sin(a)*sp2*.8))}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xffd27a,size:.07,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pts=new THREE.Points(geo,pm);temps.add(pts);
+    anims.push({t0:now,dur:650,step(p){const t=p*.65,a=geo.attributes.position;for(let i=0;i<cnt;i++){const w=vel[i];a.setXYZ(i,c0.x+w.x*t,c0.y+w.y*t-4.5*t*t,c0.z+w.z*t)}a.needsUpdate=true;pm.opacity=1-p},end(){temps.remove(pts);geo.dispose()}});kick()}
+
+  /* Checkmate：被將死的國王以底邊為軸往自己陣地倒下，彈一下後躺平 */
+  let fall=null;
+  function applyFall(now){if(!fall||!fall.mesh)return false;const p=Math.min(1,Math.max(0,(now-fall.t0)/950)),e=p<.72?Math.pow(p/.72,2):1-.07*Math.sin((p-.72)/.28*Math.PI),th=1.42*e,r=.38,g=fall.mesh,d=g.userData.dir;
+    g.rotation.order='YXZ';g.rotation.x=th;g.position.set(wx(fall.sq)+d.x*r*(1-Math.cos(th)),r*Math.sin(th)*.92,wz(fall.sq)+d.z*r*(1-Math.cos(th)));return p<1}
 
   /* 點擊：先找棋子，再找棋格 */
   const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),hit=new THREE.Vector3();let down=null;
@@ -149,7 +178,9 @@ export function create(host,opts={}){
     /* 直立畫面視角放寬，讓整個棋盤都看得到 */
     camera.fov=30;camera.updateProjectionMatrix();fit();dirty=true;kick()}
   const ro=new ResizeObserver(resize);ro.observe(host);
-  function frame(now){raf=0;let busy=false;
+  function frame(){const now=clk();raf=0;let busy=false;
+    if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
+    if(fall&&applyFall(now))busy=true;
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=view===1?0:Math.PI;camAnim=null}busy=true}
     for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);a.step(p);if(p>=1){a.end();anims.splice(anims.indexOf(a),1)}else busy=true}
     placeCam();renderer.render(scene,camera);dirty=false;
@@ -162,5 +193,5 @@ export function create(host,opts={}){
   resize();
   /* 棋格中心在畫面上的位置（測試與定位用） */
   function screenOf(sq){placeCam();camera.updateMatrixWorld();const v=new THREE.Vector3(wx(sq),0,wz(sq)).project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height}}
-  return {update,animate,setView,perfTest,destroy,canvas,resize,screenOf}
+  return {update,animate,setView,setCam,perfTest,destroy,canvas,resize,screenOf}
 }

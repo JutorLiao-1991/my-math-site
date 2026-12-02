@@ -13,7 +13,7 @@
   const jobs=new Set(),RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fmt=ms=>{const sec=Math.floor(ms/1000);return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')};
   const PT=[0,1,3,3,5,9,0];
-  function savePrefs(){LS.set('cs_prefs',{level:OPT.level,side:OPT.side,hc:OPT.hc,autoFlip:OPT.autoFlip,dim:OPT.dim,muted,guides,names,music:musicWanted})}
+  function savePrefs(){LS.set('cs_prefs',{level:OPT.level,side:OPT.side,hc:OPT.hc,autoFlip:OPT.autoFlip,dim:OPT.dim,cam:OPT.cam,muted,guides,names,music:musicWanted})}
   function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
   /* 大理石牌匾裝飾：左下倚著一支權杖、右上角掛著十字架項鏈 */
   let decoId=0;
@@ -139,8 +139,8 @@
   /* ---------- 繪製 ---------- */
   function renderEval(){const v=G?.eval??0,mateish=Math.abs(v)>C.MATE-1000,percent=mateish?(v>0?96:4):100/(1+Math.exp(-v/420));$('evalFill').style.width=percent+'%';
     const a=Math.abs(v),side=v>0?'白方':'黑方';$('evalText').textContent=a<60?'均勢':mateish?side+'可 Checkmate':a<250?side+'稍優':a<650?side+'優勢':side+'勝勢';$('evaluation').hidden=G?.mode!=='game'}
-  function boardSize(){const de=document.documentElement,w=Math.min(innerWidth,de.clientWidth||innerWidth),land=w>760&&w>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(innerHeight<=650?30:56);
-    const ar=is3d?1.28:1;let b=land?Math.min((innerHeight-head-extra)*.94*ar,w-400,is3d?820:680):Math.min(w-24,is3d?640:560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
+  function boardSize(){const de=document.documentElement,w=Math.min(innerWidth,de.clientWidth||innerWidth),land=w>760&&w>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(document.querySelector('.camrow')?.getBoundingClientRect().height||0)+(innerHeight<=650?30:56);
+    const ar=is3d?(OPT.cam==='top'?1.02:1.28):1;let b=land?Math.min((innerHeight-head-extra)*.94*ar,w-400,is3d?820:680):Math.min(w-24,is3d?640:560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
   const guideTexts={1:'士兵：往前走一格；還沒動過時可以一次走兩格。吃子要斜前方一格。走到對方底線要 Promotion（升變）成皇后、城堡、主教或騎士。對方士兵剛走兩格停在你旁邊時，可以 En passant（吃過路兵）。',2:'騎士：走「L」形，直兩格再橫一格（或橫兩格再直一格），是唯一能跳過其他棋子的棋子。',3:'主教：斜著走，格數不限，中間不能跳過棋子。主教永遠停在同一種顏色的格子上。',4:'城堡：直走或橫走，格數不限，中間不能跳過棋子。國王和城堡都還沒動過時，可以 Castling（入堡）。',5:'皇后：直、橫、斜八個方向都能走，格數不限，是最強的棋子。',6:'國王：往任何方向走一格，不能走到會被吃的格子。Castling（入堡）：國王往城堡方向走兩格，城堡跳到國王另一邊；國王正被 Check、經過或落在被攻擊的格子時不能 Castling。'};
   function render(){if(!G)return;const p=G.p,ms=C.legal(p),selMoves=selected>=0?ms.filter(m=>C.from(m)===selected):[],targets=new Map();for(const m of selMoves)targets.set(C.to(m),m);
     const checked=C.inCheck(p)?C.king(p,p.side):-1,lastM=G.moves.at(-1)?.m,can=canPlay(),hint=G.tip,hold=new Set(G.anim?.hold||[]);
@@ -149,8 +149,8 @@
       const label=c?(c>0?'白方':'黑方')+C.names(c):'空格';
       html+=`<button class="${cls.join(' ')}" data-sq="${sq}" style="left:${cl*12.5}%;top:${r*12.5}%" aria-label="${C.sqName(sq)}，${label}"${!can?' aria-disabled="true"':''}>${cl===0?`<em class="rk">${8-C.row(sq)}</em>`:''}${r===7?`<em class="fl">${'abcdefgh'[C.col(sq)]}</em>`:''}${c?pieceHTML(c,hold.has(sq)?' hold':''):''}</button>`}
     $('squares').innerHTML=html;$('board').classList.toggle('named',names);
-    if(v3){const tk=new Map();for(const [q,m] of targets)tk.set(q,p.b[q]||C.flags(m)&C.EP?'c':'t');v3.update({board:Int8Array.from(p.b),view:G.view,animateView:!!G.flipAnim,selected,targets:tk,last:lastM!==undefined?[C.from(lastM),C.to(lastM)]:null,checked,goal:hint?[C.from(hint),C.to(hint)]:null,hold,names});G.flipAnim=false}
-    $('dim').setAttribute('aria-pressed',String(is3d));$('dim').classList.toggle('off',!is3d);$('dim').setAttribute('aria-label',loading3d?'3D 棋盤載入中':is3d?'3D 棋盤（按一下切換成 2D）':'2D 棋盤（按一下切換成 3D）');$('dim').querySelector('.dimtxt').textContent=loading3d?'…':'3D';
+    if(v3){const tk=new Map();for(const [q,m] of targets)tk.set(q,p.b[q]||C.flags(m)&C.EP?'c':'t');v3.update({board:Int8Array.from(p.b),view:G.view,animateView:!!G.flipAnim,selected,targets:tk,last:lastM!==undefined?[C.from(lastM),C.to(lastM)]:null,checked,goal:hint?[C.from(hint),C.to(hint)]:null,hold,names,cam:OPT.cam||'oblique',fallen:G.over&&G.result?.reason==='Checkmate'?C.king(p,p.side):-1,fallDelay:animWait()+250});G.flipAnim=false}
+    $('dim').setAttribute('aria-pressed',String(is3d));$('dim').classList.toggle('off',!is3d);$('dim').setAttribute('aria-label',loading3d?'3D 棋盤載入中':is3d?'3D 棋盤（按一下切換成 2D）':'2D 棋盤（按一下切換成 3D）');$('dim').querySelector('.dimtxt').textContent=loading3d?'…':'3D';document.querySelectorAll('.camseg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(OPT.cam||'oblique'))));
     const top=-G.view,bottom=G.view,sideName=s=>s===1?'白方':'黑方',name=s=>G.pvp?sideName(s):s===G.me?'你':LEVELS[G.level];
     $('opponentName').textContent=name(top);$('selfName').textContent=name(bottom);$('opponentSide').textContent=top===1?'白方・先手':'黑方・後手';$('selfSide').textContent=bottom===1?'白方・先手':'黑方・後手';
     const aiSide=G.mode==='game'&&!G.pvp?-G.me:0;for(const [id,s] of [['opponent',top],['self',bottom]]){const m=$(id).querySelector('.player-mark');if(m)m.className='player-mark '+pcCls(s*C.K);$(id).classList.toggle('active',p.side===s&&!G.over);$(id).classList.toggle('thinking',!!G.thinking&&s===aiSide)}
@@ -246,7 +246,7 @@
     <li>其他 <b>Draw</b>（和棋）：同一局面第三次出現；連續五十回合雙方都沒吃子也沒動士兵；剩下的子力不可能 Checkmate（例如只剩國王，或國王加一個騎士或主教）。</li>
     <li>電腦鳩特判斷大勢已去時會主動認輸（Resign），算你獲勝。</li>
     <li>棋譜用國際通用記法：K 國王、Q 皇后、R 城堡、B 主教、N 騎士（K 已經給國王用了），士兵不寫字母；x 表示吃子，+ 是 Check，# 是 Checkmate，O-O 短 Castling，O-O-O 長 Castling，=Q 是 Promotion 成皇后。右邊附中文說明。</li>
-    <li>右上角「3D」可以切換成 3D 大理石棋盤，一樣點棋子再點目的地；較舊或較慢的裝置會自動使用 2D，你的選擇會記在這台裝置。</li>
+    <li>右上角「3D」可以切換成 3D 大理石棋盤，一樣點棋子再點目的地；較舊或較慢的裝置會自動使用 2D，你的選擇會記在這台裝置。3D 時棋盤下方可以切換「斜視」與「俯瞰」：俯瞰是從上方往下看，不會被前排棋子擋住，比較不會按錯。</li>
     <li>形勢條是局面分數估計，並非實際勝率。電腦在瀏覽器內運算。</li>
     <li>最少手數榜按雙方合計步數排名，同手數比用時。只收不讓子、執白先手、未悔棋、未用提示的電腦對局勝局。</li>
     <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：帕海貝爾〈D 大調卡農〉改編，使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。3D 棋盤：<a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a>（MIT 授權）。</li></ul>
@@ -321,18 +321,19 @@
     const hc=navigator.hardwareConcurrency||4,dm=navigator.deviceMemory||8;if(hc<4||dm<4)return false;if(navigator.connection&&navigator.connection.saveData)return false;return true}
   function load3D(auto){if(v3||loading3d)return;loading3d=true;if(G)render();
     import('./chess3d.js').then(mod=>{loading3d=false;const wrap=$('boardWrap');
-      v3=mod.create(wrap,{lowPower:auto&&(navigator.hardwareConcurrency||8)<6,onPick:sq=>{if(sq>=0)onSquare(sq);else if(selected>=0&&canPlay()){selected=-1;render()}}});
-      is3d=true;wrap.classList.add('is3d');render();
+      const seg=document.createElement('div');seg.className='camseg';seg.setAttribute('role','group');seg.setAttribute('aria-label','3D 視角');seg.innerHTML='<span class="camlbl">視角</span><button data-act="cam" data-v="oblique">斜視</button><button data-act="cam" data-v="top">俯瞰</button>';const row=document.createElement('div');row.className='camrow';row.appendChild(seg);wrap.after(row);
+      v3=mod.create(wrap,{cam:OPT.cam,lowPower:auto&&(navigator.hardwareConcurrency||8)<6,onPick:sq=>{if(sq>=0)onSquare(sq);else if(selected>=0&&canPlay()){selected=-1;render()}}});
+      is3d=true;wrap.classList.add('is3d');wrap.classList.toggle('top',OPT.cam==='top');render();
       /* 自動選 3D 時，畫兩秒左右測流暢度；太卡就退回 2D（使用者手動選的不測） */
       if(auto)setTimeout(()=>{if(!v3)return;v3.perfTest(avg=>{if(!v3||document.hidden||OPT.dim)return;if(avg>42){disable3D();toast('這台裝置跑 3D 不太順，已切換成 2D 以保持流暢。右上角「3D」可以再切回來。')}},45)},900)})
     .catch(()=>{loading3d=false;if(G)render();if(!auto)toast('3D 棋盤載入失敗，先用 2D。')})}
-  function disable3D(){if(!v3)return;v3.destroy();v3=null;is3d=false;$('boardWrap').classList.remove('is3d');if(G)render()}
+  function disable3D(){if(!v3)return;v3.destroy();v3=null;is3d=false;document.querySelector('.camrow')?.remove();$('boardWrap').classList.remove('is3d','top');if(G)render()}
   function toggle3D(){if(loading3d)return;if(is3d){disable3D();OPT.dim='2d';toast('已切換成 2D 棋盤。')}else{OPT.dim='3d';load3D(false)}savePrefs()}
   function init3D(){if(OPT.dim==='3d')load3D(false);else if(!OPT.dim&&capable3D())load3D(true)}
 
   /* ---------- 動作 ---------- */
   function action(a,el){ac();const i=Number(el?.dataset.i);
-    if(a==='dim')return toggle3D();if(a==='sound'){muted=!muted;savePrefs();render();return}if(a==='music'){musicOn=!musicOn;musicWanted=musicOn;savePrefs();music();render();return}
+    if(a==='dim')return toggle3D();if(a==='cam'){OPT.cam=el.dataset.v==='top'?'top':'oblique';savePrefs();$('boardWrap').classList.toggle('top',OPT.cam==='top');sfx('tap');render();return}if(a==='sound'){muted=!muted;savePrefs();render();return}if(a==='music'){musicOn=!musicOn;musicWanted=musicOn;savePrefs();music();render();return}
     if(a==='guides'){guides=!guides;savePrefs();render();return}if(a==='names'){names=!names;savePrefs();render();toast(names?'棋子顯示中文名稱。':'已隱藏中文名稱。');return}
     if(a==='menu')return showMenu();if(a==='continue'||a==='review')return closeModal();if(a==='solo')return setup(false);if(a==='pvp')return setup(true);
     if(a==='option'){let v=el.dataset.v;if(['level','side'].includes(el.dataset.k))v=Number(v);if(el.dataset.k==='autoFlip')v=v==='true';OPT[el.dataset.k]=v;savePrefs();return setup(setupPvp)}
