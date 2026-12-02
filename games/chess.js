@@ -4,7 +4,7 @@
   'use strict';
   const C=window.Chess,PCS=window.ChessPieces||{},$=id=>document.getElementById(id);
   const LEVELS=['嬰兒鳩特','幼年鳩特','青年鳩特','成年鳩特','大師鳩特'];
-  const LEVEL_INFO=['常常只看眼前，偶爾還會亂走一步，適合第一次下西洋棋。','會比較吃子得失，但看得不遠，偶爾會失手。','會往前推算好幾步，留意叉子、牽制這類戰術。','認真計算攻防與交換，不輕易白送棋子。','熟悉主流開局，記住算過的局面，深入推算。每步最多思考約 4 秒。'];
+  const LEVEL_INFO=['常常只看眼前，偶爾還會亂走一步，適合第一次下西洋棋。','會比較吃子得失，但看得不遠，偶爾會失手。','會往前推算好幾步，留意 Fork（叉子）、Pin（牽制）這類戰術。','認真計算攻防與交換，不輕易白送棋子。','熟悉主流開局，記住算過的局面，深入推算。每步最多思考約 4 秒。'];
   const LS={get(k,d){try{const s=localStorage.getItem(k);return s==null?d:JSON.parse(s)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const prefs=LS.get('cs_prefs',{}),OPT={level:2,side:1,hc:'none',autoFlip:false,...prefs};
@@ -15,7 +15,7 @@
   const PT=[0,1,3,3,5,9,0];
   function savePrefs(){LS.set('cs_prefs',{level:OPT.level,side:OPT.side,hc:OPT.hc,autoFlip:OPT.autoFlip,muted,guides,names,music:musicWanted})}
   function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
-  function banner(s,cls=''){const b=$('banner'),c=[...s];b.innerHTML=c.map(x=>'<span>'+x+'</span>').join('');b.className=(c.length>2?'four':'two')+(cls?' '+cls:'');const r=$('board').getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
+  function banner(s,cls=''){const b=$('banner'),c=[...s];const latin=/[A-Za-z]/.test(s);b.innerHTML=latin?'<span class="w">'+s+'</span>':c.map(x=>'<span>'+x+'</span>').join('');b.className=(latin?'latin':c.length>2?'four':'two')+(cls?' '+cls:'');const r=$('board').getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
   const SND=window.ChessAudio||{sfx(){},music(){},unlock(){},tension(){}};
   function ac(){SND.unlock()}
   function sfx(type){if(!muted)SND.sfx(type)}
@@ -59,7 +59,7 @@
      騎士用跳的：拋物線特別高，越過中間的棋子。 */
   function planMove(info){const rect=$('board').getBoundingClientRect();if(RM||!rect||!rect.width||!$('effects').animate)return null;
     const A=posOf(info.f),Bp=posOf(info.t),sqW=rect.width/8,dx=(A.x-Bp.x)/100*rect.width,dy=(A.y-Bp.y)/100*rect.height,dist=Math.hypot(dx,dy),cap=!!info.cap,jump=Math.abs(info.v)===C.N;
-    const lift=cap?150:100,travel=Math.round(Math.min(cap?440:380,(cap?210:170)+dist*.42))+(jump?120:0),hover=cap?90:0,drop=cap?110:90,castle=info.castle?260:0,total=lift+travel+hover+drop+castle;
+    const lift=cap?150:100,travel=Math.round(Math.min(cap?440:380,(cap?210:170)+dist*.42))+(jump?120:0),hover=cap?320:0,drop=cap?110:90,castle=info.castle?260:0,total=lift+travel+hover+drop+castle;
     return {sqW,dx,dy,jump,lift,travel,hover,drop,castle,total,rect}}
   function animateMove(info,impact){const g=G,tok=g.anim;if(!tok||!tok.plan){g.anim=null;return impact()}
     const {sqW,dx,dy,jump,lift,travel,hover,castle,total,rect}=tok.plan,cap=!!info.cap,B=posOf(info.t),main=total-castle;
@@ -69,11 +69,20 @@
     k.push({offset:(lift+travel)/main,transform:`translate(0px,${-L}px) scale(${cap?1.18:1.1})`,filter:sh(L),easing:'ease-out'});
     if(cap)k.push({offset:(lift+travel+hover)/main,transform:`translate(0px,${-L*1.28}px) scale(1.22)`,filter:sh(L*1.28),easing:'cubic-bezier(.6,0,.9,.6)'});
     k.push({offset:1,transform:'translate(0px,0px) scale(1)',filter:sh(0)});fl.animate(k,{duration:main,fill:'forwards'});
-    if(cap){sfx('lift');const CP=posOf(info.capSq),cg=flyer(CP.x,CP.y,info.cap,11),capturerTop=info.mover!==G.view,gx=(info.cap>0?1:-1)*sqW*.6+rect.width*(CP.x<50?-.12:.12),gy=capturerTop?-(rect.height*CP.y/100)-sqW*.7:rect.height*(1-CP.y/100)+sqW*.7;
-      cg.animate([{transform:'none'},{offset:.25,transform:'translateY(4%) scale(1.05,.88)'},{offset:.6,transform:'translateX(-3%) rotate(-6deg)'},{transform:'none'}],{duration:170,delay:main-10});
-      cg.animate([{transform:'translate(0,0) rotate(0)',opacity:1},{offset:.4,transform:`translate(${gx*.3}px,${gy*.18}px) rotate(${info.cap>0?-40:40}deg)`,opacity:1},{transform:`translate(${gx}px,${gy}px) rotate(${info.cap>0?-110:110}deg) scale(.5)`,opacity:0}],{duration:600,delay:main+140,easing:'cubic-bezier(.4,0,.7,1)',fill:'forwards'});
-      setTimeout(()=>{if(G!==g)return;sfx('slide');for(let i=0;i<10;i++){const ang=Math.random()*Math.PI*2,r=rect.width*(.04+Math.random()*.06);fx('chip'+(info.cap>0?'':' dark'),CP.x,CP.y,700,e=>{e.style.setProperty('--dx',Math.cos(ang)*r+'px');e.style.setProperty('--dy',Math.sin(ang)*r+'px');e.style.width=(1+Math.random()*1.6)+'%'})}},main+60);
-      cg.classList.add('leaving');setTimeout(()=>cg.remove(),main+800)}
+    /* 吃子：落下瞬間一道斜向刀光，被吃的棋子沿刀痕切成兩半，各自滑開、淡出，迸出金屬火花 */
+    if(cap){sfx('lift');const CP=posOf(info.capSq),cg=flyer(CP.x,CP.y,info.cap,11),dir=info.mover>0?1:-1;
+      const sliceAt=lift+travel+60;cg.animate([{transform:'none'},{offset:.5,transform:'translateY(3%) scale(1.04,.94)'},{transform:'translateY(3%) scale(1.04,.94)'}],{duration:100,delay:sliceAt-80,fill:'forwards'});
+      setTimeout(()=>{cg.remove();if(G!==g)return;sfx('capture');
+        fx('slash',CP.x,CP.y,520,e=>e.style.rotate=(dir>0?45:-45)+'deg');
+        const cut=sqW*.62,halves=[['polygon(-20% -20%,120% -20%,120% 120%)',1],['polygon(-20% -20%,120% 120%,-20% 120%)',-1]];
+        for(const [clip,sg] of halves){const h=flyer(CP.x,CP.y,info.cap,11);h.classList.add('leaving','half');h.style.clipPath=clip;
+          const ox=sg*cut*.72,oy=-sg*cut*.72,slip=sg*cut*.35;
+          h.animate([{transform:'translate(0,0) rotate(0)',opacity:1,filter:'brightness(1.6)'},{offset:.18,transform:`translate(${ox*.25+slip*.3}px,${oy*.25+slip*.3}px) rotate(${sg*4}deg)`,opacity:1,filter:'brightness(1)'},{offset:.55,transform:`translate(${(ox+slip)*.75}px,${(oy+slip)*.75+sqW*.08}px) rotate(${sg*12}deg)`,opacity:.9},
+            {transform:`translate(${ox+slip}px,${oy+slip+sqW*.3}px) rotate(${sg*18}deg) scale(.9)`,opacity:0}],{duration:820,easing:'cubic-bezier(.2,.7,.4,1)',fill:'forwards'});
+          setTimeout(()=>h.remove(),880)}
+        for(let i=0;i<14;i++){const ang=Math.random()*Math.PI*2,r=rect.width*(.05+Math.random()*.09);fx('spark',CP.x,CP.y,620,e=>{e.style.setProperty('--dx',Math.cos(ang)*r+'px');e.style.setProperty('--dy',Math.sin(ang)*r+'px');e.style.rotate=(ang*180/Math.PI)+'deg'})}
+      },sliceAt);
+      cg.classList.add('leaving')}
     if(info.castle){const RF=posOf(info.castle.rf),RT=posOf(info.castle.rt),rf=flyer(RT.x,RT.y,info.castle.rv,11),rdx=(RF.x-RT.x)/100*rect.width;
       rf.animate([{transform:`translate(${rdx}px,0) scale(1)`,filter:sh(0)},{offset:.25,transform:`translate(${rdx}px,${-sqW*.15}px) scale(1.08)`,filter:sh(sqW*.15)},{offset:.8,transform:`translate(0px,${-sqW*.15}px) scale(1.08)`,filter:sh(sqW*.15)},{transform:'translate(0,0) scale(1)',filter:sh(0)}],{duration:castle+120,delay:main-120,fill:'forwards',easing:'ease-in-out'});
       setTimeout(()=>{if(G===g)sfx('move')},main+castle-20);setTimeout(()=>rf.remove(),total+40)}
@@ -86,8 +95,8 @@
   function pushMove(m,animate=true){const p=G.p,info=moveInfo(p,m),san=C.san(p,m),zh=C.zh(p,m);C.make(p,m);const check=C.inCheck(p),mate=check&&!C.legal(p).length;
     clearAnim();G.moves.push({m,san,zh,mover:info.mover,cap:info.cap,check,mate});G.history.push({key:C.key(p),h1:p.h1,mover:info.mover});selected=-1;G.newCap=!!info.cap&&animate;G.tip=null;$('tipBox').hidden=true;
     const plan=animate?planMove(info):null;G.anim=plan?{hold:[info.t,info.castle?.rt].filter(x=>x!=null),end:performance.now()+plan.total,plan}:null;render();
-    const impact=()=>{if(!G)return;SND.tension(check&&!mate);sfx(info.cap?'capture':info.castle?'castle':'move');if(info.promo)setTimeout(()=>sfx('promote'),120);if(check)setTimeout(()=>sfx('check'),info.cap?90:50);
-      const B=posOf(info.t);if(!RM)fx('ripple',B.x,B.y,520);if(mate)banner('將死','mate');else if(check)banner('將軍')};
+    const impact=()=>{if(!G)return;SND.tension(check&&!mate);sfx(info.cap&&!plan?'capture':info.castle?'castle':'move');if(info.promo)setTimeout(()=>sfx('promote'),120);if(check)setTimeout(()=>sfx('check'),info.cap?90:50);
+      const B=posOf(info.t);if(!RM)fx('ripple',B.x,B.y,520);if(mate)banner('Checkmate','mate');else if(check)banner('Check')};
     if(plan)animateMove(info,impact);else{impact();G.anim=null}
     saveGame();return info}
   function rebuild(n){const old=G.moves.slice(0,n);G.p=C.fromFEN(G.initial);G.moves=[];G.history=[{key:C.key(G.p),h1:G.p.h1}];
@@ -103,7 +112,10 @@
     const book=g.level===4&&g.hc==='none'&&g.initial===C.START?C.bookMoves(g.moves.map(h=>C.uci(h.m))):[];
     const result=await ask(g.p,{level:g.level,book,hist:histHashes()});
     if(G!==g||epoch!==e||C.key(g.p)!==k)return;const apply=()=>{if(G!==g)return;const w=animWait();if(w>0)return setTimeout(apply,w+120);g.thinking=false;const legal=C.legal(g.p);if(!legal.length)return settle();
-      const m=result&&legal.includes(result.m)?result.m:legal[0];pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
+      const m=result&&legal.includes(result.m)?result.m:legal[0];
+      /* 大勢已去就認輸：自己的搜尋連續兩步都看到大幅落後或被 Checkmate */
+      if(result&&!result.book&&result.depth>=1){g.hopeless=result.score<=-1300?(g.hopeless||0)+1:0;if(g.hopeless>=2&&g.moves.length>=16){g.thinking=false;banner('Resign','mate');return finish(g.me,LEVELS[g.level]+'認輸（Resign）')}}
+      pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
   async function requestEval(){if(!G||G.mode!=='game'||G.over||G.thinking)return;const g=G,e=epoch,k=C.key(g.p),side=g.p.side;const r=await ask(g.p,{level:3,time:220,depth:5,noise:0,hist:histHashes()});if(r&&G===g&&epoch===e&&C.key(g.p)===k){g.eval=r.score*side;renderEval()}}
   function settle(){if(!G||G.preview||G.mode!=='game'||G.over)return;const r=C.status(G.p,G.history);if(r.over)return finish(r.winner,r.reason);
     if(G.pvp&&G.autoFlip&&G.view!==G.p.side){later(()=>{if(G&&!G.over&&G.pvp&&G.autoFlip){G.view=G.p.side;render()}},350)}
@@ -111,10 +123,10 @@
 
   /* ---------- 繪製 ---------- */
   function renderEval(){const v=G?.eval??0,mateish=Math.abs(v)>C.MATE-1000,percent=mateish?(v>0?96:4):100/(1+Math.exp(-v/420));$('evalFill').style.width=percent+'%';
-    const a=Math.abs(v),side=v>0?'白方':'黑方';$('evalText').textContent=a<60?'均勢':mateish?side+'有殺棋':a<250?side+'稍優':a<650?side+'優勢':side+'勝勢';$('evaluation').hidden=G?.mode!=='game'}
+    const a=Math.abs(v),side=v>0?'白方':'黑方';$('evalText').textContent=a<60?'均勢':mateish?side+'可 Checkmate':a<250?side+'稍優':a<650?side+'優勢':side+'勝勢';$('evaluation').hidden=G?.mode!=='game'}
   function boardSize(){const w=innerWidth,land=w>760&&innerWidth>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(innerHeight<=650?30:56);
     let b=land?Math.min((innerHeight-head-extra)*.94,w-400,680):Math.min(w-24,560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
-  const guideTexts={1:'士兵：往前走一格；還沒動過時可以一次走兩格。吃子要斜前方一格。走到對方底線可以升變成皇后、城堡、主教或騎士。對方士兵剛走兩格經過你旁邊時，可以「吃過路兵」。',2:'騎士：走「L」形，直兩格再橫一格（或橫兩格再直一格），是唯一能跳過其他棋子的棋子。',3:'主教：斜著走，格數不限，中間不能跳過棋子。主教永遠停在同一種顏色的格子上。',4:'城堡：直走或橫走，格數不限，中間不能跳過棋子。國王和城堡都還沒動過時，可以「入堡」。',5:'皇后：直、橫、斜八個方向都能走，格數不限，是最強的棋子。',6:'國王：往任何方向走一格，不能走到會被吃的格子。入堡：國王往城堡方向走兩格，城堡跳到國王另一邊；國王正被將軍、經過或落在被攻擊的格子時不能入堡。'};
+  const guideTexts={1:'士兵：往前走一格；還沒動過時可以一次走兩格。吃子要斜前方一格。走到對方底線要 Promotion（升變）成皇后、城堡、主教或騎士。對方士兵剛走兩格停在你旁邊時，可以 En passant（吃過路兵）。',2:'騎士：走「L」形，直兩格再橫一格（或橫兩格再直一格），是唯一能跳過其他棋子的棋子。',3:'主教：斜著走，格數不限，中間不能跳過棋子。主教永遠停在同一種顏色的格子上。',4:'城堡：直走或橫走，格數不限，中間不能跳過棋子。國王和城堡都還沒動過時，可以 Castling（入堡）。',5:'皇后：直、橫、斜八個方向都能走，格數不限，是最強的棋子。',6:'國王：往任何方向走一格，不能走到會被吃的格子。Castling（入堡）：國王往城堡方向走兩格，城堡跳到國王另一邊；國王正被 Check、經過或落在被攻擊的格子時不能 Castling。'};
   function render(){if(!G)return;const p=G.p,ms=C.legal(p),selMoves=selected>=0?ms.filter(m=>C.from(m)===selected):[],targets=new Map();for(const m of selMoves)targets.set(C.to(m),m);
     const checked=C.inCheck(p)?C.king(p,p.side):-1,lastM=G.moves.at(-1)?.m,can=canPlay(),hint=G.tip,hold=new Set(G.anim?.hold||[]);
     let html='';for(let v=0;v<64;v++){const sq=toSq(v),c=p.b[sq],r=v>>3,cl=v&7,cls=['sq',(C.row(sq)+C.col(sq))&1?'d':'l'];
@@ -131,14 +143,14 @@
     $('takenTop').innerHTML=captured(top);$('takenBottom').innerHTML=captured(bottom);G.newCap=false;const turnTxt=s=>p.side!==s||G.over?'':G.thinking&&s===aiSide?'思考中':'行棋中';$('topTurn').textContent=turnTxt(top);$('bottomTurn').textContent=turnTxt(bottom);
     let mg=$('moveGuide');if(!mg){mg=document.createElement('p');mg.id='moveGuide';mg.className='move-guide';$('status').after(mg)}mg.hidden=!guides||selected<0;mg.textContent=selected>=0?guideTexts[Math.abs(p.b[selected])]||'':'';
     $('modeTag').textContent=G.pvp?'雙人對戰':'對戰鳩特';$('modeLabel').textContent=G.preview?'黑白方寸・運籌帷幄':G.pvp?'同機雙人'+(G.autoFlip?'・自動翻轉':''):LEVELS[G.level]+(G.hc!=='none'?'・'+HC[G.hc]:'');
-    $('status').textContent=G.over?G.result?.reason||'對局結束':G.thinking?'鳩特思考中…':(p.side===1?'白方':'黑方')+(checked>=0?'被將軍，請解圍':'行棋');
+    $('status').textContent=G.over?G.result?.reason||'對局結束':G.thinking?'鳩特思考中…':(p.side===1?'白方':'黑方')+(checked>=0?'被 Check，請解圍':'行棋');
     renderKifu();
     const ib=(id,icon,label,on,st)=>{$(id).innerHTML=`<svg class="ic"><use href="#${icon}"/></svg><span class="lbl">${label}</span>`;$(id).setAttribute('aria-pressed',String(on));$(id).setAttribute('aria-label',label+st);$(id).classList.toggle('off',!on)};
     ib('names','i-names','名稱',names,names?'顯示中':'已隱藏');ib('guides','i-guide','走法',guides,guides?'說明開啟':'說明關閉');ib('sound',muted?'i-mute':'i-sound','音效',!muted,muted?'已關閉':'已開啟');ib('music',musicOn?'i-music':'i-music-off','配樂',musicOn,musicOn?'已開啟':'已關閉');
     $('hintBtn').disabled=G.over||G.thinking||G.preview||(!G.pvp&&p.side!==G.me);$('undoBtn').disabled=!G.moves.length||G.over||G.thinking;$('resignBtn').disabled=G.over||G.thinking||G.preview;$('exportBtn').disabled=!G.moves.length;$('flipBtn').disabled=!!G.preview;
     const rec=LS.get('cs_record',{}),r=rec[G.level]||{w:0,l:0,d:0};$('battleRecord').textContent=!G.preview&&!G.pvp?`對${LEVELS[G.level]}：${r.w} 勝 ${r.l} 敗 ${r.d} 和`:'每一步，都是下一步的伏筆。';
     renderEval();$('clock').textContent=fmt(G.elapsed||0);boardSize()}
-  function renderKifu(){const k=$('kifu'),start=C.fromFEN(G.initial);let n=start.full,html='',i=0;const cell=h=>`<span class="mv ${h.mover>0?'w':'b'}${h===G.moves.at(-1)?' cur':''}"><b>${h.san}</b><small>${h.zh}${h.mate?'・將死':h.check?'・將軍':''}</small></span>`;
+  function renderKifu(){const k=$('kifu'),start=C.fromFEN(G.initial);let n=start.full,html='',i=0;const cell=h=>`<span class="mv ${h.mover>0?'w':'b'}${h===G.moves.at(-1)?' cur':''}"><b>${h.san}</b><small>${h.zh}${h.mate?'・Checkmate':h.check?'・Check':''}</small></span>`;
     if(start.side<0&&G.moves.length){html+=`<li><span class="num">${n}.</span><span class="mv w empty">…</span>${cell(G.moves[0])}</li>`;i=1;n++}
     for(;i<G.moves.length;i+=2,n++)html+=`<li><span class="num">${n}.</span>${cell(G.moves[i])}${G.moves[i+1]?cell(G.moves[i+1]):''}</li>`;
     k.innerHTML=html;k.scrollTop=k.scrollHeight}
@@ -148,16 +160,23 @@
   function onSquare(sq){if(!canPlay()||!$('modal').hidden)return;if(promoPick)return closePromo();const p=G.p,c=p.b[sq];
     if(c*p.side>0){const keep=G.tip&&C.from(G.tip)===sq;selected=selected===sq&&!keep?-1:sq;if(!keep)G.tip=null;sfx('tap');return render()}
     if(selected<0)return;const cand=C.legal(p).filter(m=>C.from(m)===selected&&C.to(m)===sq);
-    if(!cand.length){sfx('wrong');const ty=Math.abs(p.b[selected]);return toast(C.inCheck(p)?'國王正被將軍，這一步解不了圍，請換個走法。':wrongWhy(p,selected,sq,ty))}
-    if(cand.length>1)return openPromo(cand,sq);play(cand[0])}
+    if(!cand.length){sfx('wrong');const ty=Math.abs(p.b[selected]);return toast(C.inCheck(p)?'國王正被 Check，這一步解不了圍，請換個走法。':wrongWhy(p,selected,sq,ty))}
+    if(cand.length>1)return openPromo(cand,sq);tryPlay(cand[0])}
   function wrongWhy(p,f,t,ty){const pseudo=C.gen(p).some(m=>C.from(m)===f&&C.to(m)===t);if(pseudo)return '走這一步，自己的國王會被吃，所以不能走。';
-    return {1:'士兵只能往前走，吃子要斜前方一格。',2:'騎士要走「L」形。',3:'主教只能斜著走，中間不能有棋子擋住。',4:'城堡只能直走或橫走，中間不能有棋子擋住。',5:'皇后走直線或斜線，中間不能有棋子擋住。',6:'國王一次只能走一格；入堡要符合條件。'}[ty]||'這一步不合法。'}
+    return {1:'士兵只能往前走，吃子要斜前方一格。',2:'騎士要走「L」形。',3:'主教只能斜著走，中間不能有棋子擋住。',4:'城堡只能直走或橫走，中間不能有棋子擋住。',5:'皇后走直線或斜線，中間不能有棋子擋住。',6:'國王一次只能走一格；Castling 要符合條件。'}[ty]||'這一步不合法。'}
   function play(m){cancelJobs();pushMove(m);settle()}
+  /* 子力領先時走出 Stalemate（逼和）先提醒，避免把贏棋下成和棋 */
+  const material=(p,s)=>{let n=0;for(let x=0;x<128;x++){if(x&0x88){x+=7;continue}const v=p.b[x]*s;if(v>0)n+=PT[v]}return n};
+  let stalePending=0;
+  function tryPlay(m){const p=G.p,s=p.side,q=C.clone(p);C.make(q,m);
+    if(!C.inCheck(q)&&!C.legal(q).length&&material(p,s)>=material(p,-s)){stalePending=m;sfx('wrong');
+      return modal(`<h2 id="modalTitle">小心 Stalemate！</h2><p>走完這步，對方沒有被 Check，卻沒有任何合法的棋可走，依規則判定<b>和棋（Stalemate／逼和）</b>。</p><p class="note">你目前子力領先，建議換一步，把對方 Checkmate。需要的話可以按「提示」。</p><div class="actions"><button data-act="stalemateyes">仍然要走</button><button class="pri" data-act="stalemateno">換一步</button></div>`)}
+    play(m)}
   /* 升變：在目標格旁跳出四顆棋子，皇后最顯眼 */
   function openPromo(cand,sq){const s=G.p.side,P=posOf(sq),order=[C.Q,C.R,C.B,C.N],box=$('promo'),down=P.y<50;promoPick={cand};
-    box.innerHTML=`<div class="promo-card ${down?'down':'up'}" style="left:${Math.min(Math.max(P.x,18),82)}%;top:${P.y}%"><p>升變成？</p>${order.map(t=>`<button data-promo="${t}" class="${t===C.Q?'queen':''}" aria-label="升變為${C.names(t)}">${pieceHTML(s*t)}<span>${C.names(t)}</span></button>`).join('')}</div>`;box.hidden=false;sfx('tap');box.querySelector('button')?.focus()}
+    box.innerHTML=`<div class="promo-card ${down?'down':'up'}" style="left:${Math.min(Math.max(P.x,18),82)}%;top:${P.y}%"><p>Promotion</p>${order.map(t=>`<button data-promo="${t}" class="${t===C.Q?'queen':''}" aria-label="Promotion 成${C.names(t)}">${pieceHTML(s*t)}<span>${C.names(t)}</span></button>`).join('')}</div>`;box.hidden=false;sfx('tap');box.querySelector('button')?.focus()}
   function closePromo(){if(!promoPick)return;promoPick=null;const b=$('promo');if(b){b.hidden=true;b.innerHTML=''}}
-  function choosePromo(t){if(!promoPick)return;const m=promoPick.cand.find(x=>C.promo(x)===t);closePromo();if(m&&canPlay())play(m)}
+  function choosePromo(t){if(!promoPick)return;const m=promoPick.cand.find(x=>C.promo(x)===t);closePromo();if(m&&canPlay())tryPlay(m)}
 
   /* ---------- 存檔、悔棋、提示 ---------- */
   function saveGame(){if(!G||G.preview||G.mode!=='game'||G.over)return;LS.set('cs_save',{v:1,level:G.level,me:G.me,pvp:G.pvp,view:G.view,hc:G.hc,autoFlip:G.autoFlip,initial:G.initial,moves:G.moves.map(h=>C.uci(h.m)),elapsed:G.elapsed,hinted:G.hinted,undid:G.undid})}
@@ -171,10 +190,10 @@
     if(!G.pvp){while(n>0&&G.moves[n].mover!==G.me)n--;if(G.moves[n]?.mover!==G.me)return toast('輪到你走，還沒有可以悔的棋。')}
     G.undid=true;rebuild(n);if(G.pvp&&G.autoFlip)G.view=G.p.side;$('tipBox').hidden=true;render();saveGame();settle();toast(G.pvp?'已退回上一步。':'已退回你走之前的局面。')}
   function why(p,m){const info=moveInfo(p,m),q=C.clone(p);C.make(q,m);const chk=C.inCheck(q),out=[];
-    if(info.castle)out.push('先入堡，把國王藏到安全的角落，城堡也出來參戰。');
-    if(info.promo)out.push('士兵走到底線，升變成'+C.names(info.promo)+'。');
+    if(info.castle)out.push('先 Castling，把國王藏到安全的角落，城堡也出來參戰。');
+    if(info.promo)out.push('士兵走到底線，Promotion 成'+C.names(info.promo)+'。');
     if(info.cap)out.push('吃掉對方的'+C.names(info.cap)+'（價值 '+PT[Math.abs(info.cap)]+' 分）。');
-    if(chk)out.push(!C.legal(q).length?'這步直接將死！':'這步將軍，逼對方先處理國王。');
+    if(chk)out.push(!C.legal(q).length?'這步直接 Checkmate！':'這步 Check（攻擊國王），逼對方先解圍。');
     if(!out.length)out.push('這步加強了棋子的位置；想想它現在控制了哪些格子，又擋住了對方什麼計畫。');return out.join('')}
   async function hint(){if(!G||G.over||G.thinking||G.preview)return;if(!G.pvp&&G.p.side!==G.me)return;cancelJobs();closePromo();const g=G,e=epoch,k=C.key(g.p);g.thinking=true;render();
     const r=await ask(g.p,{level:4,time:1100,noise:0,hist:histHashes()});if(G!==g||epoch!==e||C.key(g.p)!==k)return;g.thinking=false;if(!r||!r.m){render();return toast('暫時無法推算，請再試一次。')}
@@ -189,27 +208,29 @@
       <div class="modes"><button class="mode big" data-act="solo"><span class="mode-ic ${pcCls(C.K)}"></span><b>對戰鳩特</b><small>五位電腦鳩特，從嬰兒下到大師</small></button>
       <button class="mode" data-act="pvp"><span class="mode-ic ${pcCls(-C.K)}"></span><b>雙人對戰</b><small>同一台裝置，輪流下</small></button>
       <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(C.P)}"></span><b>新手教學</b><small>製作中，下一批推出</small></button>
-      <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(-C.Q)}"></span><b>殺局挑戰</b><small>製作中：一到四步殺</small></button>
-      <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(C.N)}"></span><b>戰術學習</b><small>製作中：叉子、牽制、串擊</small></button>
+      <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(-C.Q)}"></span><b>Checkmate 挑戰</b><small>製作中：Mate in 1～4</small></button>
+      <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(C.N)}"></span><b>戰術學習</b><small>製作中：Fork、Pin、Skewer</small></button>
       <button class="mode soon" data-act="soon" aria-disabled="true" style="grid-column:1/-1"><span class="mode-ic ${pcCls(-C.B)}"></span><b>著名棋譜</b><small>製作中：歌劇院之局、不朽之局⋯⋯</small></button></div>
       <div class="actions left menu-links"><button data-act="rank"><svg class="ic"><use href="#i-trophy"/></svg>最少手數榜</button><button data-act="rules"><svg class="ic"><use href="#i-book"/></svg>玩法與規則</button></div><p class="note">國際標準規則・白方先手・自動存檔</p>`)}
   function opt(k,values){return `<div class="opts">${values.map(([v,t])=>`<button data-act="option" data-k="${k}" data-v="${v}" aria-pressed="${OPT[k]===v}">${t}</button>`).join('')}</div>`}
   let setupPvp=false;
-  function setup(pvp=false){setupPvp=pvp;modal(`<h2 id="modalTitle">${pvp?'雙人對戰':'對戰鳩特'}</h2><p class="note">國際標準規則。白方先走，雙方輪流，把對方國王將死就獲勝。</p>${pvp?'<h3>棋盤方向</h3>'+opt('autoFlip',[[false,'固定白方在下'],[true,'自動轉向輪到的一方']])+'<p class="note">固定時也可以隨時按「翻轉」換邊看；手機傳來傳去下，選自動轉向比較方便。</p>'
+  function setup(pvp=false){setupPvp=pvp;modal(`<h2 id="modalTitle">${pvp?'雙人對戰':'對戰鳩特'}</h2><p class="note">國際標準規則。白方先走，雙方輪流，把對方國王 Checkmate 就獲勝。</p>${pvp?'<h3>棋盤方向</h3>'+opt('autoFlip',[[false,'固定白方在下'],[true,'自動轉向輪到的一方']])+'<p class="note">固定時也可以隨時按「翻轉」換邊看；手機傳來傳去下，選自動轉向比較方便。</p>'
       :'<h3>對手</h3><div class="level-grid">'+LEVELS.map((n,i)=>`<button data-act="option" data-k="level" data-v="${i}" aria-pressed="${OPT.level===i}"><span class="lv">${'嬰幼青成師'[i]}</span>${n}<span class="stars" aria-hidden="true">${'★'.repeat(i+1)}</span></button>`).join('')+'</div>'+`<p class="note">${LEVEL_INFO[OPT.level]}</p><h3>你執哪一方</h3>`+opt('side',[[1,'白方・先手'],[-1,'黑方・後手'],[0,'隨機']])+'<h3>電腦讓子</h3>'+opt('hc',[['none','不讓'],['knight','讓一騎士'],['rook','讓一城堡'],['queen','讓皇后']])+'<p class="note">讓子只移除電腦的棋子。剛學會規則的同學可以從讓皇后開始。</p>'}
     <div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`)}
   function showRules(){modal(`<h2 id="modalTitle">玩法與規則</h2><ul class="rules">
     <li>白方先走，雙方輪流走一步。點棋子，再點目的地；綠點是可以走的格子，紅框是可以吃的子。右上角「名稱」可以在棋子上顯示中文名，「走法」會說明點到的棋子怎麼走。</li>
     <li><b>國王</b>往任何方向走一格；<b>皇后</b>直、橫、斜都能走任意格；<b>城堡</b>直橫任意格；<b>主教</b>斜走任意格；<b>騎士</b>走「L」形，可以跳過棋子；<b>士兵</b>往前一格，第一次可走兩格，吃子要斜前方。</li>
-    <li><b>入堡</b>：國王和那一側的城堡都沒動過、中間沒有棋子、國王沒有被將軍，而且國王經過與落下的格子都沒被攻擊時，國王往城堡方向走兩格，城堡跳到國王另一邊。往近的一側叫短入堡，往遠的一側叫長入堡。</li>
-    <li><b>吃過路兵</b>：對方士兵從起點一次走兩格、停在你的士兵旁邊時，你可以在<b>下一步</b>斜走到它經過的那格把它吃掉；過了這一步就不能吃。</li>
-    <li><b>升變</b>：士兵走到對方底線，必須換成皇后、城堡、主教或騎士（通常選皇后）。</li>
-    <li>被將軍時必須立刻解圍。國王被將軍又無法解圍就是<b>將死</b>，輸棋。</li>
-    <li>以下情況<b>和棋</b>：輪到的一方沒被將軍卻無棋可走（逼和）；同一局面第三次出現；連續五十回合雙方都沒吃子也沒動士兵；剩下的子力不可能將死對方（例如只剩國王，或國王加一個騎士或主教）。</li>
-    <li>棋譜用國際通用記法：K 國王、Q 皇后、R 城堡、B 主教、N 騎士（K 已經給國王用了），士兵不寫字母；x 表示吃子，+ 是將軍，# 是將死，O-O 短入堡，O-O-O 長入堡，=Q 是升變成皇后。右邊附中文說明。</li>
+    <li><b>Check</b>（將軍）：國王正受到攻擊，必須立刻解圍。<b>Checkmate</b>（將死）：被 Check 又無法解圍，輸棋。</li>
+    <li><b>Castling</b>（入堡）：國王和那一側的城堡都沒動過、中間沒有棋子、國王沒有被 Check，而且國王經過與落下的格子都沒被攻擊時，國王往城堡方向走兩格，城堡跳到國王另一邊。往近的一側是短 Castling，往遠的一側是長 Castling。</li>
+    <li><b>En passant</b>（吃過路兵）：對方士兵從起點一次走兩格、停在你的士兵旁邊時，你可以在<b>下一步</b>斜走到它經過的那格把它吃掉；過了這一步就不能吃。</li>
+    <li><b>Promotion</b>（升變）：士兵走到對方底線，必須換成皇后、城堡、主教或騎士（通常選皇后）。</li>
+    <li><b>Stalemate</b>（逼和）：輪到的一方沒被 Check，卻沒有任何合法的棋可走，算<b>和棋</b>。優勢的一方要小心，別把對方「困死」卻沒有 Checkmate。走出這種棋之前，畫面會先提醒你。</li>
+    <li>其他 <b>Draw</b>（和棋）：同一局面第三次出現；連續五十回合雙方都沒吃子也沒動士兵；剩下的子力不可能 Checkmate（例如只剩國王，或國王加一個騎士或主教）。</li>
+    <li>電腦鳩特判斷大勢已去時會主動認輸（Resign），算你獲勝。</li>
+    <li>棋譜用國際通用記法：K 國王、Q 皇后、R 城堡、B 主教、N 騎士（K 已經給國王用了），士兵不寫字母；x 表示吃子，+ 是 Check，# 是 Checkmate，O-O 短 Castling，O-O-O 長 Castling，=Q 是 Promotion 成皇后。右邊附中文說明。</li>
     <li>形勢條是局面分數估計，並非實際勝率。電腦在瀏覽器內運算。</li>
     <li>最少手數榜按雙方合計步數排名，同手數比用時。只收不讓子、執白先手、未悔棋、未用提示的電腦對局勝局。</li>
-    <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：帕海貝爾〈D 大調卡農〉改編，使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。</li></ul>
+    <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：巴哈〈C 大調前奏曲〉BWV 846（《平均律鍵盤曲集》第一冊），使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。</li></ul>
     <p class="note">走子與勝負依 <a href="https://handbook.fide.com/chapter/E012023" target="_blank" rel="noopener">國際棋聯 FIDE 西洋棋規則</a>。對局進度會記在這台裝置。</p><div class="actions"><button class="pri" data-act="menu">回選單</button></div>`)}
 
   /* ---------- 結算 ---------- */
@@ -218,11 +239,11 @@
     const eligible=!G.pvp&&winner===G.me&&G.me===1&&G.hc==='none'&&!G.undid&&!G.hinted&&G.initial===C.START;
     if(eligible){G.rankRec={level:G.level,moves:G.moves.length,sec:Math.floor(G.elapsed/1000)};const local=LS.get('cs_local_rank',{}),l=local[G.level]||[];l.push({...G.rankRec,date:Date.now()});local[G.level]=l.sort((a,b)=>a.moves-b.moves||a.sec-b.sec).slice(0,10);LS.set('cs_local_rank',local)}
     render();const g=G,snd=winner===0?'draw':g.pvp||winner===g.me?'win':'lose',show=()=>{if(G!==g||!g.over)return;sfx(snd);showFinish();if(snd==='win')confetti()};SND.tension(false);
-    if(winner===0&&reason.startsWith('逼和'))later(()=>banner('逼和','mate'),200);
-    if(reason==='將死'&&!RM)setTimeout(show,animWait()+1100);else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
+    if(winner===0&&reason.startsWith('Stalemate'))later(()=>banner('Stalemate','mate'),200);
+    if(reason==='Checkmate'&&!RM)setTimeout(show,animWait()+1500);else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
   function confetti(){if(RM||!document.body)return;for(let i=0;i<28;i++){const e=document.createElement('i');e.className='petal'+(i%3?'':' dark');e.style.left=(Math.random()*100)+'vw';e.style.animationDuration=(3.2+Math.random()*2.6)+'s';e.style.animationDelay=(Math.random()*1.4)+'s';e.style.setProperty('--px',(Math.random()*200-100)+'px');e.style.setProperty('--pr',(Math.random()*720-360)+'deg');e.style.scale=String(.6+Math.random()*.8);document.body.appendChild(e);setTimeout(()=>e.remove(),6500)}}
-  function showFinish(){const g=G,w=g.result.winner,cls=w===0?'draw':g.pvp||w===g.me?'win':'lose',big=w===0?'和棋':g.pvp?(w===1?'白勝':'黑勝'):w===g.me?'勝利':'敗北';
-    modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特西洋棋・對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2><p>${esc(g.result.reason)}</p><div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}
+  function showFinish(){const g=G,w=g.result.winner,cls=w===0?'draw':g.pvp||w===g.me?'win':'lose',big=w===0?(g.result.reason.startsWith('Stalemate')?'Stalemate':'Draw'):g.result.reason==='Checkmate'?'Checkmate':'Resign',who=w===0?'和棋':g.pvp?(w===1?'白方勝':'黑方勝'):w===g.me?'你贏了！':'鳩特勝';
+    modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特西洋棋・對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2><p class="finish-who">${who}</p>${g.result.reason!==big?`<p>${esc(g.result.reason)}</p>`:""}<div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}
       <div class="actions">${g.rankRec?'<button class="pri" data-act="ranksubmitform">登上榮譽榜</button>':''}<button data-act="review">查看棋局</button><button data-act="again">再下一局</button><button data-act="menu">選單</button></div></div>`)}
 
   /* ---------- 榮譽榜（與將棋、象棋共用 sg_rank 規則；cs_ 前綴分榜） ---------- */
@@ -257,7 +278,9 @@
     if(a==='start')return newGame(setupPvp);if(a==='again'){const pvp=G.pvp;OPT.level=G.level;OPT.side=G.pvp?OPT.side:G.me;OPT.hc=G.hc;return newGame(pvp)}if(a==='resume')return resume();if(a==='rules')return showRules();
     if(a==='hint')return hint();if(a==='undo')return undo();if(a==='flip'){if(!G||G.preview)return;G.view=-G.view;if(G.pvp)G.autoFlip=false;closePromo();sfx('tap');render();saveGame();return}
     if(a==='resign'){if(!G||G.over)return;return modal(`<h2 id="modalTitle">認輸</h2><p>確定要結束這盤對局嗎？</p><div class="actions"><button data-act="continue">繼續下棋</button><button class="danger" data-act="resignyes">確定認輸</button></div>`)}
-    if(a==='resignyes')return finish(G.pvp?-G.p.side:-G.me,(G.pvp?(G.p.side>0?'白方':'黑方'):'你')+'認輸');
+    if(a==='resignyes')return finish(G.pvp?-G.p.side:-G.me,(G.pvp?(G.p.side>0?'白方':'黑方'):'你')+'認輸（Resign）');
+    if(a==='stalemateno'){stalePending=0;selected=-1;return closeModal()}
+    if(a==='stalemateyes'){const m=stalePending;stalePending=0;hideModal();lastTick=performance.now();if(m&&canPlay())play(m);return}
     if(a==='soon')return toast('這個模式還在製作中，下一批推出！');
     if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}

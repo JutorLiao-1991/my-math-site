@@ -11,15 +11,16 @@ for(const [fen,exp] of [[C.START,[20,400,8902]],
 // 3. 記法與中文說明
 {const p=C.fromFEN('r3k2r/8/8/3pP3/8/1p6/8/R3K2R w KQkq d6 0 1'),s=C.legal(p).map(m=>C.san(p,m));for(const x of ['O-O','O-O-O','exd6','Rxa8+'])assert.ok(s.includes(x),x);
   const q=C.fromFEN('k7/8/8/8/8/1N3N2/8/K7 w - - 0 1'),t=C.legal(q).map(m=>C.san(q,m));assert.ok(t.includes('Nbd4')&&t.includes('Nfd4'));
-  assert.equal(C.zh(p,C.parseUci(p,'e5d6')),'士兵吃過路兵 d6');assert.equal(C.zh(p,C.parseUci(p,'e1g1')),'短入堡');
-  const r=C.fromFEN('4k3/1P6/8/8/8/8/8/4K3 w - - 0 1');assert.equal(C.san(r,C.parseUci(r,'b7b8q')),'b8=Q+');assert.equal(C.zh(r,C.parseUci(r,'b7b8n')),'士兵到 b8，升變騎士')}ok();
+  assert.equal(C.zh(p,C.parseUci(p,'e5d6')),'士兵 En passant 到 d6');assert.equal(C.zh(p,C.parseUci(p,'e1g1')),'Castling（短）');
+  const r=C.fromFEN('4k3/1P6/8/8/8/8/8/4K3 w - - 0 1');assert.equal(C.san(r,C.parseUci(r,'b7b8q')),'b8=Q+');assert.equal(C.zh(r,C.parseUci(r,'b7b8n')),'士兵到 b8，Promotion 成騎士')}ok();
 // 4. 勝負與和棋
-{assert.equal(C.status(C.fromFEN('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')).reason,'將死');
-  assert.equal(C.status(C.fromFEN('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')).reason,'逼和（無棋可走）');
-  for(const f of ['8/8/4k3/8/8/3K4/8/8 w - - 0 1','8/8/4k3/8/8/3KN3/8/8 w - - 0 1','8/2b5/4k3/8/8/3KB3/8/8 w - - 0 1'])assert.equal(C.status(C.fromFEN(f)).reason,'子力不足，無法將死');
+{assert.equal(C.status(C.fromFEN('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')).reason,'Checkmate');
+  assert.equal(C.status(C.fromFEN('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')).reason,'Stalemate（輪到的一方無棋可走）');
+  assert.equal(C.status(C.fromFEN('8/R7/2R5/1B6/1k1N1P1p/N6P/3PK3/8 b - - 0 37')).reason,'Stalemate（輪到的一方無棋可走）');
+  for(const f of ['8/8/4k3/8/8/3K4/8/8 w - - 0 1','8/8/4k3/8/8/3KN3/8/8 w - - 0 1','8/2b5/4k3/8/8/3KB3/8/8 w - - 0 1'])assert.equal(C.status(C.fromFEN(f)).reason,'Draw（子力不足，無法 Checkmate）');
   assert.equal(C.status(C.fromFEN('8/1b6/4k3/8/8/3KB3/8/8 w - - 0 1')).over,false);
-  assert.equal(C.status(C.fromFEN('8/8/4k3/8/8/3KR3/8/8 w - - 100 80')).reason,'五十步內無吃子、無兵移動');
-  const p=C.start(),h=[{key:C.key(p)}];for(const u of ['g1f3','g8f6','f3g1','f6g8','g1f3','g8f6','f3g1','f6g8']){C.make(p,C.parseUci(p,u));h.push({key:C.key(p)})}assert.equal(C.status(p,h).reason,'三次重複局面和棋')}ok();
+  assert.equal(C.status(C.fromFEN('8/8/4k3/8/8/3KR3/8/8 w - - 100 80')).reason,'Draw（五十步規則）');
+  const p=C.start(),h=[{key:C.key(p)}];for(const u of ['g1f3','g8f6','f3g1','f6g8','g1f3','g8f6','f3g1','f6g8']){C.make(p,C.parseUci(p,u));h.push({key:C.key(p)})}assert.equal(C.status(p,h).reason,'Draw（同一局面出現三次）')}ok();
 // 5. 入堡限制：經過被攻擊的格子不能入堡
 {const p=C.fromFEN('4k3/8/8/8/8/8/5r2/4K2R w K - 0 1');assert.ok(!C.legal(p).some(m=>C.flags(m)&C.CASTLE))}ok();
 // 6. 開局庫每一條都合法

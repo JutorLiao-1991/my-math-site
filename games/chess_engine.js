@@ -104,12 +104,12 @@
         dis=!sameCol?'abcdefgh'[col(f)]:!sameRow?String(8-row(f)):sqName(f)}
       s=LET[ty]+dis+(cap?'x':'')+sqName(t)}
     const a=after(p,m);return s+(a.mate?'#':a.check?'+':'')}
-  /* 中文說明：騎士到 f3、主教吃 c6 騎士、短入堡、士兵到 e8 升變皇后 */
+  /* 中文說明：騎士到 f3、城堡吃 c6 騎士、Castling（短）、士兵到 e8，Promotion 成皇后 */
   function zh(p,m){const f=from(m),t=to(m),v=p.b[f],pr=promo(m),fl=flags(m);
-    if(fl&CASTLE)return t>f?'短入堡':'長入堡';
-    if(fl&EP)return '士兵吃過路兵 '+sqName(t);
+    if(fl&CASTLE)return t>f?'Castling（短）':'Castling（長）';
+    if(fl&EP)return '士兵 En passant 到 '+sqName(t);
     const c=p.b[t],head=names(v)+(c?'吃 '+sqName(t)+' '+names(c):'到 '+sqName(t));
-    return pr?head+'，升變'+names(pr):head}
+    return pr?head+'，Promotion 成'+names(pr):head}
   /* 從 UCI 字串（如 e2e4、e7e8q）找出合法走法 */
   function parseUci(p,u){const f=sqOf(u.slice(0,2)),t=sqOf(u.slice(2,4)),pr=u[4]?LETTER[u[4].toLowerCase()]:0;
     return legal(p).find(m=>from(m)===f&&to(m)===t&&promo(m)===(pr||(promo(m)&&Math.abs(p.b[f])===P?Q:0)))||0}
@@ -122,10 +122,10 @@
     if(minors.every(x=>x.t===B)){const sq=x=>(row(x.s)+col(x.s))&1;return minors.every(x=>sq(x)===sq(minors[0]))}
     return false}
   function status(p,history=[]){const ms=legal(p);
-    if(!ms.length)return inCheck(p)?{over:true,winner:-p.side,reason:'將死'}:{over:true,winner:0,reason:'逼和（無棋可走）'};
-    if(insufficient(p))return {over:true,winner:0,reason:'子力不足，無法將死'};
-    const k=key(p);if(history.filter(h=>h.key===k).length>=3)return {over:true,winner:0,reason:'三次重複局面和棋'};
-    if(p.half>=100)return {over:true,winner:0,reason:'五十步內無吃子、無兵移動'};
+    if(!ms.length)return inCheck(p)?{over:true,winner:-p.side,reason:'Checkmate'}:{over:true,winner:0,reason:'Stalemate（輪到的一方無棋可走）'};
+    if(insufficient(p))return {over:true,winner:0,reason:'Draw（子力不足，無法 Checkmate）'};
+    const k=key(p);if(history.filter(h=>h.key===k).length>=3)return {over:true,winner:0,reason:'Draw（同一局面出現三次）'};
+    if(p.half>=100)return {over:true,winner:0,reason:'Draw（五十步規則）'};
     return {over:false,check:inCheck(p)}}
 
   /* ---------- 評估 ---------- */

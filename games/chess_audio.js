@@ -1,13 +1,13 @@
 /* 鳩特西洋棋音效與配樂。
-   - 落子：木頭棋子落在大理石棋盤上，清脆的「叩」；吃子：兩顆棋子相撞再被撞出棋盤
-   - 將軍：管鐘「噹」（真實取樣，載入前先用合成鐘聲）
-   - 配樂：帕海貝爾〈D 大調卡農〉改編，教堂管風琴演奏（FluidR3_GM 音色庫取樣，CC BY 3.0）。
-           將軍時進入「緊張模式」：加速、低音加入八度踏板與八分音符脈動。取樣載入失敗時改用合成管風琴。 */
+   - 落子：木頭棋子落在大理石棋盤上，清脆的「叩」；吃子：金屬相撞的「鏘」，接著刀光把被吃的棋子切開
+   - Check：管鐘「噹」（真實取樣，載入前先用合成鐘聲）
+   - 配樂：巴哈〈C 大調前奏曲〉BWV 846，教堂管風琴演奏（FluidR3_GM 音色庫取樣，CC BY 3.0）。
+           Check 時進入「緊張模式」：加速、低音加入低八度踏板。取樣載入失敗時改用合成管風琴。 */
 (function(){
   'use strict';
   let ctx=null,master,sfxBus,musicBus,rev,noiseBuf=null;
   let musicOn=false,timer=0,schedTime=0,schedBeat=0,bpm=62,targetBpm=62,tense=0,score=[],evIdx=0,loopLen=0;
-  const BASE_BPM=62,TENSE_BPM=92;
+  const BASE_BPM=64,TENSE_BPM=96;
 
   function init(){
     if(ctx)return ctx;
@@ -38,19 +38,24 @@
     noiseHit(t,{freq:2900*p,q:2,vol:.42*vol,decay:.03});noiseHit(t,{freq:6200*p,q:4,vol:.12*vol,decay:.012});
     tone(t,1180*p,980*p,.2*vol,.045);tone(t,2350*p,2200*p,.06*vol,.025,'triangle');tone(t,240*p,140,.16*vol,.08);
     noiseHit(t+.035,{freq:3300*p,q:3,vol:.06*vol,decay:.016})}
-  function knock(t,vol=1){noiseHit(t,{freq:3800,q:4,vol:.7*vol,decay:.02});noiseHit(t,{freq:7600,q:2,vol:.3*vol,decay:.012});
-    tone(t,2800,2650,.38*vol,.04);tone(t,4300,4150,.18*vol,.028);tone(t,1420,1330,.22*vol,.055,'triangle');tone(t,210,110,.28*vol,.11);
-    noiseHit(t+.032,{freq:4000,q:5,vol:.22*vol,decay:.015});tone(t+.032,2900,2750,.12*vol,.028)}
+  /* 吃子：金屬相撞的「鏘」——非整數倍泛音（像刀劍、鐵片），加上一點摩擦的嘶聲與殘響 */
+  function clash(t,vol=1){noiseHit(t,{freq:6500,q:.7,vol:.6*vol,decay:.045,type:'highpass'});noiseHit(t,{freq:3200,q:6,vol:.35*vol,decay:.03});
+    for(const [f,a,d] of [[1480,.5,.55],[2210,.42,.8],[3390,.32,.5],[4830,.24,.65],[6190,.15,.32],[8870,.09,.2]]){tone(t,f*1.006,f,a*.34*vol,d,'sine',sfxBus,.0008);tone(t,f*1.013,f*1.011,a*.16*vol,d*.7,'sine',sfxBus,.0008)}
+    tone(t,320,190,.14*vol,.06);noiseHit(t+.018,{freq:5200,q:2.5,vol:.16*vol,decay:.12})}
+  /* 刀光切開棋子：高頻氣流由高往低掃過 */
+  function slice(t,vol=1){const s=ctx.createBufferSource();s.buffer=noise();const f=ctx.createBiquadFilter();f.type='bandpass';f.Q.value=3;f.frequency.setValueAtTime(9500,t);f.frequency.exponentialRampToValueAtTime(2200,t+.2);
+    const g=ctx.createGain();g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.32*vol,t+.03);g.gain.exponentialRampToValueAtTime(.0001,t+.22);s.connect(f).connect(g).connect(sfxBus);s.start(t,Math.random());s.stop(t+.26);
+    tone(t+.02,5400,5200,.05*vol,.35,'sine',sfxBus,.002)}
   function slide(t,dur=.45,vol=.5){const s=ctx.createBufferSource();s.buffer=noise();const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(1300,t);f.frequency.linearRampToValueAtTime(800,t+dur);f.Q.value=1;
     const g=ctx.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.08*vol,t+.04);g.gain.linearRampToValueAtTime(.045*vol,t+dur*.7);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
     s.connect(f).connect(g).connect(sfxBus);s.start(t,Math.random());s.stop(t+dur+.05)}
   /* 合成鐘聲（取樣還沒載入時用） */
   function synthBell(t,f=1175,vol=.12,out=sfxBus){[[1,1,2.4],[2.0,.5,1.6],[2.76,.35,1.1],[5.4,.16,.6],[8.9,.06,.3]].forEach(([r,a,d])=>tone(t,f*r,f*r,vol*a,d,'sine',out,.002));noiseHit(t,{freq:6500,q:1,vol:vol*.6,decay:.02,type:'highpass',out})}
 
-  /* ---------- 真實樂器取樣（FluidR3_GM，CC BY 3.0）：教堂管風琴、管鐘；只載入 D 大調用得到的音 ---------- */
+  /* ---------- 真實樂器取樣（FluidR3_GM，CC BY 3.0）：教堂管風琴、管鐘 ---------- */
   const NOTE_NAMES=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'],nn=m=>NOTE_NAMES[m%12]+(Math.floor(m/12)-1);
-  const PCS=[2,4,6,7,9,11,1],range=(a,b)=>{const o=[];for(let m=a;m<=b;m++)if(PCS.includes(m%12))o.push(m);return o};
-  const SAMPLE_SET={organ:range(38,86),bells:[74,78,81,86]};
+  const range=(a,b)=>{const o=[];for(let m=a;m<=b;m++)o.push(m);return o};
+  const SAMPLE_SET={organ:range(36,86),bells:[74,78,81,86]};
   const bank={};let loading=null;
   const base=(()=>{try{const s=document.currentScript&&document.currentScript.src;return s?s.replace(/[^/]*$/,''):''}catch(e){return ''}})()+'audio/chess/';
   function loadSamples(){if(loading)return loading;if(!init())return Promise.reject();
@@ -68,27 +73,19 @@
     for(const [r,a] of [[1,1],[2,.55],[3,.18],[4,.28],[8,.08]]){const o=ctx.createOscillator(),og=ctx.createGain();o.type='sine';o.frequency.value=f*r;og.gain.value=a*.5;o.connect(og).connect(g);o.start(t);o.stop(t+dur+.1)}}
   function organ(m,t,dur,vol,out=musicBus){if(!samp('organ',m,t,{vol,dur:Math.min(dur,3),attack:.03,release:Math.min(.22,dur*.3),out}))synthOrgan(t,m,Math.min(dur,3),vol*.16,out)}
 
-  /* ---------- 〈卡農〉：低音八個音一循環，上面疊各段變奏 ---------- */
-  const BASS=[50,45,47,42,43,38,43,45];
-  const PAD=[[54,57,62],[52,57,61],[54,59,62],[54,57,61],[55,59,62],[54,57,62],[55,59,62],[52,57,61]];
-  const q=a=>a.map(m=>[m,1]),e=a=>a.map(m=>[m,.5]);
-  const VAR=[
-    [],
-    q([78,76,74,73,71,69,71,73]),
-    q([74,73,71,69,67,66,67,64]),
-    e([74,78,81,79,78,74,78,76,74,71,74,81,79,83,81,79]),
-    e([78,81,81,76,78,74,73,78,74,71,69,74,71,79,76,73]),
-    q([78,76,74,73,71,69,71,73]).map(([m,l])=>[m,l,1]),
-    [[81,2],[78,2],[74,2],[71,1],[73,1]]];
-  const FORM=[0,1,2,3,4,5,6];
+  /* ---------- 巴哈〈C 大調前奏曲〉（《平均律鍵盤曲集》第一冊 BWV 846）：每小節一個和弦，分解成十六分音符 ----------
+     每小節五個音 n1～n5：前半小節彈 n1 n2 n3 n4 n5 n3 n4 n5，後半小節重複；n1、n2 在管風琴上延長成持續音。 */
+  const BARS=[[60,64,67,72,76],[60,62,69,74,77],[59,62,67,74,77],[60,64,67,72,76],[60,64,69,76,81],[60,62,66,69,74],[59,62,67,74,79],[59,60,64,67,72],
+    [57,60,64,67,72],[50,57,62,66,72],[55,59,62,67,71],[55,58,64,67,73],[53,57,62,69,74],[53,56,62,65,71],[52,55,60,67,72],[52,53,57,60,65],
+    [50,53,57,60,65],[43,50,55,59,65],[48,52,55,60,64],[48,55,58,60,64],[41,53,57,60,64],[42,48,57,60,63],[44,53,59,60,62],[43,53,55,59,62],
+    [43,52,55,60,64],[43,50,55,60,65],[43,50,55,59,65],[43,51,57,60,66],[43,52,55,60,67],[43,50,55,60,65],[43,50,55,59,65],[36,48,55,58,64]];
+  const FINAL=[36,48,52,55,60,64];
   function buildLoop(){const ev=[];let beat=0;
-    for(const v of FORM){for(let i=0;i<8;i++){ev.push({beat:beat+i,bass:BASS[i]});ev.push({beat:beat+i,pad:PAD[i],soft:v===0?0:1})}
-      let b=beat;for(const [m,len,dbl] of VAR[v]){ev.push({beat:b,m,len,dbl});b+=len}beat+=8}
+    for(const [n1,n2,n3,n4,n5] of BARS){for(const h of [0,2]){const b=beat+h;ev.push({beat:b,m:n1,len:2,v:.2,pedal:1});ev.push({beat:b+.25,m:n2,len:1.75,v:.13});
+        [n3,n4,n5,n3,n4,n5].forEach((m,i)=>ev.push({beat:b+.5+i*.25,m,len:.25,v:.16}))}beat+=4}
+    FINAL.forEach((m,i)=>ev.push({beat,m,len:4,v:i<2?.2:.13,pedal:i===0}));beat+=6;
     ev.sort((a,b)=>a.beat-b.beat);loopLen=beat;return ev}
-  function scheduleEvent(ev,t,spb){
-    if(ev.bass!=null){organ(ev.bass,t,spb*1.02,tense?.34:.28);if(tense){organ(ev.bass-12,t,spb*1.02,.24);organ(ev.bass,t+spb*.5,spb*.5,.18)}return}
-    if(ev.pad){ev.pad.forEach(m=>organ(m,t,spb*1.04,ev.soft?.085:.12));return}
-    organ(ev.m,t,ev.len*spb*.98,.24);if(ev.dbl)organ(ev.m-12,t,ev.len*spb*.98,.14)}
+  function scheduleEvent(ev,t,spb){organ(ev.m,t,ev.len*spb*(ev.len<1?.96:1),ev.v*(tense&&ev.pedal?1.25:1));if(tense&&ev.pedal)organ(ev.m-12,t,ev.len*spb,.2)}
   function schedule(){
     if(!ctx||!musicOn)return;
     if(document.hidden){schedTime=Math.max(schedTime,ctx.currentTime+.15);return}
@@ -117,7 +114,7 @@
       case 'move':tock(t);break;
       case 'castle':tock(t);tock(t+.13,{pitch:.92,vol:.8});break;
       case 'slide':slide(t);break;
-      case 'capture':knock(t);tock(t+.02,{pitch:.85,vol:.6});break;
+      case 'capture':clash(t);slice(t+.05,.9);break;
       case 'promote':bell(t,[[81,0],[86,.09]],.32);break;
       case 'check':bell(t,[[86,0],[81,.02]],.55);tone(t,3300,3200,.06,.02);break;
       case 'wrong':tone(t,420,380,.16,.07,'triangle');tone(t+.12,360,320,.14,.08,'triangle');break;
