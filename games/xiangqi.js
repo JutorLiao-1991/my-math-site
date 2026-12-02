@@ -3,7 +3,7 @@
   'use strict';
   const X=window.Xiangqi,D=window.XiangqiLessons,BANK=window.XiangqiPuzzles,TAC=window.XiangqiTactics||{cats:{},list:[]},MAT=window.XiangqiMates||{cats:{},list:[]},STUDY=[...(window.XiangqiStudies||[]),...TAC.list,...MAT.list],$=id=>document.getElementById(id);
   const LEVELS=['嬰兒鳩特','幼年鳩特','青年鳩特','成年鳩特','大師鳩特'];
-  const LEVEL_INFO=['先看眼前的吃子，偶爾會漏看，適合第一次下棋。','會比較吃子得失，開始留意對手的回應，偶爾還是會失手亂走一步。','會往前推算幾步，留意車馬炮的配合。','認真計算攻防與交換，不輕易白送棋子。','會參考開局棋譜，記住算過的局面，深入推算攻防。每步最多思考約 4.5 秒。'];
+  const LEVEL_INFO=['先看眼前的吃子，偶爾會漏看，適合第一次下棋。','會比較吃子得失，開始留意對手的回應，偶爾還是會失手亂走一步。','會往前推算幾步，留意車馬炮的配合，但偶爾會粗心只看眼前。','認真計算攻防與交換，不輕易白送棋子。','會參考開局棋譜，記住算過的局面，深入推算攻防。每步最多思考約 4.5 秒。'];
   const LS={get(k,d){try{const s=localStorage.getItem(k);return s==null?d:JSON.parse(s)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const prefs=LS.get('xq_prefs',{}),OPT={level:2,side:1,hc:'none',face:true,...prefs};
@@ -83,7 +83,7 @@
     if(hc==='horse')p.b[me===1?1:88]=0;if(hc==='rook')p.b[me===1?0:89]=0;if(hc==='two'){p.b[me===1?0:89]=0;p.b[me===1?8:81]=0}
     state(p,'game',{pvp,me:pvp?1:me,view:pvp?1:me,level:free?0:OPT.level,hc,lessonFree:free,face:OPT.face});hideModal();render();saveGame();settle()}
   function bookCandidates(){const m=G.moves.map(h=>h.m);return D.openings.filter(o=>o.moves.length>m.length&&m.every((v,i)=>o.moves[i]===v)).map(o=>o.moves[m.length])}
-  async function aiTurn(){if(!G||G.over||G.thinking||paused())return;const g=G,e=epoch,k=X.key(g.p);g.thinking=true;render();const result=await ask(g.p,{level:g.level,book:g.level===4?bookCandidates():[]});
+  async function aiTurn(){if(!G||G.over||G.thinking||paused())return;const g=G,e=epoch,k=X.key(g.p);g.thinking=true;render();const lapse=g.level===2&&(Math.floor(g.moves.length/2)+1)%15===0;/* 青年鳩特：每走 15 步，會有一步只算眼前（粗心） */const result=await ask(g.p,{level:g.level,book:g.level===4?bookCandidates():[],lapse});
     if(G!==g||epoch!==e||X.key(g.p)!==k)return;const apply=()=>{if(G!==g)return;const w=animWait();if(w>0)return setTimeout(apply,w+120);g.thinking=false;const legal=X.legal(g.p);if(!legal.length)return settle();const m=result&&legal.includes(result.m)?result.m:legal[0];pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
   async function requestEval(){if(!G||G.mode!=='game'||G.over||G.thinking)return;const g=G,e=epoch,k=X.key(g.p),side=g.p.side;const r=await ask(g.p,{level:3,time:180,depth:3});if(r&&G===g&&epoch===e&&X.key(g.p)===k){g.eval=r.score*side;renderEval()}}
   function settle(){if(!G||G.preview||G.mode!=='game'||G.over)return;const r=X.status(G.p,G.history);if(r.over)return finish(r.winner,r.reason);render();if(!G.pvp&&G.p.side!==G.me){if(!paused())aiTurn()}else requestEval()}
