@@ -137,10 +137,17 @@
       if(!g.practice&&g.level>=3&&result&&!result.book&&result.depth>=1){g.hopeless=result.score<=-1300?(g.hopeless||0)+1:0;if(g.hopeless>=2&&g.moves.length>=16){g.thinking=false;banner('Resign','mate');return finish(g.me,LEVELS[g.level]+'認輸（Resign）')}}
       pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
   async function requestEval(){if(!G||G.mode!=='game'||G.over||G.thinking)return;const g=G,e=epoch,k=C.key(g.p),side=g.p.side;const r=await ask(g.p,{level:3,time:220,depth:5,noise:0,hist:histHashes()});if(r&&G===g&&epoch===e&&C.key(g.p)===k){g.eval=r.score*side;renderEval()}}
+  /* ---------- 新手鼓勵：嬰兒、幼年、青年鳩特對局時，輪到玩家且有「連將殺」（每步都將軍）就從玩家這側冒出對話框，只說幾步殺，不說怎麼走 ---------- */
+  let senseTok=0,senseKey='',senseN=0,senseT=0;
+  function bubbleEl(){let b=$('mateBubble');if(!b){b=document.createElement('div');b.id='mateBubble';b.className='mate-bubble';b.setAttribute('role','status');b.hidden=true;$('self').appendChild(b)}return b}
+  function hideBubble(){clearTimeout(senseT);const b=$('mateBubble');if(!b||b.hidden)return;b.classList.add('out');senseT=setTimeout(()=>{b.hidden=true;b.classList.remove('out')},300)}
+  function showBubble(n){const b=bubbleEl();clearTimeout(senseT);b.classList.remove('out');b.innerHTML=`看來我可以 <b>${n}</b> 步殺……`;b.hidden=false;b.style.animation='none';void b.offsetWidth;b.style.animation='';senseT=setTimeout(hideBubble,6500)}
+  function mateSense(){senseTok++;senseN=0;hideBubble();const g=G;if(!g||g.mode!=='game'||g.pvp||g.over||g.level>2||g.p.side!==g.me)return;const tok=senseTok,k=C.key(g.p);
+    ask(g.p,{scan:5,time:1500}).then(r=>{if(tok!==senseTok||G!==g||g.over||C.key(g.p)!==k||!r||!r.mate)return;senseKey=k;senseN=r.mate;setTimeout(()=>{if(tok===senseTok&&G===g&&!g.over&&C.key(g.p)===k)showBubble(r.mate)},250)})}
   function settle(){if(!G||G.preview||G.mode!=='game'||G.over)return;const r=C.status(G.p,G.history);if(r.over)return finish(r.winner,r.reason);
     if((G.p.half===80||G.p.half===81)&&!G.warn50){G.warn50=true;later(()=>toast('注意：再 10 回合沒有吃子、也沒動士兵，就會因五十步規則和棋。'),200)}else if(G.p.half<80)G.warn50=false;
     if(G.pvp&&G.autoFlip&&G.view!==G.p.side){later(()=>{if(G&&!G.over&&G.pvp&&G.autoFlip){G.view=G.p.side;G.flipAnim=true;render()}},350)}
-    render();if(!G.pvp&&G.p.side!==G.me){if(!paused())aiTurn()}else requestEval()}
+    render();mateSense();if(!G.pvp&&G.p.side!==G.me){if(!paused())aiTurn()}else requestEval()}
 
   /* ---------- 繪製 ---------- */
   function renderEval(){const v=G?.eval??0,mateish=Math.abs(v)>C.MATE-1000,percent=mateish?(v>0?96:4):100/(1+Math.exp(-v/420));$('evalFill').style.width=percent+'%';
@@ -148,7 +155,7 @@
   function boardSize(){const de=document.documentElement,w=Math.min(innerWidth,de.clientWidth||innerWidth),land=w>760&&w>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(document.querySelector('.camrow')?.getBoundingClientRect().height||0)+(innerHeight<=650?30:56);
     const ar=is3d?(OPT.cam==='top'?1.02:1.28):1;let b=land?Math.min((innerHeight-head-extra)*.94*ar,w-400,is3d?820:680):Math.min(w-24,is3d?640:560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
   const guideTexts={1:'士兵：往前走一格；還沒動過時可以一次走兩格。吃子要斜前方一格。走到對方底線要 Promotion（升變）成皇后、城堡、主教或騎士。對方士兵剛走兩格停在你旁邊時，可以 En passant（吃過路兵）。',2:'騎士：走「L」形，直兩格再橫一格（或橫兩格再直一格），是唯一能跳過其他棋子的棋子。',3:'主教：斜著走，格數不限，中間不能跳過棋子。主教永遠停在同一種顏色的格子上。',4:'城堡：直走或橫走，格數不限，中間不能跳過棋子。國王和城堡都還沒動過時，可以 Castling（入堡）。',5:'皇后：直、橫、斜八個方向都能走，格數不限，是最強的棋子。',6:'國王：往任何方向走一格，不能走到會被吃的格子。Castling（入堡）：國王往城堡方向走兩格，城堡跳到國王另一邊；國王正被 Check、經過或落在被攻擊的格子時不能 Castling。'};
-  function render(){if(!G)return;const p=G.p,ms=C.legal(p),selMoves=selected>=0?ms.filter(m=>C.from(m)===selected):[],targets=new Map();for(const m of selMoves)targets.set(C.to(m),m);
+  function render(){if(!G)return;if(senseN&&(G.mode!=='game'||G.over||C.key(G.p)!==senseKey)){senseN=0;senseTok++;hideBubble()}const p=G.p,ms=C.legal(p),selMoves=selected>=0?ms.filter(m=>C.from(m)===selected):[],targets=new Map();for(const m of selMoves)targets.set(C.to(m),m);
     const checked=C.inCheck(p)?C.king(p,p.side):-1,lastM=G.moves.at(-1)?.m,can=canPlay(),hint=G.mode==='lesson'&&!G.lessonDone?lessonGoal():G.tip,hold=new Set(G.anim?.hold||[]);
     let html='';for(let v=0;v<64;v++){const sq=toSq(v),c=p.b[sq],r=v>>3,cl=v&7,cls=['sq',(C.row(sq)+C.col(sq))&1?'d':'l'];
       if(lastM!==undefined&&(sq===C.from(lastM)||sq===C.to(lastM)))cls.push('last');if(selected===sq)cls.push('selected');if(targets.has(sq))cls.push(c||C.flags(targets.get(sq))&C.EP?'capture':'target');if(checked===sq)cls.push('checked');if(hint&&(sq===C.from(hint)||sq===C.to(hint)))cls.push('goal');
@@ -421,7 +428,7 @@
     if(a==='soon')return toast('這個模式還在製作中，下一批推出！');
     if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}
-  document.addEventListener('click',e=>{const pr=e.target.closest('[data-promo]');if(pr)return choosePromo(Number(pr.dataset.promo));const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));
+  document.addEventListener('click',e=>{if(senseN&&e.target.closest('#self')&&!e.target.closest('button')){showBubble(senseN);return}const pr=e.target.closest('[data-promo]');if(pr)return choosePromo(Number(pr.dataset.promo));const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));
     const el=e.target.closest('[data-act]');if(el&&!el.disabled)action(el.dataset.act,el);else if(promoPick&&!e.target.closest('#promo')&&!e.target.closest('.board3d'))closePromo()});
   document.addEventListener('pointerdown',function first(e){document.removeEventListener('pointerdown',first);ac();if(musicWanted&&!musicOn&&!e.target?.closest?.('[data-act=music]')){musicOn=true;music();render()}});
   document.addEventListener('submit',e=>{if(e.target.id==='nameForm')submitRank(e)});

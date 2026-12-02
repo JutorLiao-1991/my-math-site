@@ -4,6 +4,7 @@ self.onmessage = function (e) {
   const d = e.data;
   try {
     const pos = self.GomokuEngine.build(d.S, d.N, d.renju, d.stones);
+    if (d.scan) { self.postMessage({ id: d.id, mate: self.GomokuEngine.mateScan(pos, d.color) }); return; }
     const r = self.GomokuEngine.think(pos, d.color, d.level, { double: !!d.double, timeMs: d.timeMs });
     self.postMessage({ id: d.id, moves: r.moves, vcf: !!r.vcf, depth: r.depth || 0 });
   } catch (err) {

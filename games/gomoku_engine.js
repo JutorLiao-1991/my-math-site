@@ -409,5 +409,10 @@
     return { moves: [pick], depth: info.depth };
   }
 
-  return { Pos, build, think, forbidden, forbiddenCells, vcf, WIN, DIRS, geometry };
+  /* 新手鼓勵：連續衝四（每一手都逼對方非擋不可）能不能在 1／3／5 步內連成五子，回傳最短步數，沒有就回傳 0 */
+  function mateScan(pos, me, vmax) {
+    for (const [d, n] of [[0, 1], [1, 3], [2, 5]]) if (vcf(pos, me, d, { vn: 0, vmax: vmax || 20000 }) >= 0) return n;
+    return 0;
+  }
+  return { Pos, build, think, forbidden, forbiddenCells, vcf, mateScan, WIN, DIRS, geometry };
 });
