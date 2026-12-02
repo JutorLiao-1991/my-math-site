@@ -217,7 +217,7 @@
     if(Math.random()<(BLUNDER[level]||0))return {m:root[Math.random()*root.length|0],score:0,depth:0,nodes:0};
     if(opt.book&&opt.book.length){const bk=opt.book.map(u=>parseUci(p,u)).filter(Boolean);if(bk.length)return {m:bk[Math.random()*bk.length|0],score:0,depth:0,nodes:0,book:true}}
     const ctx={nodes:0,sel:0,deadline:now()+(opt.time||TIMES[level]),stop:false,tt:new Map(),killers:[],hist:new Int32Array(16384),path:[],game:(opt.hist||[]).slice(-120)};
-    const noise=opt.noise??NOISE[level],maxD=opt.depth||DEPTHS[level],s=p.side,scores=new Map();let best=root[0],bestScore=-INF,done=0;
+    const noise=opt.noise??NOISE[level],maxD=opt.lapse?1:(opt.depth||DEPTHS[level]),s=p.side,scores=new Map();let best=root[0],bestScore=-INF,done=0;
     for(let d=1;d<=maxD;d++){const rn=new Map();if(noise)for(const m of root)rn.set(m,(Math.random()*2-1)*noise);
       const list=d===1?order(p,root,0,ctx,0):root.slice().sort((a,b)=>(scores.get(b)??-INF)-(scores.get(a)??-INF));let alpha=-INF,bm=0,bs=-INF,i=0;ctx.path[0]=p.h1;
       for(const m of list){const u=make(p,m);let v;if(i===0||noise)v=-search(p,d-1,-INF,noise?INF:-alpha,ctx,1,true);

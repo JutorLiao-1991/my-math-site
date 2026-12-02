@@ -98,7 +98,7 @@
     if(level===4&&opt.book?.length){const book=opt.book.filter(m=>root.includes(m));if(book.length)return {m:book[Math.random()*book.length|0],score:0,depth:0,nodes:0,book:true}}
     const times=[100,220,650,1500,4500],depths=[1,2,3,5,10],ctx={nodes:0,deadline:performance.now()+(opt.time||times[level]),stop:false,tt:new Map(),killers:[],hist:{},path:new Set()};
     let best=root[0],score=evaluate(p),done=0;const h=hash(p),scores=new Map(),noise=[220,65,12,0,0][level];
-    for(let d=1;d<=(opt.depth||depths[level]);d++){let bs=-INF,bm=0,alpha=-INF;const rnd=new Map();if(noise)for(const m of root)rnd.set(m,(Math.random()*2-1)*noise);
+    for(let d=1;d<=(opt.lapse?1:(opt.depth||depths[level]));d++){let bs=-INF,bm=0,alpha=-INF;const rnd=new Map();if(noise)for(const m of root)rnd.set(m,(Math.random()*2-1)*noise);
       root.sort((a,b)=>(scores.get(b)??-INF)-(scores.get(a)??-INF));ctx.path.add(h);
       for(const m of root){const nh=nextHash(p,m,h),u=make(p,m);let v=-search(p,d-1,-INF,noise?INF:-alpha,ctx,1,nh);unmake(p,m,u);if(ctx.stop)break;v+=rnd.get(m)||0;scores.set(m,v);if(v>bs){bs=v;bm=m}alpha=Math.max(alpha,v)}
       ctx.path.delete(h);if(ctx.stop)break;if(bm){best=bm;score=bs;done=d}if(Math.abs(score)>=MATE-200||performance.now()>=ctx.deadline)break}

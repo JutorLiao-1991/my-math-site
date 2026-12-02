@@ -4,7 +4,7 @@
   'use strict';
   const C=window.Chess,PCS=window.ChessPieces||{},LESSONS=(window.ChessLessons||{lessons:[]}).lessons,$=id=>document.getElementById(id);
   const LEVELS=['嬰兒鳩特','幼年鳩特','青年鳩特','成年鳩特','大師鳩特'];
-  const LEVEL_INFO=['常常只看眼前，偶爾還會亂走一步，適合第一次下西洋棋。','會比較吃子得失，但看得不遠，偶爾會失手。','會往前推算好幾步，留意 Fork（叉子）、Pin（牽制）這類戰術。','認真計算攻防與交換，不輕易白送棋子。','熟悉主流開局，記住算過的局面，深入推算。每步最多思考約 4 秒。'];
+  const LEVEL_INFO=['常常只看眼前，偶爾還會亂走一步，適合第一次下西洋棋。','會比較吃子得失，但看得不遠，偶爾會失手。','會往前推算好幾步，留意 Fork（叉子）、Pin（牽制）這類戰術，但偶爾會粗心只看眼前。','認真計算攻防與交換，不輕易白送棋子。','熟悉主流開局，記住算過的局面，深入推算。每步最多思考約 4 秒。'];
   const LS={get(k,d){try{const s=localStorage.getItem(k);return s==null?d:JSON.parse(s)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const prefs=LS.get('cs_prefs',{}),OPT={level:2,side:1,hc:'none',autoFlip:false,...prefs};
@@ -129,7 +129,8 @@
     state(C.fromFEN(fen),'game',{pvp,me,view:me,level:practice?0:OPT.level,hc,autoFlip:pvp&&OPT.autoFlip,practice});hideModal();render();saveGame();settle()}
   async function aiTurn(){if(!G||G.over||G.thinking||paused())return;const g=G,e=epoch,k=C.key(g.p);g.thinking=true;render();
     const book=g.level===4&&g.hc==='none'&&g.initial===C.START?C.bookMoves(g.moves.map(h=>C.uci(h.m))):[];
-    const result=await ask(g.p,{level:g.level,book,hist:histHashes()});
+    const lapse=g.level===2&&(Math.floor(g.moves.length/2)+1)%15===0;/* 青年鳩特：每走 15 步，會有一步只算眼前（粗心） */
+    const result=await ask(g.p,{level:g.level,book,hist:histHashes(),lapse});
     if(G!==g||epoch!==e||C.key(g.p)!==k)return;const apply=()=>{if(G!==g)return;const w=animWait();if(w>0)return setTimeout(apply,w+120);g.thinking=false;const legal=C.legal(g.p);if(!legal.length)return settle();
       const m=result&&legal.includes(result.m)?result.m:legal[0];
       /* 大勢已去就認輸：自己的搜尋連續兩步都看到大幅落後或被 Checkmate */
