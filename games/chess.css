@@ -119,7 +119,7 @@ main{display:flex;min-height:0;flex:1}
 .game-tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .game-tools button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;min-height:56px;font-size:13.5px}
 .game-tools .ic{width:22px;height:22px}
-#hintBtn{color:#ffe1a0}#resignBtn{color:#f2b3a3}#flipBtn{color:#bfe3d6}
+#hintBtn{color:#ffe1a0}#resignBtn{color:#f2b3a3}#resignBtn.answer{color:#cfe0f5}#flipBtn{color:#bfe3d6}
 .record-head{display:flex;align-items:center;gap:8px;margin-top:4px}
 .record-head>b{font:700 16px/1 var(--serif);flex:1;color:var(--gold);letter-spacing:.15em}
 .record-head button{display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:4px 10px;min-height:32px;background:transparent;border-color:var(--line);box-shadow:none}
@@ -363,3 +363,23 @@ main{display:flex;min-height:0;flex:1}
   #nextBar button{min-height:48px;padding:8px 16px;font-size:15px}#nextBar .pri{min-width:104px}
   body.has-next #app{padding-bottom:calc(84px + env(safe-area-inset-bottom))}}
 @keyframes barUp{from{opacity:0;transform:translate(-50%,30px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ---------- Checkmate 挑戰 ---------- */
+.pz-sec{border:1px solid var(--line2);border-radius:12px;background:#00000026;margin:10px 0;padding:0 12px}
+.pz-sec summary{display:flex;align-items:center;gap:10px;min-height:52px;cursor:pointer;list-style:none;font:700 21px/1.3 var(--latin);color:var(--gold2);letter-spacing:.03em}
+.pz-sec summary::-webkit-details-marker{display:none}
+.pz-sec summary:before{content:"";width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;rotate:-45deg;transition:rotate .2s;margin-right:4px}
+.pz-sec[open] summary:before{rotate:45deg}
+.pz-sec summary b{flex:1}.pz-sec summary b small,#study h3 small{font:600 14px/1 var(--serif);color:var(--mut);letter-spacing:.04em;margin-left:4px}
+.pz-sec summary span{font:600 14px/1 -apple-system,sans-serif;color:var(--mut);letter-spacing:0}
+.progress-line{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.progress-line i{flex:1;height:6px;border-radius:6px;background:#00000055;overflow:hidden}.progress-line i b{display:block;height:100%;background:linear-gradient(90deg,#c99f4f,#f0d79b)}
+.tgrid{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;padding-bottom:12px}
+.tgrid button{padding:6px 2px;min-height:40px;font:700 15px/1 var(--latin)}
+.tgrid .done{border-color:#4f8f7c;background:linear-gradient(180deg,#24493f,#1a362f);color:#bff0de}
+@media(max-width:560px){.tgrid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+.credit{font-size:12.5px!important;color:var(--mut)}.credit a{color:var(--gold2)}
+#study .credit{margin:10px 0 0;text-align:right}
+.mate-tags{display:flex;flex-wrap:wrap;gap:6px}.mate-tags span{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid #c99f4f88;color:var(--gold2);background:#c99f4f14}
+.mode b.lt{font-family:var(--latin);font-size:17px;letter-spacing:0;word-break:keep-all;overflow-wrap:normal}
+@media(max-width:400px){.mode b.lt{font-size:17px;hyphens:manual}}
