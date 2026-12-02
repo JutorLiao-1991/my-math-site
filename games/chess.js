@@ -36,7 +36,7 @@
   /* ---------- 彈窗 ---------- */
   const paused=()=>$('modal').hidden===false||document.hidden;
   function hideModal(){$('modal').hidden=true;$('app').inert=false}
-  function modal(html){lastFocus=document.activeElement;tick();closePromo();$('box').innerHTML=html;$('modal').hidden=false;$('app').inert=true;$('box').focus();lastTick=performance.now()}
+  function modal(html){lastFocus=document.activeElement;tick();closePromo();$('box').classList.remove('wide-box');$('box').innerHTML=html;$('modal').hidden=false;$('app').inert=true;$('box').focus();lastTick=performance.now()}
   function closeModal(){if(G?.preview)return showMenu();tick();hideModal();lastTick=performance.now();if(lastFocus?.isConnected)lastFocus.focus();if(G?.pending){const fn=G.pending;G.pending=null;fn()}else if(G?.mode==='game'&&!G.over&&!G.thinking)settle()}
   function tick(){const now=performance.now();if(G?.mode==='game'&&!G.preview&&!G.over&&!paused())G.elapsed+=Math.min(now-lastTick,1500);lastTick=now;if(G)$('clock').textContent=fmt(G.elapsed||0)}
 
@@ -124,7 +124,7 @@
   /* ---------- 繪製 ---------- */
   function renderEval(){const v=G?.eval??0,mateish=Math.abs(v)>C.MATE-1000,percent=mateish?(v>0?96:4):100/(1+Math.exp(-v/420));$('evalFill').style.width=percent+'%';
     const a=Math.abs(v),side=v>0?'白方':'黑方';$('evalText').textContent=a<60?'均勢':mateish?side+'可 Checkmate':a<250?side+'稍優':a<650?side+'優勢':side+'勝勢';$('evaluation').hidden=G?.mode!=='game'}
-  function boardSize(){const w=innerWidth,land=w>760&&innerWidth>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(innerHeight<=650?30:56);
+  function boardSize(){const de=document.documentElement,w=Math.min(innerWidth,de.clientWidth||innerWidth),land=w>760&&w>innerHeight,head=document.querySelector('header').getBoundingClientRect().height;const extra=['opponent','self','evaluation'].reduce((a,id)=>a+($(id)?.getBoundingClientRect().height||0),0)+(innerHeight<=650?30:56);
     let b=land?Math.min((innerHeight-head-extra)*.94,w-400,680):Math.min(w-24,560);b=Math.max(200,b);document.documentElement.style.setProperty('--board',Math.floor(b)+'px')}
   const guideTexts={1:'士兵：往前走一格；還沒動過時可以一次走兩格。吃子要斜前方一格。走到對方底線要 Promotion（升變）成皇后、城堡、主教或騎士。對方士兵剛走兩格停在你旁邊時，可以 En passant（吃過路兵）。',2:'騎士：走「L」形，直兩格再橫一格（或橫兩格再直一格），是唯一能跳過其他棋子的棋子。',3:'主教：斜著走，格數不限，中間不能跳過棋子。主教永遠停在同一種顏色的格子上。',4:'城堡：直走或橫走，格數不限，中間不能跳過棋子。國王和城堡都還沒動過時，可以 Castling（入堡）。',5:'皇后：直、橫、斜八個方向都能走，格數不限，是最強的棋子。',6:'國王：往任何方向走一格，不能走到會被吃的格子。Castling（入堡）：國王往城堡方向走兩格，城堡跳到國王另一邊；國王正被 Check、經過或落在被攻擊的格子時不能 Castling。'};
   function render(){if(!G)return;const p=G.p,ms=C.legal(p),selMoves=selected>=0?ms.filter(m=>C.from(m)===selected):[],targets=new Map();for(const m of selMoves)targets.set(C.to(m),m);
@@ -207,10 +207,11 @@
       ${G?.over?'<button class="pri wide" data-act="result">查看對局結算</button>':''}${current?'<button class="pri wide" data-act="continue">繼續目前的對局</button>':''}${sv&&!current?'<button class="wide" data-act="resume">繼續上次的對局</button>':''}
       <div class="modes"><button class="mode big" data-act="solo"><span class="mode-ic ${pcCls(C.K)}"></span><b>對戰鳩特</b><small>五位電腦鳩特，從嬰兒下到大師</small></button>
       <button class="mode" data-act="pvp"><span class="mode-ic ${pcCls(-C.K)}"></span><b>雙人對戰</b><small>同一台裝置，輪流下</small></button>
+      <button class="mode" data-act="vocab"><span class="mode-ic txt" aria-hidden="true">Aa</span><b>下棋學英文</b><small>翻開大理石碑，學西洋棋英文</small></button>
       <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(C.P)}"></span><b>新手教學</b><small>製作中，下一批推出</small></button>
       <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(-C.Q)}"></span><b>Checkmate 挑戰</b><small>製作中：Mate in 1～4</small></button>
       <button class="mode soon" data-act="soon" aria-disabled="true"><span class="mode-ic ${pcCls(C.N)}"></span><b>戰術學習</b><small>製作中：Fork、Pin、Skewer</small></button>
-      <button class="mode soon" data-act="soon" aria-disabled="true" style="grid-column:1/-1"><span class="mode-ic ${pcCls(-C.B)}"></span><b>著名棋譜</b><small>製作中：歌劇院之局、不朽之局⋯⋯</small></button></div>
+      <button class="mode soon" data-act="soon" aria-disabled="true"'><span class="mode-ic ${pcCls(-C.B)}"></span><b>著名棋譜</b><small>製作中：歌劇院之局、不朽之局⋯⋯</small></button></div>
       <div class="actions left menu-links"><button data-act="rank"><svg class="ic"><use href="#i-trophy"/></svg>最少手數榜</button><button data-act="rules"><svg class="ic"><use href="#i-book"/></svg>玩法與規則</button></div><p class="note">國際標準規則・白方先手・自動存檔</p>`)}
   function opt(k,values){return `<div class="opts">${values.map(([v,t])=>`<button data-act="option" data-k="${k}" data-v="${v}" aria-pressed="${OPT[k]===v}">${t}</button>`).join('')}</div>`}
   let setupPvp=false;
@@ -232,6 +233,32 @@
     <li>最少手數榜按雙方合計步數排名，同手數比用時。只收不讓子、執白先手、未悔棋、未用提示的電腦對局勝局。</li>
     <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：巴哈〈C 大調前奏曲〉BWV 846（《平均律鍵盤曲集》第一冊），使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。</li></ul>
     <p class="note">走子與勝負依 <a href="https://handbook.fide.com/chapter/E012023" target="_blank" rel="noopener">國際棋聯 FIDE 西洋棋規則</a>。對局進度會記在這台裝置。</p><div class="actions"><button class="pri" data-act="menu">回選單</button></div>`)}
+
+  /* ---------- 下棋學英文：兩欄大理石碑，正面英文、背面中文，可聽發音 ---------- */
+  const VOCAB=[['King','國王','往任何方向走一格；被 Checkmate 就輸了。',C.K],['Queen','皇后','直、橫、斜都能走任意格，是最強的棋子。',C.Q],
+    ['Rook','城堡','直走或橫走任意格。記法寫 R。',C.R],['Bishop','主教','斜著走任意格，永遠停在同色格上。',C.B],
+    ['Knight','騎士','走 L 形，能跳過棋子。記法寫 N。',C.N],['Pawn','士兵','往前走、斜前方吃子，走到底線可以 Promotion。',C.P],
+    ['Piece','棋子','泛指棋盤上的棋子。'],['Board','棋盤','8 × 8，共 64 格。'],
+    ['Square','格子','棋盤上的一格，例如 e4。'],['Move','一步棋','也可以當動詞「走棋」。'],
+    ['Rank','橫列','棋盤的橫排，用 1～8 表示。'],['File','直行','棋盤的直行，用 a～h 表示。'],
+    ['Diagonal','斜線','主教和皇后斜著走的方向。'],['Capture','吃子','走到對方棋子的格子把它吃掉。記法寫 x。'],
+    ['Check','將軍','國王正被攻擊，必須立刻解圍。記法寫 +。'],['Checkmate','將死','被 Check 又無法解圍，輸棋。記法寫 #。'],
+    ['Stalemate','逼和','沒被 Check 卻無棋可走，算和棋。'],['Draw','和棋','沒有勝負的結果。'],
+    ['Resign','認輸','主動投降，結束對局。'],['Castling','入堡','國王往城堡方向走兩格，城堡跳到另一邊。'],
+    ['En passant','吃過路兵','源自法文，意思是「路過時」。吃掉剛走兩格經過旁邊的士兵。'],['Promotion','升變','士兵走到底線，換成皇后等棋子。'],
+    ['Opening','開局','對局剛開始、雙方出動棋子的階段。'],['Middlegame','中局','棋子都出動後，互相攻防的階段。'],
+    ['Endgame','殘局','棋子剩下不多的最後階段。'],['Threat','威脅','下一步就能造成的攻擊。'],
+    ['Fork','雙重攻擊','一顆棋子同時攻擊兩個目標（俗稱「叉子」）。'],['Pin','牽制','被攻擊的棋子一動，後面更重要的棋子就會被吃。'],
+    ['Skewer','串擊','攻擊重要的棋子，它躲開後吃掉後面的棋子。'],['Sacrifice','棄子','故意送掉棋子，換取更大的好處。'],
+    ['Gambit','棄兵開局','開局故意送兵，換取出子速度。'],['Blunder','大失誤','嚴重的壞棋，常常讓局勢一下子翻盤。']];
+  function showVocab(){const card=([en,zh,tip,pc],i)=>`<div class="tab" id="tab${i}"><div class="tab-in">
+      <div class="face front" data-act="flipcard" data-i="${i}"><button class="word${en.length>6?' long':''}" data-act="flipcard" data-i="${i}" aria-label="${en}，點一下看中文">${en}</button><button class="say" data-act="say" data-i="${i}" aria-label="聽 ${en} 的發音"><svg class="ic"><use href="#i-sound"/></svg></button></div>
+      <div class="face back" data-act="flipcard" data-i="${i}">${pc?`<span class="tab-pc ${pcCls(pc)}" aria-hidden="true"></span>`:''}<button class="word zh" data-act="flipcard" data-i="${i}" aria-label="${zh}，點一下翻回英文">${zh}</button><small>${tip}</small></div></div></div>`;
+    modal(`<h2 id="modalTitle">下棋學英文</h2><p class="note">點英文單字翻面看中文，再點一次翻回來；按喇叭聽發音。共 ${VOCAB.length} 個單字。</p><div class="vocab">${VOCAB.map(card).join('')}</div>
+      <div class="actions"><button data-act="vocabreset">全部翻回英文</button><button data-act="vocabshuffle">打亂順序</button><button class="pri" data-act="menu">返回</button></div>`);$('box').classList.add('wide-box')}
+  function say(i){const en=VOCAB[i]?.[0];if(!en)return;const sp=window.speechSynthesis;if(!sp||!window.SpeechSynthesisUtterance)return toast('這台裝置不支援語音朗讀。');
+    sp.cancel();const u=new SpeechSynthesisUtterance(en),vs=sp.getVoices(),v=vs.find(x=>/^en[-_]US/i.test(x.lang)&&/samantha|google|aria|jenny|natural/i.test(x.name))||vs.find(x=>/^en[-_]US/i.test(x.lang))||vs.find(x=>/^en/i.test(x.lang));
+    u.lang='en-US';if(v)u.voice=v;u.rate=.82;sp.speak(u);document.querySelectorAll('.tab .say.on').forEach(e=>e.classList.remove('on'));document.querySelectorAll(`#tab${i} .say`).forEach(e=>{e.classList.add('on');setTimeout(()=>e.classList.remove('on'),900)})}
 
   /* ---------- 結算 ---------- */
   function finish(winner,reason){if(!G||G.over)return;tick();cancelJobs();closePromo();G.over=true;G.result={winner,reason};LS.del('cs_save');
@@ -281,6 +308,9 @@
     if(a==='resignyes')return finish(G.pvp?-G.p.side:-G.me,(G.pvp?(G.p.side>0?'白方':'黑方'):'你')+'認輸（Resign）');
     if(a==='stalemateno'){stalePending=0;selected=-1;return closeModal()}
     if(a==='stalemateyes'){const m=stalePending;stalePending=0;hideModal();lastTick=performance.now();if(m&&canPlay())play(m);return}
+    if(a==='vocab')return showVocab();if(a==='say')return say(i);if(a==='flipcard'){const t=$('tab'+i);if(t){t.classList.toggle('flip');sfx('tap')}return}
+    if(a==='vocabreset'){document.querySelectorAll('.tab.flip').forEach(t=>t.classList.remove('flip'));return}
+    if(a==='vocabshuffle'){const v=$('box').querySelector('.vocab'),items=[...v.children];for(let k=items.length-1;k>0;k--){const j=Math.random()*(k+1)|0;[items[k],items[j]]=[items[j],items[k]]}items.forEach(e=>{e.classList.remove('flip');v.appendChild(e)});sfx('tap');return}
     if(a==='soon')return toast('這個模式還在製作中，下一批推出！');
     if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}

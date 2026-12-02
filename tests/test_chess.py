@@ -25,6 +25,10 @@ class ChessTests(unittest.TestCase):
             self.assertTrue((ROOT / "games" / name).is_file())
         self.assertIn('href="../index.html"', page)
         self.assertIn('aria-modal="true"', page)
+        script = (ROOT / "games/chess.js").read_text()
+        self.assertIn("下棋學英文", script)
+        for word in ["Pawn", "Checkmate", "Stalemate", "En passant", "Castling"]:
+            self.assertIn(f"['{word}',", script)
         self.assertTrue((ROOT / "games/chess_pieces_LICENSE.txt").is_file())
         organ = ROOT / "games/audio/chess/organ"
         for note in ["D2", "A2", "Gb4", "Db5", "B5", "D6"]:

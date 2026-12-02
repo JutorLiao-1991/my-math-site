@@ -168,12 +168,12 @@ main{display:flex;min-height:0;flex:1}
 .brand h2{font-size:36px;letter-spacing:.14em;margin:0;line-height:1.2;text-shadow:0 3px 0 #0009}
 .brand small{display:block;font-size:13px;letter-spacing:.3em;color:var(--gold2);margin-bottom:4px}
 .brand-sub{position:relative;z-index:1;margin:14px 0 0;font-size:14px;color:#cfc8b8;max-width:330px}
-.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
 .mode{position:relative;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:13px;align-items:center;text-align:left;padding:14px 14px;min-height:84px;border-radius:14px;background:linear-gradient(140deg,#24303e,#19212b);overflow:hidden}
 .mode:hover:not(:disabled){background:linear-gradient(140deg,#2c3a4b,#1d2631)}
 .mode .mode-ic{grid-row:1/3;width:50px;height:50px;border-radius:50%;background-color:#e6dfd0;background-size:76%;background-position:center;background-repeat:no-repeat;box-shadow:inset 0 0 0 2px #fff8,0 3px 0 #8a8270,0 6px 10px #0008}
 .mode .mode-ic[class*="pc-b"]{background-color:#3a414c;box-shadow:inset 0 0 0 2px #ffffff26,0 3px 0 #1a1d22,0 6px 10px #0008}
-.mode b{font:700 19px/1.3 var(--serif);letter-spacing:.08em;color:var(--gold2);align-self:end}
+.mode b{font:700 19px/1.3 var(--serif);letter-spacing:.08em;color:var(--gold2);align-self:end;overflow-wrap:anywhere}
 .mode small{font-size:13.5px;line-height:1.45;align-self:start;color:#b9b5aa}
 .mode.big{grid-column:1/-1;min-height:96px;background:linear-gradient(115deg,#3d5a52,#22332f 70%,#17221f);border-color:#6a9a8b}
 .mode.big:hover:not(:disabled){background:linear-gradient(115deg,#466a60,#273b36 70%,#192622)}
@@ -193,6 +193,36 @@ main{display:flex;min-height:0;flex:1}
 .level-grid button[aria-pressed=true] .stars{color:#7a5a1a}
 .rules{padding-left:22px}.rules li{font-size:15px;margin:8px 0;line-height:1.75}.rules a{color:#efce91}
 .stats{display:flex;gap:10px;margin:18px 0}.stat{flex:1;border:1px solid var(--line2);padding:12px;border-radius:12px;text-align:center;background:#00000030}.stat b{display:block;font:700 28px/1.3 var(--latin);color:var(--gold2)}.stat small{font-size:13px}
+
+/* 下棋學英文：大理石碑（拱形頂、底座），正面白大理石刻英文、背面黑大理石燙金中文 */
+.box.wide-box{width:min(760px,100%)}
+.mode .mode-ic.txt{display:grid;place-items:center;font:italic 700 24px/1 var(--latin);color:#3b4a52;background:radial-gradient(circle at 35% 30%,#fff,#e6dfd0 60%,#c7bfae)}
+.vocab{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px;margin:14px 0 4px;perspective:1100px}
+.tab{position:relative;height:172px;padding-bottom:14px}
+.tab:after{content:"";position:absolute;left:4%;right:4%;bottom:0;height:16px;border-radius:3px;background:linear-gradient(180deg,#8d877b,#5b564d);box-shadow:inset 0 1px 0 #ffffff55,0 6px 10px #0009;z-index:0}
+.tab-in{position:absolute;inset:0 7% 12px;transform-style:preserve-3d;transition:transform .65s cubic-bezier(.3,1.25,.5,1);z-index:1}
+.tab.flip .tab-in{transform:rotateY(180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:26px 10px 12px;cursor:pointer;
+  border-radius:50% 50% 6px 6px/34% 34% 6px 6px;overflow:hidden}
+.face:before{content:"";position:absolute;inset:7px;border-radius:inherit;border:1.5px solid currentColor;opacity:.22;pointer-events:none}
+.front{color:#4d463c;box-shadow:inset 0 2px 0 #fff,inset 0 -6px 12px #00000026,0 8px 16px #000a;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .03' numOctaves='5' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .43 0 0 0 0 .4 0 0 -2.6 0 1.25'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23v)' opacity='.45' transform='rotate(-25 110 110)'/%3E%3C/svg%3E") center/cover,radial-gradient(ellipse at 35% 20%,#fbf8f2,#e7e0d3 60%,#cfc6b5)}
+.back{transform:rotateY(180deg);color:#e8c983;box-shadow:inset 0 2px 0 #ffffff22,inset 0 -6px 12px #0007,0 8px 16px #000a;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .03' numOctaves='5' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .85 0 0 0 0 .85 0 0 0 0 .8 0 0 -2.4 0 1.1'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23v)' opacity='.25' transform='rotate(-25 110 110)'/%3E%3C/svg%3E") center/cover,radial-gradient(ellipse at 35% 20%,#3d4550,#1d2229 65%,#121519)}
+.face .word{all:unset;cursor:pointer;position:relative;text-align:center;line-height:1.1;padding:2px 6px;border-radius:6px}
+.front .word{font:italic 700 clamp(24px,6.4vw,34px)/1.1 var(--latin);color:#4a4237;text-shadow:0 1px 0 #ffffffcc,0 -1px 0 #00000045;letter-spacing:.01em}
+.back .word{font:700 clamp(22px,5.4vw,28px)/1.2 var(--serif);color:#f0d79b;text-shadow:0 2px 0 #000a;letter-spacing:.12em}
+.front .word.long{font-size:clamp(17px,4.7vw,30px)}
+.face .word:focus-visible{outline:3px solid var(--gold2);outline-offset:3px}
+.back small{position:relative;font-size:12.5px;line-height:1.45;color:#cfc6b2;text-align:center;padding:0 4px;max-height:4.4em;overflow:hidden}
+.tab-pc{width:34px;height:34px;flex:none;background-size:100% 100%;filter:drop-shadow(0 2px 2px #000a)}
+.face .say{position:absolute;right:8px;bottom:8px;width:34px;height:34px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;z-index:2;background:#ffffff70;border:1px solid #00000022;color:#4a4237;box-shadow:0 1px 3px #0004}
+.face .say:hover:not(:disabled){background:#ffffffb0!important;border-color:#00000033}
+.face .say .ic{width:18px;height:18px}
+.face .say.on{animation:sayPulse .9s ease-out}
+@keyframes sayPulse{0%{box-shadow:0 0 0 0 #d6b46acc}100%{box-shadow:0 0 0 14px #d6b46a00}}
+@media(min-width:600px){.tab{height:205px}.tab-in{inset:0 13% 12px}.vocab{gap:22px 18px}}
+@media(max-width:400px){.vocab{gap:16px 10px}.tab{height:160px}.tab-in{inset:0 4% 12px}.face{padding:22px 6px 10px}.back small{font-size:12px}.face .say{width:30px;height:30px;right:6px;bottom:6px}}
 
 /* 結算 */
 .finish{text-align:center;position:relative}.finish>.eyebrow{display:block}
