@@ -36,4 +36,8 @@ for(const l of C.BOOK){const p=C.start();for(const u of l){const m=C.parseUci(p,
   for(const l of lessons){const p=C.fromFEN(l.fen);assert.ok(!C.attacked(p,C.king(p,-p.side),p.side),l.id+' 對方國王不能正被攻擊');for(const u of l.moves)assert.equal(C.uci(C.parseUci(p,u)),u,l.id+' '+u);
     if(l.mate1){const p2=C.fromFEN(l.fen);assert.ok(C.mateMoves(p2,1).length>0);assert.ok(C.legal(p2).some(m=>{const x=C.make(p2,m),r=!C.inCheck(p2)&&!C.legal(p2).length;C.unmake(p2,m,x);return r}))}
     if(!l.free&&!l.mate1)assert.ok(l.moves.length>0,l.id)}}ok();
+{const M=require('../games/chess_mates.js'),ids=new Set();for(const k of [1,2,3,4]){assert.equal(M[k].length,100,'mateIn'+k);let last=0;
+  for(const q of M[k]){assert.ok(!ids.has(q.i),q.i);ids.add(q.i);assert.ok(q.r>=last-1,'依難度排序 '+q.i);last=q.r;const mv=q.m.split(' ');assert.equal(mv.length,2*k,q.i);
+    const p=C.fromFEN(q.f);for(const u of mv){const m=C.parseUci(p,u);assert.ok(m,q.i+' '+u);C.make(p,m)}assert.ok(C.inCheck(p)&&!C.legal(p).length,q.i+' 解答要將死');
+    if(k<=2){const z=C.fromFEN(q.f);C.make(z,C.parseUci(z,mv[0]));assert.ok(C.mateMoves(z,2*k-1).includes(C.parseUci(z,mv[1])),q.i+' 首手要能在 '+k+' 步內殺');if(k===2)assert.equal(C.mateMoves(z,1).length,0,q.i+' 不能有一步殺')}}}}ok();
 console.log(n+' Chess checks passed');
