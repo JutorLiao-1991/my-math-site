@@ -133,11 +133,12 @@
     const result=await ask(g.p,{level:g.level,book,hist:histHashes(),lapse});
     if(G!==g||epoch!==e||C.key(g.p)!==k)return;const apply=()=>{if(G!==g)return;const w=animWait();if(w>0)return setTimeout(apply,w+120);g.thinking=false;const legal=C.legal(g.p);if(!legal.length)return settle();
       const m=result&&legal.includes(result.m)?result.m:legal[0];
-      /* 大勢已去就認輸：自己的搜尋連續兩步都看到大幅落後或被 Checkmate */
-      if(!g.practice&&result&&!result.book&&result.depth>=1){g.hopeless=result.score<=-1300?(g.hopeless||0)+1:0;if(g.hopeless>=2&&g.moves.length>=16){g.thinking=false;banner('Resign','mate');return finish(g.me,LEVELS[g.level]+'認輸（Resign）')}}
+      /* 大勢已去就認輸（只有成年、大師鳩特）：自己的搜尋連續兩步都看到大幅落後或被 Checkmate；較低難度要學生親手 Checkmate */
+      if(!g.practice&&g.level>=3&&result&&!result.book&&result.depth>=1){g.hopeless=result.score<=-1300?(g.hopeless||0)+1:0;if(g.hopeless>=2&&g.moves.length>=16){g.thinking=false;banner('Resign','mate');return finish(g.me,LEVELS[g.level]+'認輸（Resign）')}}
       pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
   async function requestEval(){if(!G||G.mode!=='game'||G.over||G.thinking)return;const g=G,e=epoch,k=C.key(g.p),side=g.p.side;const r=await ask(g.p,{level:3,time:220,depth:5,noise:0,hist:histHashes()});if(r&&G===g&&epoch===e&&C.key(g.p)===k){g.eval=r.score*side;renderEval()}}
   function settle(){if(!G||G.preview||G.mode!=='game'||G.over)return;const r=C.status(G.p,G.history);if(r.over)return finish(r.winner,r.reason);
+    if((G.p.half===80||G.p.half===81)&&!G.warn50){G.warn50=true;later(()=>toast('注意：再 10 回合沒有吃子、也沒動士兵，就會因五十步規則和棋。'),200)}else if(G.p.half<80)G.warn50=false;
     if(G.pvp&&G.autoFlip&&G.view!==G.p.side){later(()=>{if(G&&!G.over&&G.pvp&&G.autoFlip){G.view=G.p.side;G.flipAnim=true;render()}},350)}
     render();if(!G.pvp&&G.p.side!==G.me){if(!paused())aiTurn()}else requestEval()}
 
@@ -165,7 +166,7 @@
     $('takenTop').innerHTML=captured(top);$('takenBottom').innerHTML=captured(bottom);G.newCap=false;const turnTxt=s=>p.side!==s||G.over?'':G.thinking&&s===aiSide?'思考中':'行棋中';$('topTurn').textContent=turnTxt(top);$('bottomTurn').textContent=turnTxt(bottom);
     let mg=$('moveGuide');if(!mg){mg=document.createElement('p');mg.id='moveGuide';mg.className='move-guide';$('status').after(mg)}mg.hidden=!guides||selected<0;mg.textContent=selected>=0?guideTexts[Math.abs(p.b[selected])]||'':'';
     $('modeTag').textContent=G.mode==='mate'?'Checkmate 挑戰':G.mode==='lesson'||G.practice?'新手教學':G.pvp?'雙人對戰':'對戰鳩特';$('modeLabel').textContent=G.preview?'黑白方寸・運籌帷幄':G.mode==='lesson'?'新手教學・第 '+(G.li+1)+' 課':G.mode==='mate'?`Mate in ${G.n}・第 ${G.qi+1} 題`:G.practice?'實戰練習・嬰兒鳩特':G.pvp?'同機雙人'+(G.autoFlip?'・自動翻轉':''):LEVELS[G.level]+(G.hc!=='none'?'・'+HC[G.hc]:'');
-    $('status').textContent=G.mode==='lesson'?(G.lessonDone?'完成！':LESSONS[G.li].title):G.mode==='mate'?(G.demo?(G.over?'解答示範完畢':'解答示範中…'):G.mateDone?'Checkmate！挑戰成功':G.intro?'對手走棋中…':G.thinking?'對手思考中…':`還剩 ${G.remaining} 步`+(checked>=0?'，國王被 Check':'')):G.over?G.result?.reason||'對局結束':G.thinking?'鳩特思考中…':(p.side===1?'白方':'黑方')+(checked>=0?'被 Check，請解圍':'行棋');
+    $('status').textContent=G.mode==='lesson'?(G.lessonDone?'完成！':LESSONS[G.li].title):G.mode==='mate'?(G.demo?(G.over?'解答示範完畢':'解答示範中…'):G.mateDone?'Checkmate！挑戰成功':G.intro?'對手走棋中…':G.thinking?'對手思考中…':`還剩 ${G.remaining} 步`+(checked>=0?'，國王被 Check':'')):G.over?G.result?.reason||'對局結束':G.thinking?'鳩特思考中…':(p.side===1?'白方':'黑方')+(checked>=0?'被 Check，請解圍':'行棋')+(G.mode==='game'&&p.half>=80?`・再 ${Math.ceil((100-p.half)/2)} 回合沒吃子、沒動士兵就和棋`:'');
     renderKifu();renderStudy();
     const ib=(id,icon,label,on,st)=>{$(id).innerHTML=`<svg class="ic"><use href="#${icon}"/></svg><span class="lbl">${label}</span>`;$(id).setAttribute('aria-pressed',String(on));$(id).setAttribute('aria-label',label+st);$(id).classList.toggle('off',!on)};
     ib('names','i-names','名稱',names,names?'顯示中':'已隱藏');ib('guides','i-guide','走法',guides,guides?'說明開啟':'說明關閉');ib('sound',muted?'i-mute':'i-sound','音效',!muted,muted?'已關閉':'已開啟');ib('music',musicOn?'i-music':'i-music-off','配樂',musicOn,musicOn?'已開啟':'已關閉');
@@ -313,7 +314,7 @@
     <li><b>Promotion</b>（升變）：士兵走到對方底線，必須換成皇后、城堡、主教或騎士（通常選皇后）。</li>
     <li><b>Stalemate</b>（逼和）：輪到的一方沒被 Check，卻沒有任何合法的棋可走，算<b>和棋</b>。優勢的一方要小心，別把對方「困死」卻沒有 Checkmate。走出這種棋之前，畫面會先提醒你。</li>
     <li>其他 <b>Draw</b>（和棋）：同一局面第三次出現；連續五十回合雙方都沒吃子也沒動士兵；剩下的子力不可能 Checkmate（例如只剩國王，或國王加一個騎士或主教）。</li>
-    <li>電腦鳩特判斷大勢已去時會主動認輸（Resign），算你獲勝。</li>
+    <li>成年、大師鳩特判斷大勢已去時會主動認輸（Resign），算你獲勝；嬰兒、幼年、青年鳩特不會認輸，要你親手 Checkmate。快碰到五十步規則時，畫面會倒數提醒。</li>
     <li>棋譜用國際通用記法：K 國王、Q 皇后、R 城堡、B 主教、N 騎士（K 已經給國王用了），士兵不寫字母；x 表示吃子，+ 是 Check，# 是 Checkmate，O-O 短 Castling，O-O-O 長 Castling，=Q 是 Promotion 成皇后。右邊附中文說明。</li>
     <li>右上角「3D」可以切換成 3D 大理石棋盤，一樣點棋子再點目的地；較舊或較慢的裝置會自動使用 2D，你的選擇會記在這台裝置。3D 時棋盤下方可以切換「斜視」與「俯瞰」：俯瞰是從上方往下看，不會被前排棋子擋住，比較不會按錯。</li>
     <li>形勢條是局面分數估計，並非實際勝率。電腦在瀏覽器內運算。</li>
