@@ -300,3 +300,21 @@ main{display:flex;min-height:0;flex:1}
 @media(max-width:400px){.title b{font-size:18px}.title-seal{display:none}.icon-btn{padding:6px 6px}.box{padding:17px}.hero{margin:-17px -17px 14px}.mode{padding:12px 10px;column-gap:10px}.mode .mode-ic{width:42px;height:42px}.mode b{font-size:17px}.mode small{font-size:12.5px}.modes{gap:8px}.level-grid button{min-height:76px}.game-tools{gap:6px}.game-tools button{font-size:12.5px}}
 @media(max-width:560px){.hero-art{display:none}.hero:before{opacity:.12}.brand-sub{max-width:none}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}#banner.show{opacity:1}}
+
+/* ---------- Check／Checkmate／Stalemate／Resign 牌匾：大理石，左下倚權杖、右上掛十字架項鏈 ---------- */
+.finish-title{position:relative}
+#banner.latin,.finish-title{overflow:visible;border-radius:50% 50% 10px 10px/34% 34% 10px 10px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .026' numOctaves='5' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .43 0 0 0 0 .4 0 0 -2.6 0 1.25'/%3E%3C/filter%3E%3Crect width='300' height='200' filter='url(%23v)' opacity='.45' transform='rotate(-25 150 100)'/%3E%3C/svg%3E") center/cover,radial-gradient(ellipse at 35% 20%,#fbf8f2,#e7e0d3 60%,#cfc6b5);
+  color:#4a4237!important;text-shadow:0 2px 0 #ffffffcc,0 -1px 0 #0000004d!important;
+  box-shadow:inset 0 3px 0 #fff,inset 0 -8px 16px #0000002e,0 0 0 3px #b99a5a,0 0 0 5px #3a3228,0 18px 44px #000c!important}
+#banner.latin:before,.finish-title:before{content:"";position:absolute;inset:8px;border-radius:inherit;border:1.5px solid #b99a5a;opacity:.7;pointer-events:none}
+#banner.latin{padding:.32em .7em .26em;font-size:clamp(44px,9.5vw,80px)}
+#banner.latin.mate{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .026' numOctaves='5' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .43 0 0 0 0 .4 0 0 -2.6 0 1.25'/%3E%3C/filter%3E%3Crect width='300' height='200' filter='url(%23v)' opacity='.45' transform='rotate(-25 150 100)'/%3E%3C/svg%3E") center/cover,radial-gradient(ellipse at 35% 20%,#fbf8f2,#e7e0d3 60%,#cfc6b5);color:#4a4237}
+#banner .w,.finish-title .ft{position:relative;z-index:1}
+.deco{position:absolute;pointer-events:none;overflow:visible;z-index:2;filter:drop-shadow(0 4px 4px #0009)}
+.deco.scepter{left:-.34em;bottom:-.42em;width:.5em;height:2.35em;transform-origin:50% 100%;rotate:22deg}
+.deco.cross{right:-.6em;top:-.12em;width:1.1em;height:1.56em}
+.finish-title{font-size:clamp(34px,8.6vw,72px)!important;padding:.3em .75em .24em!important;margin:.3em auto .2em!important}
+.finish.lose .finish-title{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .026' numOctaves='5' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .85 0 0 0 0 .85 0 0 0 0 .8 0 0 -2.4 0 1.1'/%3E%3C/filter%3E%3Crect width='300' height='200' filter='url(%23v)' opacity='.25' transform='rotate(-25 150 100)'/%3E%3C/svg%3E") center/cover,radial-gradient(ellipse at 35% 20%,#3d4550,#1d2229 65%,#121519);color:#f0d79b!important;text-shadow:0 2px 0 #000a!important}
+.finish.lose .finish-title:before{border-color:#d6b46a}
+
+.finish.draw .finish-title{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='200'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.01 .026' numOctaves='5' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .43 0 0 0 0 .4 0 0 -2.6 0 1.25'/%3E%3C/filter%3E%3Crect width='300' height='200' filter='url(%23v)' opacity='.45' transform='rotate(-25 150 100)'/%3E%3C/svg%3E") center/cover,radial-gradient(ellipse at 35% 20%,#fbf8f2,#e7e0d3 60%,#cfc6b5)}

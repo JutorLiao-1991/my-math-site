@@ -15,7 +15,19 @@
   const PT=[0,1,3,3,5,9,0];
   function savePrefs(){LS.set('cs_prefs',{level:OPT.level,side:OPT.side,hc:OPT.hc,autoFlip:OPT.autoFlip,muted,guides,names,music:musicWanted})}
   function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
-  function banner(s,cls=''){const b=$('banner'),c=[...s];const latin=/[A-Za-z]/.test(s);b.innerHTML=latin?'<span class="w">'+s+'</span>':c.map(x=>'<span>'+x+'</span>').join('');b.className=(latin?'latin':c.length>2?'four':'two')+(cls?' '+cls:'');const r=$('board').getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
+  /* 大理石牌匾裝飾：左下倚著一支權杖、右上角掛著十字架項鏈 */
+  let decoId=0;
+  function deco(){const k='d'+(++decoId),g=`url(#${k}g)`,o=`url(#${k}o)`;
+    return `<svg class="deco scepter" viewBox="0 0 40 220" aria-hidden="true"><defs><linearGradient id="${k}g" x1="0" x2="1"><stop offset="0" stop-color="#7a5418"/><stop offset=".45" stop-color="#f8e19a"/><stop offset=".7" stop-color="#d1a548"/><stop offset="1" stop-color="#6e4a12"/></linearGradient><radialGradient id="${k}o" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#fff6d2"/><stop offset=".5" stop-color="#dcb052"/><stop offset="1" stop-color="#6e4a12"/></radialGradient></defs>
+      <rect x="16.5" y="50" width="7" height="156" rx="2.5" fill="${g}"/><g fill="${g}"><rect x="13" y="76" width="14" height="6" rx="2"/><rect x="13" y="128" width="14" height="6" rx="2"/><rect x="13" y="178" width="14" height="6" rx="2"/><path d="M9 43h22l-4 10H13z"/></g>
+      <circle cx="20" cy="209" r="6.5" fill="${o}"/><circle cx="20" cy="30" r="14" fill="${o}"/><path d="M6 30h28M20 16v28" stroke="#7a5418" stroke-width="1.4" opacity=".75"/><circle cx="20" cy="30" r="4" fill="#b3261e" stroke="#ffd9cf" stroke-width=".8"/>
+      <path d="M20 2v15M14 8h12" stroke="${g}" stroke-width="4.6" stroke-linecap="round"/></svg>
+      <svg class="deco cross" viewBox="0 0 120 170" aria-hidden="true"><path d="M2 10C38 0 80 2 99 22S108 60 100 84" fill="none" stroke="#e8c675" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="0 6.2"/>
+      <path d="M2 10C38 0 80 2 99 22S108 60 100 84" fill="none" stroke="#6e4a12" stroke-width="1" stroke-dasharray="0 6.2" stroke-linecap="round" opacity=".5" transform="translate(.8 .8)"/>
+      <circle cx="100" cy="88" r="4.2" fill="none" stroke="${g}" stroke-width="2.4"/>
+      <g fill="${g}" stroke="#6e4a12" stroke-width=".8"><rect x="95.5" y="92" width="9" height="66" rx="2"/><rect x="81" y="106" width="38" height="9" rx="2"/></g>
+      <circle cx="100" cy="110.5" r="3.6" fill="#b3261e" stroke="#ffd9cf" stroke-width=".7"/></svg>`}
+  function banner(s,cls=''){const b=$('banner'),c=[...s];const latin=/[A-Za-z]/.test(s);b.innerHTML=latin?deco()+'<span class="w">'+s+'</span>':c.map(x=>'<span>'+x+'</span>').join('');b.className=(latin?'latin':c.length>2?'four':'two')+(cls?' '+cls:'');const r=$('board').getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
   const SND=window.ChessAudio||{sfx(){},music(){},unlock(){},tension(){}};
   function ac(){SND.unlock()}
   function sfx(type){if(!muted)SND.sfx(type)}
@@ -231,7 +243,7 @@
     <li>棋譜用國際通用記法：K 國王、Q 皇后、R 城堡、B 主教、N 騎士（K 已經給國王用了），士兵不寫字母；x 表示吃子，+ 是 Check，# 是 Checkmate，O-O 短 Castling，O-O-O 長 Castling，=Q 是 Promotion 成皇后。右邊附中文說明。</li>
     <li>形勢條是局面分數估計，並非實際勝率。電腦在瀏覽器內運算。</li>
     <li>最少手數榜按雙方合計步數排名，同手數比用時。只收不讓子、執白先手、未悔棋、未用提示的電腦對局勝局。</li>
-    <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：巴哈〈C 大調前奏曲〉BWV 846（《平均律鍵盤曲集》第一冊），使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。</li></ul>
+    <li class="credit">棋子圖：Colin M.L. Burnett 繪製（維基共享資源，BSD 授權）。配樂：帕海貝爾〈D 大調卡農〉改編，使用 FluidR3_GM 音色庫的教堂管風琴與管鐘取樣（<a href="https://creativecommons.org/licenses/by/3.0/us/" target="_blank" rel="noopener">CC BY 3.0</a>）。</li></ul>
     <p class="note">走子與勝負依 <a href="https://handbook.fide.com/chapter/E012023" target="_blank" rel="noopener">國際棋聯 FIDE 西洋棋規則</a>。對局進度會記在這台裝置。</p><div class="actions"><button class="pri" data-act="menu">回選單</button></div>`)}
 
   /* ---------- 下棋學英文：兩欄大理石碑，正面英文、背面中文，可聽發音 ---------- */
@@ -270,7 +282,7 @@
     if(reason==='Checkmate'&&!RM)setTimeout(show,animWait()+1500);else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
   function confetti(){if(RM||!document.body)return;for(let i=0;i<28;i++){const e=document.createElement('i');e.className='petal'+(i%3?'':' dark');e.style.left=(Math.random()*100)+'vw';e.style.animationDuration=(3.2+Math.random()*2.6)+'s';e.style.animationDelay=(Math.random()*1.4)+'s';e.style.setProperty('--px',(Math.random()*200-100)+'px');e.style.setProperty('--pr',(Math.random()*720-360)+'deg');e.style.scale=String(.6+Math.random()*.8);document.body.appendChild(e);setTimeout(()=>e.remove(),6500)}}
   function showFinish(){const g=G,w=g.result.winner,cls=w===0?'draw':g.pvp||w===g.me?'win':'lose',big=w===0?(g.result.reason.startsWith('Stalemate')?'Stalemate':'Draw'):g.result.reason==='Checkmate'?'Checkmate':'Resign',who=w===0?'和棋':g.pvp?(w===1?'白方勝':'黑方勝'):w===g.me?'你贏了！':'鳩特勝';
-    modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特西洋棋・對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2><p class="finish-who">${who}</p>${g.result.reason!==big?`<p>${esc(g.result.reason)}</p>`:""}<div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}
+    modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特西洋棋・對局結束</small><h2 id="modalTitle" class="finish-title">${deco()}<span class="ft">${big}</span></h2><p class="finish-who">${who}</p>${g.result.reason!==big?`<p>${esc(g.result.reason)}</p>`:""}<div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}
       <div class="actions">${g.rankRec?'<button class="pri" data-act="ranksubmitform">登上榮譽榜</button>':''}<button data-act="review">查看棋局</button><button data-act="again">再下一局</button><button data-act="menu">選單</button></div></div>`)}
 
   /* ---------- 榮譽榜（與將棋、象棋共用 sg_rank 規則；cs_ 前綴分榜） ---------- */

@@ -63,7 +63,7 @@ const lessonData = [
         thumb: "games/thumbs/chess.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和五位鳩特（嬰兒到大師）下西洋棋：完整國際規則（Castling、En passant、Promotion、Checkmate、Stalemate 與各種和棋）、同機雙人對戰、棋子可顯示中文名稱、國際記法附中文說明、提示與悔棋、Stalemate 警告、「下棋學英文」大理石單字卡、管風琴演奏巴哈〈C 大調前奏曲〉，以及最少手數榮譽榜。新手教學、Checkmate 挑戰與 3D 棋盤陸續推出。"
+        desc: "和五位鳩特（嬰兒到大師）下西洋棋：完整國際規則（Castling、En passant、Promotion、Checkmate、Stalemate 與各種和棋）、同機雙人對戰、棋子可顯示中文名稱、國際記法附中文說明、提示與悔棋、Stalemate 警告、「下棋學英文」大理石單字卡、管風琴〈卡農〉配樂，以及最少手數榮譽榜。新手教學、Checkmate 挑戰與 3D 棋盤陸續推出。"
     },
     {
         title: "鳩特踩地雷",
