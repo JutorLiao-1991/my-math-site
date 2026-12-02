@@ -31,4 +31,9 @@ for(const l of C.BOOK){const p=C.start();for(const u of l){const m=C.parseUci(p,
   for(let lv=0;lv<5;lv++){const s=C.start(),r=C.think(s,{level:lv,time:150});assert.ok(C.legal(s).includes(r.m))}}ok();
 // 8. 殺局判定（之後的殺局題用）
 {const p=C.fromFEN('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1');assert.deepEqual(C.mateMoves(p,1).map(C.uci),['d1d8'])}ok();
+// 9. 新手教學：16 課、局面合法、目標步合法；Stalemate 課有 Checkmate 解也有逼和陷阱
+{const {lessons}=require('../games/chess_lessons.js');assert.equal(lessons.length,16);assert.equal(new Set(lessons.map(l=>l.id)).size,16);assert.ok(lessons.at(-1).free);
+  for(const l of lessons){const p=C.fromFEN(l.fen);assert.ok(!C.attacked(p,C.king(p,-p.side),p.side),l.id+' 對方國王不能正被攻擊');for(const u of l.moves)assert.equal(C.uci(C.parseUci(p,u)),u,l.id+' '+u);
+    if(l.mate1){const p2=C.fromFEN(l.fen);assert.ok(C.mateMoves(p2,1).length>0);assert.ok(C.legal(p2).some(m=>{const x=C.make(p2,m),r=!C.inCheck(p2)&&!C.legal(p2).length;C.unmake(p2,m,x);return r}))}
+    if(!l.free&&!l.mate1)assert.ok(l.moves.length>0,l.id)}}ok();
 console.log(n+' Chess checks passed');
