@@ -322,3 +322,13 @@ main{display:flex;min-height:0;flex:1}
 @keyframes bubbleGrow{0%{transform:scale(.1) translateY(14px);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
 @keyframes bubbleShrink{to{transform:scale(.1) translateY(14px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}
+
+/* 終局演出 */
+#points.quake .piece{visibility:hidden}
+.ripple.big{animation:rippleBig .8s ease-out both;border-width:4px}
+@keyframes rippleBig{from{width:8%;opacity:1}to{width:60%;opacity:0}}
+.kingfly{perspective:600px}
+.kingfly .flip{position:relative;width:88%;aspect-ratio:1;transform-style:preserve-3d}
+.kingfly .flip .piece{position:absolute;inset:0;width:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.kingfly .flip .piece.back{transform:rotateY(180deg)}
+.piece.fallen{--face:#e6cfa1;filter:saturate(.85)}
