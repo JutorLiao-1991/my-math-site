@@ -40,4 +40,6 @@ for(const l of C.BOOK){const p=C.start();for(const u of l){const m=C.parseUci(p,
   for(const q of M[k]){assert.ok(!ids.has(q.i),q.i);ids.add(q.i);assert.ok(q.r>=last-1,'依難度排序 '+q.i);last=q.r;const mv=q.m.split(' ');assert.equal(mv.length,2*k,q.i);
     const p=C.fromFEN(q.f);for(const u of mv){const m=C.parseUci(p,u);assert.ok(m,q.i+' '+u);C.make(p,m)}assert.ok(C.inCheck(p)&&!C.legal(p).length,q.i+' 解答要將死');
     if(k<=2){const z=C.fromFEN(q.f);C.make(z,C.parseUci(z,mv[0]));assert.ok(C.mateMoves(z,2*k-1).includes(C.parseUci(z,mv[1])),q.i+' 首手要能在 '+k+' 步內殺');if(k===2)assert.equal(C.mateMoves(z,1).length,0,q.i+' 不能有一步殺')}}}}ok();
+{const T=require('../games/chess_tactics.js'),ids=new Set();for(const k of ['fork','pin','skewer','discoveredAttack']){assert.ok(T[k].length>=95,k);
+  for(const q of T[k]){assert.ok(!ids.has(q.i),q.i);ids.add(q.i);const p=C.fromFEN(q.f);for(const u of q.m.split(' ')){const m=C.parseUci(p,u);assert.ok(m,q.i+' '+u);C.make(p,m)}}}}ok();
 console.log(n+' Chess checks passed');

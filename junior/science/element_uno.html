@@ -600,6 +600,12 @@
             }
             if (botTimer) clearTimeout(botTimer);
 
+            // 換房前先把上一間單機練習室刪掉（關閉分頁時本來就會自動刪除，這裡處理「沒關分頁就換房」的情況）
+            if (ROOM_ID.startsWith('single_player_')) {
+                try { onDisconnect(roomRef).cancel(); } catch (e) {}
+                remove(roomRef).catch(() => {});
+            }
+
             if (mode === 'single') {
                 isSinglePlayerMode = true;
                 let botCount = parseInt(prompt("要加幾個機器人？(1-7)", "3"));

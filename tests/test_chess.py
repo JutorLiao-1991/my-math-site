@@ -12,7 +12,7 @@ class ChessTests(unittest.TestCase):
             capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("10 Chess checks passed", result.stdout)
+        self.assertIn("11 Chess checks passed", result.stdout)
 
     def test_game_assets_and_home_link(self):
         page = (ROOT / "games/chess.html").read_text()
@@ -20,7 +20,7 @@ class ChessTests(unittest.TestCase):
         self.assertIn('url: "games/chess.html"', data)
         self.assertIn('thumb: "games/thumbs/chess.svg"', data)
         self.assertTrue((ROOT / "games/thumbs/chess.svg").is_file())
-        for name in ["chess.js", "chess.css", "chess_engine.js", "chess_pieces.js", "chess_audio.js", "chess_lessons.js", "chess_mates.js"]:
+        for name in ["chess.js", "chess.css", "chess_engine.js", "chess_pieces.js", "chess_audio.js", "chess_lessons.js", "chess_mates.js", "chess_tactics.js"]:
             self.assertIn(name, page)
             self.assertTrue((ROOT / "games" / name).is_file())
         self.assertIn('href="../index.html"', page)

@@ -354,8 +354,8 @@ function thinkMaster(p,root,opt){
  return{m:best,s:bestS,nodes:ctx.nodes}}
 function think(po,opt){if(opt.scan)return{mate:mateScan(clone(po),opt.scan,opt.time||1000)};const p=clone(po),root=legal(p);if(!root.length)return{m:0,s:-INF};
  if(opt.diff===4)return thinkMaster(p,root,opt);
- const d=opt.diff,W=p.W,LV=[[1,150,180,.2],[1,250,70,.04],[2,700,30,0],[W===9?4:6,2200,0,0]][d]||[2,700,30,0];
- const maxD=LV[0],tl=opt.time||LV[1],noise=LV[2];
+ const d=opt.diff,W=p.W,LV=[[1,150,180,.2],[1,250,70,1/12],[2,700,30,0],[W===9?4:6,2200,0,0]][d]||[2,700,30,0];
+ const maxD=opt.lapse?1:LV[0],tl=opt.time||LV[1],noise=LV[2];
  if(LV[3]&&Math.random()<LV[3])return{m:root[Math.random()*root.length|0],s:0};
  const ctx={nodes:0,dl:Date.now()+tl,stop:false},sc=new Map();let best=root[0],bestS=-INF;
  for(let depth=1;depth<=maxD;depth++){let a=-INF,bm=0,bs=-INF;
@@ -614,12 +614,13 @@ function play(m){
 }
 function aiTurn(){
  G.thinking=true;render();const g=G,t0=Date.now();
- askEngine(G.pos,{diff:G.diff,hist:G.hc==='none'?G.mvs.slice():null,book:true}).then(r=>{if(G!==g||G.over)return;
+ askEngine(G.pos,{diff:G.diff,hist:G.hc==='none'?G.mvs.slice():null,book:true,lapse:G.diff===2&&(Math.floor(G.kifu.length/2)+1)%15===0/* 青年鳩特：每走 15 步，會有一步只算眼前（粗心） */}).then(r=>{if(G!==g||G.over)return;
   setTimeout(()=>{if(G!==g||G.over)return;G.thinking=false;if(!r.m)return end(G.me,'投了');play(r.m)},Math.max(0,450-(Date.now()-t0)))});
 }
 function end(winner,why){
  G.over=true;G.thinking=false;render();saveGame();const n=G.kifu.length;
  const kind=winner===0?'draw':(G.pvp||winner===G.me)?'win':'lose';
+ if(!G.pvp&&G.mode==='game'&&!G.recDone){G.recDone=true;try{const all=JSON.parse(localStorage.getItem('sg_record')||'{}'),k=G.W+'_'+G.diff,r=all[k]||{w:0,l:0,d:0};r[kind==='draw'?'d':kind==='win'?'w':'l']++;all[k]=r;localStorage.setItem('sg_record',JSON.stringify(all))}catch(e){}}
  const loser=G.pvp?SN(-winner):(winner===G.me?NAME:'你');
  const line=(winner===0?'同一個局面出現四次，按規則判為和局。':why==='千日手'?'同一個局面出現四次，五五將棋的千日手規定先手輸。':why==='投了'?`${loser}認輸了。`:`${loser}的玉將被將死了。`)+`共 ${n} 手。`;
  if(winner)setTimeout(()=>say(why==='投了'&&!G.pvp&&winner===G.me?'まいりました':`まで、${n}手で、${winner===1?'せんて':'ごて'}の勝ち`),300);
@@ -955,7 +956,7 @@ function showMenu(){
  <p>日本將棋：吃掉的棋子會變成自己的「持駒」，可以再打到盤上。把對方的玉將死就贏了。</p>
  ${sv&&!canResume()?`<button class="pri wide" data-act="resumesave">繼續上次的對局（${sv.pvp?'雙人對戰':DIFFN[sv.diff]}・${sv.W===9?'本將棋':'五五將棋'}・已下 ${sv.kifu.length} 手）</button>`:''}
  <div class="modes"><button class="mode big" data-act="solo"><b>對戰鳩特</b><small>和五位電腦鳩特對下，可以讓子</small></button><button class="mode" data-act="pvp"><b>雙人對戰</b><small>同一台裝置，面對面對下</small></button><button class="mode" data-act="lessons"><b>新手教學</b><small>13 課，從棋子走法學起</small></button><button class="mode" data-act="tsumes"><b>詰將棋</b><small>實戰一、三、五、七手詰各 100 題</small></button><button class="mode" data-act="studies"><b>戰術學習</b><small>開局戰法、手筋、寄せ</small></button><button class="mode" data-act="zukou" style="grid-column:1/3"><b>將棋圖巧</b><small>伊藤看壽的古典名作：第 100 番「寿」連續王手 611 手，附講解</small></button></div>
- <div class="btns">${back}<button data-act="rank">最少手數榜</button><button data-act="rules">規則與走法</button></div>`,'menu')}
+ <div class="btns">${back}<button data-act="rank">最少手數榜</button><button data-act="rules">規則與走法</button><button data-act="growth">我的成長</button></div>`,'menu')}
 function showPvp(){OPT.view='pvp';
  const o=(k,v,t)=>`<button data-act="opt" data-k="${k}" data-v="${v}" class="${OPT[k]===v?'on':''}">${t}</button>`;
  modal(`<div class="brand"><img src="${BRAND.paper}" alt="鳩特數理"><div><small>鳩特將棋</small><h2>雙人對戰</h2></div></div>
@@ -970,7 +971,7 @@ function showSolo(){OPT.view='solo';
  <h3>棋盤</h3><div class="opts">${o('W',9,'本將棋 9×9')}${o('W',5,'五五將棋 5×5')}</div>
  <p class="pill">${OPT.W===9?'正式的將棋，每人 20 枚棋子。':'縮小版，每人 6 枚棋子，一局很快，適合入門。'}</p>
  <h3>對手</h3><div class="opts">${DIFFN.map((n,i)=>o('diff',i,n)).join('')}</div>
- <p class="pill">${pvp?'兩個人輪流在同一台裝置上下棋。':['只看一步，常常亂走，適合第一次下棋。','只看一步，但會算吃子交換，不太會白白送子。','會先算兩步，再看吃子交換划不划算。','會往前算好幾步，認真下才贏得了。','會戰術也懂定跡：開局照常見棋譜走，之後記住算過的局面、追著王手多算幾步、先找三手內的將死，也懂得保護自己的王。每步最多想 4.5 秒。'][OPT.diff]}</p>
+ <p class="pill">${pvp?'兩個人輪流在同一台裝置上下棋。':['只看一步，常常亂走，適合第一次下棋。','只看一步，但會算吃子交換，偶爾還是會失手亂走一步。','會先算兩步，再看吃子交換划不划算，但偶爾會粗心只看眼前。','會往前算好幾步，認真下才贏得了。','會戰術也懂定跡：開局照常見棋譜走，之後記住算過的局面、追著王手多算幾步、先找三手內的將死，也懂得保護自己的王。每步最多想 4.5 秒。'][OPT.diff]}</p>
  ${`<h3>讓子</h3><div class="opts">${o('hc','none','不讓')}${hcs.map(k=>o('hc',k,HCN[k])).join('')}</div><p class="pill">${OPT.hc==='none'?'雙方棋子一樣多。':'鳩特拿掉棋子並且先下，你固定坐在下方。適合挑戰比自己強的鳩特。'}</p>
  ${OPT.hc==='none'?`<h3>先後手</h3><div class="opts">${o('side','sente','我先下')}${o('side','gote','我後下')}${o('side','rand','隨機')}</div>`:''}`}
  <div class="btns"><button data-act="menu">返回</button>${canResume()&&G.mode==='game'&&!G.pvp?'<button data-act="resume">返回對局</button>':''}<button class="pri" data-act="start">${canResume()&&G.mode==='game'&&!G.pvp?'重新開局':'開始對局'}</button></div>`,'menu')}
@@ -986,6 +987,7 @@ function showRules(){
  <h3>千日手</h3><p>同一個局面出現四次，本將棋判和局，五五將棋判先手輸。</p>
  <div class="btns"><button class="pri" data-act="close">知道了</button></div>`)}
 function act(a,el){
+ if(a==='growth'){saveGame();location.href='growth.html?from=shogi';return}
  if(['menu','start','again','easier','lessons','tsumes','studies','study','solo','pvp'].includes(a))hideFinale();
  if(a==='easier'){OPT.diff=Math.max(0,G.diff-1);OPT.W=G.W;OPT.mode='solo';return newGame()}
  if(a==='opt'){const v=el.dataset.v;OPT[el.dataset.k]=isNaN(+v)?v:+v;return OPT.view==='pvp'?showPvp():showSolo()}

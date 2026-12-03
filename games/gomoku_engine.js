@@ -361,6 +361,10 @@
     if (ow.length === 1) return { moves: [ow[0]] };
     if (ow.length >= 2) return { moves: [ow[Math.floor(rnd() * ow.length)]] };
 
+    if (level === 1 && opts.lapse) {   // 青年鳩特偶爾粗心：只看眼前，挑表面上最好的一點（仍會擋活四）
+      const c = gen(pos, me, 6);
+      if (c.length) return { moves: [c[0]], lapse: true };
+    }
     if (level === 1) {
       const c = gen(pos, me, 14), ctx = { pos, nodes: 0, abort: false, deadline: Date.now() + 2000 };
       let best = -Infinity, bm = [];
