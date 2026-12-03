@@ -214,5 +214,5 @@
       case 'mate':drum(t,1);drum(t+.12,.8);bigGong(t+.24,1);break;
       default:noiseHit(t,{freq:3000,q:3,vol:.1,decay:.02});
     }}
-  window.XiangqiAudio={sfx,music,unlock,tension};
+  window.XiangqiAudio={sfx,music,unlock,tension,ctx:()=>ctx};
 })();
