@@ -210,6 +210,7 @@
         diziPhrase(t+.62,[[74,.13],[76,.13,1],[79,.13,1],[81,.13,1],[83,.26],[86,.9]]);break;
       case 'lose':diziPhrase(t,[[76,.4],[74,.4,1],[71,.4],[69,.4,1],[67,1.2]],.13);bigGong(t+1.6,.4);break;
       case 'draw':diziPhrase(t,[[74,.3],[76,.3,1],[74,.3],[71,.8]],.13);luo(t+1.4,.45);break;
+      case 'slam':knock(t,1.5);clack(t,{pitch:.7,vol:1.3,heavy:1});drum(t+.004,1.2);noiseHit(t,{freq:160,q:.7,vol:.6,decay:.22,type:'lowpass'});break;
       case 'mate':drum(t,1);drum(t+.12,.8);bigGong(t+.24,1);break;
       default:noiseHit(t,{freq:3000,q:3,vol:.1,decay:.02});
     }}
