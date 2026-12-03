@@ -102,7 +102,7 @@ export function create(host,opts={}){
   const marksOf=ty=>marksOn?{step:STEP[ty]||[],slide:SLIDE[ty]||[]}:null;
   /* 一顆棋子：上面是現在的字；底面是「翻面後」的字（沒升變的棋子才有紅字背面） */
   function komaMesh(v){const owner=v>0?1:-1,ty=Math.abs(v),base=BASE[ty]||ty,promoted=ty!==base,up=PROMO[base];
-    const top=faceMat(charOf(ty,owner),promoted,marksOf(ty),promoted),bottom=promoted?faceMat(charOf(base,owner),false,marksOf(base)):(up?faceMat(CH[up],true,marksOf(up),true):plainBack);
+    const top=faceMat(charOf(ty,owner),promoted,marksOf(ty),promoted),bottom=promoted?faceMat(charOf(base,owner),false,marksOf(base)):(up?faceMat(CH[up],true,marksOf(up),true):ty===8?faceMat('投了',false,null,true):plainBack);
     const m=new THREE.Mesh(geoOf(base),[top,bottom,sideKoma]);m.castShadow=true;m.receiveShadow=true;
     const g=new THREE.Group();g.add(m);g.rotation.y=owner>0?0:Math.PI;g.userData.v=v;return g}
 
@@ -190,12 +190,20 @@ export function create(host,opts={}){
       else{temps.remove(f.g);f.g=null;settle(f.to)}}
     if(t>=HIT&&!f.hit){f.hit=true;impact(f.to)}
     /* 3. 全盤棋子原地彈跳：離落點越近跳越高、越早跳 */
-    if(f.hit){const tx=wx(f.to),tz=wz(f.to);for(const o of pieces.children){const sq=o.userData.sq;if(sq===f.king&&t>HIT+420)continue;const d=Math.hypot(wx(sq)-tx,wz(sq)-tz),lt=t-HIT-d*28;
+    if(f.hit){const tx=wx(f.to),tz=wz(f.to);for(const o of pieces.children){const sq=o.userData.sq;if(sq===f.king)continue;const d=Math.hypot(wx(sq)-tx,wz(sq)-tz),lt=t-HIT-d*28;
       if(lt>0&&lt<900){const h=(.55-.035*Math.min(d,9))*Math.exp(-lt/230);o.position.y=Math.abs(Math.sin(lt/900*Math.PI*4.2))*h;o.rotation.z=Math.sin(lt*.05+sq)*.06*Math.exp(-lt/250)}else{o.position.y=0;o.rotation.z=0}}}
-    /* 4. 輸方玉將往後滑、翻成背面 */
-    const k=find(f.king);if(k&&t>HIT+420){const u=Math.min(1,(t-HIT-420)/700),e=ease(u),hb=k.children[0].geometry.userData.hb,back=f.owner>0?1:-1;
-      const room=Math.max(0,Math.min(.42,HALF-.5-Math.abs(wz(f.king))));k.position.set(wx(f.king),.3*Math.sin(Math.PI*u),wz(f.king)+back*room*e);k.children[0].rotation.z=Math.PI*e;k.children[0].position.y=hb*e}
-    return t<HIT+1300}
+    /* 4. 輸方玉將：被震得比其他棋子高三倍，在空中不停翻面旋轉，最後背面朝上落下——背面寫著「投了」 */
+    const k=find(f.king);if(k){const d=Math.hypot(wx(f.king)-wx(f.to),wz(f.king)-wz(f.to)),lt=t-HIT-d*28,FLY=1150;
+      if(lt<=0){k.position.set(wx(f.king),0,wz(f.king));k.rotation.set(0,f.owner>0?0:Math.PI,0);k.children[0].rotation.set(0,0,0);k.children[0].position.y=0}
+      else{const u=Math.min(1,lt/FLY),H=3*(.55-.035*Math.min(d,9)),hb=k.children[0].geometry.userData.hb,back=f.owner>0?1:-1,room=Math.max(0,Math.min(.35,HALF-.5-Math.abs(wz(f.king))));
+        /* 拋物線飛起，落地後再小彈兩下 */
+        const y=u<.82?H*Math.sin(Math.PI*u/.82):H*.09*Math.abs(Math.sin((u-.82)/.18*Math.PI*2))*(1-u)/.18;
+        const spin=easeOut(Math.min(1,u/.82)),flip=Math.PI*5*spin;   /* 翻兩圈半＝最後背面朝上 */
+        /* 飛行中往盤中央偏一點，免得靠邊的玉飛出畫面；落下時轉成讓看棋的人讀得到「投了」的方向 */
+        const arc=Math.sin(Math.PI*Math.min(1,u/.82)),kz=wz(f.king),toC=-Math.sign(kz)*Math.min(1.4,Math.abs(kz))*arc,y0=f.owner>0?0:Math.PI,yT=view===1?0:Math.PI;
+        k.position.set(wx(f.king),y,kz+toC+back*room*spin);k.rotation.set(0,y0+((yT-y0)+Math.PI*4)*spin,0);
+        k.children[0].rotation.set(.35*Math.sin(spin*Math.PI*3)*(1-spin),0,flip);k.children[0].position.y=hb*(1-Math.cos(flip))/2}}
+    return t<HIT+1700}
   /* 升變的光點 */
   function sparkle(sq){const cnt=22,x=wx(sq),z=wz(sq),pos=new Float32Array(cnt*3),seed=[];for(let i=0;i<cnt;i++){seed.push({a:Math.random()*Math.PI*2,r:.2+Math.random()*.25,v:.8+Math.random()});pos.set([x,0,z],i*3)}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xffd27a,size:.07,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pts=new THREE.Points(geo,pm);temps.add(pts);
