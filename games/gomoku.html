@@ -232,7 +232,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const LEVELS = [
   { n: '幼年鳩特', d: '剛學會規則，常常漏擋，適合新手' },
-  { n: '青年鳩特', d: '看得到兩三步，攻守平衡' },
+  { n: '青年鳩特', d: '看得到兩三步，攻守平衡，但偶爾會粗心只看眼前' },
   { n: '成年鳩特', d: '會算連續進攻，不輕易放過破綻' },
   { n: '作弊鳩特', d: '棋力同青年，但會擲兩顆骰子：雙六一次下兩子、雙一翻你一顆棋！', cheat: true }
 ];
@@ -511,11 +511,11 @@ function ensureWorker() {
   } catch (e) { noWorker = true; worker = null; }
   return worker;
 }
-function ask(color, level, dbl, timeMs) {
+function ask(color, level, dbl, timeMs, lapse) {
   const stones = stonesOf(G.turns, G.flp).concat((G.part || []).map(p => [p, G.me]));
-  const job = { S: G.S, N: G.N, renju: G.renju, stones, color, level, double: dbl, timeMs };
+  const job = { S: G.S, N: G.N, renju: G.renju, stones, color, level, double: dbl, timeMs, lapse: !!lapse };
   return new Promise(resolve => {
-    const local = () => setTimeout(() => { const pos = E.build(job.S, job.N, job.renju, job.stones); resolve(E.think(pos, color, level, { double: dbl, timeMs })); }, 30);
+    const local = () => setTimeout(() => { const pos = E.build(job.S, job.N, job.renju, job.stones); resolve(E.think(pos, color, level, { double: dbl, timeMs, lapse: !!lapse })); }, 30);
     const w = ensureWorker();
     if (!w) { local(); return; }
     const id = ++wid; waiting[id] = { ok: resolve, fail: local }; w.postMessage(Object.assign({ id }, job));
@@ -559,7 +559,9 @@ async function aiTurn() {
     if (!alive()) return;
   }
   setStatus('鳩特思考中…', ''); const t0 = performance.now();
-  const r = await ask(c, cheat() ? 1 : G.level, kindOf(d) === 'six', null);
+  /* 青年鳩特：每走 15 步，會有一步只看眼前（粗心）；作弊鳩特不算 */
+  const lapse = !cheat() && G.level === 1 && (G.turns.filter(t => t.c === G.ai).length + 1) % 15 === 0;
+  const r = await ask(c, cheat() ? 1 : G.level, kindOf(d) === 'six', null, lapse);
   if (!alive()) return;
   await sleep(Math.max(0, 420 - (performance.now() - t0)));
   if (!alive()) return;
@@ -724,7 +726,7 @@ function menu(keep) {
   const pv = d.mode === 'pvp', md = [['ai', '對戰電腦'], ['pvp', '單機雙人']].map(([k, n]) => `<button class="chip ${(d.mode || 'ai') === k ? 'on' : ''}" data-md="${k}">${n}</button>`).join('');
   const me = [1, 2].map(c => `<button class="chip ${d.me === c ? 'on' : ''}" data-me="${c}">執${faceName(c)}${c === 1 ? '（先手）' : '（後手）'}</button>`).join('');
   modal(`<div class="menuTop"><img src="thumbs/gomoku_logo.svg" alt=""><h2>鳩特五子棋</h2><small>五子連珠・擲骰作弊</small></div>
-  <div class="mbtns" style="margin:6px 0 2px"><button class="btn ${Object.keys(lDone()).length ? '' : 'ver'}" data-act="lessons">新手教學（${Object.keys(lDone()).length}／${LESSONS.length} 課）</button><button class="btn" data-act="puzzles">殺局挑戰（${pTotal()}／300）</button><button class="btn" data-act="brank">對戰榮譽榜</button></div>
+  <div class="mbtns" style="margin:6px 0 2px"><button class="btn ${Object.keys(lDone()).length ? '' : 'ver'}" data-act="lessons">新手教學（${Object.keys(lDone()).length}／${LESSONS.length} 課）</button><button class="btn" data-act="puzzles">殺局挑戰（${pTotal()}／300）</button><button class="btn" data-act="brank">對戰榮譽榜</button><button class="btn" data-act="growth">我的成長</button></div>
   ${saved ? `<div class="mbtns" style="margin:6px 0 2px"><button class="btn ver" data-act="resume">繼續上一局（連${NN[saved.N - 1]}條・${saved.pvp ? '單機雙人' : LEVELS[saved.level].n}・第 ${saved.turns.length} 手）</button></div>` : ''}
   <h4>模式</h4><div class="chips">${md}</div>
   ${pv ? `<p class="note">兩個人用同一台裝置輪流下，黑方先手。</p>
@@ -855,6 +857,7 @@ document.addEventListener('click', e => {
     case 'lshint': G && G.puz ? puzzleHint() : lessonHint(); break;
     case 'puzzles': puzzleHome(); break;
     case 'brank': battleRank(); break;
+    case 'growth': try { persist(); } catch (e) {} location.href = 'growth.html?from=gomoku'; break;
     case 'puz': puzzleStart(+t.dataset.k, +t.dataset.i, false); break;
     case 'pzchal': challengeStart(+t.dataset.k || lastK); break;
     case 'pzrank': rankView(+t.dataset.k || lastK); break;

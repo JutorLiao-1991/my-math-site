@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我的成長｜鳩特棋類遊戲</title>
+<meta name="theme-color" content="#141b26">
+<style>
+:root{--bg:#121822;--card:#1b2433;--line:#2f3b50;--ink:#eef2f8;--mut:#9aa7bb;--gold:#e5c27a;--gold2:#f3dca6;--win:#6fcf9f;--lose:#e88a7a;--draw:#9fb3d1;
+  --serif:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#22304a,var(--bg));color:var(--ink);font:15px/1.6 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 14px 40px}
+header{display:flex;align-items:center;gap:10px;margin:4px 0 14px}
+header a{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:20px;background:#ffffff08}
+h1{margin:0;font:700 26px/1.2 var(--serif);letter-spacing:.06em;color:var(--gold2)}
+.sub{margin:0 0 16px;color:var(--mut);font-size:13.5px}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 10px;text-align:center}
+.sum b{display:block;font:700 28px/1.1 var(--serif);color:var(--gold2)}
+.sum span{color:var(--mut);font-size:12.5px}
+.game{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;margin:0 0 14px}
+.game h2{display:flex;align-items:center;gap:10px;margin:0 0 10px;font:700 20px/1.3 var(--serif);letter-spacing:.05em}
+.game h2 img{width:34px;height:34px;border-radius:9px}
+.game h2 a{margin-left:auto;font:600 13px/1 -apple-system,sans-serif;color:var(--gold);text-decoration:none;border:1px solid #e5c27a66;border-radius:99px;padding:7px 12px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{color:var(--mut);font-weight:500;font-size:12px;text-align:right;padding:2px 4px 6px}
+th:first-child,td:first-child{text-align:left}
+td{padding:6px 4px;border-top:1px solid #ffffff0d;text-align:right;white-space:nowrap}
+td.w{color:var(--win)}td.l{color:var(--lose)}td.d{color:var(--draw)}
+td.bar{width:34%;min-width:70px}
+.rate{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.rate i{flex:1;height:7px;border-radius:7px;background:#ffffff14;overflow:hidden;max-width:120px}
+.rate i b{display:block;height:100%;background:linear-gradient(90deg,#c99f4f,#f0d79b)}
+.rate small{width:34px;color:var(--mut)}
+tr.none td{color:#ffffff40}
+.prog{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.prog span{background:#ffffff0a;border:1px solid #ffffff14;border-radius:99px;padding:5px 11px;font-size:13px;color:var(--mut)}
+.prog span b{color:var(--ink);font-size:15px;margin:0 2px}
+.tip{margin:10px 0 0;padding:9px 12px;border-radius:11px;background:#e5c27a14;border:1px solid #e5c27a40;color:var(--gold2);font-size:13.5px}
+.empty{color:var(--mut);font-size:13.5px;margin:4px 0 0}
+footer{color:var(--mut);font-size:12.5px;text-align:center;margin-top:20px;letter-spacing:.2em}
+@media(max-width:420px){td.bar{width:30%}.rate small{width:30px}}
+</style>
+</head>
+<body>
+<main>
+  <header><a id="back" href="../index.html" aria-label="返回">‹</a><h1>我的成長</h1></header>
+  <p class="sub">這台裝置上的下棋紀錄：對電腦的勝負、教學與題目進度。紀錄存在本機，換手機或清除瀏覽器資料就不會帶過去。</p>
+  <section class="sum" id="sum"></section>
+  <div id="games"></div>
+  <footer>鳩 特 數 理</footer>
+</main>
+<script>
+/* 我的成長：只讀取各棋類遊戲存在本機的紀錄，不上傳任何資料 */
+(function(){
+  const get=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+  const count=o=>{if(!o||typeof o!=='object')return 0;let n=0;for(const k in o){if(k==='_v')continue;const v=o[k];n+=Array.isArray(v)?v.length:(v?1:0)}return n};
+  const L5=['嬰兒鳩特','幼年鳩特','青年鳩特','成年鳩特','大師鳩特'];
+  const shogiRec=()=>{const raw=get('sg_record',{}),out={};for(const k in raw){const d=k.split('_')[1],r=raw[k],o=out[d]||(out[d]={w:0,l:0,d:0});o.w+=r.w||0;o.l+=r.l||0;o.d+=r.d||0}return out};
+  const cs=get('cs_progress',{});
+  const GAMES=[
+    {id:'chess',name:'鳩特西洋棋',url:'chess.html',thumb:'thumbs/chess.svg',levels:L5,rec:get('cs_record',{}),
+      prog:[['新手教學',count(cs.lessons),'課'],['Checkmate 挑戰',count(cs.mates),'題'],['戰術學習',count(cs.tactics),'題']]},
+    {id:'xiangqi',name:'鳩特象棋',url:'xiangqi.html',thumb:'thumbs/xiangqi.svg',levels:L5,rec:get('xq_record',{}),
+      prog:[['新手教學',count(get('xq_progress_lessons',{})),'課'],['殺局挑戰',count(get('xq_progress_puzzles',{})),'題']]},
+    {id:'shogi',name:'鳩特將棋',url:'shogi.html',thumb:'thumbs/shogi.svg',levels:L5,rec:shogiRec(),
+      prog:[['新手教學',count(get('sg_les',{})),'課'],['詰將棋',count(get('sg_tsu3',{})),'題'],['戰術學習',count(get('sg_study',{})),'個']]},
+    {id:'gomoku',name:'鳩特五子棋',url:'gomoku.html',thumb:'thumbs/gomoku.svg',levels:['幼年鳩特','青年鳩特','成年鳩特','作弊鳩特'],rec:get('jutor-gomoku-stats-v1',{}),
+      prog:[['新手教學',count(get('jutor-gomoku-lessons-v1',{})),'課'],['殺局練習',count(get('jutor-gomoku-puz-v1',{})),'題']]}
+  ];
+  const from=new URLSearchParams(location.search).get('from'),fg=GAMES.find(g=>g.id===from);
+  if(fg)document.getElementById('back').href=fg.url;
+  let games=0,wins=0,solved=0;
+  const html=GAMES.map(g=>{
+    const rows=g.levels.map((n,i)=>{const r=g.rec[i]||g.rec[String(i)]||{w:0,l:0,d:0},t=(r.w||0)+(r.l||0)+(r.d||0);games+=t;wins+=r.w||0;
+      const pct=t?Math.round((r.w||0)/t*100):0;return {n,i,r,t,pct,html:`<tr class="${t?'':'none'}"><td>${n}</td><td class="w">${r.w||0}</td><td class="d">${r.d||0}</td><td class="l">${r.l||0}</td><td class="bar"><span class="rate"><i><b style="width:${pct}%"></b></i><small>${t?pct+'%':'—'}</small></span></td></tr>`}});
+    g.prog.forEach(p=>solved+=p[1]);
+    // 下一步建議：最高的「已經穩定贏」的難度（至少 3 勝、勝率六成）→ 建議挑戰下一級
+    const real=rows.filter(x=>!(g.id==='gomoku'&&x.i===3)),strong=real.filter(x=>(x.r.w||0)>=3&&x.pct>=60).pop(),played=real.filter(x=>x.t).length;
+    let tip='';
+    if(!played)tip=`還沒和電腦下過，建議先從「${real[0].n}」開始。`;
+    else if(strong&&strong.i<real.length-1)tip=`「${strong.n}」已經難不倒你了（勝率 ${strong.pct}%），可以挑戰「${real[strong.i+1].n}」！`;
+    else if(strong)tip=`連「${strong.n}」都贏得了，太厲害了！`;
+    else{const most=real.filter(x=>x.t).sort((a,b)=>b.t-a.t)[0];tip=`目前最常對戰「${most.n}」，再贏幾盤就能往上挑戰。`}
+    return `<section class="game"><h2><img src="${g.thumb}" alt="">${g.name}<a href="${g.url}">去下棋</a></h2>
+      <table><thead><tr><th>對手</th><th>勝</th><th>和</th><th>負</th><th>勝率</th></tr></thead><tbody>${rows.map(x=>x.html).join('')}</tbody></table>
+      <div class="prog">${g.prog.map(p=>`<span>${p[0]} <b>${p[1]}</b>${p[2]}</span>`).join('')}</div><p class="tip">${tip}</p></section>`}).join('');
+  document.getElementById('games').innerHTML=html;
+  document.getElementById('sum').innerHTML=`<div><b>${games}</b><span>對局</span></div><div><b>${wins}</b><span>勝場</span></div><div><b>${solved}</b><span>完成課程與題目</span></div>`;
+})();
+</script>
+<script src="../page_views.js" defer></script>
+</body>
+</html>
