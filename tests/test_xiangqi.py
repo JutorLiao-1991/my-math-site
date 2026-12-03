@@ -63,7 +63,7 @@ class Xiangqi3DAndFinaleTest(unittest.TestCase):
     def test_voice_and_finale(self):
         js = (ROOT / "games/xiangqi.js").read_text(encoding="utf-8")
         audio = (ROOT / "games/xiangqi_audio.js").read_text(encoding="utf-8")
-        for s in ("一切都結束了", "say('將軍')", "function mateFinale", "u.lang='zh-TW'", "textContent='敗'"):
+        for s in ("一切都結束了", "speak('jiang','將軍')", "voice/xq_end.m4a", "function mateFinale", "u.lang='zh-TW'", "textContent='敗'"):
             self.assertIn(s, js)
         self.assertIn("case 'slam'", audio)
 

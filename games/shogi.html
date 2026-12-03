@@ -181,6 +181,7 @@ body.hint .hints,.showhint .hints{display:block}
 #b3d.on{background:var(--gold);color:#2a1a0c}
 </style>
 <script src="../page_views.js" defer></script>
+<script src="voice.js"></script>
 </head>
 <body>
 <div id="app">
@@ -401,7 +402,7 @@ const BRAND={"gold":"data:image/webp;base64,UklGRt4zAABXRUJQVlA4WAoAAAAQAAAAxwAA
 /* ===== 音效（網頁音訊即時合成） ===== */
 let AC=null,MUTE=false;
 try{MUTE=localStorage.getItem('hf_mute')==='1'}catch(e){}
-function ac(){if(SIM)return null;if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}}if(AC.state==='suspended')AC.resume();return AC}
+function ac(){if(SIM)return null;if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}if(typeof VO!=='undefined'&&VO)setTimeout(()=>VO.load(),0)}if(AC.state==='suspended')AC.resume();return AC}
 function noise(dur,freq,q,gain,shape,t0=0){
  const a=ac();if(!a||MUTE)return;
  const n=Math.floor(a.sampleRate*dur),b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);
@@ -546,6 +547,9 @@ const HCN={none:'不讓',kyo:'讓香',kaku:'讓角',hisha:'讓飛',hikyo:'讓飛
 const VW=()=>G.pvp?G.view:G.me,ctl=()=>G.pvp?G.pos.side:G.me,SN=s=>s===1?'先手':'後手';
 const nameOf=()=>G.pvp?'雙人對戰':DIFFN[G.diff];
 function say(t,o){o=o||{};if(MUTE||!window.speechSynthesis)return false;try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.pitch=o.pitch||1.05;u.rate=o.rate||1;const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;if(!o.queue)speechSynthesis.cancel();speechSynthesis.speak(u);return true}catch(e){return false}}
+/* 真人錄音：王手、すべて終わった、先手／後手の勝ち、まいりました；沒載好就用裝置語音 */
+var VO=window.JutorVoice?JutorVoice(()=>SIM?null:AC,{oute:'voice/sg_oute.m4a',owatta:'voice/sg_owatta.m4a',sente:'voice/sg_sente_win.m4a',gote:'voice/sg_gote_win.m4a',mairi:'voice/sg_mairimashita.m4a'}):null;
+function speak(k,t,o){if(MUTE)return;if(VO&&VO.play(k,o))return;say(t,o)}
 let tT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),1100)}
 SFX.koma=()=>{noise(.045,1900,1.1,1.5);noise(.03,600,1,.7);tone(820,.04,.18,0,'triangle')};
 SFX.slam=()=>{noise(.09,1500,1.2,2.4);noise(.07,420,1,1.6);tone(130,.22,.4,0,'sine');tone(660,.05,.16,0,'triangle')};/* 將死：重重打下的駒音 */
@@ -625,7 +629,7 @@ function play(m){
  if(G.mode==='tsume'){if(chk)toast('王手');return tsumeAfter(m,s,chk)}
  if(!G.legal.length)return end(s,'詰み');
  if(n>=4)return end(W===5?-1:0,'千日手');
- if(chk){toast('王手');say('おうて')}
+ if(chk){toast('王手');speak('oute','おうて')}
  saveGame();afterTurnStart();
 }
 function aiTurn(){
@@ -640,7 +644,7 @@ function end(winner,why){
  const loser=G.pvp?SN(-winner):(winner===G.me?NAME:'你');
  const line=(winner===0?'同一個局面出現四次，按規則判為和局。':why==='千日手'?'同一個局面出現四次，五五將棋的千日手規定先手輸。':why==='投了'?`${loser}認輸了。`:`${loser}的玉將被將死了。`)+`共 ${n} 手。`;
  const slam3d=use3D()&&G.mateInfo&&!RM;   /* 3D 詰み演出時：先唸「すべて、終わった」，砸下後才報「まで…」，不互相打斷 */
- if(winner)setTimeout(()=>say(why==='投了'&&!G.pvp&&winner===G.me?'まいりました':`まで、${n}手で、${winner===1?'せんて':'ごて'}の勝ち`,{queue:slam3d}),slam3d?2300:300);
+ if(winner)setTimeout(()=>why==='投了'&&!G.pvp&&winner===G.me?speak('mairi','まいりました'):speak(winner===1?'sente':'gote',`${winner===1?'せんて':'ごて'}の勝ち`,{queue:slam3d}),slam3d?2300:300);
 const rkOK=!G.pvp&&G.mode==='game'&&G.hc==='none'&&G.me===1&&winner===G.me&&!G.undid&&!G.hinted&&!!G.t0;
  G.rkRec=rkOK?{W:G.W,d:G.diff,m:n,sec:Math.min(99999,Math.round((Date.now()-G.t0)/1000))}:null;
  const who=NAME+(G.hc!=='none'?`（${HCN[G.hc]}）`:'');
@@ -670,7 +674,7 @@ function pend3D(on){const b=$('bw');if(!b)return;clearTimeout(pend3D.t);b.classL
 function load3D(auto){if(loading3d||!G)return;if(v3&&v3.W===G.W)return;if(v3){v3.destroy();v3=null}loading3d=true;if(G.mode!=='lesson')pend3D(true);
  get3D().then(mod=>{loading3d=false;pend3D(false);if(!G)return;const host=$('b3host');host.hidden=false;
   v3=mod.create(host,{W:G.W,cam:CAM,lowPower:auto&&(navigator.hardwareConcurrency||8)<6,hints:HINT,chars:{...CH,8:'玉'},base:ENG.BASE,promoOf:ENG.PROMO,step:ENG.STEP,slide:ENG.SLIDE,scale:SC,
-   onPick:sq=>{if(sq>=0)onSq(sq);else if(SEL!==null){SEL=null;render()}},onTap:()=>sfx('koma'),onSlam:()=>sfx('slam'),onMate:()=>say('すべて、おわった',{rate:.78,pitch:.7})});
+   onPick:sq=>{if(sq>=0)onSq(sq);else if(SEL!==null){SEL=null;render()}},onTap:()=>sfx('koma'),onSlam:()=>sfx('slam'),onMate:()=>speak('owatta','すべて、おわった',{rate:.78,pitch:.7})});
   v3.fresh=true;render();
   if(auto)setTimeout(()=>{if(!v3)return;v3.perfTest(avg=>{if(!v3||document.hidden||DIM)return;if(avg>42){off3D();toast('3D 不太順，已切回 2D')}},45)},900)})
  .catch(()=>{loading3d=false;pend3D(false);if(!auto)toast('3D 載入失敗');render()})}

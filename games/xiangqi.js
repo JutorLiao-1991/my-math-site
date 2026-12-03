@@ -28,11 +28,14 @@
   function toast(s){$('toast').textContent=s;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
   function banner(s,cls=''){const b=$('banner'),c=[...s];b.innerHTML=c.map(x=>'<span>'+x+'</span>').join('');b.className=(c.length>2?'four':'two')+(cls?' '+cls:'');const r=$('board').getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
   const SND=window.XiangqiAudio||{sfx(){},music(){},unlock(){},tension(){}};
-  function ac(){SND.unlock()}
+  function ac(){SND.unlock();if(VO)VO.load()}
   function sfx(type){if(!muted)SND.sfx(type)}
   /* 國語語音（跟著音效開關）：queue 為真時排在前一句後面，不打斷 */
   function say(t,o){o=o||{};if(muted||!window.speechSynthesis)return false;try{const u=new SpeechSynthesisUtterance(t);u.lang='zh-TW';u.rate=o.rate||1;u.pitch=o.pitch||1;const vs=speechSynthesis.getVoices(),v=vs.find(v=>/^zh[-_]TW/i.test(v.lang))||vs.find(v=>/^zh[-_](CN|Hans)/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang)&&!/HK|yue/i.test(v.lang));if(v)u.voice=v;if(!o.queue)speechSynthesis.cancel();speechSynthesis.speak(u);return true}catch(e){return false}}
-  const winLine=(n,w)=>`共 ${n} 手，${w>0?'紅':'黑'}方勝`;
+  /* 真人錄音：將軍、一切都結束了、紅方勝／黑方勝；沒載好就用裝置語音 */
+  const VO=window.JutorVoice?JutorVoice(()=>SND.ctx&&SND.ctx(),{jiang:'voice/xq_jiangjun.m4a',end:'voice/xq_end.m4a',red:'voice/xq_red_win.m4a',black:'voice/xq_black_win.m4a'}):null;
+  function speak(k,t,o){if(muted)return;if(VO&&VO.play(k,o))return;say(t,o)}
+  const winSay=w=>speak(w>0?'red':'black',w>0?'紅方勝':'黑方勝',{queue:true});
   /* ---------- 3D 棋盤（xiangqi3d.js）：效能夠的裝置預設開；太慢自動切回 2D；教學固定 2D ---------- */
   let v3=null,loading3d=false,DIM=LS.get('xq_dim',''),CAM=LS.get('xq_cam','oblique')==='top'?'top':'oblique',P3D=null;
   function capable3D(){if(RM)return false;try{if(!document.createElement('canvas').getContext('webgl2'))return false}catch(e){return false}
@@ -82,8 +85,8 @@
     return {sqW,dx,dy,cannon,lift,travel,hover,total}}
   function animateMove(f,t,v,cap,check,mate,fin){
     const g=G,tok0=g.anim,view=g.view,rect=$('board').getBoundingClientRect(),P=sq=>{const s=view===1?sq:89-sq;return {x:(s%9+.5)/9*100,y:((s/9|0)+.5)/10*100}},A=P(f),B=P(t);
-    const impact=()=>{if(G!==g||(g.anim&&g.anim!==tok0))return;SND.tension(check&&!mate);sfx(cap?'capture':'move');if(check)setTimeout(()=>sfx('check'),cap?90:50);if(!RM)fx('ripple',B.x,B.y,520);if(mate)banner('將死','mate');else if(fin)banner('困斃','mate');else if(check){banner('將軍');say('將軍')}
-      if(fin){const n=g.moves.length,w=g.p.side*-1;say('一切都結束了',{rate:.8,pitch:.7});setTimeout(()=>{if(G===g)say(winLine(n,w),{queue:true})},900)}};
+    const impact=()=>{if(G!==g||(g.anim&&g.anim!==tok0))return;SND.tension(check&&!mate);sfx(cap?'capture':'move');if(check)setTimeout(()=>sfx('check'),cap?90:50);if(!RM)fx('ripple',B.x,B.y,520);if(mate)banner('將死','mate');else if(fin)banner('困斃','mate');else if(check){banner('將軍');speak('jiang','將軍')}
+      if(fin){const w=g.p.side*-1;speak('end','一切都結束了',{rate:.8,pitch:.7});setTimeout(()=>{if(G===g)winSay(w)},1900)}};
     if(fin&&g.anim&&(g.anim.plan||g.anim.d3))return mateFinale(g,f,t,v,cap,mate);
     if(g.anim&&g.anim.d3&&v3){const tok=g.anim,dur=v3.move(f,t,v,cap);tok.end=performance.now()+dur;if(cap)sfx('lift');setTimeout(()=>{impact();revealAnim(g,tok)},dur);return}
     if(!g.anim||!g.anim.plan){g.anim=null;return impact()}
@@ -108,11 +111,11 @@
   function mateFinale(g,f,t,v,cap,mate){
     const tok=g.anim,d3=!!(tok&&tok.d3&&v3),view=g.view,n=g.moves.length,winner=-g.p.side,kSq=X.king(g.p,g.p.side),timers=[],els=[],anims=[];
     const later2=(fn,ms)=>timers.push(setTimeout(()=>{if(G===g&&finale===me)fn()},ms));
-    const slam=()=>{if(me.hit)return;me.hit=true;SND.tension(false);sfx('slam');banner(mate?'將死':'困斃','mate');later2(()=>say(winLine(n,winner),{queue:true}),400)};
+    const slam=()=>{if(me.hit)return;me.hit=true;SND.tension(false);sfx('slam');banner(mate?'將死':'困斃','mate');later2(()=>winSay(winner),400)};
     if(cap)sfx('lift');
-    say('一切都結束了',{rate:.8,pitch:.7});
+    speak('end','一切都結束了',{rate:.8,pitch:.7});
     const me={g,hit:false,t0:performance.now(),kill(){timers.forEach(clearTimeout);anims.forEach(a=>{try{a.cancel()}catch(e){}});els.forEach(e=>e.remove());$('points').classList.remove('quake');if(d3&&v3)v3.finaleSkip();if(finale===me)finale=null},
-      skip(){if(!me.hit){me.hit=true;sfx('slam');banner(mate?'將死':'困斃','mate');say(winLine(n,winner),{queue:true})}me.kill();done()}};
+      skip(){if(!me.hit){me.hit=true;sfx('slam');banner(mate?'將死':'困斃','mate');winSay(winner)}me.kill();done()}};
     finale=me;
     function done(){if(G!==g)return;g.fallen={sq:kSq,n};if(g.anim===tok){g.anim.end=performance.now();revealAnim(g,tok)}else render()}
     later2(()=>{me.kill();done()},FIN.END);
