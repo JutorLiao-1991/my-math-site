@@ -166,14 +166,17 @@ export function create(host,opts={}){
   /* ---------- 將死：最後一手的棋子緩緩升高（打入的從持駒那側一邊移上盤一邊升高），再加速甩下；
      落下瞬間全盤棋子原地上下彈跳、畫面上下猛震、木屑與塵圈散開，配重重的駒音；之後輸方玉將後滑翻面（投了） ---------- */
   let mateFx=null,shake=0;
-  const RISE=950,FALL=170,HIT=RISE+FALL;
+  const RISE=1750,FALL=190,HIT=RISE+FALL,PEAK=3.5;
   const chipTex=(()=>{const c=canvas(64,64),x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,236,200,1)');g.addColorStop(1,'rgba(255,236,200,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
   function startMate(m,owner,v){const now=clk(),to=m.to,mover=v>0?1:-1;let fx=wx(to),fz=wz(to),fy=0;
     /* 接手還在飛的最後一手：從它目前的位置開始；打入的從持駒那一側（盤外）開始 */
     const a=anims.find(x=>x.target===to);
     if(a){anims.splice(anims.indexOf(a),1);if(a.g){fx=a.g.position.x;fz=a.g.position.z;fy=a.g.position.y;temps.remove(a.g)}if(a.drop){fx=wx(to)*.5+mover*1.6;fz=mover*(HALF+.9);fy=.2}}
     else{inflight.set(to,(inflight.get(to)||0)+1);hidden.add(to)}
-    const g=tmp(v,fx,fz);g.position.y=fy;mateFx={key:to+':'+m.king,to,king:m.king,owner,t0:now,hit:false,g,fx,fy,fz,tx:wx(to),tz:wz(to),mover}}
+    const g=tmp(v,fx,fz);g.position.y=fy;const tz=wz(to),vd=view===1?1:-1,c=tz*vd;
+    /* 升高時往看棋的人這側靠：越靠對面的格子拉得越多，升到最高也不會跑出畫面上緣 */
+    const pz=camName==='top'?tz*.8:vd*(c<-1.1?-1.1+(c+1.1)*.15:c);
+    mateFx={key:to+':'+m.king,to,king:m.king,owner,t0:now,hit:false,g,fx,fy,fz,tx:wx(to),tz,pz,mover};opts.onMate?.()}
   function impact(sq){const x=wx(sq),z=wz(sq),now=clk();opts.onSlam?.();
     const ring=new THREE.Mesh(new THREE.RingGeometry(.46,.62,56),new THREE.MeshBasicMaterial({color:0xfff0c8,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));ring.rotation.x=-Math.PI/2;ring.position.set(x,.02,z);temps.add(ring);
     anims.push({t0:now,dur:700,step(p){const s2=1+6*easeOut(p);ring.scale.set(s2,s2,1);ring.material.opacity=.9*(1-p)},end(){temps.remove(ring)}});
@@ -185,8 +188,9 @@ export function create(host,opts={}){
     shake=now}
   function applyMate(now){if(!mateFx)return false;const f=mateFx,t=now-f.t0,find=sq=>pieces.children.find(o=>o.userData.sq===sq);
     /* 1. 緩緩升高（同時移到目標格上方，往後仰）→ 2. 加速甩下 */
-    if(f.g){if(t<RISE){const e=ease(t/RISE);f.g.position.set(f.fx+(f.tx-f.fx)*e,f.fy+(2.4-f.fy)*e,f.fz+(f.tz-f.fz)*e);f.g.children[0].rotation.x=-.5*e*f.mover*-1}
-      else if(t<HIT){const u=(t-RISE)/FALL;f.g.position.set(f.tx,2.4*(1-u*u*u),f.tz);f.g.children[0].rotation.x=.5*(1-u)*f.mover}
+    /* 升得慢又高：頂點稍微偏向盤中央，靠邊的格子也不會升出畫面；到頂後幾乎停住一瞬，再重重甩下 */
+    if(f.g){if(t<RISE){const q=t/RISE,e=q<.85?ease(q/.85):1,hov=q<.85?0:.06*Math.sin((q-.85)/.15*Math.PI);f.g.position.set(f.fx+(f.tx-f.fx)*e,f.fy+(PEAK-f.fy)*e+hov,f.fz+(f.pz-f.fz)*e);f.g.children[0].rotation.x=.6*e*f.mover}
+      else if(t<HIT){const u=(t-RISE)/FALL,c=u*u*u;f.g.position.set(f.tx,PEAK*(1-c),f.pz+(f.tz-f.pz)*c);f.g.children[0].rotation.x=.6*(1-u)*f.mover}
       else{temps.remove(f.g);f.g=null;settle(f.to)}}
     if(t>=HIT&&!f.hit){f.hit=true;impact(f.to)}
     /* 3. 全盤棋子原地彈跳：離落點越近跳越高、越早跳 */
