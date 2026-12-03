@@ -223,6 +223,8 @@ function tone(f, t0, dur, type = 'sine', vol = .12) {
   g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .012); g.gain.exponentialRampToValueAtTime(.0001, t0 + dur);
   o.start(t0); o.stop(t0 + dur + .02);
 }
+/* 預熱：頁面空閒時先建好音效引擎，第一次出聲不會卡一下 */
+if(typeof window!=='undefined')(window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{try{if(OPT.sound)AC=AC||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}},{timeout:3000});
 function sfx(k) {
   if (!OPT.sound) return;
   try {

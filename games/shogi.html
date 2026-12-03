@@ -427,6 +427,8 @@ const SFX={
  win(){[523,659,784,1047].forEach((f,k)=>tone(f,.45,.2,k*.11))}
 };
 const sfx=n=>{if(!SIM)SFX[n]()};
+/* 預熱：頁面空閒時先建好音效引擎與配樂音色，第一次點畫面或開配樂時不會卡一下 */
+if(typeof window!=='undefined')(window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{try{if(ac()&&typeof BGM!=='undefined')BGM.init()}catch(e){}},{timeout:3000});
 /* ===== 配樂：程式即時合成的原創和風音樂（都節音階：古箏、尺八、太鼓） ===== */
 let BGM_ON=true;try{BGM_ON=localStorage.getItem('hf_bgm')!=='0'}catch(e){}
 const RHY=['x.x.x...x.x.x...','x..xx...x..x....','x.xxx...x...x...','x...x.x.x.x.x...','x..x..x.x.......','xx..x...x.xx....'];

@@ -221,5 +221,12 @@ export function create(host,opts={}){
   function destroy(){cancelAnimationFrame(raf);ro.disconnect();renderer.dispose();pmrem.dispose();cv.remove()}
   function screenOf(sq){placeCam();camera.updateMatrixWorld();const v=new THREE.Vector3(wx(sq),0,wz(sq)).project(camera),r=cv.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height}}
   resize();
+  /* 預熱：頁面空閒時先把之後才會出現的特效（標示、光暈、衝擊波、木屑火花）的著色器與貼圖準備好，第一次出現時不會卡一下 */
+  function warmUp(list){const g=new THREE.Group();for(const o of list){o.position.set(0,-40,0);o.traverse(c=>{c.frustumCulled=false});g.add(o)}scene.add(g);
+    const fin=()=>{try{renderer.render(scene,camera)}catch(e){}scene.remove(g);g.traverse(o=>{if(o.geometry)o.geometry.dispose()});dirty=true;kick()};
+    try{(renderer.compileAsync?renderer.compileAsync(scene,camera):Promise.resolve()).then(fin,fin)}catch(e){fin()}}
+  const wPts=(m)=>{const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3),3));return new THREE.Points(geo,m)};
+  const wQuad=m=>new THREE.Mesh(new THREE.PlaneGeometry(.1,.1),m);
+  (window.requestIdleCallback||(f=>setTimeout(f,400)))(()=>warmUp([(()=>{const g=pieceMesh(1);fade(g);return g})(),wQuad(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false})),wQuad(new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false})),wQuad(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})),wPts(new THREE.PointsMaterial({color:0xd0954a,size:.085,map:chipTex,transparent:true,depthWrite:false}))]),{timeout:1500});
   return {update,move,finale,finaleSkip,clear,arrange,skipArrange,get arranging(){return !!arr},setView,setCam,perfTest,destroy,canvas:cv,resize,screenOf}
 }
