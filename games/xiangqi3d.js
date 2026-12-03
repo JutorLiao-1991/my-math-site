@@ -184,7 +184,7 @@ export function create(host,opts={}){
     return true}
   function finaleSkip(){if(!mateFx)return;const f=mateFx;if(f.g)temps.remove(f.g);if(f.cg)temps.remove(f.cg);inflight.delete(f.t);if(!f.hit){f.hit=true;impact(f.t)}mateFx=null;build();kick()}
   /* 全部動畫停下（新局、悔棋、換題） */
-  function clear(){for(const a of anims.slice())if(!a.arr){anims.splice(anims.indexOf(a),1);if(a.g)temps.remove(a.g)}temps.clear();inflight.clear();mateFx=null;shake=0;build();kick()}
+  function clear(){for(const a of anims.slice()){anims.splice(anims.indexOf(a),1);if(a.g)temps.remove(a.g)}arr=null;temps.clear();inflight.clear();mateFx=null;shake=0;build();kick()}
 
   /* 相機：「斜視」從自己這一側斜看；「俯瞰」幾乎正上方。翻轉時繞盤轉半圈 */
   const CAMS={oblique:{h:16,r:9.6,ty:-.9,tz:.6},top:{h:19,r:2.6,ty:-.2,tz:.2}},fitK={oblique:1,top:1};
