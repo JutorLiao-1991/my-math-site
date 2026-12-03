@@ -332,3 +332,13 @@ main{display:flex;min-height:0;flex:1}
 .kingfly .flip .piece{position:absolute;inset:0;width:100%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .kingfly .flip .piece.back{transform:rotateY(180deg)}
 .piece.fallen{--face:#e6cfa1;filter:saturate(.85)}
+
+/* 3D 棋盤 */
+#b3host{position:relative;width:100%;height:calc(var(--board)*1.04)}
+#b3host canvas.board3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+#boardWrap.is3d #board,#boardWrap.is3d #filesTop,#boardWrap.is3d #files{display:none}
+#boardWrap.pending3d:not(.is3d) #board,#boardWrap.pending3d:not(.is3d) #filesTop,#boardWrap.pending3d:not(.is3d) #files{visibility:hidden}
+#b3host .camseg{position:absolute;right:2px;bottom:2px;z-index:2;display:flex;gap:2px;padding:3px;border-radius:99px;background:#1c140fcc;border:1px solid #ffffff22}
+#b3host .camseg button{padding:4px 10px;border-radius:99px;font-size:12px;min-height:0;background:none;border:0;color:#d8c9b0;cursor:pointer}
+#b3host .camseg button.on{background:#e0b25a;color:#2a1a0c;font-weight:700}
+.icon-btn .ic3d{display:grid;place-items:center;font:800 12.5px/1 system-ui,sans-serif;letter-spacing:-.3px}
