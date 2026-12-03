@@ -46,7 +46,7 @@
       v3=mod.create(host,{cam:CAM,lowPower:auto&&(navigator.hardwareConcurrency||8)<6,onPick:sq=>{if(sq>=0)onSquare(sq);else if(selected>=0){selected=-1;render()}},onTap:()=>sfx('tap')});
       if(G)render();else host.hidden=true;
       /* 開局後 3D 才載好：還沒走棋、輪到玩家時補上擺棋動畫 */
-      if(G&&G.mode==='game'&&!G.moves.length&&!G.over&&!G.thinking&&!G.arranging&&!RM&&(G.pvp||G.p.side===G.me)){const g=G;g.arranging=true;render();v3.arrange(()=>{if(G!==g||!g.arranging)return;g.arranging=false;render()})}
+      if(G&&G.mode==='game'&&!G.preview&&!G.moves.length&&!G.over&&!G.thinking&&!G.arranging&&!RM&&(G.pvp||G.p.side===G.me)){const g=G;g.arranging=true;render();v3.arrange(()=>{if(G!==g||!g.arranging)return;g.arranging=false;render()})}
       if(auto)setTimeout(()=>{if(!v3)return;v3.perfTest(avg=>{if(!v3||document.hidden||DIM)return;if(avg>42){off3D();toast('3D 不太順，已切回 2D')}},45)},900)})
     .catch(()=>{loading3d=false;pend3D(false);if(!auto)toast('3D 載入失敗');if(G)render()})}
   function off3D(){if(v3){v3.destroy();v3=null}$('b3host').hidden=true;$('boardWrap').classList.remove('is3d');if(G&&G.arranging){G.arranging=false;render();settle()}else if(G)render()}
@@ -111,7 +111,7 @@
     const slam=()=>{if(me.hit)return;me.hit=true;SND.tension(false);sfx('slam');banner(mate?'將死':'困斃','mate');later2(()=>say(winLine(n,winner),{queue:true}),400)};
     if(cap)sfx('lift');
     say('一切都結束了',{rate:.8,pitch:.7});
-    const me={g,hit:false,kill(){timers.forEach(clearTimeout);anims.forEach(a=>{try{a.cancel()}catch(e){}});els.forEach(e=>e.remove());$('points').classList.remove('quake');if(d3&&v3)v3.finaleSkip();if(finale===me)finale=null},
+    const me={g,hit:false,t0:performance.now(),kill(){timers.forEach(clearTimeout);anims.forEach(a=>{try{a.cancel()}catch(e){}});els.forEach(e=>e.remove());$('points').classList.remove('quake');if(d3&&v3)v3.finaleSkip();if(finale===me)finale=null},
       skip(){if(!me.hit){me.hit=true;sfx('slam');banner(mate?'將死':'困斃','mate');say(winLine(n,winner),{queue:true})}me.kill();done()}};
     finale=me;
     function done(){if(G!==g)return;g.fallen={sq:kSq,n};if(g.anim===tok){g.anim.end=performance.now();revealAnim(g,tok)}else render()}
@@ -321,7 +321,7 @@
     if(a==='retry')return startPuzzle(G.n,G.qi,G.mode==='tactic'?G.ti:-1);if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}
   window.__xqTest={get G(){return G},X,settle,newGame,pushMove,render,get finale(){return finale},get v3(){return v3},toggle3D};
-  document.addEventListener('click',e=>{if(finale&&e.target.closest('#board,#b3host')){finale.skip();return}if(senseN&&e.target.closest('#self')&&!e.target.closest('button')){showBubble(senseN);return}const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));const el=e.target.closest('[data-act]');if(el&&!el.disabled)action(el.dataset.act,el)});
+  document.addEventListener('click',e=>{if(finale&&e.target.closest('#board,#b3host')){/* 3D 是 pointerup 就走棋，同一下點擊的 click 不能算成「略過」 */if(performance.now()-finale.t0>350)finale.skip();return}if(senseN&&e.target.closest('#self')&&!e.target.closest('button')){showBubble(senseN);return}const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));const el=e.target.closest('[data-act]');if(el&&!el.disabled)action(el.dataset.act,el)});
   document.addEventListener('pointerdown',function first(e){document.removeEventListener('pointerdown',first);ac();if(musicWanted&&!musicOn&&!e.target?.closest?.('[data-act=music]')){musicOn=true;music();render()}});
   document.addEventListener('submit',e=>{if(e.target.id==='nameForm')submitRank(e)});
   document.addEventListener('keydown',e=>{if(!$('modal').hidden){if(e.key==='Escape'){e.preventDefault();closeModal()}if(e.key==='Tab'){const a=[...$('box').querySelectorAll('button:not(:disabled),a,input,textarea')];if(!a.length)return;const f=a[0],l=a.at(-1);if(e.shiftKey&&(document.activeElement===f||document.activeElement===$('box'))){e.preventDefault();l.focus()}else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f.focus()}}return}
