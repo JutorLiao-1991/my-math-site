@@ -139,3 +139,20 @@ class ShogiRankTest(unittest.TestCase):
                   'medal m${i<3?i+1:i<5?4:5}']:
             self.assertIn(s, PAGE, s)
         self.assertTrue((ROOT / "games/rank_medals.css").exists())
+
+
+class Shogi3DTest(unittest.TestCase):
+    def test_3d_board_module_and_toggle(self):
+        mod = (ROOT / "games/shogi3d.js").read_text(encoding="utf-8")
+        self.assertIn("export function create", mod)
+        self.assertIn("./vendor/three/three.module.js", mod)
+        for name in ("komaGeometry", "animMove", "animDrop", "animCapture", "screenOf"):
+            self.assertIn(name, mod)
+        self.assertIn('data-act="dim"', PAGE)
+        self.assertIn("import('./shogi3d.js')", PAGE)
+        self.assertIn("G.mode!=='lesson'", PAGE)
+        self.assertTrue((ROOT / "games/vendor/three/three.module.js").is_file())
+
+    def test_3d_module_syntax(self):
+        out = subprocess.run(["node", "--check", "games/shogi3d.js"], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(out.returncode, 0, out.stderr)
