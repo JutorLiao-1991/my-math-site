@@ -146,11 +146,13 @@ class Shogi3DTest(unittest.TestCase):
         mod = (ROOT / "games/shogi3d.js").read_text(encoding="utf-8")
         self.assertIn("export function create", mod)
         self.assertIn("./vendor/three/three.module.js", mod)
-        for name in ("komaGeometry", "animMove", "animDrop", "animCapture", "screenOf"):
+        for name in ("komaGeometry", "animMove", "animDrop", "animCapture", "screenOf", "arrange", "skipArrange", "applyMate", "impact"):
             self.assertIn(name, mod)
         self.assertIn('data-act="dim"', PAGE)
         self.assertIn("import('./shogi3d.js')", PAGE)
         self.assertIn("G.mode!=='lesson'", PAGE)
+        self.assertIn('function beginGame', PAGE)
+        self.assertIn('SFX.slam', PAGE)
         self.assertTrue((ROOT / "games/vendor/three/three.module.js").is_file())
 
     def test_3d_module_syntax(self):

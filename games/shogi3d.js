@@ -123,6 +123,8 @@ export function create(host,opts={}){
     for(const [pid,p,o] of moved){hidden.add(o.sq);animMove(p,o,start)}
     for(const [pid,o] of dropped){hidden.add(o.sq);animDrop(o,start)}
     for(const [pid,p] of captured)animCapture(p,start+260);
+    if(arr)for(const q of arr.pending)hidden.add(q);else if(s.arranging)for(const [,o] of now)hidden.add(o.sq);
+    if(s.mate){const k=s.mate.to+':'+s.mate.king;if(!mateFx||mateFx.key!==k){let last=clk();for(const a of anims)last=Math.max(last,a.t0+a.dur);mateFx={key:k,to:s.mate.to,king:s.mate.king,t0:last+90,owner:Math.sign(s.board[s.mate.king])||1,fired:false}}}else mateFx=null;
     prev=now;build();
     if(s.view!==view)setView(s.view,!!s.animateView);if(s.cam)setCam(s.cam,true);dirty=true;kick()}
   function build(){const s=state;if(!s)return;pieces.clear();marks.clear();const b=s.board;
@@ -148,6 +150,34 @@ export function create(host,opts={}){
   function animCapture(p,t0){const capt=p.v>0?-1:1,g=tmp(p.v,wx(p.sq),wz(p.sq)),fx=wx(p.sq),fz=wz(p.sq),tx=capt*(HALF+.9),tz=capt*(HALF-1.2);
     g.traverse(o=>{if(o.isMesh){o.material=o.material.map(m=>{const c=m.clone();c.transparent=true;return c})}});
     anims.push({t0,dur:620,step(q){const e=easeOut(q);g.position.set(fx+(tx-fx)*e,.9*Math.sin(Math.PI*q)+.1,fz+(tz-fz)*e);g.rotation.y=(p.v>0?0:Math.PI)+Math.PI*e;g.children[0].material.forEach(m=>m.opacity=q<.6?1:1-(q-.6)/.4)},end(){temps.remove(g)}})}
+  /* ---------- 開局排駒（大橋流）：先玉，再由中央往兩側、左先右後（金、銀、桂、香），接著角、飛，最後九枚步從中央往外；雙方同時排 ---------- */
+  let arr=null;
+  function arrange(done){const s=state;if(!s){done&&done();return}const b=s.board,c=(W-1)/2,list={1:[],[-1]:[]};
+    for(let sq=0;sq<W*W;sq++){const v=b[sq];if(!v)continue;const o=v>0?1:-1,x=sq%W,y=Math.floor(sq/W),rank=o>0?W-1-y:y,lx=o>0?x:W-1-x;list[o].push({sq,v,k:rank*100+Math.abs(lx-c)*2+(lx<c?0:1)})}
+    for(const o of [1,-1])list[o].sort((a,b2)=>a.k-b2.k);
+    const n=Math.max(list[1].length,list[-1].length),gap=170,t0=clk()+250;arr={pending:new Set([...list[1],...list[-1]].map(e=>e.sq)),done,items:[]};hidden=new Set(arr.pending);build();
+    for(let i=0;i<n;i++)for(const o of [1,-1]){const e=list[o][i];if(!e)continue;const it={t0:t0+i*gap,dur:300,arr:true,g:null,
+      step(q){if(!this.g){this.g=tmp(e.v,wx(e.sq),wz(e.sq))}const back=o>0?1:-1;this.g.position.set(wx(e.sq),.55*(1-easeIn(q))+.02*Math.sin(Math.PI*q),wz(e.sq)+back*.35*(1-easeOut(q)))},
+      end(){if(this.g)temps.remove(this.g);if(!arr)return;arr.pending.delete(e.sq);settle(e.sq);if(o===1)opts.onTap?.();if(!arr.pending.size){const d=arr.done;arr=null;d&&d()}}};anims.push(it)}
+    kick()}
+  function skipArrange(){if(!arr)return false;for(const a of anims.slice())if(a.arr){if(a.g)temps.remove(a.g);anims.splice(anims.indexOf(a),1)}const d=arr.done;arr=null;hidden=new Set();build();opts.onTap?.();d&&d();return true}
+
+  /* ---------- 將死：最後一手的棋子高高舉起、重重落下（盤震、木屑、衝擊波），輸方的玉將往後滑、翻成背面＝投了 ---------- */
+  let mateFx=null,shake=0;
+  const chipTex=(()=>{const c=canvas(64,64),x=c.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,236,200,1)');g.addColorStop(1,'rgba(255,236,200,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+  function impact(sq){const x=wx(sq),z=wz(sq),now=clk();opts.onSlam?.();
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.42,.5,48),new THREE.MeshBasicMaterial({color:0x5a3410,transparent:true,depthWrite:false}));ring.rotation.x=-Math.PI/2;ring.position.set(x,.01,z);temps.add(ring);
+    anims.push({t0:now,dur:650,step(p){const s2=1+3.2*easeOut(p);ring.scale.set(s2,s2,1);ring.material.opacity=.75*(1-p)},end(){temps.remove(ring)}});
+    const cnt=40,pos=new Float32Array(cnt*3),vel=[];for(let i=0;i<cnt;i++){pos.set([x,.05,z],i*3);const a=Math.random()*Math.PI*2,sp=1.4+Math.random()*2.4;vel.push([Math.cos(a)*sp,1.2+Math.random()*2.6,Math.sin(a)*sp])}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xc88a3e,size:.07,map:chipTex,transparent:true,depthWrite:false}),pts=new THREE.Points(geo,pm);temps.add(pts);
+    anims.push({t0:now,dur:800,step(p){const t=p*.8,a=geo.attributes.position;for(let i=0;i<cnt;i++){const v=vel[i];a.setXYZ(i,x+v[0]*t,Math.max(0,.05+v[1]*t-6*t*t),z+v[2]*t)}a.needsUpdate=true;pm.opacity=1-p*p},end(){temps.remove(pts);geo.dispose()}});
+    shake=now}
+  function applyMate(now){if(!mateFx)return false;const f=mateFx,t=now-f.t0,find=sq=>pieces.children.find(o=>o.userData.sq===sq);
+    const hit=find(f.to);if(hit){let y=0,tilt=0;if(t>0&&t<540){if(t<320){const e=easeOut(t/320);y=1.15*e;tilt=.35*e}else if(t<440){y=1.15+.05*Math.sin((t-320)/120*Math.PI);tilt=.35}else{const u=(t-440)/100;y=1.15*(1-easeIn(Math.min(1,u)));tilt=.35*(1-u)}}hit.position.y=Math.max(0,y);hit.children[0].rotation.x=-tilt}
+    if(t>=540&&!f.fired){f.fired=true;impact(f.to)}
+    const k=find(f.king);if(k){const u=Math.min(1,Math.max(0,(t-950)/700)),e=ease(u),hb=k.children[0].geometry.userData.hb,back=f.owner>0?1:-1;
+      const room=Math.max(0,Math.min(.42,HALF-.5-Math.abs(wz(f.king))));k.position.set(wx(f.king),.25*Math.sin(Math.PI*u),wz(f.king)+back*room*e);k.children[0].rotation.z=Math.PI*e;k.children[0].position.y=hb*e}
+    return t<1700}
   /* 升變的光點 */
   function sparkle(sq){const cnt=22,x=wx(sq),z=wz(sq),pos=new Float32Array(cnt*3),seed=[];for(let i=0;i<cnt;i++){seed.push({a:Math.random()*Math.PI*2,r:.2+Math.random()*.25,v:.8+Math.random()});pos.set([x,0,z],i*3)}
     const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xffd27a,size:.07,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pts=new THREE.Points(geo,pm);temps.add(pts);
@@ -157,7 +187,7 @@ export function create(host,opts={}){
   const CAMS={oblique:{h:14,r:11.2,ty:-.9,tz:.7},top:{h:18,r:3,ty:-.2,tz:.2}},fitK={oblique:1,top:1};
   let camName=opts.cam==='top'?'top':'oblique',camMix=null;
   function camParams(){const b={...CAMS[camName],k:fitK[camName]};if(!camMix)return b;const a={...CAMS[camMix.from],k:fitK[camMix.from]},t=camMix.e,o={};for(const k in b)o[k]=a[k]+(b[k]-a[k])*t;return o}
-  function placeCam(){const c=camParams(),s=W/9;camera.position.set(Math.sin(yaw)*c.r*c.k*s,c.h*c.k*s,Math.cos(yaw)*c.r*c.k*s);camera.lookAt(Math.sin(yaw)*c.tz*s,c.ty*s,Math.cos(yaw)*c.tz*s)}
+  function placeCam(){const c=camParams(),s=W/9,sp=shake?Math.max(0,1-(clk()-shake)/380):0,j=sp?.09*sp*Math.sin(clk()*.09):0,j2=sp?.06*sp*Math.cos(clk()*.13):0;if(shake&&!sp)shake=0;camera.position.set(Math.sin(yaw)*c.r*c.k*s+j,c.h*c.k*s+j2,Math.cos(yaw)*c.r*c.k*s);camera.lookAt(Math.sin(yaw)*c.tz*s,c.ty*s,Math.cos(yaw)*c.tz*s)}
   function fit(){const sy=yaw,sn=camName,sm=camMix,v=new THREE.Vector3();yaw=0;camMix=null;
     for(const name of Object.keys(CAMS)){camName=name;for(let i=0;i<6;i++){placeCam();camera.updateMatrixWorld();let mx=0,my=0;
       for(const [x,y,z] of [[-HALF,0,-HALF],[HALF,0,-HALF],[-HALF,-TH,HALF],[HALF,-TH,HALF],[0,.3,-HALF]]){v.set(x,y,z).project(camera);mx=Math.max(mx,Math.abs(v.x));my=Math.max(my,Math.abs(v.y))}
@@ -171,13 +201,14 @@ export function create(host,opts={}){
   function pick(e){const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,camera);
     for(const y of [.2,0]){if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-y),hit)){const c=Math.floor(hit.x+W/2),rr=Math.floor(hit.z+W/2);if(c>=0&&c<W&&rr>=0&&rr<W){const sq=rr*W+c;if(y===0||state?.board?.[sq])return sq}}}return -1}
   cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY}});
-  cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(moved>12)return;opts.onPick?.(pick(e),e)});
+  cv.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;if(moved>12)return;if(skipArrange())return;opts.onPick?.(pick(e),e)});
 
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();fit();dirty=true;kick()}
   const ro=new ResizeObserver(resize);ro.observe(host);
   function frame(){const now=clk();raf=0;let busy=false;
     if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=view===1?0:Math.PI;camAnim=null}busy=true}
+    if(applyMate(now))busy=true;if(shake)busy=true;
     for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}
     placeCam();renderer.render(scene,camera);dirty=false;
     if(perf){perf.frames.push(now);if(perf.frames.length>=perf.n){const f=perf.frames,avg=(f.at(-1)-f[0])/(f.length-1),cb=perf.cb;perf=null;cb(avg)}else busy=true}
@@ -187,5 +218,5 @@ export function create(host,opts={}){
   function destroy(){cancelAnimationFrame(raf);ro.disconnect();renderer.dispose();pmrem.dispose();cv.remove()}
   function screenOf(sq){placeCam();camera.updateMatrixWorld();const v=new THREE.Vector3(wx(sq),0,wz(sq)).project(camera),r=cv.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height}}
   resize();
-  return {update,setView,setCam,perfTest,destroy,canvas:cv,resize,screenOf,W}
+  return {update,arrange,skipArrange,get arranging(){return !!arr},setView,setCam,perfTest,destroy,canvas:cv,resize,screenOf,W}
 }
