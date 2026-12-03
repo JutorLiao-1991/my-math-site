@@ -174,6 +174,7 @@ body.hint .hints,.showhint .hints{display:block}
 #b3host canvas.board3d{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
 #bw.is3d #board,#bw.is3d #colL,#bw.is3d #rowL,#bw.is3d>div:nth-child(2){display:none}
 #bw.is3d #b3host{display:block}
+#bw.pending3d:not(.is3d) #board,#bw.pending3d:not(.is3d) #colL,#bw.pending3d:not(.is3d) #rowL{visibility:hidden}
 #b3host .camseg{position:absolute;right:2px;bottom:2px;z-index:2;display:flex;gap:2px;padding:3px;border-radius:99px;background:#1c140fcc;border:1px solid var(--line)}
 #b3host .camseg button{padding:4px 10px;border-radius:99px;font-size:12px;min-height:0;background:none;border:0;color:var(--mut)}
 #b3host .camseg button.on{background:var(--gold);color:#2a1a0c;font-weight:700}
@@ -544,7 +545,7 @@ const HC={9:{kyo:[[8,0]],kaku:[[7,1]],hisha:[[1,1]],hikyo:[[1,1],[8,0]],nimai:[[
 const HCN={none:'不讓',kyo:'讓香',kaku:'讓角',hisha:'讓飛',hikyo:'讓飛香',nimai:'讓二枚'};
 const VW=()=>G.pvp?G.view:G.me,ctl=()=>G.pvp?G.pos.side:G.me,SN=s=>s===1?'先手':'後手';
 const nameOf=()=>G.pvp?'雙人對戰':DIFFN[G.diff];
-function say(t){if(MUTE||!window.speechSynthesis)return false;try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.pitch=1.05;const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;speechSynthesis.cancel();speechSynthesis.speak(u);return true}catch(e){return false}}
+function say(t,o){o=o||{};if(MUTE||!window.speechSynthesis)return false;try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.pitch=o.pitch||1.05;u.rate=o.rate||1;const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;if(!o.queue)speechSynthesis.cancel();speechSynthesis.speak(u);return true}catch(e){return false}}
 let tT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),1100)}
 SFX.koma=()=>{noise(.045,1900,1.1,1.5);noise(.03,600,1,.7);tone(820,.04,.18,0,'triangle')};
 SFX.slam=()=>{noise(.09,1500,1.2,2.4);noise(.07,420,1,1.6);tone(130,.22,.4,0,'sine');tone(660,.05,.16,0,'triangle')};/* 將死：重重打下的駒音 */
@@ -638,13 +639,14 @@ function end(winner,why){
  if(!G.pvp&&G.mode==='game'&&!G.recDone){G.recDone=true;try{const all=JSON.parse(localStorage.getItem('sg_record')||'{}'),k=G.W+'_'+G.diff,r=all[k]||{w:0,l:0,d:0};r[kind==='draw'?'d':kind==='win'?'w':'l']++;all[k]=r;localStorage.setItem('sg_record',JSON.stringify(all))}catch(e){}}
  const loser=G.pvp?SN(-winner):(winner===G.me?NAME:'你');
  const line=(winner===0?'同一個局面出現四次，按規則判為和局。':why==='千日手'?'同一個局面出現四次，五五將棋的千日手規定先手輸。':why==='投了'?`${loser}認輸了。`:`${loser}的玉將被將死了。`)+`共 ${n} 手。`;
- if(winner)setTimeout(()=>say(why==='投了'&&!G.pvp&&winner===G.me?'まいりました':`まで、${n}手で、${winner===1?'せんて':'ごて'}の勝ち`),300);
+ const slam3d=use3D()&&G.mateInfo&&!RM;   /* 3D 詰み演出時：先唸「すべて、終わった」，砸下後才報「まで…」，不互相打斷 */
+ if(winner)setTimeout(()=>say(why==='投了'&&!G.pvp&&winner===G.me?'まいりました':`まで、${n}手で、${winner===1?'せんて':'ごて'}の勝ち`,{queue:slam3d}),slam3d?2300:300);
 const rkOK=!G.pvp&&G.mode==='game'&&G.hc==='none'&&G.me===1&&winner===G.me&&!G.undid&&!G.hinted&&!!G.t0;
  G.rkRec=rkOK?{W:G.W,d:G.diff,m:n,sec:Math.min(99999,Math.round((Date.now()-G.t0)/1000))}:null;
  const who=NAME+(G.hc!=='none'?`（${HCN[G.hc]}）`:'');
  const r=G.pvp?null:recAdd('rec_sg_'+G.W,who,kind==='win'?'w':kind==='lose'?'l':'d');
  const g=G;setTimeout(()=>{if(G!==g)return;showFinale(kind,{sub:winner===0?'和局':G.pvp?`${SN(winner)}獲勝！`:kind==='win'?'你贏了！':`${NAME}贏了`,line,stat:r?recLine(who,r)+`（${G.W===9?'本將棋':'五五將棋'}）`:'',
-  btns:`<button data-act="menu">選單</button>${G.rkRec?'<button class="red" data-act="rkenter">登上榮譽榜</button>':''}${!G.pvp&&kind==='lose'&&G.diff>0?`<button data-act="easier">換${DIFFN[G.diff-1]}</button>`:''}<button class="pri" data-act="again">再下一局</button>`})},900+(use3D()&&G.mateInfo&&!RM?2900:0));
+  btns:`<button data-act="menu">選單</button>${G.rkRec?'<button class="red" data-act="rkenter">登上榮譽榜</button>':''}${!G.pvp&&kind==='lose'&&G.diff>0?`<button data-act="easier">換${DIFFN[G.diff-1]}</button>`:''}<button class="pri" data-act="again">再下一局</button>`})},900+(use3D()&&G.mateInfo&&!RM?3700:0));
 }
 /* ===== 畫面 ===== */
 function layout(){
@@ -661,13 +663,17 @@ try{DIM=localStorage.getItem('sg_dim')||'';CAM=localStorage.getItem('sg_cam')===
 function capable3D(){if(RM)return false;try{if(!document.createElement('canvas').getContext('webgl2'))return false}catch(e){return false}
  const hc=navigator.hardwareConcurrency||4,dm=navigator.deviceMemory||8;if(hc<4||dm<4)return false;if(navigator.connection&&navigator.connection.saveData)return false;return true}
 function use3D(){return !!v3&&G&&G.mode!=='lesson'}
-function load3D(auto){if(loading3d||!G)return;if(v3&&v3.W===G.W)return;if(v3){v3.destroy();v3=null}loading3d=true;
- import('./shogi3d.js').then(mod=>{loading3d=false;if(!G)return;const host=$('b3host');host.hidden=false;
+/* 一開頁就先背景下載 3D 模組（含 three.js），不用等開局後才開始抓；載入中先把 2D 棋盤藏起來，免得先閃 2D 再跳 3D */
+let P3D=null;const get3D=()=>P3D||(P3D=import('./shogi3d.js').catch(e=>{P3D=null;throw e}));
+try{if(DIM==='3d'||(!DIM&&capable3D()))get3D()}catch(e){}
+function pend3D(on){const b=$('bw');if(!b)return;clearTimeout(pend3D.t);b.classList.toggle('pending3d',on);if(on)pend3D.t=setTimeout(()=>b.classList.remove('pending3d'),4000)}
+function load3D(auto){if(loading3d||!G)return;if(v3&&v3.W===G.W)return;if(v3){v3.destroy();v3=null}loading3d=true;if(G.mode!=='lesson')pend3D(true);
+ get3D().then(mod=>{loading3d=false;pend3D(false);if(!G)return;const host=$('b3host');host.hidden=false;
   v3=mod.create(host,{W:G.W,cam:CAM,lowPower:auto&&(navigator.hardwareConcurrency||8)<6,hints:HINT,chars:{...CH,8:'玉'},base:ENG.BASE,promoOf:ENG.PROMO,step:ENG.STEP,slide:ENG.SLIDE,scale:SC,
-   onPick:sq=>{if(sq>=0)onSq(sq);else if(SEL!==null){SEL=null;render()}},onTap:()=>sfx('koma'),onSlam:()=>sfx('slam')});
+   onPick:sq=>{if(sq>=0)onSq(sq);else if(SEL!==null){SEL=null;render()}},onTap:()=>sfx('koma'),onSlam:()=>sfx('slam'),onMate:()=>say('すべて、おわった',{rate:.78,pitch:.7})});
   v3.fresh=true;render();
   if(auto)setTimeout(()=>{if(!v3)return;v3.perfTest(avg=>{if(!v3||document.hidden||DIM)return;if(avg>42){off3D();toast('3D 不太順，已切回 2D')}},45)},900)})
- .catch(()=>{loading3d=false;if(!auto)toast('3D 載入失敗');render()})}
+ .catch(()=>{loading3d=false;pend3D(false);if(!auto)toast('3D 載入失敗');render()})}
 function off3D(){if(v3){v3.destroy();v3=null}$('b3host').hidden=true;$('bw').classList.remove('is3d');render()}
 function toggle3D(){if(loading3d)return;if(v3){off3D();DIM='2d'}else{DIM='3d';load3D(false)}try{localStorage.setItem('sg_dim',DIM)}catch(e){}syncBtns()}
 function init3D(){if(!G)return;if(v3&&v3.W!==G.W){load3D(!DIM);return}if(v3)return;if(DIM==='3d'||(!DIM&&capable3D()))load3D(!DIM)}
