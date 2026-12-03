@@ -111,7 +111,7 @@ export function create(host,opts={}){
   const sqG=new THREE.PlaneGeometry(.97,.97),dotG=new THREE.CircleGeometry(.13,32),ringG=new THREE.RingGeometry(.4,.48,4,1,Math.PI/4),goalG=new THREE.RingGeometry(.4,.48,40);
   const glowTex=(()=>{const c=canvas(128,128),x=c.getContext('2d'),g=x.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'rgba(255,59,34,1)');g.addColorStop(.35,'rgba(255,59,34,.7)');g.addColorStop(1,'rgba(255,59,34,0)');x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)})();
   const pieces=new THREE.Group(),marks=new THREE.Group(),temps=new THREE.Group();scene.add(pieces,marks,temps);
-  let state=null,dirty=true,view=1,yaw=0,camAnim=null,anims=[],raf=0,perf=null,prev=new Map(),hidden=new Set();
+  let state=null,dirty=true,view=1,yaw=0,camAnim=null,anims=[],raf=0,perf=null,prev=new Map(),hidden=new Set(),inflight=new Map();/* inflight：還在飛的棋子要落到哪一格（落地前那格不畫正式棋子） */
 
   /* 依棋子編號比對前後局面：移動的棋子飛過去、打入的從上方落下、被吃的飛向對方的駒台 */
   function update(s){state=s;if(!!s.hints!==marksOn){marksOn=!!s.hints}
@@ -119,9 +119,10 @@ export function create(host,opts={}){
     let moved=[],dropped=[],captured=[];
     if(s.animate!==false&&prev.size){for(const [pid,o] of now){const p=prev.get(pid);if(!p)dropped.push([pid,o]);else if(p.sq!==o.sq||p.v!==o.v)moved.push([pid,p,o])}for(const [pid,p] of prev)if(!now.has(pid))captured.push([pid,p])}
     if(moved.length+dropped.length>2||captured.length>1){moved=[];dropped=[];captured=[]}
-    hidden=new Set();const start=clk();
-    for(const [pid,p,o] of moved){hidden.add(o.sq);animMove(p,o,start)}
-    for(const [pid,o] of dropped){hidden.add(o.sq);animDrop(o,start)}
+    const start=clk(),fly=sq=>inflight.set(sq,(inflight.get(sq)||0)+1);
+    for(const [pid,p,o] of moved){fly(o.sq);animMove(p,o,start)}
+    for(const [pid,o] of dropped){fly(o.sq);animDrop(o,start)}
+    hidden=new Set(inflight.keys());
     for(const [pid,p] of captured)animCapture(p,start+260);
     if(arr)for(const q of arr.pending)hidden.add(q);else if(s.arranging)for(const [,o] of now)hidden.add(o.sq);
     if(s.mate){const k=s.mate.to+':'+s.mate.king;if(!mateFx||mateFx.key!==k){let last=clk();for(const a of anims)last=Math.max(last,a.t0+a.dur);mateFx={key:k,to:s.mate.to,king:s.mate.king,t0:last+90,owner:Math.sign(s.board[s.mate.king])||1,fired:false}}}else mateFx=null;
@@ -136,7 +137,7 @@ export function create(host,opts={}){
     if(s.checked>=0){const m=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false,opacity:.85}));m.rotation.x=-Math.PI/2;m.renderOrder=3;at(m,s.checked,.008)}
     if(s.goal>=0)at(flat(goalG,0x3fbf9a,.95),s.goal,.31);
     dirty=true}
-  function settle(sq){hidden.delete(sq);build()}
+  function settle(sq){const n=(inflight.get(sq)||0)-1;if(n>0)inflight.set(sq,n);else inflight.delete(sq);hidden.delete(sq);if(inflight.has(sq))hidden.add(sq);build()}
   function tmp(v,x,z){const g=komaMesh(v);g.position.set(x,0,z);temps.add(g);return g}
   /* 走子：拿起、滑過去、落下；升變時在空中翻面 */
   function animMove(p,o,t0){const base=Math.abs(p.v),flip=Math.abs(o.v)!==base,g=tmp(p.v,wx(p.sq),wz(p.sq)),fx=wx(p.sq),fz=wz(p.sq),tx=wx(o.sq),tz=wz(o.sq),dist=Math.hypot(tx-fx,tz-fz),lift=flip?.75:.28+.04*dist,dur=320+70*Math.min(dist,6)+(flip?260:0);
