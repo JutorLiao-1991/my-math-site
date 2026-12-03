@@ -48,6 +48,7 @@
       <button id="sound" class="icon-btn" data-act="sound" aria-pressed="true" aria-label="音效"><svg class="ic"><use href="#i-sound"/></svg><span class="lbl">音效</span></button>
       <button id="music" class="icon-btn" data-act="music" aria-pressed="false" aria-label="配樂"><svg class="ic"><use href="#i-music-off"/></svg><span class="lbl">配樂</span></button>
       <button id="guides" class="icon-btn" data-act="guides" aria-pressed="false" aria-label="走法提示"><svg class="ic"><use href="#i-guide"/></svg><span class="lbl">走法</span></button>
+      <button id="dim3" class="icon-btn off" data-act="dim3" aria-pressed="false" aria-label="3D 棋盤"><b class="ic ic3d" aria-hidden="true">3D</b><span class="lbl">立體</span></button>
       <button id="menu" class="icon-btn menu-btn" data-act="menu" aria-label="選單"><svg class="ic"><use href="#i-menu"/></svg><span class="lbl">選單</span></button>
     </header>
     <main>
@@ -82,6 +83,7 @@
             <div id="points"></div><div id="effects" aria-hidden="true"></div>
           </div>
           <div id="files" class="files" aria-hidden="true"></div>
+          <div id="b3host" hidden><div class="camseg" role="group" aria-label="3D 視角"><button data-act="cam" data-v="oblique">斜視</button><button data-act="cam" data-v="top">俯瞰</button></div></div>
         </div>
         <div class="player" id="self"><span class="player-mark red">帥</span><div class="who"><b id="selfName">你</b><small id="selfSide">紅方・先手</small></div><div class="taken" id="takenBottom" aria-label="下方被吃的棋子"></div><span class="turn-mark" id="bottomTurn"></span></div>
         <button id="evaluation" data-act="evalinfo" aria-label="形勢估計說明"><span class="ev-red">紅</span><span class="evaltrack"><i id="evalFill"></i><em aria-hidden="true"></em></span><span class="ev-black">黑</span><b id="evalText">均勢</b></button>

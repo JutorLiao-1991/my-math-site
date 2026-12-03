@@ -44,3 +44,29 @@ class XiangqiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Xiangqi3DAndFinaleTest(unittest.TestCase):
+    def test_3d_module_and_integration(self):
+        mod = (ROOT / "games/xiangqi3d.js").read_text(encoding="utf-8")
+        js = (ROOT / "games/xiangqi.js").read_text(encoding="utf-8")
+        html = (ROOT / "games/xiangqi.html").read_text(encoding="utf-8")
+        self.assertIn("export function create", mod)
+        self.assertIn("./vendor/three/three.module.js", mod)
+        for name in ("pieceCanvas", "move", "finale", "finaleSkip", "arrange", "skipArrange", "applyMate", "screenOf", "'敗'"):
+            self.assertIn(name, mod)
+        self.assertIn("import('./xiangqi3d.js')", js)
+        self.assertIn("G.mode!=='lesson'", js)
+        self.assertIn('data-act="dim3"', html)
+        self.assertIn('id="b3host"', html)
+
+    def test_voice_and_finale(self):
+        js = (ROOT / "games/xiangqi.js").read_text(encoding="utf-8")
+        audio = (ROOT / "games/xiangqi_audio.js").read_text(encoding="utf-8")
+        for s in ("一切都結束了", "say('將軍')", "function mateFinale", "u.lang='zh-TW'", "textContent='敗'"):
+            self.assertIn(s, js)
+        self.assertIn("case 'slam'", audio)
+
+    def test_3d_module_syntax(self):
+        out = subprocess.run(["node", "--check", "games/xiangqi3d.js"], capture_output=True, text=True, cwd=ROOT)
+        self.assertEqual(out.returncode, 0, out.stderr)
