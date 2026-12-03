@@ -337,6 +337,8 @@ let step=0,mode='watch',SEL=null,auto=null,busy=false,best=0,MUTE=false,HLS=null
 try{MUTE=localStorage.getItem('zk_mute')==='1'}catch(e){}
 /* 音效 */
 let AC=null;function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}}if(AC.state==='suspended')AC.resume();return AC}
+/* 預熱：頁面空閒時先建好音效引擎，第一次出聲不會卡一下 */
+(window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{try{ac()}catch(e){}},{timeout:3000});
 function tone(fr,dur,gain,t0=0,type='sine'){const a=ac();if(!a||MUTE)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+t0;o.type=type;o.frequency.value=fr;g.gain.setValueAtTime(gain,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.05)}
 function noise(dur,freq,gain){const a=ac();if(!a||MUTE)return;const n=Math.floor(a.sampleRate*dur),b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**4;const s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();s.buffer=b;f.type='bandpass';f.frequency.value=freq;f.Q.value=.8;g.gain.value=gain;s.connect(f);f.connect(g);g.connect(a.destination);s.start()}
 const SFX={slap(){noise(.08,2400,1.5);tone(120,.09,.5,0,'triangle')},ok(){tone(880,.18,.18);tone(1175,.3,.16,.09)},bad(){tone(180,.25,.25,0,'sawtooth')},win(){[523,659,784,1047].forEach((f,k)=>tone(f,.45,.2,k*.11))}};

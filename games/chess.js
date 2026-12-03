@@ -447,3 +447,6 @@
   window.__chessTest={startMate,MATES,TACS,get G(){return G},get v3(){return v3},get is3d(){return is3d},C,pushMove,settle,newGame,undo,finish,resume,choosePromo,onSquare,OPT};
   state(C.start(),'game',{preview:true});render();showMenu();init3D();
 })();
+
+/* 預熱：頁面空閒時先載好橫幅、提示會用到的字（網路字型是分片下載的），第一次跳出「將軍」等大字時不會閃一下或卡一下 */
+addEventListener('load',()=>(window.requestIdleCallback||(f=>setTimeout(f,800)))(()=>{try{for(const w of ['400','700'])document.fonts&&document.fonts.load(w+' 1em "Noto Serif TC"','一上下不並中以估位作你使保個先入再出切到力勝勢升原取可台名后含和單回在失始子字存實將尋對局已式強形後悔想成戰批找推提換援搜支敗新是時暫最會有朗本框條棋榜標模機檔次步死沒法無照率用由留當的皇盤目看示稍算綠練績繼續置習腦與裝製複計詞試認語課請譜讀變負走軍載輪輸退送途這逼適選還重開限際電非音').catch(()=>{})}catch(e){}},{timeout:4000}));

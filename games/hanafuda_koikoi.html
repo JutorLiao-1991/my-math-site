@@ -534,6 +534,8 @@ const SFX={
  smash(){noise(.16,2600,.6,2.4);noise(.1,900,.9,2);noise(.5,180,.5,1.6);tone(58,.6,1.2,0,'sine');tone(116,.2,.8,0,'triangle');tone(1760,.3,.12,.02,'triangle');const a=ac();if(a&&!MUTE)drum(0,1.1)}
 };
 const sfx=n=>{if(!SIM&&!FAST)SFX[n]()};
+/* 預熱：頁面空閒時先建好音效引擎與配樂音色，第一次點畫面或開配樂時不會卡一下 */
+(window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{try{if(ac()&&typeof BGM!=='undefined')BGM.init()}catch(e){}},{timeout:3000});
 /* ===== 和風勝敗畫面：勝＝太鼓與上行旋律、櫻花；負＝尺八下行與鈴聲、落葉 ===== */
 function drum(t,v){const a=AC,o=a.createOscillator(),g=a.createGain(),s=a.currentTime+t;o.frequency.setValueAtTime(120,s);o.frequency.exponentialRampToValueAtTime(46,s+.3);g.gain.setValueAtTime(v,s);g.gain.exponentialRampToValueAtTime(.001,s+.6);o.connect(g);g.connect(a.destination);o.start(s);o.stop(s+.65);noise(.1,700,.7,v*.6,null,t)}
 SFX.fanfare=()=>{const a=ac();if(!a||MUTE)return;[0,.22,.44,.58,.72].forEach((t,i)=>drum(t,i<3?.75:.6));

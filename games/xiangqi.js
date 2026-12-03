@@ -35,6 +35,7 @@
   /* 真人錄音：將軍、一切都結束了、紅方勝／黑方勝；沒載好就用裝置語音 */
   const VO=window.JutorVoice?JutorVoice(()=>SND.ctx&&SND.ctx(),{jiang:'voice/xq_jiangjun.m4a',end:'voice/xq_end.m4a',red:'voice/xq_red_win.m4a',black:'voice/xq_black_win.m4a'}):null;
   function speak(k,t,o){if(muted)return;if(VO&&VO.play(k,o))return;say(t,o)}
+  addEventListener('load',()=>setTimeout(()=>{try{if(VO)VO.load()}catch(e){}},2500));
   const winSay=w=>speak(w>0?'red':'black',w>0?'紅方勝':'黑方勝',{queue:true});
   /* ---------- 3D 棋盤（xiangqi3d.js）：效能夠的裝置預設開；太慢自動切回 2D；教學固定 2D ---------- */
   let v3=null,loading3d=false,DIM=LS.get('xq_dim',''),CAM=LS.get('xq_cam','oblique')==='top'?'top':'oblique',P3D=null;
@@ -333,3 +334,6 @@
   const stars=$('stars');for(const [x,y] of [[1,2],[7,2],[1,7],[7,7],...[0,2,4,6,8].flatMap(x=>[[x,3],[x,6]])]){let d='';for(const dx of [-1,1])for(const dy of [-1,1])if(x+dx>=0&&x+dx<=8)d+=`M${50+x*100+dx*8} ${50+y*100+dy*21}v${-dy*13}h${dx*13}`;const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);stars.appendChild(path)}
   state(X.start(),'game',{preview:true});render();showMenu();
 })();
+
+/* 預熱：頁面空閒時先載好橫幅、提示會用到的字（網路字型是分片下載的），第一次跳出「將軍」等大字時不會閃一下或卡一下 */
+addEventListener('load',()=>(window.requestIdleCallback||(f=>setTimeout(f,800)))(()=>{try{for(const w of ['400','700'])document.fonts&&document.fonts.load(w+' 1em "LXGW WenKai TC"','一上不並之了以估位你使保個先入再出切到前力勝勢原取可名含和單回困圈天太失始子字存實將尋對局已形後悔想成戰推提換搜敗斃新方時暫有本條棋榜標機檔次步死沒法無照率生用由留當的目看示稍算紅綠練績繼續置習與製複計詞試課請譜讀走軍載輪退送逃這適還重開限際非面順黑').catch(()=>{})}catch(e){}},{timeout:4000}));
