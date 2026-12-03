@@ -644,7 +644,7 @@ const rkOK=!G.pvp&&G.mode==='game'&&G.hc==='none'&&G.me===1&&winner===G.me&&!G.u
  const who=NAME+(G.hc!=='none'?`（${HCN[G.hc]}）`:'');
  const r=G.pvp?null:recAdd('rec_sg_'+G.W,who,kind==='win'?'w':kind==='lose'?'l':'d');
  const g=G;setTimeout(()=>{if(G!==g)return;showFinale(kind,{sub:winner===0?'和局':G.pvp?`${SN(winner)}獲勝！`:kind==='win'?'你贏了！':`${NAME}贏了`,line,stat:r?recLine(who,r)+`（${G.W===9?'本將棋':'五五將棋'}）`:'',
-  btns:`<button data-act="menu">選單</button>${G.rkRec?'<button class="red" data-act="rkenter">登上榮譽榜</button>':''}${!G.pvp&&kind==='lose'&&G.diff>0?`<button data-act="easier">換${DIFFN[G.diff-1]}</button>`:''}<button class="pri" data-act="again">再下一局</button>`})},900+(use3D()&&G.mateInfo&&!RM?2500:0));
+  btns:`<button data-act="menu">選單</button>${G.rkRec?'<button class="red" data-act="rkenter">登上榮譽榜</button>':''}${!G.pvp&&kind==='lose'&&G.diff>0?`<button data-act="easier">換${DIFFN[G.diff-1]}</button>`:''}<button class="pri" data-act="again">再下一局</button>`})},900+(use3D()&&G.mateInfo&&!RM?2900:0));
 }
 /* ===== 畫面 ===== */
 function layout(){
