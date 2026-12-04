@@ -18,7 +18,7 @@
     [/^(xq|cs)_local_rank$/, 'rank'],
     [/^sdk_best$/, 'min'],
     [/^ms_rec$/, 'msrec'],
-    [/^(xq|cs|sg)_record$|^jutor-gomoku-stats-v1$/, 'max'],
+    [/^(xq|cs|sg)_record$|^jutor-gomoku-stats-v1$|^rec_sg_\d+$|^rec_hf$/, 'max'],
     [/^xq_progress_.+$|^cs_progress$|^sg_les$|^sg_tsu3$|^sdk_lessons$|^sdk_daily_done$|^jutor-gomoku-lessons-v1$|^jutor-gomoku-puz-v1$/, 'max'],
     [/^ms_les$|^zk\d+_(best|step)$/, 'num'],
     [/^jc_seen_[a-z]+$/, 'strmax'],
