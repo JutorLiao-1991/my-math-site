@@ -235,17 +235,18 @@ export function create(host,opts={}){
 
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();fit();dirty=true;kick()}
   const ro=new ResizeObserver(resize);ro.observe(host);
-  function frame(){const now=clk();raf=0;let busy=false;
+  function frame(){clearTimeout(wd);const now=clk();raf=0;let busy=false;
     if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=view===1?0:Math.PI;camAnim=null}busy=true}
     if(applyMate(now))busy=true;if(shake)busy=true;
-    for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}
+    for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);try{a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}catch(e){const i=anims.indexOf(a);if(i>=0)anims.splice(i,1);busy=true;dirty=true;console.error(e)}}
     placeCam();renderer.render(scene,camera);dirty=false;
     if(perf){perf.frames.push(now);if(perf.frames.length>=perf.n){const f=perf.frames,avg=(f.at(-1)-f[0])/(f.length-1),cb=perf.cb;perf=null;cb(avg)}else busy=true}
     if(busy||dirty)kick()}
-  function kick(){if(!raf)raf=requestAnimationFrame(frame)}
+  /* 保險：有些手機偶爾會漏掉畫面更新（requestAnimationFrame 沒回來），動畫就卡在半路；超過 0.25 秒沒更新就主動補一格 */
+  let wd=0;function kick(){if(!raf)raf=requestAnimationFrame(frame);clearTimeout(wd);wd=setTimeout(()=>{if(document.hidden)return;if(raf){cancelAnimationFrame(raf);raf=0}frame()},250)}
   function perfTest(cb,n=45){perf={frames:[],n,cb};kick()}
-  function destroy(){cancelAnimationFrame(raf);ro.disconnect();renderer.dispose();pmrem.dispose();cv.remove()}
+  function destroy(){cancelAnimationFrame(raf);clearTimeout(wd);ro.disconnect();renderer.dispose();pmrem.dispose();cv.remove()}
   function screenOf(sq){placeCam();camera.updateMatrixWorld();const v=new THREE.Vector3(wx(sq),0,wz(sq)).project(camera),r=cv.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height}}
   resize();
   /* 預熱：頁面空閒時先把之後才會出現的特效（標示、光暈、衝擊波、木屑火花）的著色器與貼圖準備好，第一次出現時不會卡一下 */

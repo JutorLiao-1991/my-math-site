@@ -198,18 +198,19 @@ export function create(host,opts={}){
     /* 直立畫面視角放寬，讓整個棋盤都看得到 */
     camera.fov=30;camera.updateProjectionMatrix();fit();dirty=true;kick()}
   const ro=new ResizeObserver(resize);ro.observe(host);
-  function frame(){const now=clk();raf=0;let busy=false;
+  function frame(){clearTimeout(wd);const now=clk();raf=0;let busy=false;
     if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
     if(fall&&applyFall(now))busy=true;if(promoFx&&applyPromo(now))busy=true;
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=view===1?0:Math.PI;camAnim=null}busy=true}
-    for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);a.step(p);if(p>=1){a.end();anims.splice(anims.indexOf(a),1)}else busy=true}
+    for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);try{a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}catch(e){const i=anims.indexOf(a);if(i>=0)anims.splice(i,1);busy=true;dirty=true;console.error(e)}}
     placeCam();renderer.render(scene,camera);dirty=false;
     if(perf){perf.frames.push(now);if(perf.frames.length>=perf.n){const f=perf.frames,avg=(f.at(-1)-f[0])/(f.length-1),cb=perf.cb;perf=null;cb(avg)}else busy=true}
     if(busy||dirty)kick()}
-  function kick(){if(!raf)raf=requestAnimationFrame(frame)}
+  /* 保險：有些手機偶爾會漏掉畫面更新（requestAnimationFrame 沒回來），動畫就卡在半路；超過 0.25 秒沒更新就主動補一格 */
+  let wd=0;function kick(){if(!raf)raf=requestAnimationFrame(frame);clearTimeout(wd);wd=setTimeout(()=>{if(document.hidden)return;if(raf){cancelAnimationFrame(raf);raf=0}frame()},250)}
   /* 流暢度測試：連續畫 n 張，回報平均每張毫秒數 */
   function perfTest(cb,n=50){perf={frames:[],n,cb};kick()}
-  function destroy(){cancelAnimationFrame(raf);ro.disconnect();renderer.dispose();pmrem.dispose();canvas.remove()}
+  function destroy(){cancelAnimationFrame(raf);clearTimeout(wd);ro.disconnect();renderer.dispose();pmrem.dispose();canvas.remove()}
   resize();
   /* 預熱：頁面空閒時先把之後才會出現的特效（標示、光暈、衝擊波、火花、光束）的著色器與貼圖準備好，第一次出現時不會卡一下 */
   function warmUp(list){const g=new THREE.Group();for(const o of list){o.position.set(0,-40,0);o.traverse(c=>{c.frustumCulled=false});g.add(o)}scene.add(g);
