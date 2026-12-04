@@ -234,6 +234,8 @@
 .jc .mini.in{transform:none;opacity:1;transition:transform .45s ease-out,opacity .2s}
 .jc .mini b{display:block;font-size:13px;margin-bottom:2px;opacity:.8}
 .jc .mini .x{opacity:.45}
+.jc .vacline{margin:6px 0 0;font-size:14px;letter-spacing:.05em;opacity:.9}
+.jc .mini.vac{grid-column:1/-1;background:linear-gradient(135deg,var(--card),#fff6d6);border:2px dashed var(--trim);font-size:14px}
 .jc .fin{z-index:2;margin:auto;text-align:center;max-width:520px;animation:jcf .7s ease-out both}
 .jc .fin h3{font-size:clamp(26px,8vw,40px);margin:0 0 6px;color:var(--trim);letter-spacing:.16em}
 .jc .fin p{margin:6px 0;font-size:16px;line-height:1.7}
@@ -268,12 +270,7 @@
     if (!data) return; /* 連不上就下次再播，不算看過 */
     play(g, prev.key, false, data);
   }
-  async function gather(g, k) {
-    const bs = S.stageBoards(g);
-    const lists = await Promise.all(bs.map(B => S.podium(g, B, k).then(v => v, () => null)));
-    if (lists.every(x => x === null)) return null;
-    return bs.map((B, i) => ({ B, list: lists[i] || [] }));
-  }
+  const gather = (g, k) => S.stage(g, k).then(v => v, () => null);
 
   async function play(g, k, replay, data) {
     if (running) return;
@@ -338,8 +335,8 @@
       : `<div class="card none"><span class="md">${MEDAL[i]}</span><span class="nm">從缺</span></div>`;
 
     async function sequence() {
-      const main = data[0], rest = data.slice(1);
-      st.innerHTML = `<div class="spot"></div><div class="head"><small>${season.label}・${esc(th.hello)}</small><h3>${esc(main.B.n)}${data.length > 1 ? '（主榜）' : ''}</h3></div>
+      const main = data.main, rest = data.others;
+      st.innerHTML = `<div class="spot"></div><div class="head"><small>${season.label}・${esc(th.hello)}</small><h3>${esc(main.B.n)}${data.fallback ? '（最高難度）' : '（主榜）'}</h3>${main.list.length ? '' : `<p class="vacline">👑 虛位以待・${esc(S.vacText(g))}</p>`}</div>
         <div class="podium">${[1, 0, 2].map(i => `<div class="col c${i + 1}">${i === 0 ? '<div class="crown">👑</div>' : ''}${cardHTML(main.list[i], i, main.B)}<div class="blk">${th.num[i]}</div></div>`).join('')}</div><div class="floor"></div>`;
       await wait(250); if (!alive) return;
       st.querySelector('.podium').classList.add('up'); st.querySelector('.spot').classList.add('on');
@@ -363,10 +360,11 @@
         }
       }
       if (!alive) return;
-      if (rest.length) {
-        const full = rest.filter(x => x.list.length), empty = rest.length - full.length;
-        st.innerHTML = `<div class="head"><small>${season.label}</small><h3>其他項目</h3></div>
-          <div class="grid">${full.map(x => `<div class="mini"><b>${esc(x.B.n)}</b>${[0, 1, 2].map(i => x.list[i] ? `${MEDAL[i]} ${esc(x.list[i].n)}` : `<span class="x">${MEDAL[i]} 從缺</span>`).join('<br>')}</div>`).join('')}
+      if (rest.length || data.vacant) {
+        const full = rest, empty = data.empty;
+        const vac = data.vacant && data.fallback ? `<div class="mini vac"><b>👑 ${esc(S.topOf(g).n)}</b>虛位以待<br>${esc(S.vacText(g))}</div>` : '';
+        st.innerHTML = `<div class="head"><small>${season.label}</small><h3>${rest.length ? '其他項目' : '下一季的挑戰'}</h3></div>
+          <div class="grid">${vac}${full.map(x => `<div class="mini"><b>${esc(x.B.n)}</b>${[0, 1, 2].map(i => x.list[i] ? `${MEDAL[i]} ${esc(x.list[i].n)}` : `<span class="x">${MEDAL[i]} 從缺</span>`).join('<br>')}</div>`).join('')}
           ${empty ? `<div class="mini"><b>其餘 ${empty} 項</b><span class="x">全部從缺</span></div>` : ''}</div>`;
         if (ctx) M.calm(now(), Math.min(9, 2 + st.querySelectorAll('.mini').length * .3));
         const minis = st.querySelectorAll('.mini');

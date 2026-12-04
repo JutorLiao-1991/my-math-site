@@ -17,10 +17,16 @@ assert.ok(!S.inSeason({ t: tw('2027-01-01T00:00:01') }, '2026Q4'), '換季後才
 assert.ok(S.inSeason({ t: tw('2027-01-01T00:00:01') }, '2027Q1'));
 assert.ok(!S.inSeason({ t: tw('2026-12-31T23:00:00') }, '2027Q1'));
 for (const [g, G] of Object.entries(S.GAMES)) {
-  assert.ok(G.boards.some(b => b.b === G.main), g + ' 主榜存在');
+  assert.ok(S.ladder(g).every(Boolean) && S.ladder(g).length >= 3, g + ' 難度階梯都存在');
   assert.equal(new Set(G.boards.map(b => b.r + '/' + b.b)).size, G.boards.length, g + ' 榜單不重複');
   for (const b of G.boards) assert.match(b.b, /^[A-Za-z0-9_]{1,12}$/, '分榜名稱符合 Firebase 規則');
 }
-assert.equal(S.stageBoards('gomoku').length, 1, '五子棋頒獎只用主榜');
-assert.equal(S.stageBoards('xiangqi')[0].b, 'xq_4', '主榜排第一');
+assert.equal(S.topOf('xiangqi').b, 'xq_4', '最高難度是大師鳩特');
+assert.equal(S.topOf('gomoku').b, '3_1', '五子棋最高難度是作弊鳩特・連一條');
+{ /* 主榜＝有人上榜的最高難度 */
+  const data = S.GAMES.xiangqi.boards.map(B => ({ B, list: B.b === 'xq_3' || B.b === 'xq_1' ? [{ n: 'A', s: 1 }] : [] }));
+  assert.equal(S.pickMain('xiangqi', data).B.b, 'xq_3', '大師從缺時改用成年鳩特');
+  assert.equal(S.pickMain('xiangqi', data.map(x => ({ B: x.B, list: [] }))), null, '全部從缺時沒有主榜');
+  assert.match(S.vacText('xiangqi'), /打贏大師鳩特/);
+}
 console.log('Season leaderboard rules passed');
