@@ -550,7 +550,7 @@ const VW=()=>G.pvp?G.view:G.me,ctl=()=>G.pvp?G.pos.side:G.me,SN=s=>s===1?'先手
 const nameOf=()=>G.pvp?'雙人對戰':DIFFN[G.diff];
 function say(t,o){o=o||{};if(MUTE||!window.speechSynthesis)return false;try{const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';u.pitch=o.pitch||1.05;u.rate=o.rate||1;const v=speechSynthesis.getVoices().find(v=>/^ja/i.test(v.lang));if(v)u.voice=v;if(!o.queue)speechSynthesis.cancel();speechSynthesis.speak(u);return true}catch(e){return false}}
 /* 真人錄音：王手、すべて終わった、先手／後手の勝ち、まいりました；沒載好就用裝置語音 */
-var VO=window.JutorVoice?JutorVoice(()=>SIM?null:AC,{oute:'voice/sg_oute.m4a',owatta:'voice/sg_owatta.m4a',sente:'voice/sg_sente_win.m4a',gote:'voice/sg_gote_win.m4a',mairi:'voice/sg_mairimashita.m4a'}):null;
+var VO=window.JutorVoice?JutorVoice(()=>SIM?null:AC,{oute:'voice/sg_oute.m4a',owatta:'voice/sg_owatta.m4a',sente:'voice/sg_sente_win.m4a',gote:'voice/sg_gote_win.m4a',mairi:'voice/sg_mairimashita.m4a',makemashita:'voice/sg_makemashita.m4a',tsumi:'voice/sg_tsumi.m4a',nigerareta:'voice/sg_nigerareta.m4a'}):null;
 function speak(k,t,o){if(MUTE)return;if(VO&&VO.play(k,o))return;say(t,o)}
 let tT;function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('show'),1100)}
 SFX.koma=()=>{noise(.045,1900,1.1,1.5);noise(.03,600,1,.7);tone(820,.04,.18,0,'triangle')};
@@ -828,7 +828,7 @@ function retry(msg){toast(msg);setTimeout(()=>{if(G&&G.hist.length)undo()},900)}
 function lessonAfter(m){
  const t=TUT.cur.task,P=G.pos;if(!t)return;
  if(t.promote&&!(m&ENG.PR))return retry('這次要選升變');
- if(t.mate){if(!G.legal.length){sfx('win');say('つみ');toast('詰み！');setTimeout(()=>TUT.next(),1300)}else retry('還沒將死');return}
+ if(t.mate){if(!G.legal.length){sfx('win');speak('tsumi','つみ');toast('詰み！');setTimeout(()=>TUT.next(),1300)}else retry('還沒將死');return}
  toast('很好！');P.side=1;G.legal=ENG.legal(P);G.hist=[];SEL=null;setTimeout(()=>{TUT.next()},750);
 }
 function lessonDone(){
@@ -854,7 +854,7 @@ function escMove(P,n){const ms=ENG.legal(P),esc=[];
  return L.find(isK)||L.find(m=>!(m>>15)&&P.b[(m>>7)&127])||L.find(m=>!(m>>15))||L[0]}
 function escape(){const g=G;G.thinking=true;G.esc=true;render();
  setTimeout(()=>{if(G!==g)return;const m=escMove(G.pos,G.rem-2);if(!m){G.esc=false;G.thinking=false;return retry('這步會被逃掉，再想想')}play(m)},450)}
-function escFx(m){const g=G,to=(m>>7)&127,fr=m>>15?-1:m&127;sfx('escape');setTimeout(()=>say('にげられた'),250);
+function escFx(m){const g=G,to=(m>>7)&127,fr=m>>15?-1:m&127;sfx('escape');setTimeout(()=>speak('nigerareta','にげられた'),250);
  const rc=sq=>{if(use3D()&&v3.screenOf){/* 3D：用格子中心在畫面上的位置與相鄰格距離推出格子大小 */const p=v3.screenOf(sq),q=v3.screenOf(sq%G.W?sq-1:sq+1),w=Math.hypot(p.x-q.x,p.y-q.y)||30;return {left:p.x-w/2,top:p.y-w/2,width:w,height:w}}const e=document.querySelector(`#board .sq[data-sq="${sq}"]`);return e&&e.getBoundingClientRect()};
  setTimeout(()=>{if(G!==g)return;
   const r=rc(to),pc=document.querySelector(`#board .sq[data-sq="${to}"] .pc`);
@@ -868,7 +868,7 @@ function escFx(m){const g=G,to=(m>>7)&127,fr=m>>15?-1:m&127;sfx('escape');setTim
  setTimeout(()=>{if(G!==g)return;$('escban').classList.remove('go');G.esc=false;G.thinking=false;undo();toast('再想想看')},300+1300+1000);
 }
 function tsumeDone(){
- const n=G.tn,i=G.ti,L=TSUME[n],last=i>=L.length-1;saveProg('sg_tsu3',tKey(n,i));sfx('win');setTimeout(()=>say('つみ'),200);
+ const n=G.tn,i=G.ti,L=TSUME[n],last=i>=L.length-1;saveProg('sg_tsu3',tKey(n,i));sfx('win');setTimeout(()=>speak('tsumi','つみ'),200);
  modal(`<h2>正解！詰み</h2><p>${n} 手詰第 ${i+1} 題完成。</p><div class="sealrow"><img src="${BRAND.seal}" alt="鳩特數理朱印"></div>
  <div class="btns"><button data-act="tsumes">題目列表</button>${last?(TSN[TSN.indexOf(n)+1]?`<button class="pri" data-act="tsume" data-n="${TSN[TSN.indexOf(n)+1]}" data-i="0">挑戰${'一三五七'[TSN.indexOf(n)+1]}手詰</button>`:''):`<button class="pri" data-act="tsume" data-n="${n}" data-i="${i+1}">下一題</button>`}</div>`);sfx('stamp');
 }
@@ -912,7 +912,7 @@ function studyAfter(m){const S=STUDY[G.si],st=S.steps[G.step];
  if(!done&&nx&&!nx.y){const g=G;G.thinking=true;render();setTimeout(()=>{if(G!==g)return;G.thinking=false;studyNext()},1100)}}
 function studyEnd(){const S=STUDY[G.si];
  if(G.step>=S.steps.length){G.sdone=true;saveProg('sg_study',S.id);
-  const last=S.steps[S.steps.length-1];if(!G.legal.length&&ENG.inCheck(G.pos)){sfx('win');say('つみ')}else sfx('stamp');
+  const last=S.steps[S.steps.length-1];if(!G.legal.length&&ENG.inCheck(G.pos)){sfx('win');speak('tsumi','つみ')}else sfx('stamp');
   G.stxt+=`<br><span class="done">${S.sec==='open'?'這個開局走完了！':'完成！'}</span>`;render();return true}
  render();return false}
 function studyPrev(){if(!G||G.mode!=='study'||G.thinking)return;const S=STUDY[G.si];
@@ -1080,7 +1080,7 @@ function act(a,el){
  if(a==='tutnext')return TUT.next();
  if(a==='tutquit'){TUT.stop();return showLessons()}
  if(a==='resign'){if(!G||G.over)return;return modal(`<h2>確定認輸？</h2><p>認輸就是日本將棋說的「投了」，這局會直接結束。</p><div class="btns"><button data-act="close">繼續下</button><button class="red" data-act="resign2">認輸</button></div>`)}
- if(a==='resign2'){closeModal();const loser=ctl();G.thinking=false;say('まけました');return end(-loser,'投了')}
+ if(a==='resign2'){closeModal();const loser=ctl();G.thinking=false;speak('makemashita','まけました');return end(-loser,'投了')}
  if(a==='tip')return G&&G.mode==='tsume'?tsumeHint():hintGame();
  if(a==='resumesave')return resumeSaved();
  if(a==='evinfo')return modal(`<h2>形勢判斷</h2><p>大師鳩特在背景幫目前局面打分數：子力、持駒、王的安全度都會算進去，單位是「步兵＝100」。</p><p>再把分數換算成勝率：</p><p style="text-align:center;font-size:18px"><b>勝率 ≈ 1 ÷ (1 + e<sup>−分數 ÷ 700</sup>)</b></p><p class="pill">分數 0 時勝率 50%；領先 700 分（大約一枚飛車）時約 73%；領先越多越接近 100%，但永遠不會超過。這種 S 形曲線叫「邏輯函數」，高中數學會再遇到它。</p><div class="btns"><button class="pri" data-act="close">知道了</button></div>`);
