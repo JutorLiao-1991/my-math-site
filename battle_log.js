@@ -10,6 +10,8 @@
  */
 (function () {
   'use strict';
+  /* 隱藏功能：這台裝置開啟過跨裝置同步，練習頁也順便同步戰鬥紀錄 */
+  try { if (localStorage.getItem('jutor-sync-v1') && !document.querySelector('script[src$="sync.js"]') && document.currentScript) { const s = document.createElement('script'); s.src = new URL('sync.js', new URL('/', document.currentScript.src)).href; s.defer = true; document.head.appendChild(s); } } catch (_) { /* 載不到就算了 */ }
   const KEY = 'jutor-battle-log-v1';
   const KEEP_DAYS = 60, MAX = 6000;
 
