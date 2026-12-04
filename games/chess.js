@@ -32,7 +32,7 @@
   function ac(){SND.unlock();if(typeof VO!=='undefined'&&VO)VO.load()}
   function sfx(type){if(!muted)SND.sfx(type)}
   /* 真人錄音台詞（鳩特老師親錄）：Check、Checkmate、White／Black wins、Stalemate、I resign、Promotion；沒載好就用裝置英文語音 */
-  const VO=window.JutorVoice?JutorVoice(()=>SND.ctx&&SND.ctx(),{check:'voice/ch_check.m4a',mate:'voice/ch_checkmate.m4a',white:'voice/ch_white_win.m4a',black:'voice/ch_black_win.m4a',stalemate:'voice/ch_stalemate.m4a',resign:'voice/ch_resign.m4a',promo:'voice/ch_promotion.m4a'}):null;
+  const VO=window.JutorVoice?JutorVoice(()=>SND.ctx&&SND.ctx(),{check:'voice/ch_check.m4a',mate:'voice/ch_checkmate.m4a',white:'voice/ch_white_win.m4a',black:'voice/ch_black_win.m4a',stalemate:'voice/ch_stalemate.m4a',resign:'voice/ch_resign.m4a',promo:'voice/ch_promotion.m4a',over:'voice/ch_its_over.m4a'}):null;
   function sayEn(t,o){o=o||{};try{const sp=window.speechSynthesis;if(!sp||!window.SpeechSynthesisUtterance)return;const u=new SpeechSynthesisUtterance(t);u.lang='en-US';const v=sp.getVoices().find(v=>/^en[-_]US/i.test(v.lang))||sp.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;if(!o.queue)sp.cancel();sp.speak(u)}catch(e){}}
   function speak(k,t,o){if(muted)return;if(VO&&VO.play(k,o))return;sayEn(t,o)}
   const voiceIdle=()=>muted||!((VO&&VO.busy())||(window.speechSynthesis&&speechSynthesis.speaking));
@@ -121,7 +121,7 @@
     clearAnim();G.moves.push({m,san,zh,mover:info.mover,cap:info.cap,check,mate});G.history.push({key:C.key(p),h1:p.h1,mover:info.mover});selected=-1;G.newCap=!!info.cap&&animate;G.tip=null;$('tipBox').hidden=true;
     const plan=animate?planMove(info):null;G.anim=plan?{hold:[info.t,info.castle?.rt].filter(x=>x!=null),end:performance.now()+plan.total,plan}:null;render();
     const impact=()=>{if(!G)return;SND.tension(check&&!mate);sfx(info.cap&&!plan?'capture':info.castle?'castle':'move');if(info.promo)setTimeout(()=>sfx('promote'),120);if(check)setTimeout(()=>sfx('check'),info.cap?90:50);
-      const B=posOf(info.t);if(!RM&&!v3)fx('ripple',B.x,B.y,520);if(mate){banner('Checkmate','mate');speak('mate','Checkmate')}else{if(info.promo)speak('promo','Promotion');if(check){banner('Check');speak('check','Check',{queue:!!info.promo})}}};
+      const B=posOf(info.t);if(!RM&&!v3)fx('ripple',B.x,B.y,520);if(mate){banner('Checkmate','mate');speak('over',"It's over. Checkmate.")}else{if(info.promo)speak('promo','Promotion');if(check){banner('Check');speak('check','Check',{queue:!!info.promo})}}};
     if(plan)animateMove(info,impact);else{impact();G.anim=null}
     saveGame();return info}
   function rebuild(n){const old=G.moves.slice(0,n);G.p=C.fromFEN(G.initial);G.moves=[];G.history=[{key:C.key(G.p),h1:G.p.h1}];
