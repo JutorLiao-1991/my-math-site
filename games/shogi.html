@@ -625,9 +625,10 @@ function play(m){
  if(dt){G.ids[to]=G.hid[hi][dt].pop()}
  else{const c=P.b[to];if(c){const ct=Math.abs(c);G.hid[hi][ENG.BASE[ct]||ct].push(G.ids[to])}G.ids[to]=G.ids[f];G.ids[f]=0}
  if(G.mvs)G.mvs.push(m);
+ const capd=!dt&&!!P.b[to];
  ENG.doMove(P,m);G.kifu.push(txt);G.last={f:dt?-1:f,t:to};G.lastTo=to;SEL=null;G.goal=null;G.tipTxt=null;
  if(G.pvp&&G.flip)G.view=P.side;
- sfx('koma');
+ if(!(capd&&use3D()&&!RM))sfx('koma');  /* 3D 吃子：等駒壓下去那一刻才出聲（onCapture） */
  const chk=ENG.inCheck(P);G.koi=[chk?1:0,0];
  const k=ENG.key(P),n=(G.reps.get(k)||0)+1;G.reps.set(k,n);
  G.legal=ENG.legal(P);render();
@@ -687,7 +688,7 @@ function pend3D(on){const b=$('bw');if(!b)return;clearTimeout(pend3D.t);b.classL
 function load3D(auto){if(loading3d||!G)return;if(v3&&v3.W===G.W)return;if(v3){v3.destroy();v3=null}loading3d=true;if(G.mode!=='lesson')pend3D(true);
  get3D().then(mod=>{loading3d=false;pend3D(false);if(!G)return;const host=$('b3host');host.hidden=false;
   v3=mod.create(host,{W:G.W,cam:CAM,lowPower:auto&&(navigator.hardwareConcurrency||8)<6,hints:HINT,chars:{...CH,8:'玉'},base:ENG.BASE,promoOf:ENG.PROMO,step:ENG.STEP,slide:ENG.SLIDE,scale:SC,
-   onPick:sq=>{if(sq>=0)onSq(sq);else if(SEL!==null){SEL=null;render()}},onTap:()=>sfx('koma'),onSlam:()=>sfx('slam'),onMate:()=>speak('owatta','すべて、おわった',{rate:.78,pitch:.7})});
+   onPick:sq=>{if(sq>=0)onSq(sq);else if(SEL!==null){SEL=null;render()}},onTap:()=>sfx('koma'),onCapture:()=>{if(!(G&&G.over))sfx('koma')},onSlam:()=>sfx('slam'),onMate:()=>speak('owatta','すべて、おわった',{rate:.78,pitch:.7})});
   v3.fresh=true;render();
   if(auto)setTimeout(()=>{if(!v3)return;v3.perfTest(avg=>{if(!v3||document.hidden||DIM)return;if(avg>42){off3D();toast('3D 不太順，已切回 2D')}},45)},900)})
  .catch(()=>{loading3d=false;pend3D(false);if(!auto)toast('3D 載入失敗');render()})}

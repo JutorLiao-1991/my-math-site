@@ -120,10 +120,12 @@ export function create(host,opts={}){
     if(s.animate!==false&&prev.size){for(const [pid,o] of now){const p=prev.get(pid);if(!p)dropped.push([pid,o]);else if(p.sq!==o.sq||p.v!==o.v)moved.push([pid,p,o])}for(const [pid,p] of prev)if(!now.has(pid))captured.push([pid,p])}
     if(moved.length+dropped.length>2||captured.length>1){moved=[];dropped=[];captured=[]}
     const start=clk(),fly=sq=>inflight.set(sq,(inflight.get(sq)||0)+1);
-    for(const [pid,p,o] of moved){fly(o.sq);animMove(p,o,start)}
+    /* 吃子（跟象棋同樣的手感）：吃的駒飛到對方正上方停一下再壓下，壓下瞬間才把被吃的駒撞飛進自己的駒台 */
+    const capAt=new Map(captured.map(([pid,p])=>[p.sq,p]));
+    for(const [pid,p,o] of moved){fly(o.sq);const cp=capAt.get(o.sq),land=animMove(p,o,start,!!cp);if(cp){capAt.delete(o.sq);animCapture(cp,start+land,o.sq)}}
     for(const [pid,o] of dropped){fly(o.sq);animDrop(o,start)}
     hidden=new Set(inflight.keys());
-    for(const [pid,p] of captured)animCapture(p,start+260);
+    for(const [,p] of capAt)animCapture(p,start+260);
     if(arr)for(const q of arr.pending)hidden.add(q);else if(s.arranging)for(const [,o] of now)hidden.add(o.sq);
     if(s.mate){const k=s.mate.to+':'+s.mate.king;if(!mateFx||mateFx.key!==k)startMate(s.mate,Math.sign(s.board[s.mate.king])||1,s.board[s.mate.to])}else mateFx=null;
     prev=now;build();
@@ -140,17 +142,24 @@ export function create(host,opts={}){
   function settle(sq){const n=(inflight.get(sq)||0)-1;if(n>0)inflight.set(sq,n);else inflight.delete(sq);hidden.delete(sq);if(inflight.has(sq))hidden.add(sq);build()}
   function tmp(v,x,z){const g=komaMesh(v);g.position.set(x,0,z);temps.add(g);return g}
   /* 走子：拿起、滑過去、落下；升變時在空中翻面 */
-  function animMove(p,o,t0){const base=Math.abs(p.v),flip=Math.abs(o.v)!==base,g=tmp(p.v,wx(p.sq),wz(p.sq)),fx=wx(p.sq),fz=wz(p.sq),tx=wx(o.sq),tz=wz(o.sq),dist=Math.hypot(tx-fx,tz-fz),lift=flip?.75:.28+.04*dist,dur=320+70*Math.min(dist,6)+(flip?260:0);
-    anims.push({t0,dur,target:o.sq,g,v:p.v,fromX:fx,fromZ:fz,step(q){const e=ease(q);g.position.set(fx+(tx-fx)*e,lift*Math.sin(Math.PI*Math.min(1,q*1.05)),fz+(tz-fz)*e);
-      if(flip){const f=Math.min(1,Math.max(0,(q-.12)/.62)),e2=ease(f),hb=geoOf(base).userData.hb;g.children[0].rotation.z=Math.PI*e2;g.children[0].position.y=hb*e2+hb*.6*Math.sin(Math.PI*e2)}},
-      end(){temps.remove(g);settle(o.sq);if(flip)sparkle(o.sq)}})}
+  function animMove(p,o,t0,cap){const base=Math.abs(p.v),flip=Math.abs(o.v)!==base,g=tmp(p.v,wx(p.sq),wz(p.sq)),fx=wx(p.sq),fz=wz(p.sq),tx=wx(o.sq),tz=wz(o.sq),dist=Math.hypot(tx-fx,tz-fz);
+    /* 吃子時：抬高、飛到對方正上方停一下、再壓下（travel → hover → drop）；一般走子照舊 */
+    const lift=cap||flip?.75:.28+.04*dist,travel=cap?300+65*Math.min(dist,7)+(flip?260:0):320+70*Math.min(dist,6)+(flip?260:0),hover=cap?110:0,drop=cap?120:0,dur=Math.round(travel+hover+drop);
+    anims.push({t0,dur,target:o.sq,g,v:p.v,fromX:fx,fromZ:fz,step(q){const ms=q*dur,qt=Math.min(1,ms/travel),e=ease(qt);
+      if(!cap)g.position.set(fx+(tx-fx)*e,lift*Math.sin(Math.PI*Math.min(1,qt*1.05)),fz+(tz-fz)*e);
+      else if(ms<travel)g.position.set(fx+(tx-fx)*e,lift*Math.sin(Math.PI/2*Math.min(1,qt*1.6)),fz+(tz-fz)*e);
+      else if(ms<travel+hover)g.position.set(tx,lift+.12*Math.sin(Math.PI*(ms-travel)/hover),tz);
+      else{const u=(ms-travel-hover)/drop;g.position.set(tx,lift*(1-u*u),tz)}
+      if(flip){const f=Math.min(1,Math.max(0,(qt-.12)/.62)),e2=ease(f),hb=geoOf(base).userData.hb;g.children[0].rotation.z=Math.PI*e2;g.children[0].position.y=hb*e2+hb*.6*Math.sin(Math.PI*e2)}},
+      end(){temps.remove(g);if(cap)opts.onCapture?.();settle(o.sq);if(flip)sparkle(o.sq)}});
+    return dur}
   /* 打入：從上方落下，輕輕一頓 */
   function animDrop(o,t0){const g=tmp(o.v,wx(o.sq),wz(o.sq));g.position.y=1.4;
     anims.push({t0,dur:380,target:o.sq,g,v:o.v,drop:true,step(q){g.position.y=1.4*(1-easeIn(q));g.rotation.x=(1-q)*.25*(o.v>0?1:-1)},end(){temps.remove(g);settle(o.sq)}})}
-  /* 被吃：跳起來、翻半圈，飛到吃子那方的駒台（右手邊），淡出 */
-  function animCapture(p,t0){const capt=p.v>0?-1:1,g=tmp(p.v,wx(p.sq),wz(p.sq)),fx=wx(p.sq),fz=wz(p.sq),tx=capt*(HALF+.9),tz=capt*(HALF-1.2);
+  /* 被吃：在原地等吃的駒壓下來，被撞得彈起、空中翻滾，飛進吃子那方的駒台（右手邊），淡出 */
+  function animCapture(p,t0,at){const capt=p.v>0?-1:1,g=tmp(p.v,wx(p.sq),wz(p.sq)),fx=wx(p.sq),fz=wz(p.sq),tx=capt*(HALF+.9),tz=capt*(HALF-1.2),sx=tx>fx?1:-1;
     g.traverse(o=>{if(o.isMesh){o.material=o.material.map(m=>{const c=m.clone();c.transparent=true;return c})}});
-    anims.push({t0,dur:620,step(q){const e=easeOut(q);g.position.set(fx+(tx-fx)*e,.9*Math.sin(Math.PI*q)+.1,fz+(tz-fz)*e);g.rotation.y=(p.v>0?0:Math.PI)+Math.PI*e;g.children[0].material.forEach(m=>m.opacity=q<.6?1:1-(q-.6)/.4)},end(){temps.remove(g)}})}
+    anims.push({t0,dur:720,capAt:at,g,step(q){const e=easeOut(q);g.position.set(fx+(tx-fx)*e,1.1*Math.sin(Math.PI*Math.min(1,q*1.3))+.05,fz+(tz-fz)*e);g.rotation.y=(p.v>0?0:Math.PI)+Math.PI*e;g.children[0].rotation.z=sx*Math.PI*1.6*e;g.children[0].material.forEach(m=>m.opacity=q<.55?1:1-(q-.55)/.45)},end(){temps.remove(g)}})}
   /* ---------- 開局排駒（大橋流）：先玉，再由中央往兩側、左先右後（金、銀、桂、香），接著角、飛，最後九枚步從中央往外；雙方同時排 ---------- */
   let arr=null;
   function arrange(done){const s=state;if(!s){done&&done();return}const b=s.board,c=(W-1)/2,list={1:[],[-1]:[]};
@@ -171,6 +180,8 @@ export function create(host,opts={}){
   function startMate(m,owner,v){const now=clk(),to=m.to,mover=v>0?1:-1;let fx=wx(to),fz=wz(to),fy=0;
     /* 接手還在飛的最後一手：從它目前的位置開始；打入的從持駒那一側（盤外）開始 */
     const a=anims.find(x=>x.target===to);
+    /* 被吃的駒等最後一下砸下才被撞飛 */
+    for(const c of anims)if(c.capAt===to)c.t0=now+HIT;
     if(a){anims.splice(anims.indexOf(a),1);if(a.g){fx=a.g.position.x;fz=a.g.position.z;fy=a.g.position.y;temps.remove(a.g)}if(a.drop){fx=wx(to)*.5+mover*1.6;fz=mover*(HALF+.9);fy=.2}}
     else{inflight.set(to,(inflight.get(to)||0)+1);hidden.add(to)}
     const g=tmp(v,fx,fz);g.position.y=fy;const tz=wz(to),vd=view===1?1:-1,c=tz*vd;
