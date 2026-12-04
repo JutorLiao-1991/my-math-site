@@ -585,7 +585,7 @@ function hideBubble(){clearTimeout(senseT);const b=$('mateBubble');if(!b||b.hidd
 function showBubble(n){const b=bubbleEl();clearTimeout(senseT);b.classList.remove('out');b.innerHTML=`看來我可以 <b>${n}</b> 步殺……`;b.hidden=false;b.style.animation='none';void b.offsetWidth;b.style.animation='';senseT=setTimeout(hideBubble,6500)}
 function mateSense(){senseTok++;senseN=0;hideBubble();const g=G;if(!g||g.mode!=='game'||g.pvp||g.over||g.diff>2||g.pos.side!==g.me)return;const tok=senseTok,k=ENG.key(g.pos);
  askEngine(g.pos,{scan:5,time:900}).then(r=>{if(tok!==senseTok||G!==g||g.over||ENG.key(g.pos)!==k||!r||!r.mate)return;senseKey=k;senseN=r.mate;setTimeout(()=>{if(tok===senseTok&&G===g&&!g.over&&ENG.key(g.pos)===k)showBubble(r.mate)},250)})}
-window.__sgTest={get G(){return G},get OPT(){return OPT},get v3(){return v3},ENG,newGame,render,afterTurnStart,onSq:q=>onSq(q),onHand:t=>onHand(t),play:m=>play(m)};
+window.__sgTest={get G(){return G},get OPT(){return OPT},get v3(){return v3},ENG,newGame,render,afterTurnStart,onSq:q=>onSq(q),onHand:t=>onHand(t),play:m=>play(m),escFx:m=>escFx(m)};
 function afterTurnStart(){if(!G||G.over||G.mode!=='game')return;mateSense();if(!G.pvp&&G.pos.side!==G.me)aiTurn();else requestEval()}
 /* ===== 形勢判斷與提示 ===== */
 function requestEval(){if(!G||G.mode!=='game'||G.over)return;const g=G,key=ENG.key(G.pos),side=G.pos.side;
@@ -843,14 +843,14 @@ function escMove(P,n){const ms=ENG.legal(P),esc=[];
 function escape(){const g=G;G.thinking=true;G.esc=true;render();
  setTimeout(()=>{if(G!==g)return;const m=escMove(G.pos,G.rem-2);if(!m){G.esc=false;G.thinking=false;return retry('這步會被逃掉，再想想')}play(m)},450)}
 function escFx(m){const g=G,to=(m>>7)&127,fr=m>>15?-1:m&127;sfx('escape');setTimeout(()=>say('にげられた'),250);
- const rc=sq=>{const e=document.querySelector(`#board .sq[data-sq="${sq}"]`);return e&&e.getBoundingClientRect()};
+ const rc=sq=>{if(use3D()&&v3.screenOf){/* 3D：用格子中心在畫面上的位置與相鄰格距離推出格子大小 */const p=v3.screenOf(sq),q=v3.screenOf(sq%G.W?sq-1:sq+1),w=Math.hypot(p.x-q.x,p.y-q.y)||30;return {left:p.x-w/2,top:p.y-w/2,width:w,height:w}}const e=document.querySelector(`#board .sq[data-sq="${sq}"]`);return e&&e.getBoundingClientRect()};
  setTimeout(()=>{if(G!==g)return;
   const r=rc(to),pc=document.querySelector(`#board .sq[data-sq="${to}"] .pc`);
   if(!RM&&pc)pc.animate([{transform:'none',filter:'drop-shadow(0 0 0 #ffd54a)'},{transform:'translateY(-16%) scale(1.12)',filter:'drop-shadow(0 0 14px #ffd54a)',offset:.4},{transform:'none',filter:'drop-shadow(0 0 7px #ffd54a)'}],{duration:750,easing:'ease-out',fill:'forwards'});
   if(!RM&&r){const d=r.width*1.1,e=document.createElement('i');e.className='escring';Object.assign(e.style,{left:r.left+r.width/2-d/2+'px',top:r.top+r.height/2-d/2+'px',width:d+'px',height:d+'px'});document.body.appendChild(e);setTimeout(()=>e.remove(),800)}
   const f=fr>=0&&rc(fr);if(!RM&&f)for(let i=0;i<7;i++){const e=document.createElement('i'),a=i/7*Math.PI*2;e.className='escdust';
    Object.assign(e.style,{left:f.left+f.width/2+'px',top:f.top+f.height/2+'px'});e.style.setProperty('--dx',Math.cos(a)*f.width*.7+'px');e.style.setProperty('--dy',Math.sin(a)*f.height*.7+'px');document.body.appendChild(e);setTimeout(()=>e.remove(),700)}
-  const b=$('escban'),bd=$('board').getBoundingClientRect();Object.assign(b.style,{left:bd.left+'px',top:bd.top+'px',width:bd.width+'px',height:bd.height+'px'});
+  const b=$('escban'),bd=(use3D()?$('b3host'):$('board')).getBoundingClientRect();  /* 3D 時 2D 棋盤是隱藏的，要以 3D 畫面為準 */Object.assign(b.style,{left:bd.left+'px',top:bd.top+'px',width:bd.width+'px',height:bd.height+'px'});
   b.classList.remove('go');void b.offsetWidth;b.classList.add('go');
  },300);
  setTimeout(()=>{if(G!==g)return;$('escban').classList.remove('go');G.esc=false;G.thinking=false;undo();toast('再想想看')},300+1300+1000);

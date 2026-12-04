@@ -27,7 +27,7 @@
       <circle cx="100" cy="88" r="4.2" fill="none" stroke="${g}" stroke-width="2.4"/>
       <g fill="${g}" stroke="#6e4a12" stroke-width=".8"><rect x="95.5" y="92" width="9" height="66" rx="2"/><rect x="81" y="106" width="38" height="9" rx="2"/></g>
       <circle cx="100" cy="110.5" r="3.6" fill="#b3261e" stroke="#ffd9cf" stroke-width=".7"/></svg>`}
-  function banner(s,cls=''){const b=$('banner'),c=[...s];const latin=/[A-Za-z]/.test(s);b.innerHTML=latin?deco()+'<span class="w">'+s+'</span>':c.map(x=>'<span>'+x+'</span>').join('');b.className=(latin?'latin':c.length>2?'four':'two')+(cls?' '+cls:'');const r=$('board').getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
+  function banner(s,cls=''){const b=$('banner'),c=[...s];const latin=/[A-Za-z]/.test(s);b.innerHTML=latin?deco()+'<span class="w">'+s+'</span>':c.map(x=>'<span>'+x+'</span>').join('');b.className=(latin?'latin':c.length>2?'four':'two')+(cls?' '+cls:'');const r=($('boardWrap').classList.contains('is3d')?$('boardWrap'):$('board')).getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
   const SND=window.ChessAudio||{sfx(){},music(){},unlock(){},tension(){}};
   function ac(){SND.unlock()}
   function sfx(type){if(!muted)SND.sfx(type)}
