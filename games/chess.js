@@ -71,7 +71,7 @@
   const toV=sq=>G.view===1?C.row(sq)*8+C.col(sq):(7-C.row(sq))*8+(7-C.col(sq));
   const posOf=sq=>{const v=toV(sq);return {x:((v&7)+.5)/8*100,y:((v>>3)+.5)/8*100}};
   function fx(cls,x,y,life,setup){const e=document.createElement('i');e.className=cls;e.style.left=x+'%';e.style.top=y+'%';if(setup)setup(e);$('effects').appendChild(e);setTimeout(()=>e.remove(),life||600);return e}
-  function clearAnim(){if(G)G.anim=null;const f=$('effects');if(f&&f.querySelectorAll)f.querySelectorAll('.flyer:not(.leaving)').forEach(e=>e.remove())}
+  function clearAnim(){if(typeof finale!=='undefined'&&finale)finale.kill();if(G)G.anim=null;const f=$('effects');if(f&&f.querySelectorAll)f.querySelectorAll('.flyer:not(.leaving)').forEach(e=>e.remove())}
   function flyer(x,y,v,z){const e=document.createElement('div');e.className='flyer'+(names?' named':'');e.style.left=x+'%';e.style.top=y+'%';e.style.zIndex=z;e.innerHTML=pieceHTML(v);$('effects').appendChild(e);return e}
   /* 走子動畫：棋子拿起→移動→落下。吃子時先停在被吃子正上方，再壓下去相撞，被吃子接著被撞出棋盤。
      騎士用跳的：拋物線特別高，越過中間的棋子。 */
@@ -79,7 +79,47 @@
     const A=posOf(info.f),Bp=posOf(info.t),sqW=rect.width/8,dx=(A.x-Bp.x)/100*rect.width,dy=(A.y-Bp.y)/100*rect.height,dist=Math.hypot(dx,dy),cap=!!info.cap,jump=Math.abs(info.v)===C.N;
     const lift=cap?150:100,travel=Math.round(Math.min(cap?440:380,(cap?210:170)+dist*.42))+(jump?120:0),hover=cap?320:0,drop=cap?110:90,castle=info.castle?260:0,total=lift+travel+hover+drop+castle;
     return {sqW,dx,dy,jump,lift,travel,hover,drop,castle,total,rect}}
+  /* ---------- 將死演出（2D／3D）：最後一子緩緩升高放大，到頂停一瞬再重重砸下；棋盤上下猛震、全盤棋子彈跳，
+     輸方國王被震得比別人高三倍、空中旋轉，落地後才倒下。升起時唸「It's over. Checkmate.」；點棋盤可略過 ---------- */
+  const FIN={RISE:1750,FALL:190,FLY:1150};FIN.HIT=FIN.RISE+FIN.FALL;FIN.END=FIN.HIT+1750;
+  let finale=null;
+  function chessFinale(g,info,tok){const d3=!!v3&&!!v3.finale,view=g.view,kSq=C.king(g.p,g.p.side),timers=[],els=[],anims=[];
+    const later2=(fn,ms)=>timers.push(setTimeout(()=>{if(G===g&&finale===me)fn()},ms));
+    const slam=()=>{if(me.hit)return;me.hit=true;SND.tension(false);sfx('slam');banner('Checkmate','mate')};
+    if(info.cap)sfx('lift');speak('over',"It's over. Checkmate.");
+    const me={g,hit:false,t0:performance.now(),kill(){timers.forEach(clearTimeout);anims.forEach(a=>{try{a.cancel()}catch(e){}});els.forEach(e=>e.remove());$('squares').classList.remove('quake');if(d3&&v3&&v3.finaleSkip)v3.finaleSkip();if(finale===me)finale=null},
+      skip(){if(!me.hit){me.hit=true;sfx('slam');banner('Checkmate','mate')}me.kill();done()}};
+    finale=me;
+    function done(){if(G!==g)return;if(g.anim===tok){g.anim=null}render()}
+    later2(()=>{me.kill();done()},FIN.END);
+    const kq=posOf(kSq),bq=posOf(info.t),dk=Math.hypot((kq.x-bq.x)/12.5,(kq.y-bq.y)/12.5);
+    later2(()=>sfx('move'),FIN.HIT+dk*28+FIN.FLY*.82);
+    if(d3){v3.finale(info,kSq);later2(slam,FIN.HIT);return}
+    const board=$('board'),rect=board.getBoundingClientRect(),W=rect.width,sqW=W/8,A=posOf(info.f),B=posOf(info.t);
+    const dx=(A.x-B.x)/100*W,dy=(A.y-B.y)/100*W,by=B.y/100*W,rise=Math.min(sqW*1.6,by-sqW*.15);
+    const sh=h=>`drop-shadow(0 ${(4+h*.6).toFixed(1)}px ${(3+h*.55).toFixed(1)}px rgba(8,10,14,${Math.max(.18,.5-h/sqW*.12).toFixed(2)}))`;
+    const fl=flyer(B.x,B.y,info.v,14);els.push(fl);
+    const K=[{offset:0,transform:`translate(${dx}px,${dy}px) scale(1)`,filter:sh(0)}];
+    for(let i=1;i<=12;i++){const q=i/12,e=q<.85?(1-Math.cos(Math.PI*Math.min(1,q/.85)))/2:1,hov=q<.85?0:sqW*.05*Math.sin((q-.85)/.15*Math.PI),hh=rise*e+hov;
+      K.push({offset:q*FIN.RISE/FIN.HIT,transform:`translate(${dx*(1-e)}px,${dy*(1-e)-hh}px) scale(${1+.85*e})`,filter:sh(hh*1.6),easing:'linear'})}
+    K.push({offset:1,transform:'translate(0px,0px) scale(1)',filter:sh(0)});K[K.length-2].easing='cubic-bezier(.7,0,1,.5)';
+    anims.push(fl.animate(K,{duration:FIN.HIT,fill:'forwards'}));
+    later2(()=>{slam();
+      if(info.cap){const cq=posOf(info.capSq),cg=flyer(cq.x,cq.y,info.cap,11),gx=W*(1-cq.x/100)+sqW*.9,gy=(info.cap>0?1:-1)*view>0?W*(1-cq.y/100)+sqW*.6:-(W*cq.y/100)-sqW*.6;els.push(cg);
+        anims.push(cg.animate([{transform:'translate(0,0) rotate(0)',opacity:1},{offset:.4,transform:`translate(${gx*.3}px,${gy*.12-sqW*.8}px) rotate(-40deg)`,opacity:1},{transform:`translate(${gx}px,${gy}px) rotate(-120deg) scale(.55)`,opacity:0}],{duration:700,easing:'cubic-bezier(.3,0,.7,1)',fill:'forwards'}))}
+      fx('ripple',B.x,B.y,800);
+      anims.push(board.animate([0,11,-9,7,-5,3,-2,0].map(y=>({transform:`translateY(${y}px)`})),{duration:520,easing:'ease-out'}));
+      const sqs=$('squares');sqs.classList.add('quake');
+      for(const el of sqs.querySelectorAll('.sq')){const sq=+el.dataset.sq,pc=el.querySelector('.pc');if(!pc||sq===info.t)continue;const Q=posOf(sq),d=Math.hypot((Q.x-B.x)/12.5,(Q.y-B.y)/12.5),c=document.createElement('div');
+        c.className='flyer'+(names?' named':'');c.style.left=Q.x+'%';c.style.top=Q.y+'%';c.style.zIndex=sq===kSq?13:10;const pc2=pc.cloneNode(true);pc2.classList.remove('hold');c.appendChild(pc2);els.push(c);$('effects').appendChild(c);
+        if(sq===kSq){/* 輸方國王：飛三倍高、空中旋轉，落地 */const hk=3*sqW*(.5-.03*Math.min(d,9)),toC=(50-Q.y)/100*W*.22,fr=[];
+          for(let i=0;i<=36;i++){const u=i/36,uu=Math.min(1,u/.82),y=u<.82?hk*Math.sin(Math.PI*uu):hk*.09*Math.abs(Math.sin((u-.82)/.18*Math.PI*2))*(1-u)/.18,spin=1-Math.pow(1-uu,2),arc=Math.sin(Math.PI*uu);
+            fr.push({offset:u,transform:`translate(0px,${toC*arc-y}px) rotate(${720*spin}deg) scale(${1+.35*y/hk})`,filter:sh(y)})}
+          anims.push(c.animate(fr,{duration:FIN.FLY,delay:d*28,fill:'forwards'}))}
+        else{const h=sqW*(.5-.03*Math.min(d,9)),fr=[];for(let i=0;i<=24;i++){const u=i/24,lt=u*900,y=Math.abs(Math.sin(lt/900*Math.PI*4.2))*h*Math.exp(-lt/230);fr.push({offset:u,transform:`translateY(${-y}px) scale(${1+.12*y/sqW}) rotate(${Math.sin(lt*.05+sq)*4*Math.exp(-lt/250)}deg)`,filter:sh(y)})}
+          anims.push(c.animate(fr,{duration:900,delay:d*28,fill:'forwards'}))}}},FIN.HIT)}
   function animateMove(info,impact){const g=G,tok=g.anim;if(!tok||!tok.plan){g.anim=null;return impact()}
+    if(tok.fin)return chessFinale(g,info,tok);
     if(v3){const {lift,travel,hover,drop,total}=tok.plan,main=lift+travel+hover+drop;v3.animate(info,tok.plan);if(info.cap){sfx('lift');setTimeout(()=>{if(G===g)sfx('capture')},lift+travel+60)}
       if(info.castle)setTimeout(()=>{if(G===g)sfx('move')},total-20);
       setTimeout(()=>{if(G!==g||g.anim!==tok)return;impact()},main);setTimeout(()=>{if(G!==g||g.anim!==tok)return;g.anim=null;render()},total);return}
@@ -119,7 +159,7 @@
     const castle=fl&C.CASTLE?{rf:t>f?f+3:f-4,rt:t>f?f+1:f-1,rv:p.side*C.R}:null;return {f,t,v,cap,capSq,castle,promo:C.promo(m),mover:p.side}}
   function pushMove(m,animate=true){const p=G.p,info=moveInfo(p,m),san=C.san(p,m),zh=C.zh(p,m);C.make(p,m);const check=C.inCheck(p),mate=check&&!C.legal(p).length;
     clearAnim();G.moves.push({m,san,zh,mover:info.mover,cap:info.cap,check,mate});G.history.push({key:C.key(p),h1:p.h1,mover:info.mover});selected=-1;G.newCap=!!info.cap&&animate;G.tip=null;$('tipBox').hidden=true;
-    const plan=animate?planMove(info):null;G.anim=plan?{hold:[info.t,info.castle?.rt].filter(x=>x!=null),end:performance.now()+plan.total,plan}:null;render();
+    const plan=animate?planMove(info):null,fin=!!plan&&mate&&(G.mode==='game'||G.mode==='mate');G.anim=plan?{hold:[info.t,info.castle?.rt].filter(x=>x!=null),end:performance.now()+(fin?FIN.END:plan.total),plan,fin}:null;render();
     const impact=()=>{if(!G)return;SND.tension(check&&!mate);sfx(info.cap&&!plan?'capture':info.castle?'castle':'move');if(info.promo)setTimeout(()=>sfx('promote'),120);if(check)setTimeout(()=>sfx('check'),info.cap?90:50);
       const B=posOf(info.t);if(!RM&&!v3)fx('ripple',B.x,B.y,520);if(mate){banner('Checkmate','mate');speak('over',"It's over. Checkmate.")}else{if(info.promo)speak('promo','Promotion');if(check){banner('Check');speak('check','Check',{queue:!!info.promo})}}};
     if(plan)animateMove(info,impact);else{impact();G.anim=null}
@@ -376,7 +416,7 @@
     render();const g=G,snd=winner===0?'draw':g.pvp||winner===g.me?'win':'lose',show=()=>{if(G!==g||!g.over)return;sfx(snd);showFinish();if(snd==='win')confetti()};SND.tension(false);
     if(winner===0&&reason.startsWith('Stalemate'))later(()=>{banner('Stalemate','mate');speak('stalemate','Stalemate')},200);
     /* Checkmate：等動畫跑完、語音唸完，再隔兩秒才唸「White／Black wins」並跳出結果 */
-    if(reason==='Checkmate'&&!RM){const wait=()=>{if(G!==g)return;if(animWait()>0||!voiceIdle())return setTimeout(wait,120);setTimeout(()=>{if(G!==g)return;speak(winner>0?'white':'black',winner>0?'White wins':'Black wins');show()},2000)};setTimeout(wait,animWait()+300)}else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
+    if(reason==='Checkmate'&&!RM){const wait=()=>{if(G!==g)return;if(animWait()>0||finale||!voiceIdle())return setTimeout(wait,120);setTimeout(()=>{if(G!==g)return;speak(winner>0?'white':'black',winner>0?'White wins':'Black wins');show()},2000)};setTimeout(wait,animWait()+300)}else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
   function confetti(){if(RM||!document.body)return;for(let i=0;i<28;i++){const e=document.createElement('i');e.className='petal'+(i%3?'':' dark');e.style.left=(Math.random()*100)+'vw';e.style.animationDuration=(3.2+Math.random()*2.6)+'s';e.style.animationDelay=(Math.random()*1.4)+'s';e.style.setProperty('--px',(Math.random()*200-100)+'px');e.style.setProperty('--pr',(Math.random()*720-360)+'deg');e.style.scale=String(.6+Math.random()*.8);document.body.appendChild(e);setTimeout(()=>e.remove(),6500)}}
   function showFinish(){const g=G,w=g.result.winner,cls=w===0?'draw':g.pvp||w===g.me?'win':'lose',big=w===0?(g.result.reason.startsWith('Stalemate')?'Stalemate':'Draw'):g.result.reason==='Checkmate'?'Checkmate':'Resign',who=w===0?'和棋':g.pvp?(w===1?'白方勝':'黑方勝'):w===g.me?'你贏了！':'鳩特勝';
     modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特西洋棋・對局結束</small><h2 id="modalTitle" class="finish-title">${deco()}<span class="ft">${big}</span></h2><p class="finish-who">${who}</p>${g.result.reason!==big?`<p>${esc(g.result.reason)}</p>`:""}<div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}
@@ -442,7 +482,7 @@
     if(a==='soon')return toast('這個模式還在製作中，下一批推出！');
     if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}
-  document.addEventListener('click',e=>{if(senseN&&e.target.closest('#self')&&!e.target.closest('button')){showBubble(senseN);return}const pr=e.target.closest('[data-promo]');if(pr)return choosePromo(Number(pr.dataset.promo));const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));
+  document.addEventListener('click',e=>{if(finale&&e.target.closest('#boardWrap')){if(performance.now()-finale.t0>350)finale.skip();return}if(senseN&&e.target.closest('#self')&&!e.target.closest('button')){showBubble(senseN);return}const pr=e.target.closest('[data-promo]');if(pr)return choosePromo(Number(pr.dataset.promo));const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));
     const el=e.target.closest('[data-act]');if(el&&!el.disabled)action(el.dataset.act,el);else if(promoPick&&!e.target.closest('#promo')&&!e.target.closest('.board3d'))closePromo()});
   document.addEventListener('pointerdown',function first(e){document.removeEventListener('pointerdown',first);ac();if(musicWanted&&!musicOn&&!e.target?.closest?.('[data-act=music]')){musicOn=true;music();render()}});
   document.addEventListener('submit',e=>{if(e.target.id==='nameForm')submitRank(e)});

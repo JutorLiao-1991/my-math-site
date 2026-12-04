@@ -118,7 +118,7 @@ export function create(host,opts={}){
   const CAMS={oblique:{h:14.6,r:11.4,ty:-.7,tz:.62},top:{h:18,r:3.3,ty:-.15,tz:.18}},fitK={oblique:1,top:1};
   let camName=opts.cam==='top'?'top':'oblique',camMix=null;
   function camParams(){const b={...CAMS[camName],k:fitK[camName]};if(!camMix)return b;const a={...CAMS[camMix.from],k:fitK[camMix.from]},t=camMix.e;const o={};for(const key in b)o[key]=a[key]+(b[key]-a[key])*t;return o}
-  function placeCam(){const c=camParams();camera.position.set(Math.sin(yaw)*c.r*c.k,c.h*c.k,Math.cos(yaw)*c.r*c.k);camera.lookAt(Math.sin(yaw)*c.tz,c.ty,Math.cos(yaw)*c.tz)}
+  function placeCam(){const c=camParams(),sp=shake?Math.max(0,1-(clk()-shake)/620):0,j=sp?.05*sp*Math.sin(clk()*.11):0,j2=sp?.5*sp*sp*Math.sin(clk()*.075):0;if(shake&&!sp)shake=0;camera.position.set(Math.sin(yaw)*c.r*c.k+j,c.h*c.k+j2,Math.cos(yaw)*c.r*c.k);camera.lookAt(Math.sin(yaw)*c.tz+j,c.ty+j2,Math.cos(yaw)*c.tz)}
   /* 依畫面比例調整相機距離，讓整張棋盤剛好塞滿畫布（兩種視角各算一次） */
   function fit(){const saveY=yaw,saveN=camName,saveM=camMix,v=new THREE.Vector3();yaw=0;camMix=null;
     for(const name of Object.keys(CAMS)){camName=name;for(let i=0;i<6;i++){placeCam();camera.updateMatrixWorld();let mx=0,my=0;
@@ -198,11 +198,40 @@ export function create(host,opts={}){
     /* 直立畫面視角放寬，讓整個棋盤都看得到 */
     camera.fov=30;camera.updateProjectionMatrix();fit();dirty=true;kick()}
   const ro=new ResizeObserver(resize);ro.observe(host);
+  /* ---------- 將死演出：最後一子緩緩升高（頂點往看棋的人這側靠），到頂停一瞬再加速砸下；
+     落下瞬間全盤棋子原地彈跳、鏡頭上下猛震、金色火花與衝擊波；輸方國王被震得比別人高三倍、在空中旋轉，落地後才倒下 ---------- */
+  const FIN={RISE:1750,FALL:190,FLY:1150};FIN.HIT=FIN.RISE+FIN.FALL;FIN.END=FIN.HIT+1750;const PEAK=3.2;
+  let mateFx=null,shake=0;
+  function finale(info,king){const now=clk(),t=info.t,mover=info.mover>0?1:-1,v=info.promo?(info.mover*P):info.v;
+    const fx=wx(info.f),fz=wz(info.f),tz=wz(t),vd=view===1?1:-1,c=tz*vd,pz=camName==='top'?tz*.8:vd*(c<-1.1?-1.1+(c+1.1)*.15:c);
+    const g=tmpMesh(v,info.f),cm=info.cap?tmpMesh(info.cap,info.capSq):null;
+    mateFx={t,king,t0:now,hit:false,g,cm,info,fx,fz,tx:wx(t),tz,pz,mover};kick()}
+  function mateImpact(sq){const x=wx(sq),z=wz(sq),now=clk();
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.46,.62,56),new THREE.MeshBasicMaterial({color:0xfff0c8,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));ring.rotation.x=-Math.PI/2;ring.position.set(x,.02,z);temps.add(ring);
+    anims.push({t0:now,dur:700,step(p){const s2=1+6*easeOut(p);ring.scale.set(s2,s2,1);ring.material.opacity=.9*(1-p)},end(){temps.remove(ring)}});
+    const cnt=80,pos=new Float32Array(cnt*3),vel=[];for(let i=0;i<cnt;i++){pos.set([x,.1,z],i*3);const a=Math.random()*Math.PI*2,sp=1.6+Math.random()*3.4;vel.push([Math.cos(a)*sp,1.8+Math.random()*3.6,Math.sin(a)*sp])}
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));const pm=new THREE.PointsMaterial({color:0xffd27a,size:.07,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pts=new THREE.Points(geo,pm);temps.add(pts);
+    anims.push({t0:now,dur:950,step(p){const tt=p*.95,a=geo.attributes.position;for(let i=0;i<cnt;i++){const v=vel[i];a.setXYZ(i,x+v[0]*tt,Math.max(0,.1+v[1]*tt-7*tt*tt),z+v[2]*tt)}a.needsUpdate=true;pm.opacity=1-p*p},end(){temps.remove(pts);geo.dispose()}});
+    shake=now}
+  function applyMate(now){if(!mateFx)return false;const f=mateFx,t=now-f.t0,{RISE,HIT,FLY,END}=FIN;
+    if(f.g&&!f.hit){if(t<RISE){const q=t/RISE,e=q<.85?ease(q/.85):1,hov=q<.85?0:.06*Math.sin((q-.85)/.15*Math.PI);f.g.position.set(f.fx+(f.tx-f.fx)*e,PEAK*e+hov,f.fz+(f.pz-f.fz)*e);f.g.rotation.x=-.25*e*f.mover}
+      else{const u=Math.min(1,(t-RISE)/FIN.FALL),c=u*u*u;f.g.position.set(f.tx,PEAK*(1-c),f.pz+(f.tz-f.pz)*c);f.g.rotation.x=-.25*(1-u)*f.mover}}
+    if(t>=HIT&&!f.hit){f.hit=true;if(f.g){f.g.position.set(f.tx,0,f.tz);f.g.rotation.x=0}mateImpact(f.t);if(f.cm){temps.remove(f.cm);slice(f.info.cap,f.info.capSq,f.info.mover);f.cm=null}opts.onSlam?.()}
+    if(f.hit){for(const o of pieces.children){const sq=o.userData.sq;if(sq===undefined||sq===f.king)continue;const d=Math.hypot(wx(sq)-f.tx,wz(sq)-f.tz),lt=t-HIT-d*28;
+      if(lt>0&&lt<900){const h=(.55-.035*Math.min(d,9))*Math.exp(-lt/230);o.position.y=Math.abs(Math.sin(lt/900*Math.PI*4.2))*h;o.rotation.z=Math.sin(lt*.05+sq)*.06*Math.exp(-lt/250)}else{o.position.y=0;o.rotation.z=0}}
+      const k=pieces.children.find(o=>o.userData.sq===f.king);if(k){const d=Math.hypot(wx(f.king)-f.tx,wz(f.king)-f.tz),lt=t-HIT-d*28;if(k.userData.y0===undefined)k.userData.y0=k.rotation.y;const y0=k.userData.y0;
+        if(lt>0&&lt<FLY){const u=lt/FLY,uu=Math.min(1,u/.82),H=3*(.55-.035*Math.min(d,9)),y=u<.82?H*Math.sin(Math.PI*uu):H*.09*Math.abs(Math.sin((u-.82)/.18*Math.PI*2))*(1-u)/.18,spin=easeOut(uu);
+          k.rotation.order='YXZ';k.position.set(wx(f.king),y,wz(f.king));k.rotation.set(.3*Math.sin(spin*Math.PI*3)*(1-spin),y0+Math.PI*4*spin,.2*Math.sin(spin*Math.PI*2)*(1-spin))}
+        else if(lt>=FLY&&lt<FLY+80){k.position.set(wx(f.king),0,wz(f.king));k.rotation.set(0,y0,0)}}}
+    if(t>=END+300){if(f.g)temps.remove(f.g);mateFx=null;return false}
+    return true}
+  function finaleSkip(){if(!mateFx)return;const f=mateFx;if(f.g)temps.remove(f.g);if(f.cm)temps.remove(f.cm);if(!f.hit)mateImpact(f.t);mateFx=null;for(const o of pieces.children){o.position.y=0;o.rotation.z=0}dirty=true;kick()}
   function frame(){clearTimeout(wd);const now=clk();raf=0;let busy=false;
     if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
     if(fall&&applyFall(now))busy=true;if(promoFx&&applyPromo(now))busy=true;
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=view===1?0:Math.PI;camAnim=null}busy=true}
     for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);try{a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}catch(e){const i=anims.indexOf(a);if(i>=0)anims.splice(i,1);busy=true;dirty=true;console.error(e)}}
+    if(applyMate(now))busy=true;if(shake)busy=true;
     placeCam();renderer.render(scene,camera);dirty=false;
     if(perf){perf.frames.push(now);if(perf.frames.length>=perf.n){const f=perf.frames,avg=(f.at(-1)-f[0])/(f.length-1),cb=perf.cb;perf=null;cb(avg)}else busy=true}
     /* 動畫結束時可能接著開始下一段（例如被吃的子被撞飛），還有動畫在排就要繼續跑，不然會停在半路直到下一次點擊 */
@@ -222,5 +251,5 @@ export function create(host,opts={}){
   (window.requestIdleCallback||(f=>setTimeout(f,400)))(()=>warmUp([wQuad(new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.5,depthWrite:false})),wQuad(new THREE.MeshBasicMaterial({map:glowTex,transparent:true,depthWrite:false})),wQuad(new THREE.MeshBasicMaterial({map:haloTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})),wPts(new THREE.PointsMaterial({color:0xffd27a,size:.07,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})),new THREE.Sprite(new THREE.SpriteMaterial({map:streakTex,transparent:true,depthTest:false,blending:THREE.AdditiveBlending})),new THREE.Sprite(new THREE.SpriteMaterial({map:beamTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}))]),{timeout:1500});
   /* 棋格中心在畫面上的位置（測試與定位用） */
   function screenOf(sq){placeCam();camera.updateMatrixWorld();const v=new THREE.Vector3(wx(sq),0,wz(sq)).project(camera),r=canvas.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height}}
-  return {update,animate,setView,setCam,perfTest,destroy,canvas,resize,screenOf}
+  return {update,animate,finale,finaleSkip,FIN,setView,setCam,perfTest,destroy,canvas,resize,screenOf}
 }
