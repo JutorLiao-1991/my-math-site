@@ -10,7 +10,7 @@ function app(initial={}){
   for(const id of fs.readFileSync(require('node:path').join(__dirname,'../games/xiangqi.html'),'utf8').matchAll(/id="([^"]+)"/g))elements.set(id[1],new Element(id[1]));
   const document={hidden:false,activeElement:null,documentElement:new Element(),getElementById:id=>elements.get(id)||null,querySelector:()=>new Element(),createElement:()=>new Element(),createElementNS:()=>new Element(),addEventListener:(n,f)=>listeners[n]=f};
   const context={window:{Xiangqi:X,XiangqiLessons:D,XiangqiPuzzles:B},document,localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},matchMedia:()=>({matches:true}),innerWidth:1200,innerHeight:900,performance:{now:()=>0},navigator:{},console,
-    addEventListener(){},setInterval(){},clearInterval(){},setTimeout:f=>{timeouts.set(++timer,f);return timer},clearTimeout:id=>timeouts.delete(id),fetch:()=>{fetches++;throw Error('unexpected external request')},AbortController,Worker:class{postMessage(){}terminate(){}}};
+    addEventListener(){},setInterval(){},clearInterval(){},setTimeout:f=>{timeouts.set(++timer,f);return timer},clearTimeout:id=>timeouts.delete(id),fetch:u=>{if(u==='xiangqi_engine.js')return Promise.reject(Error('offline'));fetches++;throw Error('unexpected external request')},AbortController,Worker:class{postMessage(){}terminate(){}}};
   vm.createContext(context);vm.runInContext(source,context);
   const action=(a,data={})=>{const el={dataset:{act:a,...data},disabled:false};listeners.click({target:{closest:s=>s==='[data-sq]'?null:el}})};
   const square=sq=>listeners.click({target:{closest:s=>s==='[data-sq]'?{dataset:{sq:String(sq)}}:null}});

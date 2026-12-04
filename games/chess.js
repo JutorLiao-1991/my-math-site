@@ -46,9 +46,13 @@
 
   /* ---------- 電腦：背景執行緒 ---------- */
   function cancelJobs(){epoch++;for(const j of jobs)j.cancel();jobs.clear();if(G){G.thinking=false;G.pending=null}}
+  /* 斷網保護：引擎原始碼在連線時先讀進記憶體，之後用 Blob 開背景執行緒；若仍開不起來，改在主執行緒限時計算。 */
+  let ENGINE_URL='chess_engine.js';
+  try{fetch('chess_engine.js',{cache:'force-cache'}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{ENGINE_URL=URL.createObjectURL(new Blob([t],{type:'text/javascript'}))}).catch(()=>{})}catch(e){}
   function ask(pos,opt){return new Promise(resolve=>{let done=false,worker,timer;const finish=r=>{if(done)return;done=true;clearTimeout(timer);worker?.terminate();jobs.delete(job);resolve(r)};const job={cancel:()=>finish(null)};jobs.add(job);
-    try{worker=new Worker('chess_engine.js');worker.onmessage=e=>finish(e.data.error?null:e.data);worker.onerror=()=>finish(null);worker.postMessage({id:epoch,fen:C.toFEN(pos),opt});timer=setTimeout(()=>finish(null),(opt.time||4200)+2500)}
-    catch(e){jobs.delete(job);setTimeout(()=>{if(!done)finish(C.think(C.clone(pos),{...opt,time:Math.min(opt.time||150,150)}))},20)}})}
+    const snap=C.clone(pos),local=()=>{if(done)return;worker?.terminate();worker=null;clearTimeout(timer);setTimeout(()=>{if(!done)try{finish(C.think(C.clone(snap),{...opt,time:Math.min(opt.time||1200,opt.scan?300:1200)}))}catch(err){finish(null)}},20)};
+    try{worker=new Worker(ENGINE_URL);worker.onmessage=e=>e.data.error?local():finish(e.data);worker.onerror=e=>{e?.preventDefault?.();local()};worker.postMessage({id:epoch,fen:C.toFEN(pos),opt});timer=setTimeout(local,(opt.time||4200)+2500)}
+    catch(e){local()}})}
   const histHashes=()=>G.history.slice(0,-1).map(h=>h.h1);
 
   /* ---------- 彈窗 ---------- */
