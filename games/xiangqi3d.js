@@ -215,7 +215,8 @@ export function create(host,opts={}){
     for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);try{a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}catch(e){const i=anims.indexOf(a);if(i>=0)anims.splice(i,1);busy=true;dirty=true;console.error(e)}}
     placeCam();renderer.render(scene,camera);dirty=false;
     if(perf){perf.frames.push(now);if(perf.frames.length>=perf.n){const fr=perf.frames,avg=(fr.at(-1)-fr[0])/(fr.length-1),cb=perf.cb;perf=null;cb(avg)}else busy=true}
-    if(busy||dirty)kick()}
+    /* 動畫結束時可能接著開始下一段（例如被吃的子被撞飛），還有動畫在排就要繼續跑，不然會停在半路直到下一次點擊 */
+    if(busy||dirty||anims.length)kick()}
   /* 保險：有些手機偶爾會漏掉畫面更新（requestAnimationFrame 沒回來），動畫就卡在半路；超過 0.25 秒沒更新就主動補一格 */
   let wd=0;function kick(){if(!raf)raf=requestAnimationFrame(frame);clearTimeout(wd);wd=setTimeout(()=>{if(document.hidden)return;if(raf){cancelAnimationFrame(raf);raf=0}frame()},250)}
   function perfTest(cb,n=45){perf={frames:[],n,cb};kick()}

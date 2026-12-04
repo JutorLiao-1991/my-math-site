@@ -210,7 +210,13 @@
         diziPhrase(t+.62,[[74,.13],[76,.13,1],[79,.13,1],[81,.13,1],[83,.26],[86,.9]]);break;
       case 'lose':diziPhrase(t,[[76,.4],[74,.4,1],[71,.4],[69,.4,1],[67,1.2]],.13);bigGong(t+1.6,.4);break;
       case 'draw':diziPhrase(t,[[74,.3],[76,.3,1],[74,.3],[71,.8]],.13);luo(t+1.4,.45);break;
-      case 'slam':knock(t,1.5);clack(t,{pitch:.7,vol:1.3,heavy:1});drum(t+.004,1.2);noiseHit(t,{freq:160,q:.7,vol:.6,decay:.22,type:'lowpass'});break;
+      case 'slam':{/* 終局砸棋：超低頻轟一聲＋木頭爆裂＋全盤棋子跳動的連串碰撞，尾音拖長 */
+        const boom=ctx.createGain();boom.gain.value=1;boom.connect(sfxBus);const bs=ctx.createGain();bs.gain.value=.55;boom.connect(bs).connect(rev);
+        tone(t,95,30,1.6,1.1,'sine',boom,.002);tone(t,190,55,.9,.45,'triangle',boom,.002);tone(t+.01,62,26,.9,1.4,'sine',boom,.004);
+        noiseHit(t,{freq:2600,q:.7,vol:.9,decay:.09,out:boom});noiseHit(t,{freq:140,q:.5,vol:1.2,decay:.75,type:'lowpass',out:boom});noiseHit(t+.02,{freq:420,q:.6,vol:.6,decay:.35,out:boom});
+        knock(t,1.8);clack(t,{pitch:.62,vol:1.5,heavy:1});drum(t+.004,1.5);drum(t+.09,.8);
+        for(let i=0;i<9;i++){const dt=.06+i*.05+Math.random()*.05;clack(t+dt,{pitch:.9+Math.random()*.5,vol:.55*Math.pow(.82,i)})}
+        break}
       case 'mate':drum(t,1);drum(t+.12,.8);bigGong(t+.24,1);break;
       default:noiseHit(t,{freq:3000,q:3,vol:.1,decay:.02});
     }}
