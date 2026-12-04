@@ -123,10 +123,9 @@ export function create(host,opts={}){
 
   /* ---------- 走子：拿起、滑過去、落下；吃子時先停在對方正上方再壓下，被吃的子被撞飛出盤外；炮翻山時拋得特別高 ---------- */
   function move(f,t,v,cap){const fx=wx(f),fz=wz(f),tx=wx(t),tz=wz(t),dist=Math.hypot(tx-fx,tz-fz),cannon=!!cap&&Math.abs(v)===6;
-    const travel=300+65*Math.min(dist,7)+(cannon?200:0),hover=cap?110:0,drop=cap?120:0,dur=Math.round(travel+hover+drop),lift=cannon?1.2:cap?.75:.3+.04*dist,t0=clk();
+    const travel=300+65*Math.min(dist,7)+(cannon?200:0),hover=cap?110:0,drop=cap?120:0,dur=Math.round(travel+hover+drop),lift=cannon?1.7:cap?.75:.3+.04*dist,t0=clk();
     inflight.set(t,(inflight.get(t)||0)+1);const g=tmp(v,fx,fz);let cg=null;if(cap){cg=tmp(cap,tx,tz)}
-    const inX=cannon?-Math.sign(fx+tx)*Math.min(.9,Math.abs(fx+tx)/2*.25):0;  /* 炮翻山：弧線往盤內偏，靠邊的炮不會看起來飛出盤外 */
-    anims.push({t0,dur,target:t,g,step(q){const ms=q*dur;if(ms<travel){const e=ease(ms/travel),arc=Math.sin(Math.PI*e);g.position.set(fx+(tx-fx)*e+inX*arc,cap?lift*Math.sin(Math.PI/2*Math.min(1,ms/travel*1.6))+(cannon?.5*arc:0):lift*Math.sin(Math.PI*Math.min(1,ms/travel*1.04)),fz+(tz-fz)*e)}
+    anims.push({t0,dur,target:t,g,step(q){const ms=q*dur;if(ms<travel){const e=ease(ms/travel);g.position.set(fx+(tx-fx)*e,cap?lift*Math.sin(Math.PI/2*Math.min(1,ms/travel*1.6))+(cannon?.9*Math.sin(Math.PI*e):0):lift*Math.sin(Math.PI*Math.min(1,ms/travel*1.04)),fz+(tz-fz)*e)}
         else if(ms<travel+hover){g.position.set(tx,lift+.12*Math.sin(Math.PI*(ms-travel)/hover),tz)}
         else{const u=(ms-travel-hover)/drop;g.position.set(tx,lift*(1-u*u),tz)}},
       end(){temps.remove(g);if(cg)knock(cg,tx,tz,v);settle(t)}});
