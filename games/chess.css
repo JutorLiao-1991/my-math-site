@@ -410,3 +410,6 @@ main{display:flex;min-height:0;flex:1}
 @keyframes bubbleGrow{0%{transform:scale(.1) translateY(14px);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
 @keyframes bubbleShrink{to{transform:scale(.1) translateY(14px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}
+
+/* 將死演出：全盤棋子換成替身彈跳時，原本的棋子先藏起來 */
+#squares.quake .pc{visibility:hidden}

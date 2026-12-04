@@ -123,6 +123,10 @@
       case 'castle':tock(t);tock(t+.13,{pitch:.92,vol:.8});break;
       case 'slide':slide(t);break;
       case 'capture':clash(t);slice(t+.05,.9);break;
+      case 'slam':{/* 將死砸棋：超低頻轟響＋大理石重擊＋全盤棋子跳動的連串碰撞 */const boom=ctx.createGain();boom.gain.value=1;boom.connect(sfxBus);const bs=ctx.createGain();bs.gain.value=.5;boom.connect(bs).connect(rev);
+        tone(t,95,30,1.5,1.1,'sine',boom,.002);tone(t,190,55,.8,.45,'triangle',boom,.002);tone(t+.01,62,26,.85,1.4,'sine',boom,.004);
+        noiseHit(t,{freq:2800,q:.7,vol:.9,decay:.09,out:boom});noiseHit(t,{freq:140,q:.5,vol:1.1,decay:.75,type:'lowpass',out:boom});
+        tock(t,{pitch:.6,vol:1.6});clash(t,.8);for(let i=0;i<9;i++){const dt=.06+i*.05+Math.random()*.05;tock(t+dt,{pitch:.95+Math.random()*.5,vol:.5*Math.pow(.82,i)})}break}
       case 'promote':bell(t,[[81,0],[86,.09]],.32);break;
       case 'check':bell(t,[[86,0],[81,.02]],.55);tone(t,3300,3200,.06,.02);break;
       case 'wrong':tone(t,420,380,.16,.07,'triangle');tone(t+.12,360,320,.14,.08,'triangle');break;
