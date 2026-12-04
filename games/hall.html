@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>鳩特益智遊戲名人堂</title>
+<link rel="icon" href="../logo.png">
+<style>
+:root{--gold:#e6bf5c;--gold2:#c9a24a;--ink:#f6e7c4;--bg:#16110c}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(120% 70% at 50% -10%,#3a2a17 0%,var(--bg) 62%);color:var(--ink);font-family:"Noto Serif TC","Songti TC","PingFang TC",serif;padding:max(14px,env(safe-area-inset-top)) 14px 40px}
+a{color:var(--gold)}
+.top{display:flex;align-items:center;justify-content:space-between;max-width:760px;margin:0 auto 6px}
+.top a{text-decoration:none;font-size:14px;border:1px solid var(--gold2);border-radius:999px;padding:5px 12px}
+h1{text-align:center;margin:14px 0 2px;font-size:clamp(26px,7vw,38px);letter-spacing:.18em;color:var(--gold);text-shadow:0 2px 0 #000,0 0 24px #e6bf5c55}
+.lead{text-align:center;margin:0 0 16px;opacity:.75;font-size:14px}
+.wrap{max-width:760px;margin:0 auto}
+.panel{background:linear-gradient(#2a2017,#1b140e);border:1px solid var(--gold2);border-radius:16px;padding:14px;margin:0 0 14px;box-shadow:0 10px 30px #0008}
+.panel h2{margin:0 0 4px;font-size:18px;color:var(--gold);text-align:center;letter-spacing:.1em}
+.panel .sub{text-align:center;font-size:13px;opacity:.75;margin:0 0 8px}
+.seasons{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 12px}
+.seasons button{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--gold2);background:transparent;color:var(--ink);cursor:pointer}
+.seasons button[aria-pressed=true]{background:var(--gold2);color:#22180f}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 18px}
+.game{border-top:1px solid #c9a24a44;padding:10px 0 4px}
+.game h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--gold)}
+.game h3 img{width:28px;height:28px;border-radius:7px}
+.game h3 a{margin-left:auto;font-size:12px;font-weight:400;text-decoration:none;opacity:.8}
+.bd{display:grid;grid-template-columns:minmax(88px,auto) 1fr;gap:2px 10px;font-size:14px;padding:4px 0;border-bottom:1px dashed #c9a24a22}
+.bd b{font-weight:400;opacity:.8;font-size:13px}
+.pod{display:flex;flex-wrap:wrap;gap:2px 12px}
+.pod span small{opacity:.6;font-size:11px;margin-left:3px}
+.none{opacity:.5}
+.note{font-size:13px;opacity:.8;text-align:center;margin:10px 0}
+.replay{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--gold2);background:transparent;color:var(--ink);cursor:pointer}
+</style>
+</head>
+<body>
+<div class="top"><a href="../index.html">← 回首頁</a><span id="left" style="font-size:13px;opacity:.8"></span></div>
+<h1>🏆 名人堂</h1>
+<p class="lead">鳩特益智遊戲・每季前三名永久留名</p>
+<div class="wrap">
+  <section class="panel" id="pastPanel"><h2>歷屆前三名</h2><div id="tabs" class="seasons"></div><div id="past"><p class="note">讀取中…</p></div></section>
+  <section class="panel"><h2>本季暫列</h2><p class="sub" id="curSub"></p><div id="cur" class="grid"><p class="note">讀取中…</p></div></section>
+</div>
+<script src="../page_views.js" defer></script>
+<script src="season.js"></script>
+<script src="ceremony.js" defer></script>
+<script>
+(function () {
+  const S = window.JutorSeason, $ = id => document.getElementById(id), c = S.cur();
+  $('left').textContent = c.label + '・' + S.leftText();
+  $('curSub').textContent = c.label + '・各遊戲主榜目前前三名（季末結算才算數）';
+  const ps = S.past();
+  let sel = ps[0] && ps[0].key;
+  function tabs() { $('tabs').innerHTML = ps.length > 1 ? ps.map(p => `<button type="button" data-k="${p.key}" aria-pressed="${p.key === sel}">${p.label}</button>`).join('') : ''; }
+  async function showPast() {
+    tabs();
+    if (!sel) { $('past').innerHTML = S.firstNote(); return; }
+    $('past').innerHTML = '<p class="note">讀取中…</p>';
+    const k = sel, parts = await Promise.all(S.ORDER.map(g => S.gameHTML(g, k, { icon: true, skipEmpty: true }).catch(() => `<div class="game"><h3>${S.esc(S.GAMES[g].name)}</h3><p class="note">讀取失敗</p></div>`)));
+    if (k !== sel) return;
+    $('past').innerHTML = `<p class="sub">${S.info(k).label}</p><div class="grid">${parts.map((h, i) => h.replace('</h3>', `<button class="replay" type="button" data-play="${S.ORDER[i]}" style="margin-left:auto">▶ 頒獎典禮</button><a href="${S.GAMES[S.ORDER[i]].url}" style="margin-left:8px">去挑戰 →</a></h3>`)).join('')}</div>`;
+  }
+  $('past').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b && window.JutorCeremony) JutorCeremony.play(b.dataset.play, sel, true); });
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { sel = b.dataset.k; showPast(); } });
+  async function showCur() {
+    const rows = await Promise.all(S.ORDER.map(async g => {
+      const G = S.GAMES[g], B = S.mainOf(g);
+      let list = null; try { list = await S.podium(g, B, c.key); } catch (e) { /* 讀不到就顯示失敗 */ }
+      const pod = !list ? '<span class="none">讀取失敗</span>' : [0, 1, 2].map(i => list[i] ? `<span>${S.MEDAL[i]} ${S.esc(list[i].n)}<small>${B.f(list[i].s)}</small></span>` : `<span class="none">${S.MEDAL[i]} 從缺</span>`).join('');
+      return `<div class="game"><h3><img src="${G.thumb}" alt="">${S.esc(G.name)}<a href="${G.url}">去挑戰 →</a></h3><div class="bd"><b>${S.esc(B.n)}</b><div class="pod">${pod}</div></div></div>`;
+    }));
+    $('cur').innerHTML = rows.join('');
+  }
+  showPast(); showCur();
+})();
+</script>
+</body>
+</html>
