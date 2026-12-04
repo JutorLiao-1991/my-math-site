@@ -36,7 +36,7 @@ const lessonData = [
         thumb: "games/thumbs/hanafuda.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和電腦對戰日本花札「こいこい」，四種難度，附機率小幫手與日語唸役。"
+        desc: "和四位鳩特對戰日本花札「こいこい」，附機率小幫手與日語唸役。"
     },
     {
         title: "鳩特將棋",
