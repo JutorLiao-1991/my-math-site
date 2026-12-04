@@ -134,5 +134,5 @@
     }}
   /* 預熱：頁面空閒時就先建好音效引擎（含殘響運算），第一次點畫面只要喚醒，不會卡一下 */
   try{const idle=window.requestIdleCallback||(f=>setTimeout(f,500));addEventListener('load',()=>idle(()=>{try{init()}catch(e){}},{timeout:2500}))}catch(e){}
-  window.ChessAudio={sfx,music,unlock,tension};
+  window.ChessAudio={sfx,music,unlock,tension,ctx:()=>ctx};
 })();

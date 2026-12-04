@@ -29,8 +29,14 @@
       <circle cx="100" cy="110.5" r="3.6" fill="#b3261e" stroke="#ffd9cf" stroke-width=".7"/></svg>`}
   function banner(s,cls=''){const b=$('banner'),c=[...s];const latin=/[A-Za-z]/.test(s);b.innerHTML=latin?deco()+'<span class="w">'+s+'</span>':c.map(x=>'<span>'+x+'</span>').join('');b.className=(latin?'latin':c.length>2?'four':'two')+(cls?' '+cls:'');const r=($('boardWrap').classList.contains('is3d')?$('boardWrap'):$('board')).getBoundingClientRect();if(r&&Number.isFinite(r.left)&&r.width){b.style.left=(r.left+r.width/2)+'px';b.style.top=(r.top+r.height/2)+'px'}void b.offsetWidth;b.classList.add('show');clearTimeout(bannerTimer);bannerTimer=setTimeout(()=>$('banner').classList.remove('show'),1400)}
   const SND=window.ChessAudio||{sfx(){},music(){},unlock(){},tension(){}};
-  function ac(){SND.unlock()}
+  function ac(){SND.unlock();if(typeof VO!=='undefined'&&VO)VO.load()}
   function sfx(type){if(!muted)SND.sfx(type)}
+  /* 真人錄音台詞（鳩特老師親錄）：Check、Checkmate、White／Black wins、Stalemate、I resign、Promotion；沒載好就用裝置英文語音 */
+  const VO=window.JutorVoice?JutorVoice(()=>SND.ctx&&SND.ctx(),{check:'voice/ch_check.m4a',mate:'voice/ch_checkmate.m4a',white:'voice/ch_white_win.m4a',black:'voice/ch_black_win.m4a',stalemate:'voice/ch_stalemate.m4a',resign:'voice/ch_resign.m4a',promo:'voice/ch_promotion.m4a'}):null;
+  function sayEn(t,o){o=o||{};try{const sp=window.speechSynthesis;if(!sp||!window.SpeechSynthesisUtterance)return;const u=new SpeechSynthesisUtterance(t);u.lang='en-US';const v=sp.getVoices().find(v=>/^en[-_]US/i.test(v.lang))||sp.getVoices().find(v=>/^en/i.test(v.lang));if(v)u.voice=v;if(!o.queue)sp.cancel();sp.speak(u)}catch(e){}}
+  function speak(k,t,o){if(muted)return;if(VO&&VO.play(k,o))return;sayEn(t,o)}
+  const voiceIdle=()=>muted||!((VO&&VO.busy())||(window.speechSynthesis&&speechSynthesis.speaking));
+  addEventListener('load',()=>setTimeout(()=>{try{if(VO)VO.load()}catch(e){}},2500));
   function music(){SND.music(musicOn)}
 
   /* ---------- 棋子圖：轉成 CSS 背景，一次產生 ---------- */
@@ -115,7 +121,7 @@
     clearAnim();G.moves.push({m,san,zh,mover:info.mover,cap:info.cap,check,mate});G.history.push({key:C.key(p),h1:p.h1,mover:info.mover});selected=-1;G.newCap=!!info.cap&&animate;G.tip=null;$('tipBox').hidden=true;
     const plan=animate?planMove(info):null;G.anim=plan?{hold:[info.t,info.castle?.rt].filter(x=>x!=null),end:performance.now()+plan.total,plan}:null;render();
     const impact=()=>{if(!G)return;SND.tension(check&&!mate);sfx(info.cap&&!plan?'capture':info.castle?'castle':'move');if(info.promo)setTimeout(()=>sfx('promote'),120);if(check)setTimeout(()=>sfx('check'),info.cap?90:50);
-      const B=posOf(info.t);if(!RM&&!v3)fx('ripple',B.x,B.y,520);if(mate)banner('Checkmate','mate');else if(check)banner('Check')};
+      const B=posOf(info.t);if(!RM&&!v3)fx('ripple',B.x,B.y,520);if(mate){banner('Checkmate','mate');speak('mate','Checkmate')}else{if(info.promo)speak('promo','Promotion');if(check){banner('Check');speak('check','Check',{queue:!!info.promo})}}};
     if(plan)animateMove(info,impact);else{impact();G.anim=null}
     saveGame();return info}
   function rebuild(n){const old=G.moves.slice(0,n);G.p=C.fromFEN(G.initial);G.moves=[];G.history=[{key:C.key(G.p),h1:G.p.h1}];
@@ -134,7 +140,7 @@
     if(G!==g||epoch!==e||C.key(g.p)!==k)return;const apply=()=>{if(G!==g)return;const w=animWait();if(w>0)return setTimeout(apply,w+120);g.thinking=false;const legal=C.legal(g.p);if(!legal.length)return settle();
       const m=result&&legal.includes(result.m)?result.m:legal[0];
       /* 大勢已去就認輸（只有成年、大師鳩特）：自己的搜尋連續兩步都看到大幅落後或被 Checkmate；較低難度要學生親手 Checkmate */
-      if(!g.practice&&g.level>=3&&result&&!result.book&&result.depth>=1){g.hopeless=result.score<=-1300?(g.hopeless||0)+1:0;if(g.hopeless>=2&&g.moves.length>=16){g.thinking=false;banner('Resign','mate');return finish(g.me,LEVELS[g.level]+'認輸（Resign）')}}
+      if(!g.practice&&g.level>=3&&result&&!result.book&&result.depth>=1){g.hopeless=result.score<=-1300?(g.hopeless||0)+1:0;if(g.hopeless>=2&&g.moves.length>=16){g.thinking=false;banner('Resign','mate');speak('resign','I resign');return finish(g.me,LEVELS[g.level]+'認輸（Resign）')}}
       pushMove(m);settle()};if(paused())g.pending=apply;else apply()}
   async function requestEval(){if(!G||G.mode!=='game'||G.over||G.thinking)return;const g=G,e=epoch,k=C.key(g.p),side=g.p.side;const r=await ask(g.p,{level:3,time:220,depth:5,noise:0,hist:histHashes()});if(r&&G===g&&epoch===e&&C.key(g.p)===k){g.eval=r.score*side;renderEval()}}
   /* ---------- 新手鼓勵：嬰兒、幼年、青年鳩特對局時，輪到玩家且有「連將殺」（每步都將軍）就從玩家這側冒出對話框，只說幾步殺，不說怎麼走 ---------- */
@@ -368,8 +374,9 @@
     const eligible=!G.pvp&&!G.practice&&winner===G.me&&G.me===1&&G.hc==='none'&&!G.undid&&!G.hinted&&G.initial===C.START;
     if(eligible){G.rankRec={level:G.level,moves:G.moves.length,sec:Math.floor(G.elapsed/1000)};const local=LS.get('cs_local_rank',{}),l=local[G.level]||[];l.push({...G.rankRec,date:Date.now()});local[G.level]=l.sort((a,b)=>a.moves-b.moves||a.sec-b.sec).slice(0,10);LS.set('cs_local_rank',local)}
     render();const g=G,snd=winner===0?'draw':g.pvp||winner===g.me?'win':'lose',show=()=>{if(G!==g||!g.over)return;sfx(snd);showFinish();if(snd==='win')confetti()};SND.tension(false);
-    if(winner===0&&reason.startsWith('Stalemate'))later(()=>banner('Stalemate','mate'),200);
-    if(reason==='Checkmate'&&!RM)setTimeout(show,animWait()+1500);else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
+    if(winner===0&&reason.startsWith('Stalemate'))later(()=>{banner('Stalemate','mate');speak('stalemate','Stalemate')},200);
+    /* Checkmate：等動畫跑完、語音唸完，再隔兩秒才唸「White／Black wins」並跳出結果 */
+    if(reason==='Checkmate'&&!RM){const wait=()=>{if(G!==g)return;if(animWait()>0||!voiceIdle())return setTimeout(wait,120);setTimeout(()=>{if(G!==g)return;speak(winner>0?'white':'black',winner>0?'White wins':'Black wins');show()},2000)};setTimeout(wait,animWait()+300)}else if(!RM&&animWait())setTimeout(show,animWait()+300);else show()}
   function confetti(){if(RM||!document.body)return;for(let i=0;i<28;i++){const e=document.createElement('i');e.className='petal'+(i%3?'':' dark');e.style.left=(Math.random()*100)+'vw';e.style.animationDuration=(3.2+Math.random()*2.6)+'s';e.style.animationDelay=(Math.random()*1.4)+'s';e.style.setProperty('--px',(Math.random()*200-100)+'px');e.style.setProperty('--pr',(Math.random()*720-360)+'deg');e.style.scale=String(.6+Math.random()*.8);document.body.appendChild(e);setTimeout(()=>e.remove(),6500)}}
   function showFinish(){const g=G,w=g.result.winner,cls=w===0?'draw':g.pvp||w===g.me?'win':'lose',big=w===0?(g.result.reason.startsWith('Stalemate')?'Stalemate':'Draw'):g.result.reason==='Checkmate'?'Checkmate':'Resign',who=w===0?'和棋':g.pvp?(w===1?'白方勝':'黑方勝'):w===g.me?'你贏了！':'鳩特勝';
     modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特西洋棋・對局結束</small><h2 id="modalTitle" class="finish-title">${deco()}<span class="ft">${big}</span></h2><p class="finish-who">${who}</p>${g.result.reason!==big?`<p>${esc(g.result.reason)}</p>`:""}<div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}
