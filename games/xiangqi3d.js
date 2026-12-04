@@ -123,12 +123,13 @@ export function create(host,opts={}){
 
   /* ---------- 走子：拿起、滑過去、落下；吃子時先停在對方正上方再壓下，被吃的子被撞飛出盤外；炮翻山時拋得特別高 ---------- */
   function move(f,t,v,cap){const fx=wx(f),fz=wz(f),tx=wx(t),tz=wz(t),dist=Math.hypot(tx-fx,tz-fz),cannon=!!cap&&Math.abs(v)===6;
-    const travel=300+65*Math.min(dist,7)+(cannon?200:0),hover=cap?110:0,drop=cap?120:0,dur=Math.round(travel+hover+drop),lift=cannon?1.7:cap?.75:.3+.04*dist,t0=clk();
+    const travel=300+65*Math.min(dist,7)+(cannon?200:0),hover=cap?110:0,drop=cap?120:0,dur=Math.round(travel+hover+drop),lift=cannon?1.2:cap?.75:.3+.04*dist,t0=clk();
     inflight.set(t,(inflight.get(t)||0)+1);const g=tmp(v,fx,fz);let cg=null;if(cap){cg=tmp(cap,tx,tz)}
-    anims.push({t0,dur,target:t,g,step(q){const ms=q*dur;if(ms<travel){const e=ease(ms/travel);g.position.set(fx+(tx-fx)*e,cap?lift*Math.sin(Math.PI/2*Math.min(1,ms/travel*1.6))+(cannon?.9*Math.sin(Math.PI*e):0):lift*Math.sin(Math.PI*Math.min(1,ms/travel*1.04)),fz+(tz-fz)*e)}
+    const inX=cannon?-Math.sign(fx+tx)*Math.min(.9,Math.abs(fx+tx)/2*.25):0;  /* 炮翻山：弧線往盤內偏，靠邊的炮不會看起來飛出盤外 */
+    anims.push({t0,dur,target:t,g,step(q){const ms=q*dur;if(ms<travel){const e=ease(ms/travel),arc=Math.sin(Math.PI*e);g.position.set(fx+(tx-fx)*e+inX*arc,cap?lift*Math.sin(Math.PI/2*Math.min(1,ms/travel*1.6))+(cannon?.5*arc:0):lift*Math.sin(Math.PI*Math.min(1,ms/travel*1.04)),fz+(tz-fz)*e)}
         else if(ms<travel+hover){g.position.set(tx,lift+.12*Math.sin(Math.PI*(ms-travel)/hover),tz)}
         else{const u=(ms-travel-hover)/drop;g.position.set(tx,lift*(1-u*u),tz)}},
-      end(){temps.remove(g);settle(t);if(cg)knock(cg,tx,tz,v)}});
+      end(){temps.remove(g);if(cg)knock(cg,tx,tz,v);settle(t)}});
     build();kick();return dur}
   function knock(cg,x,z,by){fade(cg);const dir=by>0?-1:1,sx=x>=0?1:-1,t0=clk();
     anims.push({t0,dur:720,step(q){const e=easeOut(q);cg.position.set(x+sx*(2.2+1.6*e)*e,1.1*Math.sin(Math.PI*Math.min(1,q*1.3))+.05,z+dir*1.4*e);cg.children[0].rotation.z=sx*Math.PI*1.6*e;cg.rotation.x=dir*.6*e;setOp(cg,q<.55?1:1-(q-.55)/.45)},end(){temps.remove(cg)}})}
@@ -208,17 +209,18 @@ export function create(host,opts={}){
 
   function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();fit();dirty=true;kick()}
   const ro=new ResizeObserver(resize);ro.observe(host);
-  function frame(){const now=clk();raf=0;let busy=false;
+  function frame(){clearTimeout(wd);const now=clk();raf=0;let busy=false;
     if(camMix){const p=Math.min(1,(now-camMix.t0)/camMix.dur);camMix.e=ease(p);if(p>=1)camMix=null;busy=true}
     if(camAnim){const p=Math.min(1,(now-camAnim.t0)/camAnim.dur);yaw=camAnim.from+(camAnim.to-camAnim.from)*ease(p);if(p>=1){yaw=viewYaw;camAnim=null}busy=true}
     if(applyMate(now))busy=true;if(shake)busy=true;
-    for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}
+    for(const a of anims.slice()){if(now<a.t0){busy=true;continue}const p=Math.min(1,(now-a.t0)/a.dur);try{a.step(p);if(p>=1){anims.splice(anims.indexOf(a),1);a.end()}else busy=true}catch(e){const i=anims.indexOf(a);if(i>=0)anims.splice(i,1);busy=true;dirty=true;console.error(e)}}
     placeCam();renderer.render(scene,camera);dirty=false;
     if(perf){perf.frames.push(now);if(perf.frames.length>=perf.n){const fr=perf.frames,avg=(fr.at(-1)-fr[0])/(fr.length-1),cb=perf.cb;perf=null;cb(avg)}else busy=true}
     if(busy||dirty)kick()}
-  function kick(){if(!raf)raf=requestAnimationFrame(frame)}
+  /* 保險：有些手機偶爾會漏掉畫面更新（requestAnimationFrame 沒回來），動畫就卡在半路；超過 0.25 秒沒更新就主動補一格 */
+  let wd=0;function kick(){if(!raf)raf=requestAnimationFrame(frame);clearTimeout(wd);wd=setTimeout(()=>{if(document.hidden)return;if(raf){cancelAnimationFrame(raf);raf=0}frame()},250)}
   function perfTest(cb,n=45){perf={frames:[],n,cb};kick()}
-  function destroy(){cancelAnimationFrame(raf);ro.disconnect();renderer.dispose();pmrem.dispose();cv.remove()}
+  function destroy(){cancelAnimationFrame(raf);clearTimeout(wd);ro.disconnect();renderer.dispose();pmrem.dispose();cv.remove()}
   function screenOf(sq){placeCam();camera.updateMatrixWorld();const v=new THREE.Vector3(wx(sq),0,wz(sq)).project(camera),r=cv.getBoundingClientRect();return {x:r.left+(v.x+1)/2*r.width,y:r.top+(1-v.y)/2*r.height}}
   resize();
   /* 預熱：頁面空閒時先把之後才會出現的特效（標示、光暈、衝擊波、木屑火花）的著色器與貼圖準備好，第一次出現時不會卡一下 */
