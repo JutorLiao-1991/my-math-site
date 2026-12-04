@@ -37,6 +37,8 @@
   function speak(k,t,o){if(muted)return;if(VO&&VO.play(k,o))return;say(t,o)}
   addEventListener('load',()=>setTimeout(()=>{try{if(VO)VO.load()}catch(e){}},2500));
   const winSay=w=>speak(w>0?'red':'black',w>0?'紅方勝':'黑方勝',{queue:true});
+  /* 語音是否已經唸完（錄音或裝置語音） */
+  const voiceIdle=()=>muted||!((VO&&VO.busy())||(window.speechSynthesis&&speechSynthesis.speaking));
   /* ---------- 3D 棋盤（xiangqi3d.js）：效能夠的裝置預設開；太慢自動切回 2D；教學固定 2D ---------- */
   let v3=null,loading3d=false,DIM=LS.get('xq_dim',''),CAM=LS.get('xq_cam','oblique')==='top'?'top':'oblique',P3D=null;
   function capable3D(){if(RM)return false;try{if(!document.createElement('canvas').getContext('webgl2'))return false}catch(e){return false}
@@ -112,13 +114,13 @@
   function mateFinale(g,f,t,v,cap,mate){
     const tok=g.anim,d3=!!(tok&&tok.d3&&v3),view=g.view,n=g.moves.length,winner=-g.p.side,kSq=X.king(g.p,g.p.side),timers=[],els=[],anims=[];
     const later2=(fn,ms)=>timers.push(setTimeout(()=>{if(G===g&&finale===me)fn()},ms));
-    const slam=()=>{if(me.hit)return;me.hit=true;SND.tension(false);sfx('slam');banner(mate?'將死':'困斃','mate');later2(()=>winSay(winner),400)};
+    const slam=()=>{if(me.hit)return;me.hit=true;SND.tension(false);sfx('slam');banner(mate?'將死':'困斃','mate')};
     if(cap)sfx('lift');
     speak('end','一切都結束了',{rate:.8,pitch:.7});
     const me={g,hit:false,t0:performance.now(),kill(){timers.forEach(clearTimeout);anims.forEach(a=>{try{a.cancel()}catch(e){}});els.forEach(e=>e.remove());$('points').classList.remove('quake');if(d3&&v3)v3.finaleSkip();if(finale===me)finale=null},
-      skip(){if(!me.hit){me.hit=true;sfx('slam');banner(mate?'將死':'困斃','mate');winSay(winner)}me.kill();done()}};
+      skip(){if(!me.hit){me.hit=true;sfx('slam');banner(mate?'將死':'困斃','mate')}me.kill();done()}};
     finale=me;
-    function done(){if(G!==g)return;g.fallen={sq:kSq,n};if(g.anim===tok){g.anim.end=performance.now();revealAnim(g,tok)}else render()}
+    function done(){if(G!==g)return;if(g.mode!=='game'){const w2=()=>{if(G!==g)return;if(!voiceIdle())return setTimeout(w2,120);setTimeout(()=>{if(G===g)winSay(winner)},2000)};w2()}g.fallen={sq:kSq,n};if(g.anim===tok){g.anim.end=performance.now();revealAnim(g,tok)}else render()}
     later2(()=>{me.kill();done()},FIN.END);
     if(d3){/* 3D：畫面交給 xiangqi3d.js，這裡只負責聲音與字幕的時間點 */
       v3.finale({f,t,v,cap,king:kSq});const d=Math.hypot(kSq%9-t%9,(kSq/9|0)-(t/9|0));
@@ -294,7 +296,7 @@
   function finish(winner,reason){if(!G||G.over)return;tick();cancelJobs();G.over=true;G.result={winner,reason};LS.del('xq_save');
     if(!G.pvp){const all=LS.get('xq_record',{}),r=all[G.level]||{w:0,l:0,d:0};r[winner===0?'d':winner===G.me?'w':'l']++;all[G.level]=r;LS.set('xq_record',all)}
     if(G.lessonFree)completed('lessons','free');const eligible=!G.pvp&&!G.lessonFree&&winner===G.me&&G.me===1&&G.hc==='none'&&!G.undid&&!G.hinted;
-    if(eligible){G.rankRec={level:G.level,moves:G.moves.length,sec:Math.floor(G.elapsed/1000)};const local=LS.get('xq_local_rank',{}),l=local[G.level]||[];l.push({...G.rankRec,date:Date.now()});local[G.level]=l.sort((a,b)=>a.moves-b.moves||a.sec-b.sec).slice(0,10);LS.set('xq_local_rank',local)}render();const g=G,snd=winner===0?'draw':g.pvp||winner===g.me?'win':'lose',show=()=>{if(G!==g||!g.over)return;sfx(snd);showFinish();if(snd==='win')petals()};SND.tension(false);if(G.fallen||finale){const wait=()=>{if(G!==g)return;if(animWait()>0||finale)return setTimeout(wait,120);setTimeout(show,650)};wait()}else if(reason==='將死'&&!RM)setTimeout(show,animWait()+1050);else if(!RM&&animWait())setTimeout(show,animWait()+250);else show()}
+    if(eligible){G.rankRec={level:G.level,moves:G.moves.length,sec:Math.floor(G.elapsed/1000)};const local=LS.get('xq_local_rank',{}),l=local[G.level]||[];l.push({...G.rankRec,date:Date.now()});local[G.level]=l.sort((a,b)=>a.moves-b.moves||a.sec-b.sec).slice(0,10);LS.set('xq_local_rank',local)}render();const g=G,snd=winner===0?'draw':g.pvp||winner===g.me?'win':'lose',show=()=>{if(G!==g||!g.over)return;sfx(snd);showFinish();if(snd==='win')petals()};SND.tension(false);if(G.fallen||finale){/* 絕殺：等動畫跑完、語音唸完，再隔兩秒才宣布「紅方勝」並跳出結果 */const wait=()=>{if(G!==g)return;if(animWait()>0||finale||!voiceIdle())return setTimeout(wait,120);setTimeout(()=>{if(G!==g)return;if(winner)winSay(winner);show()},2000)};wait()}else if(reason==='將死'&&!RM)setTimeout(show,animWait()+1050);else if(!RM&&animWait())setTimeout(show,animWait()+250);else show()}
   function petals(){if(RM||!document.body)return;for(let i=0;i<26;i++){const e=document.createElement('i');e.className='petal';e.style.left=(Math.random()*100)+'vw';e.style.animationDuration=(3.2+Math.random()*2.6)+'s';e.style.animationDelay=(Math.random()*1.4)+'s';e.style.setProperty('--px',(Math.random()*200-100)+'px');e.style.setProperty('--pr',(Math.random()*720-360)+'deg');e.style.scale=String(.6+Math.random()*.8);document.body.appendChild(e);setTimeout(()=>e.remove(),6500)}}
   function showFinish(){const g=G,w=g.result.winner,cls=w===0?'draw':g.pvp||w===g.me?'win':'lose',big=w===0?'和棋':g.pvp?(w===1?'紅勝':'黑勝'):w===g.me?'勝利':'敗北';modal(`<div class="finish ${cls}"><small class="eyebrow">鳩特象棋・對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2><p>${esc(g.result.reason)}</p><div class="stats"><div class="stat"><b>${g.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${fmt(g.elapsed)}</b><small>對局用時</small></div></div><span class="finish-seal">${w===0?'以棋會友':'鳩特棋局'}</span>${g.rankRec?'<p class="note">符合最少手數榜資格，本機成績已記錄。</p>':''}<div class="actions">${g.rankRec?'<button class="pri" data-act="ranksubmitform">登上榮譽榜</button>':''}<button data-act="review">查看棋局</button><button data-act="again">再下一局</button><button data-act="menu">選單</button></div></div>`)}
   const DB='https://element-uno-default-rtdb.firebaseio.com';

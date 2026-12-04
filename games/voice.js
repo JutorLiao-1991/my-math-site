@@ -10,4 +10,4 @@ window.JutorVoice=function(getCtx,map){
     const now=c.currentTime;let t=now;
     if(o.queue)t=Math.max(now,endT+.08);else{if(cur){try{cur.stop()}catch(e){}}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
     const s=c.createBufferSource(),g=c.createGain();g.gain.value=o.vol==null?1:o.vol;s.buffer=b;s.connect(g).connect(c.destination);s.start(t);cur=s;endT=t+b.duration;return true}
-  return {load,play,ready:k=>!!bufs[k]}};
+  return {load,play,ready:k=>!!bufs[k],busy:()=>{const c=getCtx();return !!c&&c.currentTime<endT}}};
