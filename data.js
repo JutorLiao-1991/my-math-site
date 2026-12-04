@@ -36,7 +36,7 @@ const lessonData = [
         thumb: "games/thumbs/hanafuda.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和電腦對戰日本花札「こいこい」：四種難度（最強的大師鳩特會模擬推演）、機率小幫手、可重現的牌局編號，附和風配樂與日語唸役。"
+        desc: "和電腦對戰日本花札「こいこい」，四種難度，附機率小幫手與日語唸役。"
     },
     {
         title: "鳩特將棋",
@@ -45,7 +45,7 @@ const lessonData = [
         thumb: "games/thumbs/shogi.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和五位鳩特（嬰兒到大師）下日本將棋：本將棋 9×9 與入門的五五將棋 5×5，附 16 課新手教學、實戰一、三、五、七手詰各 100 題、戰術學習（開局戰法、中盤手筋、終盤寄せ）、走法提示與悔棋；可切換 2D 與寫實木駒 3D 棋盤。"
+        desc: "和五位鳩特下將棋，有本將棋與五五將棋，附新手教學、詰將棋與 3D 木駒棋盤。"
     },
     {
         title: "鳩特象棋",
@@ -54,7 +54,7 @@ const lessonData = [
         thumb: "games/thumbs/xiangqi.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和五位鳩特（嬰兒到大師）下象棋：標準九路十線、同機雙人對戰、16 課新手教學、實戰一、三、五、七手殺各 100 題、戰術學習（含 110 多題中盤戰術與依殺法形狀分類的實戰殺局）、走法與提示、悔棋續玩，以及最少手數榮譽榜。"
+        desc: "和五位鳩特下象棋，附新手教學、殺局挑戰、戰術練習與 3D 象牙棋盤。"
     },
     {
         title: "鳩特西洋棋",
@@ -63,7 +63,7 @@ const lessonData = [
         thumb: "games/thumbs/chess.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和五位鳩特（嬰兒到大師）下西洋棋：完整國際規則（Castling、En passant、Promotion、Checkmate、Stalemate 與各種和棋）、同機雙人對戰、棋子可顯示中文名稱、國際記法附中文說明、提示與悔棋、Stalemate 警告、「下棋學英文」大理石單字卡、管風琴〈卡農〉配樂，以及最少手數榮譽榜。可切換 3D 大理石棋盤（舊裝置自動用 2D），16 課新手教學（從棋子走法到 Castling、En passant、Promotion、Stalemate 陷阱，最後實戰練習），Checkmate 挑戰（取自 Lichess 實戰殺局，Mate in 1～4 各 100 題，對手會實際抵抗）。"
+        desc: "和五位鳩特下西洋棋，附新手教學、Checkmate 挑戰、下棋學英文與 3D 大理石棋盤。"
     },
     {
         title: "鳩特踩地雷",
@@ -72,7 +72,7 @@ const lessonData = [
         thumb: "games/thumbs/minesweeper.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "作戰地圖風的踩地雷：新兵、士官、特戰三種難度，每一盤都保證只靠推理就能解開；附四課新手教學（1-1、1-2-1 定式）與全站共用的榮譽榜。"
+        desc: "作戰地圖風的踩地雷，三種難度，每一盤都保證只靠推理就能解開。"
     },
     {
         title: "鳩特數獨",
@@ -81,7 +81,7 @@ const lessonData = [
         thumb: "games/thumbs/sudoku.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和紙與朱印風的數獨：幼年鳩特到大師鳩特四種難度，每題保證只靠推理解開；題目有種子碼可以和同學比同一題，提示會先講破題點再說明原因，附七課新手教學與每日挑戰榮譽榜。"
+        desc: "和紙朱印風的數獨，四種難度，可用種子碼和同學比同一題。"
     },
     {
         title: "鳩特五子棋",
@@ -90,7 +90,7 @@ const lessonData = [
         thumb: "games/thumbs/gomoku.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "榧木棋盤上的五子棋：獲勝條件可選連一到連五條（六子連線算兩條）、9／15／19 路棋盤、連珠禁手規則；對手從幼年到成年鳩特，最頂級的作弊鳩特每回合擲兩顆骰子：雙六一次下兩子、雙一（蛇眼）把你的一顆棋翻面！也能單機雙人對戰，開賽前選連幾條、要不要讓雙方擲骰作弊。附十課新手教學（擋四、活三、雙重威脅、骰子防守）、3／5／7 手殺局各 100 題與限時挑戰榮譽榜，以及筝、笛配樂。"
+        desc: "榧木棋盤上的五子棋，可選連幾條與棋盤大小，還有會擲骰作弊的鳩特。"
     },
     {
         title: "九九乘法試煉（二年級）",
