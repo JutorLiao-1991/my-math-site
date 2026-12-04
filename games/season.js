@@ -37,21 +37,39 @@
   const clock = ms => { const t = Math.max(0, ms) / 1000, m = Math.floor(t / 60); return m ? `${m} 分 ${(t - m * 60).toFixed(1)} 秒` : `${t.toFixed(1)} 秒`; };
   const NN = ['一', '兩', '三', '四', '五'];
   const GAMES = {
-    xiangqi: { name: '鳩特象棋', url: 'xiangqi.html', thumb: 'thumbs/xiangqi.svg', theme: 'xiangqi', boards: L5.map((n, i) => ({ r: 'sg_rank', b: 'xq_' + i, n, f: hand })), main: 'xq_4' },
-    chess: { name: '鳩特西洋棋', url: 'chess.html', thumb: 'thumbs/chess.svg', theme: 'chess', boards: L5.map((n, i) => ({ r: 'sg_rank', b: 'cs_' + i, n, f: hand })), main: 'cs_4' },
-    shogi: { name: '鳩特將棋', url: 'shogi.html', thumb: 'thumbs/shogi.svg', theme: 'shogi', boards: [9, 5].flatMap(W => L5.map((n, d) => ({ r: 'sg_rank', b: W + '_' + d, n: (W === 9 ? '本將棋' : '五五將棋') + '・' + n, f: hand }))), main: '9_4' },
+    xiangqi: { name: '鳩特象棋', url: 'xiangqi.html', thumb: 'thumbs/xiangqi.svg', theme: 'xiangqi', boards: L5.map((n, i) => ({ r: 'sg_rank', b: 'xq_' + i, n, f: hand })), ladder: ['xq_4', 'xq_3', 'xq_2', 'xq_1', 'xq_0'], vac: '打贏大師鳩特' },
+    chess: { name: '鳩特西洋棋', url: 'chess.html', thumb: 'thumbs/chess.svg', theme: 'chess', boards: L5.map((n, i) => ({ r: 'sg_rank', b: 'cs_' + i, n, f: hand })), ladder: ['cs_4', 'cs_3', 'cs_2', 'cs_1', 'cs_0'], vac: '打贏大師鳩特' },
+    shogi: { name: '鳩特將棋', url: 'shogi.html', thumb: 'thumbs/shogi.svg', theme: 'shogi', boards: [9, 5].flatMap(W => L5.map((n, d) => ({ r: 'sg_rank', b: W + '_' + d, n: (W === 9 ? '本將棋' : '五五將棋') + '・' + n, f: hand }))), ladder: [9, 5].flatMap(W => [4, 3, 2, 1, 0].map(d => W + '_' + d)), vac: '在本將棋打贏大師鳩特' },
     gomoku: { name: '鳩特五子棋', url: 'gomoku.html', thumb: 'thumbs/gomoku.svg', theme: 'gomoku', mainOnly: true,
       boards: [0, 1, 2, 3].flatMap(l => [1, 2, 3, 4, 5].map(c => ({ r: 'gm_battle', b: l + '_' + c, n: ['幼年鳩特', '青年鳩特', '成年鳩特', '作弊鳩特'][l] + '・連' + NN[c - 1] + '條', f: s => s + ' 手' })))
-        .concat([3, 5, 7].map(k => ({ r: 'gm_rank', b: String(k), n: k + ' 手殺限時賽', f: clock }))), main: '2_1' },
-    minesweeper: { name: '鳩特踩地雷', url: 'minesweeper.html', thumb: 'thumbs/minesweeper.svg', theme: 'minesweeper', boards: [['b', '新兵'], ['i', '士官'], ['e', '特戰']].map(([b, n]) => ({ r: 'ms_rank', b, n, f: secs(2) })), main: 'e' },
-    sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L4.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), main: '4' },
-    hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), main: 'd3_r6' }
+        .concat([3, 5, 7].map(k => ({ r: 'gm_rank', b: String(k), n: k + ' 手殺限時賽', f: clock }))), ladder: ['3_1', '2_1', '1_1', '0_1'], vac: '在連一條打贏作弊鳩特' },
+    minesweeper: { name: '鳩特踩地雷', url: 'minesweeper.html', thumb: 'thumbs/minesweeper.svg', theme: 'minesweeper', boards: [['b', '新兵'], ['i', '士官'], ['e', '特戰']].map(([b, n]) => ({ r: 'ms_rank', b, n, f: secs(2) })), ladder: ['e', 'i', 'b'], vac: '完成特戰級' },
+    sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L4.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), ladder: ['4', '3', '2', '1'], vac: '解開大師級' },
+    hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), ladder: [3, 2, 1, 0].flatMap(d => [6, 12, 3].map(r => `d${d}_r${r}`)), vac: '在 6 局賽贏過大師鳩特' }
   };
   const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'minesweeper', 'sudoku'];
   const boardOf = (g, b) => GAMES[g].boards.find(x => x.b === b) || GAMES[g].boards[0];
-  const mainOf = g => boardOf(g, GAMES[g].main);
-  /* 頒獎典禮與首頁名人堂要用的榜（五子棋只用主榜，其餘主榜排第一） */
-  const stageBoards = g => { const G = GAMES[g], m = mainOf(g); return G.mainOnly ? [m] : [m].concat(G.boards.filter(x => x !== m)); };
+  /* 主榜＝「有人上榜的最高難度」：沿著 ladder 由難到易找第一個有人上榜的榜；最難的榜沒人上榜時顯示「虛位以待」 */
+  const ladder = g => GAMES[g].ladder.map(b => boardOf(g, b));
+  const topOf = g => ladder(g)[0];
+  const mainOf = topOf;
+  function pickMain(g, data) { for (const B of ladder(g)) { const d = data.find(x => x.B === B); if (d && d.list && d.list.length) return d; } return null; }
+  const vacText = g => `第一個${GAMES[g].vac}的人，直接登上冠軍！`;
+  async function gameData(g, k, boards) {
+    const bs = boards || GAMES[g].boards;
+    const lists = await Promise.all(bs.map(B => podium(g, B, k).then(v => v, () => null)));
+    return bs.map((B, i) => ({ B, list: lists[i] }));
+  }
+  /* 頒獎典禮：主榜＋其他有人上榜的項目（五子棋只用主榜） */
+  async function stage(g, k) {
+    const G = GAMES[g], data = await gameData(g, k, G.mainOnly ? ladder(g) : null);
+    if (data.every(x => x.list === null)) return null;
+    const top = topOf(g), main = pickMain(g, data), topD = data.find(x => x.B === top);
+    const vacant = !!(topD && topD.list && !topD.list.length);
+    const others = G.mainOnly ? [] : data.filter(x => x !== main && x.list && x.list.length);
+    const empty = G.mainOnly ? 0 : data.filter(x => x !== main && x.B !== top && !(x.list && x.list.length)).length;
+    return { main: main || { B: top, list: [] }, fallback: !!main && main.B !== top, vacant, others, empty };
+  }
 
   /* ---------- 讀取前三名（REST，不佔即時連線） ---------- */
   const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不下就算了 */ } } };
@@ -104,7 +122,24 @@
 .js-hall .none{opacity:.55}
 .js-hall .main .pod{font-size:15px}
 .js-hall .note{font-size:13px;opacity:.8;text-align:center;margin:10px 0}
-.js-hall .acts{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}`;
+.js-hall .acts{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.jsg{border-top:1px solid #c9a24a44;padding:10px 0 6px;color:inherit}
+.jsg h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;color:#f3cf72}
+.jsg h3 img{width:26px;height:26px;border-radius:6px}
+.jsg h3 .sp{margin-left:auto}
+.jsg h3 a,.jsg h3 button{font:inherit;font-size:12px;font-weight:400;text-decoration:none;color:#f3cf72;background:transparent;border:1px solid #c9a24a;border-radius:999px;padding:2px 9px;cursor:pointer}
+.jsg .vac{margin:0 0 6px;padding:6px 10px;border-radius:10px;background:#c9a24a1f;border:1px dashed #c9a24a88;font-size:13px;line-height:1.5}
+.jsg .vac b{color:#f3cf72}
+.jsg .chips{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 6px}
+.jsg .chips button{font:inherit;font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid #c9a24a77;background:transparent;color:inherit;cursor:pointer}
+.jsg .chips button[aria-pressed=true]{background:#c9a24a;color:#22180f;border-color:#c9a24a}
+.jsg .chips button.e{opacity:.5}
+.jsg .lbl{font-size:13px;opacity:.8;margin:0 0 3px}
+.jsg .pod{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:15px}
+.jsg .pod small{opacity:.6;font-size:11px;margin-left:3px}
+.jsg .none{opacity:.5}
+.jsg .more{font:inherit;font-size:12px;background:none;border:0;color:inherit;opacity:.65;text-decoration:underline;cursor:pointer;padding:4px 0 0}
+.jsg .msg{font-size:13px;opacity:.75;margin:2px 0}`;
     document.head.appendChild(s);
   }
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,15 +168,33 @@
     if (!list) return '<span class="none">讀取失敗</span>';
     return [0, 1, 2].map(i => list[i] ? `<span>${MEDAL[i]} ${esc(list[i].n)}<small>${B.f(list[i].s)}</small></span>` : `<span class="none">${MEDAL[i]} 從缺</span>`).join('');
   }
-  async function gameHTML(g, k, opt = {}) {
-    const G = GAMES[g], bs = opt.all ? [mainOf(g)].concat(G.boards.filter(x => x !== mainOf(g))) : stageBoards(g);
-    const lists = await settle(bs.map(B => podium(g, B, k)));
-    let hidden = 0;
-    const rows = bs.map((B, i) => { if (opt.skipEmpty && i && lists[i] && !lists[i].length) { hidden++; return ''; } return `<div class="bd${i ? '' : ' main'}"><b>${esc(B.n)}${i || bs.length === 1 ? '' : '（主榜）'}</b><div class="pod">${podHTML(g, B, lists[i])}</div></div>`; }).join('');
-    return `<div class="game"><h3>${opt.icon ? `<img src="${opt.base || ''}${G.thumb}" alt="">` : ''}${esc(G.name)}</h3>${rows}${hidden > 0 ? `<p class="note" style="text-align:left;margin:4px 0">其餘 ${hidden} 個項目從缺</p>` : ''}</div>`;
+  /* 一個遊戲的名人堂卡片：可點選想看的榜，預設只列有人上榜的項目 */
+  function gameCard(g, k, data, opt = {}) {
+    const G = GAMES[g], top = topOf(g), main = pickMain(g, data), topD = data.find(x => x.B === top);
+    const el = document.createElement('div'); el.className = 'jsg';
+    const failed = data.every(x => x.list === null), vacant = !!(topD && topD.list && !topD.list.length);
+    let all = false, sel = main ? main.B : null;
+    const tag = B => B === top ? '（主榜）' : main && B === main.B ? '（最高難度）' : '';
+    function draw() {
+      const L = ladder(g), rk = x => { const i = L.indexOf(x.B); return i < 0 ? 1000 + G.boards.indexOf(x.B) : i; };
+      const order = data.filter(x => all || (x.list && x.list.length)).sort((a, b) => rk(a) - rk(b));
+      if (sel && !order.some(x => x.B === sel)) sel = order[0] && order[0].B;
+      if (!sel && all && order[0]) sel = order[0].B;
+      const d = data.find(x => x.B === sel);
+      const pod = !d ? '' : !d.list ? '<span class="none">讀取失敗</span>' : [0, 1, 2].map(i => d.list[i] ? `<span>${MEDAL[i]} ${esc(d.list[i].n)}<small>${esc(d.B.f(d.list[i].s))}</small></span>` : `<span class="none">${MEDAL[i]} 從缺</span>`).join('');
+      el.innerHTML = `<h3>${opt.icon ? `<img src="${opt.base || ''}${G.thumb}" alt="">` : ''}${esc(G.name)}<span class="sp"></span>${opt.head || ''}</h3>`
+        + (failed ? '<p class="msg">讀取失敗，請確認網路後再試。</p>' : (vacant ? `<p class="vac">👑 <b>${esc(top.n)}</b> 虛位以待<br>${esc(vacText(g))}</p>` : '')
+          + (order.length > 1 ? `<div class="chips">${order.map(x => `<button type="button" data-jsg="${x.B.r}/${x.B.b}" aria-pressed="${x.B === sel}" class="${x.list && x.list.length ? '' : 'e'}">${esc(x.B.n)}</button>`).join('')}</div>` : '')
+          + (d ? `<p class="lbl">${esc(d.B.n)}${tag(d.B)}</p><div class="pod">${pod}</div>` : `<p class="msg">${opt.current ? '本季還沒有人上榜' : '這一季全部從缺'}</p>`)
+          + (data.length > 1 ? `<button type="button" class="more" data-jsg-all>${all ? '只顯示有人上榜的項目' : `顯示全部 ${data.length} 個項目（含從缺）`}</button>` : ''));
+    }
+    el.addEventListener('click', e => {
+      const b = e.target.closest('[data-jsg]'); if (b) { e.stopPropagation(); sel = data.find(x => x.B.r + '/' + x.B.b === b.dataset.jsg).B; draw(); return; }
+      if (e.target.closest('[data-jsg-all]')) { e.stopPropagation(); all = !all; draw(); }
+    });
+    draw(); return el;
   }
-  /* 名人堂視窗放在 Shadow DOM 裡，避免和遊戲頁的 .game、.box 等樣式互相干擾 */
-  let hosts = [];
+  async function gameEl(g, k, opt) { return gameCard(g, k, await gameData(g, k), opt); }
   function overlay(html) {
     css(); close();
     const host = document.createElement('div'), sh = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
@@ -164,14 +217,14 @@
       const r = e.target.closest('[data-js-replay]'); if (r) { e.stopPropagation(); close(); root.JutorCeremony.play(g, r.dataset.k, true); }
     });
     if (!sel) return;
-    const html = await gameHTML(g, sel, { all: true }).catch(() => '<p class="note">目前連不上名人堂，請確認網路後再試。</p>');
-    const body = o.querySelector('.js-body'); if (body && o.isConnected) body.innerHTML = `<p class="sub" style="margin:0 0 4px">${info(sel).label}</p>` + html;
+    const el = await gameEl(g, sel, {});
+    const body = o.querySelector('.js-body'); if (body && o.isConnected) { body.innerHTML = `<p class="sub" style="margin:0 0 4px">${info(sel).label}</p>`; body.appendChild(el); }
   }
   if (root.document) document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('[data-js-hall]');
     if (b) { e.preventDefault(); e.stopPropagation(); openHall(b.dataset.jsHall); }
   }, true);
 
-  root.JutorSeason = { FIRST, DB, now, keyOf, info, cur, past, prevKey, nextKey, path, clean, inSeason, daysLeft, leftText, GAMES, ORDER, boardOf, mainOf, stageBoards, podium, decorate, openHall, gameHTML, firstNote, close, css, esc, MEDAL };
+  root.JutorSeason = { FIRST, DB, now, keyOf, info, cur, past, prevKey, nextKey, path, clean, inSeason, daysLeft, leftText, GAMES, ORDER, boardOf, mainOf, topOf, ladder, pickMain, vacText, gameData, stage, gameCard, gameEl, podium, decorate, openHall, firstNote, close, css, esc, MEDAL };
   if (typeof module !== 'undefined') module.exports = root.JutorSeason;
 })(typeof window !== 'undefined' ? window : globalThis);

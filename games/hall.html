@@ -22,7 +22,7 @@ h1{text-align:center;margin:14px 0 2px;font-size:clamp(26px,7vw,38px);letter-spa
 .seasons{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 12px}
 .seasons button{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid var(--gold2);background:transparent;color:var(--ink);cursor:pointer}
 .seasons button[aria-pressed=true]{background:var(--gold2);color:#22180f}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 18px;align-items:start}
 .game{border-top:1px solid #c9a24a44;padding:10px 0 4px}
 .game h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;color:var(--gold)}
 .game h3 img{width:28px;height:28px;border-radius:7px}
@@ -51,29 +51,26 @@ h1{text-align:center;margin:14px 0 2px;font-size:clamp(26px,7vw,38px);letter-spa
 (function () {
   const S = window.JutorSeason, $ = id => document.getElementById(id), c = S.cur();
   $('left').textContent = c.label + '・' + S.leftText();
-  $('curSub').textContent = c.label + '・各遊戲主榜目前前三名（季末結算才算數）';
+  $('curSub').textContent = c.label + '・目前前三名（季末結算才算數）';
   const ps = S.past();
   let sel = ps[0] && ps[0].key;
   function tabs() { $('tabs').innerHTML = ps.length > 1 ? ps.map(p => `<button type="button" data-k="${p.key}" aria-pressed="${p.key === sel}">${p.label}</button>`).join('') : ''; }
+  S.css();
+  const head = (g, play) => (play ? `<button type="button" data-play="${g}">▶ 頒獎典禮</button>` : '') + `<a href="${S.GAMES[g].url}">去挑戰 →</a>`;
+  async function fill(box, k, current) {
+    box.innerHTML = '<p class="note">讀取中…</p>';
+    const els = await Promise.all(S.ORDER.map(g => S.gameEl(g, k, { icon: true, current, head: head(g, !current) })));
+    box.innerHTML = ''; els.forEach(e => box.appendChild(e));
+  }
   async function showPast() {
     tabs();
     if (!sel) { $('past').innerHTML = S.firstNote(); return; }
-    $('past').innerHTML = '<p class="note">讀取中…</p>';
-    const k = sel, parts = await Promise.all(S.ORDER.map(g => S.gameHTML(g, k, { icon: true, skipEmpty: true }).catch(() => `<div class="game"><h3>${S.esc(S.GAMES[g].name)}</h3><p class="note">讀取失敗</p></div>`)));
-    if (k !== sel) return;
-    $('past').innerHTML = `<p class="sub">${S.info(k).label}</p><div class="grid">${parts.map((h, i) => h.replace('</h3>', `<button class="replay" type="button" data-play="${S.ORDER[i]}" style="margin-left:auto">▶ 頒獎典禮</button><a href="${S.GAMES[S.ORDER[i]].url}" style="margin-left:8px">去挑戰 →</a></h3>`)).join('')}</div>`;
+    const k = sel; $('past').innerHTML = `<p class="sub">${S.info(k).label}</p><div class="grid"></div>`;
+    await fill($('past').querySelector('.grid'), k, false);
   }
   $('past').addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b && window.JutorCeremony) JutorCeremony.play(b.dataset.play, sel, true); });
   $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { sel = b.dataset.k; showPast(); } });
-  async function showCur() {
-    const rows = await Promise.all(S.ORDER.map(async g => {
-      const G = S.GAMES[g], B = S.mainOf(g);
-      let list = null; try { list = await S.podium(g, B, c.key); } catch (e) { /* 讀不到就顯示失敗 */ }
-      const pod = !list ? '<span class="none">讀取失敗</span>' : [0, 1, 2].map(i => list[i] ? `<span>${S.MEDAL[i]} ${S.esc(list[i].n)}<small>${B.f(list[i].s)}</small></span>` : `<span class="none">${S.MEDAL[i]} 從缺</span>`).join('');
-      return `<div class="game"><h3><img src="${G.thumb}" alt="">${S.esc(G.name)}<a href="${G.url}">去挑戰 →</a></h3><div class="bd"><b>${S.esc(B.n)}</b><div class="pod">${pod}</div></div></div>`;
-    }));
-    $('cur').innerHTML = rows.join('');
-  }
+  const showCur = () => fill($('cur'), c.key, true);
   showPast(); showCur();
 })();
 </script>
