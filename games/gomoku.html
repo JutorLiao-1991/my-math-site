@@ -184,6 +184,8 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
 @media (prefers-reduced-motion:reduce){.mate-bubble,.mate-bubble.out{animation-duration:.01s}}
 </style>
 <script src="../page_views.js" defer></script>
+<script src="season.js"></script>
+<script src="ceremony.js" data-game="gomoku" defer></script>
 </head>
 <body>
 <div id="app">
@@ -1135,7 +1137,7 @@ function battleRank(l, n) {
     <div id="rkView" style="margin-top:8px"><p class="note" style="text-align:center">讀取中…</p></div>
     <div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
   const key = `${bl}_${bn}`;
-  rkTop(key, 'gm_battle').then(list => { if (`${bl}_${bn}` === key && $('rkView')) $('rkView').innerHTML = rkRows(list, '', 'm'); }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="note" style="text-align:center">${rkErr(e)}</p>`; });
+  rkTop(key, 'gm_battle').then(list => { if (`${bl}_${bn}` === key && $('rkView')) { $('rkView').innerHTML = rkRows(list, '', 'm'); JutorSeason.decorate($('rkView'), 'gomoku', key); } }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="note" style="text-align:center">${rkErr(e)}</p>`; });
 }
 function rankView(k) {
   k = PKS.includes(k) ? k : lastK; lastK = k;
@@ -1143,7 +1145,7 @@ function rankView(k) {
   modal(`<h2>榮譽榜</h2><p class="note">限時挑戰（隨機 10 題）的成績：用時加上失誤（每次 5 秒），越快越前面，取前十名。所有人共用同一份榜單。</p>
     <div class="chips" style="margin:6px 0">${tabs}</div><div id="rkView"><p class="note" style="text-align:center">讀取中…</p></div>
     <div class="mbtns"><button class="btn" data-act="puzzles">返回</button></div>`);
-  rkTop(k).then(list => { if (lastK === k && $('rkView')) $('rkView').innerHTML = rkRows(list); }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="note" style="text-align:center">${rkErr(e)}</p>`; });
+  rkTop(k).then(list => { if (lastK === k && $('rkView')) { $('rkView').innerHTML = rkRows(list); JutorSeason.decorate($('rkView'), 'gomoku', String(k)); } }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="note" style="text-align:center">${rkErr(e)}</p>`; });
 }
 const BADW=['幹你','幹妳','幹他','幹她','幹拎','幹林','靠北','靠杯','靠背','靠夭','哭爸','操你','操妳','操他','肏','屌','雞巴','雞掰','機掰','機巴','機八','雞八','雞雞','智障','白癡','白痴','低能','腦殘','去死','死全家','婊','賤人','賤貨','妓','屄','尻','他媽','她媽','你媽','妳媽','媽的','三小','殺小','北七','王八','混蛋','廢物','畜生','畜牲','做愛','強姦','性交','陰莖','陰道','奶子','淫','色情','屁眼','肛','ㄍㄢ','ㄐㄅ','ㄎㄅ','ㄍㄋㄋ','ㄋㄇㄉ','ㄊㄇㄉ','ㄇㄉ','fuck','fuk','fck','fuq','shit','bitch','btch','cunt','dick','cock','pussy','asshole','bastard','slut','whore','nigg','fag','retard','porn','penis','vagina','sex','wtf','stfu','kys'];
 function badName(v){let t=String(v).toLowerCase().normalize('NFKC');
@@ -1195,8 +1197,8 @@ const db = getDatabase(app);
 let users = 0, offT = 0;
 const once = async f => { users++; clearTimeout(offT); goOnline(db); try { return await f(); } finally { users--; clearTimeout(offT); if (!users) offT = setTimeout(() => { if (!users) goOffline(db); }, 1500); } };
 window.GMRank = {
-  async top(k, root) { return once(async () => { const snap = await get(query(ref(db, (root || "gm_rank") + "/" + k), orderByChild("s"), limitToFirst(10))); const out = []; snap.forEach(c => { const v = c.val(); if (v && typeof v.s === "number") out.push({ id: c.key, n: String(v.n || "").slice(0, 12), s: v.s, t: v.t || 0 }); }); return out.sort((a, b) => a.s - b.s || a.t - b.t); }); },
-  async submit(k, rec, root) { return once(async () => { const r = await push(ref(db, (root || "gm_rank") + "/" + k), { n: rec.n, s: rec.s, t: serverTimestamp() }); return r.key; }); }
+  async top(k, root) { return once(async () => { const snap = await get(query(ref(db, JutorSeason.path(root || "gm_rank", k)), orderByChild("s"), limitToFirst(10))); const out = []; snap.forEach(c => { const v = c.val(); if (v && typeof v.s === "number" && JutorSeason.inSeason(v)) out.push({ id: c.key, n: String(v.n || "").slice(0, 12), s: v.s, t: v.t || 0 }); }); return out.sort((a, b) => a.s - b.s || a.t - b.t); }); },
+  async submit(k, rec, root) { return once(async () => { const r = await push(ref(db, JutorSeason.path(root || "gm_rank", k)), { n: rec.n, s: rec.s, t: serverTimestamp() }); return r.key; }); }
 };
 dispatchEvent(new Event("gmrank-ready"));
 </script>

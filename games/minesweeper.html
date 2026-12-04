@@ -154,6 +154,8 @@ header h1 small{font-size:12px;font-weight:700;opacity:.7;letter-spacing:.05em;m
 @media (prefers-reduced-motion:reduce){.c.o.rv,.c.f::after,.c.m::after,.tag,.ftitle,.seal,.fsub,.fstat,.fbtns,.newrec{animation:none!important;opacity:1}.radar,.blast,.smoke{display:none}.crack path{animation:none;stroke-dashoffset:0}}
 </style>
 <script src="../page_views.js" defer></script>
+<script src="season.js"></script>
+<script src="ceremony.js" data-game="minesweeper" defer></script>
 </head>
 <body>
 <div id="app">
@@ -463,7 +465,7 @@ function rkDoSubmit(){const inp=$('rkName');if(!inp)return;const n=inp.value.tri
 let RKV=OPT.lv;
 function showRank(){const o=k=>`<button class="btn${RKV===k?' on':''}" data-act="rkopt" data-v="${k}">${LV[k].n}</button>`;
  modal(`<h2>榮譽榜</h2><p class="note">每個難度依完成秒數排名，取前十名。名字刻在軍牌上，所有人共用同一份榜單。</p><div class="opts">${o('b')}${o('i')}${o('e')}</div><div id="rkView"><p class="pill">讀取中…</p></div><div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
- const lv=RKV;rkTop(lv).then(list=>{if(RKV===lv&&$('rkView')){$('rkView').innerHTML=rkTags(list);rkClink(list.length)}}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill">${rkErr(e)}</p>`})}
+ const lv=RKV;rkTop(lv).then(list=>{if(RKV===lv&&$('rkView')){$('rkView').innerHTML=rkTags(list);JutorSeason.decorate($('rkView'),'minesweeper',lv);rkClink(list.length)}}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill">${rkErr(e)}</p>`})}
 /* ===== 教學 ===== */
 const has=(arr,i)=>!!arr&&arr.some(([x,y])=>y*G.W+x===i);
 const curStep=()=>{const l=G&&G.lesson;if(!l||l.free)return null;return LESSONS[l.li].steps[l.si]||null};
@@ -563,8 +565,8 @@ const db=getDatabase(app);
 /* 讀寫完就斷線，避免佔用同時連線數 */
 let users=0,offT=0;const once=async f=>{users++;clearTimeout(offT);goOnline(db);try{return await f()}finally{users--;clearTimeout(offT);if(!users)offT=setTimeout(()=>{if(!users)goOffline(db)},1500)}};
 window.MSRank={
- async top(lv){return once(async()=>{const snap=await get(query(ref(db,"ms_rank/"+lv),orderByChild("s"),limitToFirst(10)));const out=[];snap.forEach(c=>{const v=c.val();if(v&&typeof v.s==="number")out.push({id:c.key,n:String(v.n||"").slice(0,12),s:v.s,t:v.t||0})});return out.sort((a,b)=>a.s-b.s||a.t-b.t)})},
- async submit(lv,rec){return once(async()=>{const r=await push(ref(db,"ms_rank/"+lv),{n:rec.n,s:rec.s,t:serverTimestamp()});return r.key})}
+ async top(lv){return once(async()=>{const snap=await get(query(ref(db,JutorSeason.path("ms_rank",lv)),orderByChild("s"),limitToFirst(10)));const out=[];snap.forEach(c=>{const v=c.val();if(v&&typeof v.s==="number"&&JutorSeason.inSeason(v))out.push({id:c.key,n:String(v.n||"").slice(0,12),s:v.s,t:v.t||0})});return out.sort((a,b)=>a.s-b.s||a.t-b.t)})},
+ async submit(lv,rec){return once(async()=>{const r=await push(ref(db,JutorSeason.path("ms_rank",lv)),{n:rec.n,s:rec.s,t:serverTimestamp()});return r.key})}
 };
 dispatchEvent(new Event("msrank-ready"));
 </script>

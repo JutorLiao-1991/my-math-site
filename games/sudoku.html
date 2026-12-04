@@ -156,6 +156,8 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <script src="../page_views.js" defer></script>
+<script src="season.js"></script>
+<script src="ceremony.js" data-game="sudoku" defer></script>
 </head>
 <body>
 <div id="app">
@@ -541,12 +543,12 @@ function showWin() {
   if (G.ranked) rankFinal(Math.round(total));
 }
 const RK_DB = 'https://element-uno-default-rtdb.firebaseio.com';
-const rkPath = (lv, day) => (day ? `sdk_daily/${day.replace(/-/g, '')}/${lv}` : `sdk_rank/${lv}`);
+const rkPath = (lv, day) => (day ? `sdk_daily/${day.replace(/-/g, '')}/${lv}` : JutorSeason.path('sdk_rank', String(lv)));
 async function rkTop(lv, day) {
   const r = await fetch(`${RK_DB}/${rkPath(lv, day)}.json?orderBy=%22s%22&limitToFirst=10`, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 401 || r.status === 400 ? 'PERMISSION' : 'net');
   const v = (await r.json()) || {};
-  return Object.entries(v).map(([id, x]) => ({ id, n: String(x.n || '').slice(0, 12), s: +x.s, t: x.t || 0 })).filter(x => x.s > 0).sort((a, b) => a.s - b.s || a.t - b.t);
+  return Object.entries(v).map(([id, x]) => ({ id, n: String(x.n || '').slice(0, 12), s: +x.s, t: x.t || 0 })).filter(x => x.s > 0 && (day || JutorSeason.inSeason(x))).sort((a, b) => a.s - b.s || a.t - b.t);
 }
 async function rkSubmit(lv, day, n, s) {
   const r = await fetch(`${RK_DB}/${rkPath(lv, day)}.json`, { method: 'POST', body: JSON.stringify({ n, s, t: { '.sv': 'timestamp' } }) });
@@ -583,11 +585,11 @@ function showRank() {
   RKV.lv = OPT.lv;
   const draw = () => {
     modal(`<h2>榮譽榜</h2><p class="note">成績＝解題時間＋提示加秒＋填錯加秒。每個難度取前十名，所有人共用同一份榜單；今日挑戰每天換一題。</p>
-      <div class="tabs"><button class="btn${!RKV.daily ? ' on' : ''}" data-act="rkmode" data-v="0">歷來最快</button><button class="btn${RKV.daily ? ' on' : ''}" data-act="rkmode" data-v="1">今日挑戰</button></div>
+      <div class="tabs"><button class="btn${!RKV.daily ? ' on' : ''}" data-act="rkmode" data-v="0">本季最快</button><button class="btn${RKV.daily ? ' on' : ''}" data-act="rkmode" data-v="1">今日挑戰</button></div>
       <div class="tabs4">${[1, 2, 3, 4].map(l => `<button class="btn${RKV.lv === l ? ' on' : ''}" data-act="rklv" data-v="${l}">${LV[l].n}</button>`).join('')}</div>
       <div id="rkView"><p class="pillnote">讀取中…</p></div><div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
     const lv = RKV.lv, day = RKV.daily ? today() : null;
-    rkTop(lv, day).then(list => { if (RKV.lv === lv && $('rkView')) $('rkView').innerHTML = rkList(list); }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="pillnote">${rkErr(e)}</p>`; });
+    rkTop(lv, day).then(list => { if (RKV.lv === lv && $('rkView')) { $('rkView').innerHTML = rkList(list); if (!day) JutorSeason.decorate($('rkView'), 'sudoku', String(lv)); } }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="pillnote">${rkErr(e)}</p>`; });
   };
   showRank.draw = draw; draw();
 }

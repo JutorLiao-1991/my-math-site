@@ -105,7 +105,7 @@ console.log(msg.join('\n')||'OK');
         self.assertEqual(out, "OK")
 
     def test_leaderboard_brand_and_controls(self):
-        for s in ['ms_rank/', 'limitToFirst(10)', 'orderByChild("s")', 'serverTimestamp()',
+        for s in ['JutorSeason.path("ms_rank"', 'limitToFirst(10)', 'orderByChild("s")', 'serverTimestamp()',
                   'const esc=', 'rkTags(', 'BRAND.gold', '鳩特數理', '>鳩<', '>隊<',
                   'data-act="mode"', "pointerdown", "contextmenu", "'flag'", 'chord(',
                   'BGM', 'SFX.bugle' if 'SFX.bugle' in HTML else 'bugle(', '任務完成', '任務失敗', '訓練中']:

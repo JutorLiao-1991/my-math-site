@@ -1,0 +1,177 @@
+/* 鳩特益智遊戲：季度排行榜共用模組
+   - 台灣時間 1/1、4/1、7/1、10/1 凌晨 0 點換季。
+   - 2026 年第 4 季沿用原本的榜單路徑（之前的成績都算這一季）；之後每季改存在 ss/季別/原榜名/分榜。
+   - 舊季資料不刪，名人堂、徽章、頒獎典禮都直接讀舊季的前三名。
+   - 成績的 t 是伺服器時間，讀取時只承認落在該季時間內的成績，換季後才送到舊榜的成績不算。
+   - 網址加 ?season_now=2027-01-02 可以模擬日期（只影響顯示，測試用）。 */
+(function (root) {
+  'use strict';
+  const DB = 'https://element-uno-default-rtdb.firebaseio.com', H8 = 8 * 3600e3, DAY = 864e5, FIRST = '2026Q4';
+  let offset = 0;
+  try {
+    const raw = new URLSearchParams(root.location && root.location.search || '').get('season_now');
+    if (raw) { const t = Date.parse(/T/.test(raw) ? raw : raw + 'T00:00:00+08:00'); if (t) offset = t - Date.now(); }
+  } catch (e) { /* 沒有網址列就算了 */ }
+  const now = () => Date.now() + offset;
+  const keyOf = ms => { const d = new Date(ms + H8); return d.getUTCFullYear() + 'Q' + (Math.floor(d.getUTCMonth() / 3) + 1); };
+  function info(k) {
+    const y = +k.slice(0, 4), q = +k[5];
+    const start = Date.UTC(y, (q - 1) * 3, 1) - H8, end = Date.UTC(q === 4 ? y + 1 : y, q === 4 ? 0 : q * 3, 1) - H8;
+    return { key: k, y, q, label: `${y} 年第 ${q} 季`, start, end, from: k === FIRST ? -Infinity : start };
+  }
+  const prevKey = k => { const y = +k.slice(0, 4), q = +k[5]; return q === 1 ? (y - 1) + 'Q4' : y + 'Q' + (q - 1); };
+  const nextKey = k => { const y = +k.slice(0, 4), q = +k[5]; return q === 4 ? (y + 1) + 'Q1' : y + 'Q' + (q + 1); };
+  const cur = () => info(keyOf(now()) < FIRST ? FIRST : keyOf(now()));
+  /* 已結束的季，新的在前 */
+  function past() { const out = []; for (let k = cur().key; k > FIRST;) { k = prevKey(k); out.push(info(k)); } return out; }
+  const path = (rt, b, k) => { k = k || cur().key; return k === FIRST ? `${rt}/${b}` : `ss/${k}/${rt}/${b}`; };
+  const inSeason = (x, k) => { const s = info(k || cur().key), t = +x.t || 0; return t >= s.from && t < s.end; };
+  const clean = (list, k) => (list || []).filter(x => inSeason(x, k));
+  const daysLeft = () => Math.max(1, Math.ceil((cur().end - now()) / DAY));
+  const leftText = () => { const d = daysLeft(); return d <= 1 ? '本季最後一天' : `本季倒數 ${d} 天`; };
+
+  /* ---------- 各遊戲的榜單 ---------- */
+  const L5 = ['嬰兒鳩特', '幼年鳩特', '青年鳩特', '成年鳩特', '大師鳩特'], L4 = ['幼年鳩特', '青年鳩特', '成年鳩特', '大師鳩特'];
+  const hand = s => `${Math.floor(s / 1e5)} 手 ${s % 1e5} 秒`;
+  const secs = (d) => s => (s / 1000).toFixed(d) + ' 秒';
+  const clock = ms => { const t = Math.max(0, ms) / 1000, m = Math.floor(t / 60); return m ? `${m} 分 ${(t - m * 60).toFixed(1)} 秒` : `${t.toFixed(1)} 秒`; };
+  const NN = ['一', '兩', '三', '四', '五'];
+  const GAMES = {
+    xiangqi: { name: '鳩特象棋', url: 'xiangqi.html', thumb: 'thumbs/xiangqi.svg', theme: 'xiangqi', boards: L5.map((n, i) => ({ r: 'sg_rank', b: 'xq_' + i, n, f: hand })), main: 'xq_4' },
+    chess: { name: '鳩特西洋棋', url: 'chess.html', thumb: 'thumbs/chess.svg', theme: 'chess', boards: L5.map((n, i) => ({ r: 'sg_rank', b: 'cs_' + i, n, f: hand })), main: 'cs_4' },
+    shogi: { name: '鳩特將棋', url: 'shogi.html', thumb: 'thumbs/shogi.svg', theme: 'shogi', boards: [9, 5].flatMap(W => L5.map((n, d) => ({ r: 'sg_rank', b: W + '_' + d, n: (W === 9 ? '本將棋' : '五五將棋') + '・' + n, f: hand }))), main: '9_4' },
+    gomoku: { name: '鳩特五子棋', url: 'gomoku.html', thumb: 'thumbs/gomoku.svg', theme: 'gomoku', mainOnly: true,
+      boards: [0, 1, 2, 3].flatMap(l => [1, 2, 3, 4, 5].map(c => ({ r: 'gm_battle', b: l + '_' + c, n: ['幼年鳩特', '青年鳩特', '成年鳩特', '作弊鳩特'][l] + '・連' + NN[c - 1] + '條', f: s => s + ' 手' })))
+        .concat([3, 5, 7].map(k => ({ r: 'gm_rank', b: String(k), n: k + ' 手殺限時賽', f: clock }))), main: '2_1' },
+    minesweeper: { name: '鳩特踩地雷', url: 'minesweeper.html', thumb: 'thumbs/minesweeper.svg', theme: 'minesweeper', boards: [['b', '新兵'], ['i', '士官'], ['e', '特戰']].map(([b, n]) => ({ r: 'ms_rank', b, n, f: secs(2) })), main: 'e' },
+    sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L4.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), main: '4' },
+    hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), main: 'd3_r6' }
+  };
+  const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'minesweeper', 'sudoku'];
+  const boardOf = (g, b) => GAMES[g].boards.find(x => x.b === b) || GAMES[g].boards[0];
+  const mainOf = g => boardOf(g, GAMES[g].main);
+  /* 頒獎典禮與首頁名人堂要用的榜（五子棋只用主榜，其餘主榜排第一） */
+  const stageBoards = g => { const G = GAMES[g], m = mainOf(g); return G.mainOnly ? [m] : [m].concat(G.boards.filter(x => x !== m)); };
+
+  /* ---------- 讀取前三名（REST，不佔即時連線） ---------- */
+  const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不下就算了 */ } } };
+  const mem = {};
+  async function fetchJSON(url) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null, tm = setTimeout(() => ctrl && ctrl.abort(), 8000);
+    try { const r = await fetch(url, ctrl ? { signal: ctrl.signal, cache: 'no-store' } : { cache: 'no-store' }); return r; } finally { clearTimeout(tm); }
+  }
+  async function podium(g, board, k) {
+    const G = GAMES[g], B = typeof board === 'string' ? boardOf(g, board) : board, S = info(k), id = `${k}/${B.r}/${B.b}`;
+    const ck = 'js_pod_' + id, done = now() > S.end + 3600e3;
+    if (done) { const c = LS.get(ck); if (Array.isArray(c)) return c; }
+    if (mem[id] && now() - mem[id].at < 60e3) return mem[id].list;
+    const url = `${DB}/${path(B.r, B.b, k)}.json`;
+    let r = await fetchJSON(url + `?orderBy=%22s%22&${G.desc ? 'limitToLast' : 'limitToFirst'}=25`);
+    if (r.status === 400) r = await fetchJSON(url); /* 舊榜沒設索引時整包讀 */
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'permission' : 'network');
+    const data = await r.json() || {};
+    const list = Object.entries(data).map(([id, v]) => ({ id, n: String(v && v.n || '').slice(0, 12), s: v && v.s, t: v && v.t || 0 }))
+      .filter(x => typeof x.s === 'number' && isFinite(x.s) && x.n && inSeason(x, k))
+      .sort((a, b) => (G.desc ? b.s - a.s : a.s - b.s) || a.t - b.t).slice(0, 3).map(x => ({ n: x.n, s: x.s }));
+    mem[id] = { at: now(), list };
+    if (done) LS.set(ck, list);
+    return list;
+  }
+  const settle = ps => Promise.all(ps.map(p => p.then(v => v, () => null)));
+
+  /* ---------- 樣式 ---------- */
+  function css() {
+    if (!root.document || document.getElementById('js-season-css')) return;
+    const s = document.createElement('style'); s.id = 'js-season-css';
+    s.textContent = `.js-sbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:2px 0 8px;font-size:12px;opacity:.85;line-height:1.4}
+.js-sbar button{font:inherit;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer;opacity:1}
+.js-badge{display:inline-block;margin-right:3px;font-size:.95em;line-height:1;vertical-align:-1px}
+.js-hall{position:fixed;inset:0;z-index:2147483000;background:rgba(12,9,6,.78);display:flex;align-items:center;justify-content:center;padding:12px;font-family:"LXGW WenKai TC","Noto Serif TC","PingFang TC",serif;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.js-hall .box{width:min(560px,100%);max-height:calc(100dvh - 24px);overflow:auto;background:linear-gradient(#2a2017,#1b140e);color:#f6e7c4;border:1px solid #c9a24a;border-radius:16px;box-shadow:0 20px 60px #000a;padding:18px 16px 14px;position:relative}
+.js-hall h2{margin:0 0 2px;text-align:center;font-size:22px;letter-spacing:.12em;color:#f3cf72}
+.js-hall .sub{text-align:center;font-size:13px;opacity:.75;margin:0 0 12px}
+.js-hall .x{position:absolute;top:8px;right:10px;border:0;background:none;color:#f6e7c4;font-size:24px;cursor:pointer;line-height:1}
+.js-hall .seasons{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:0 0 10px}
+.js-hall .seasons button,.js-hall .act{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;border:1px solid #c9a24a;background:transparent;color:#f6e7c4;cursor:pointer}
+.js-hall .seasons button[aria-pressed=true],.js-hall .act.pri{background:#c9a24a;color:#22180f}
+.js-hall .game{border-top:1px solid #c9a24a44;padding:10px 0 4px}
+.js-hall .game h3{margin:0 0 6px;font-size:16px;display:flex;align-items:center;gap:8px;color:#f3cf72}
+.js-hall .game h3 img{width:26px;height:26px;border-radius:6px}
+.js-hall .bd{display:grid;grid-template-columns:minmax(84px,auto) 1fr;gap:2px 10px;font-size:14px;padding:3px 0;border-bottom:1px dashed #c9a24a22}
+.js-hall .bd b{font-weight:400;opacity:.8;font-size:13px}
+.js-hall .pod{display:flex;flex-wrap:wrap;gap:2px 12px}
+.js-hall .pod span small{opacity:.65;font-size:11px;margin-left:3px}
+.js-hall .none{opacity:.55}
+.js-hall .main .pod{font-size:15px}
+.js-hall .note{font-size:13px;opacity:.8;text-align:center;margin:10px 0}
+.js-hall .acts{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}`;
+    document.head.appendChild(s);
+  }
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MEDAL = ['🥇', '🥈', '🥉'];
+
+  /* ---------- 榜單上方的季別列＋上季前三名徽章 ---------- */
+  function decorate(el, g, board) {
+    if (!el || !GAMES[g]) return;
+    css();
+    if (!el.querySelector('.js-sbar')) el.insertAdjacentHTML('afterbegin', `<div class="js-sbar"><span>${cur().label}・${leftText()}</span><button type="button" data-js-hall="${g}">🏆 歷屆前三</button></div>`);
+    const p = past()[0];
+    if (!p) return;
+    podium(g, board, p.key).then(list => {
+      if (!el.isConnected) return;
+      const rank = {}; list.forEach((x, i) => { if (!(x.n in rank)) rank[x.n] = i; });
+      el.querySelectorAll('.nm,.rk-nm').forEach(nm => {
+        if (nm.querySelector('.js-badge')) return;
+        const i = rank[nm.textContent.trim()];
+        if (i !== undefined) nm.insertAdjacentHTML('afterbegin', `<span class="js-badge" title="${p.label}${['冠軍', '亞軍', '季軍'][i]}">${MEDAL[i]}</span>`);
+      });
+    }).catch(() => { /* 連不上就不顯示徽章 */ });
+  }
+
+  /* ---------- 名人堂 ---------- */
+  function podHTML(g, B, list) {
+    if (!list) return '<span class="none">讀取失敗</span>';
+    return [0, 1, 2].map(i => list[i] ? `<span>${MEDAL[i]} ${esc(list[i].n)}<small>${B.f(list[i].s)}</small></span>` : `<span class="none">${MEDAL[i]} 從缺</span>`).join('');
+  }
+  async function gameHTML(g, k, opt = {}) {
+    const G = GAMES[g], bs = opt.all ? [mainOf(g)].concat(G.boards.filter(x => x !== mainOf(g))) : stageBoards(g);
+    const lists = await settle(bs.map(B => podium(g, B, k)));
+    let hidden = 0;
+    const rows = bs.map((B, i) => { if (opt.skipEmpty && i && lists[i] && !lists[i].length) { hidden++; return ''; } return `<div class="bd${i ? '' : ' main'}"><b>${esc(B.n)}${i || bs.length === 1 ? '' : '（主榜）'}</b><div class="pod">${podHTML(g, B, lists[i])}</div></div>`; }).join('');
+    return `<div class="game"><h3>${opt.icon ? `<img src="${opt.base || ''}${G.thumb}" alt="">` : ''}${esc(G.name)}</h3>${rows}${hidden > 0 ? `<p class="note" style="text-align:left;margin:4px 0">其餘 ${hidden} 個項目從缺</p>` : ''}</div>`;
+  }
+  /* 名人堂視窗放在 Shadow DOM 裡，避免和遊戲頁的 .game、.box 等樣式互相干擾 */
+  let hosts = [];
+  function overlay(html) {
+    css(); close();
+    const host = document.createElement('div'), sh = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    const st = document.createElement('style'); st.textContent = (document.getElementById('js-season-css') || {}).textContent || ''; sh.appendChild(st);
+    const o = document.createElement('div'); o.className = 'js-hall'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.innerHTML = `<div class="box" tabindex="-1"><button class="x" type="button" data-js-close aria-label="關閉">×</button>${html}</div>`;
+    o.addEventListener('click', e => { e.stopPropagation(); if (e.target === o || e.target.closest('[data-js-close]')) close(); });
+    sh.appendChild(o); document.body.appendChild(host); hosts.push(host); o.querySelector('.box').focus(); return o;
+  }
+  function close() { hosts.forEach(h => h.remove()); hosts = []; }
+  function firstNote() { const c = cur(); return `<p class="note">第一屆頒獎典禮將在 ${info(nextKey(c.key)).y} 年 ${(info(nextKey(c.key)).q - 1) * 3 + 1} 月 1 日舉行。<br>${c.label}結束時的前三名，會永久留在名人堂。</p>`; }
+  async function openHall(g, k) {
+    if (!GAMES[g]) return;
+    const ps = past(), sel = k || (ps[0] && ps[0].key);
+    const tabs = ps.length > 1 ? `<div class="seasons">${ps.map(p => `<button type="button" data-js-season="${p.key}" aria-pressed="${p.key === sel}">${p.label}</button>`).join('')}</div>` : '';
+    const o = overlay(`<h2>🏆 名人堂</h2><p class="sub">${esc(GAMES[g].name)}・歷屆前三名</p>${tabs}<div class="js-body">${sel ? '<p class="note">讀取中…</p>' : firstNote()}</div>
+      <div class="acts">${sel && root.JutorCeremony ? `<button class="act" type="button" data-js-replay="${g}" data-k="${sel}">重播頒獎典禮</button>` : ''}<button class="act pri" type="button" data-js-close>關閉</button></div>`);
+    o.addEventListener('click', e => {
+      const t = e.target.closest('[data-js-season]'); if (t) { e.stopPropagation(); openHall(g, t.dataset.jsSeason); }
+      const r = e.target.closest('[data-js-replay]'); if (r) { e.stopPropagation(); close(); root.JutorCeremony.play(g, r.dataset.k, true); }
+    });
+    if (!sel) return;
+    const html = await gameHTML(g, sel, { all: true }).catch(() => '<p class="note">目前連不上名人堂，請確認網路後再試。</p>');
+    const body = o.querySelector('.js-body'); if (body && o.isConnected) body.innerHTML = `<p class="sub" style="margin:0 0 4px">${info(sel).label}</p>` + html;
+  }
+  if (root.document) document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-js-hall]');
+    if (b) { e.preventDefault(); e.stopPropagation(); openHall(b.dataset.jsHall); }
+  }, true);
+
+  root.JutorSeason = { FIRST, DB, now, keyOf, info, cur, past, prevKey, nextKey, path, clean, inSeason, daysLeft, leftText, GAMES, ORDER, boardOf, mainOf, stageBoards, podium, decorate, openHall, gameHTML, firstNote, close, css, esc, MEDAL };
+  if (typeof module !== 'undefined') module.exports = root.JutorSeason;
+})(typeof window !== 'undefined' ? window : globalThis);

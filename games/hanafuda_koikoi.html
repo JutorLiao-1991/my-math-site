@@ -233,6 +233,8 @@ button.mini{min-height:28px;padding:2px 10px;font-size:13px}
 }
 </style>
 <script src="../page_views.js" defer></script>
+<script src="season.js"></script>
+<script src="ceremony.js" data-game="hanafuda" defer></script>
 </head>
 <body>
 <div id="app">
@@ -945,7 +947,7 @@ function showRank(){
  modal(`<h2>排行榜</h2><p class="pill">每個分類依最終文數排名，取前十名。手動輸入牌局編號的對局不列入。</p>
  <div class="opts">${DIFFN.map((n,i)=>o('d',i,n)).join('')}</div><div class="opts">${RK_ROUNDS.map(r=>o('r',r,r+' 局')).join('')}</div>
  <div id="rkView" class="rk" style="width:auto">${rkScroll(rkTitle(RKV.d,RKV.r),null)}<p class="pill">讀取中…</p></div><div class="btns"><button class="pri" data-act="menu">返回</button></div>`,'rank');
- const cat=rkCat(RKV.d,RKV.r);rkTop(cat).then(list=>{if(rkCat(RKV.d,RKV.r)===cat)rkShow($('rkView'),rkTitle(RKV.d,RKV.r),list)}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill">${rkErr(e)}</p>`});
+ const cat=rkCat(RKV.d,RKV.r);rkTop(cat).then(list=>{if(rkCat(RKV.d,RKV.r)===cat){rkShow($('rkView'),rkTitle(RKV.d,RKV.r),list);JutorSeason.decorate($('rkView'),'hanafuda',cat)}}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill">${rkErr(e)}</p>`});
 }
 function showFinal(){
  if(G.net)return netFinal();
@@ -1205,8 +1207,8 @@ const use=()=>{users++;clearTimeout(offT);goOnline(db)};
 const release=()=>{users=Math.max(0,users-1);clearTimeout(offT);if(!users)offT=setTimeout(()=>{if(!users)goOffline(db)},1500)};
 const once=async f=>{use();try{return await f()}finally{release()}};
 window.HFRank={
- top:cat=>once(async()=>{const snap=await get(query(ref(db,"hanafuda_rank/"+cat),orderByChild("s"),limitToLast(10)));const a=[];snap.forEach(c=>{a.push({id:c.key,...c.val()})});return a.sort((x,y)=>y.s-x.s||(x.t||0)-(y.t||0))}),
- submit:(cat,rec)=>once(async()=>{const r=await push(ref(db,"hanafuda_rank/"+cat),{...rec,t:serverTimestamp()});return r.key})
+ top:cat=>once(async()=>{const snap=await get(query(ref(db,JutorSeason.path("hanafuda_rank",cat)),orderByChild("s"),limitToLast(10)));const a=[];snap.forEach(c=>{const v=c.val();if(v&&JutorSeason.inSeason(v))a.push({id:c.key,...v})});return a.sort((x,y)=>y.s-x.s||(x.t||0)-(y.t||0))}),
+ submit:(cat,rec)=>once(async()=>{const r=await push(ref(db,JutorSeason.path("hanafuda_rank",cat)),{...rec,t:serverTimestamp()});return r.key})
 };
 dispatchEvent(new Event("hfrank-ready"));
 const subs={},R=rid=>ref(db,"hf_rooms/"+rid),PL=(rid,uid)=>ref(db,`hf_rooms/${rid}/players/${uid}`);

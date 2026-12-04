@@ -181,6 +181,8 @@ body.hint .hints,.showhint .hints{display:block}
 #b3d.on{background:var(--gold);color:#2a1a0c}
 </style>
 <script src="../page_views.js" defer></script>
+<script src="season.js"></script>
+<script src="ceremony.js" data-game="shogi" defer></script>
 <script src="voice.js"></script>
 </head>
 <body>
@@ -986,7 +988,7 @@ function showRank(){
  modal(`<h2>最少手數榜</h2><p class="pill">打贏電腦所用的手數越少越前面，手數相同比用時。只收「不讓子、你先手、沒悔棋、沒用提示」的勝局，每組取前十名。</p>
  <div class="opts">${o('W',9,'本將棋')}${o('W',5,'五五將棋')}</div><div class="opts">${DIFFN.map((n,i)=>o('d',i,n)).join('')}</div>
  <div id="rkView"><p class="pill rkm">讀取中…</p></div><div class="btns"><button class="pri" data-act="menu">返回</button></div>`,'menu');
- const W=RKV.W,d=RKV.d;rkTop(W,d).then(l=>{if(RKV.W===W&&RKV.d===d&&$('rkView'))$('rkView').innerHTML=rkRows(l)}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill rkm">${rkErr(e)}</p>`})}
+ const W=RKV.W,d=RKV.d;rkTop(W,d).then(l=>{if(RKV.W===W&&RKV.d===d&&$('rkView')){$('rkView').innerHTML=rkRows(l);JutorSeason.decorate($('rkView'),'shogi',rkKey(W,d))}}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill rkm">${rkErr(e)}</p>`})}
 function rkEnter(){const g=G,R=g&&g.rkRec;if(!R)return;
  const head=`<h2>登上榮譽榜</h2><p class="rkm"><b>${R.W===9?'本將棋':'五五將棋'}・${DIFFN[R.d]}</b><br>${R.m} 手・${R.sec} 秒</p>`;
  const s=rkScore(R.m,R.sec);
@@ -1112,8 +1114,8 @@ const db=getDatabase(app);
 /* 讀寫完就斷線，避免佔用同時連線數 */
 let users=0,offT=0;const once=async f=>{users++;clearTimeout(offT);goOnline(db);try{return await f()}finally{users--;clearTimeout(offT);if(!users)offT=setTimeout(()=>{if(!users)goOffline(db)},1500)}};
 window.SGRank={
- async top(k){return once(async()=>{const snap=await get(query(ref(db,"sg_rank/"+k),orderByChild("s"),limitToFirst(10)));const out=[];snap.forEach(c=>{const v=c.val();if(v&&typeof v.s==="number")out.push({id:c.key,n:String(v.n||"").slice(0,12),s:v.s,t:v.t||0})});return out.sort((a,b)=>a.s-b.s||a.t-b.t)})},
- async submit(k,rec){return once(async()=>{const r=await push(ref(db,"sg_rank/"+k),{n:rec.n,s:rec.s,t:serverTimestamp()});return r.key})}
+ async top(k){return once(async()=>{const snap=await get(query(ref(db,JutorSeason.path("sg_rank",k)),orderByChild("s"),limitToFirst(10)));const out=[];snap.forEach(c=>{const v=c.val();if(v&&typeof v.s==="number"&&JutorSeason.inSeason(v))out.push({id:c.key,n:String(v.n||"").slice(0,12),s:v.s,t:v.t||0})});return out.sort((a,b)=>a.s-b.s||a.t-b.t)})},
+ async submit(k,rec){return once(async()=>{const r=await push(ref(db,JutorSeason.path("sg_rank",k)),{n:rec.n,s:rec.s,t:serverTimestamp()});return r.key})}
 };
 dispatchEvent(new Event("sgrank-ready"));
 </script>
