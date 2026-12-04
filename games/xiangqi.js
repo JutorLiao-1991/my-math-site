@@ -64,9 +64,13 @@
   try{if(want3D()){get3D();load3D(!DIM)}}catch(e){}
   function music(){SND.music(musicOn)}
   function cancelJobs(){epoch++;for(const j of jobs){j.cancel()}jobs.clear();if(G){G.thinking=false;G.pending=null}}
+  /* 斷網保護：引擎原始碼在連線時先讀進記憶體，之後用 Blob 開背景執行緒，不必再下載；若背景執行緒仍開不起來，改在主執行緒算（限時），絕不退回「第一個合法步」。 */
+  let ENGINE_URL='xiangqi_engine.js';
+  try{fetch('xiangqi_engine.js',{cache:'force-cache'}).then(r=>r.ok?r.text():Promise.reject()).then(t=>{ENGINE_URL=URL.createObjectURL(new Blob([t],{type:'text/javascript'}))}).catch(()=>{})}catch(e){}
   function ask(pos,opt){return new Promise(resolve=>{let done=false,worker,timer;const finish=r=>{if(done)return;done=true;clearTimeout(timer);worker?.terminate();jobs.delete(job);resolve(r)};const job={cancel:()=>finish(null)};jobs.add(job);
-    try{worker=new Worker('xiangqi_engine.js');worker.onmessage=e=>finish(e.data.error?null:e.data);worker.onerror=()=>finish(null);worker.postMessage({id:epoch,pos:{b:Array.from(pos.b),side:pos.side,quiet:pos.quiet},opt});timer=setTimeout(()=>finish(null),(opt.time||4500)+1800)}
-    catch(e){jobs.delete(job);setTimeout(()=>{if(!done)finish(X.think(pos,{...opt,time:Math.min(opt.time||150,150)}))},20)}
+    const snap=X.clone(pos),local=()=>{if(done)return;worker?.terminate();worker=null;clearTimeout(timer);setTimeout(()=>{if(!done)try{finish(X.think(snap,{...opt,time:Math.min(opt.time||1200,opt.scan?300:1200)}))}catch(err){finish(null)}},20)};
+    try{worker=new Worker(ENGINE_URL);worker.onmessage=e=>e.data.error?local():finish(e.data);worker.onerror=e=>{e?.preventDefault?.();local()};worker.postMessage({id:epoch,pos:{b:Array.from(pos.b),side:pos.side,quiet:pos.quiet},opt});timer=setTimeout(local,(opt.time||4500)+1800)}
+    catch(e){local()}
   })}
   const paused=()=>$('modal').hidden===false||document.hidden;
   function hideModal(){$('modal').hidden=true;$('app').inert=false}
