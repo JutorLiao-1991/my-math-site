@@ -578,7 +578,7 @@ function showWin() {
   const best = LS.get('sdk_best', {}); const isBest = !best[G.lv] || total < best[G.lv]; if (isBest) { best[G.lv] = Math.round(total); LS.set('sdk_best', best); }
   $('fin').innerHTML = `<div class="mbox">${SEAL('鳩', '特', '數', '獨')}<div class="ftitle">解題完成</div>
     <div class="pillnote">${LV[G.lv].n}・${G.daily ? `今日挑戰 ${G.daily.slice(5).replace('-', '/')}` : `種子碼 ${G.code}`}${isBest ? '・<b style="color:var(--ver)">個人新紀錄！</b>' : ''}</div>
-    <div class="fstat"><div><b>${fmtTime(G.ms)}</b><span>解題時間</span></div><div><b>${G.hints}</b><span>提示（各 +${P.h} 秒）</span></div><div><b>${G.mistakes}</b><span>填錯（各 +${P.m} 秒）</span></div></div>
+    <div class="fstat"><div><b>${fmtTime(G.ms)}</b><span>解題時間</span></div><div><b>${G.hints}</b><span>提示<br>每次 +${P.h} 秒</span></div><div><b>${G.mistakes}</b><span>填錯<br>每次 +${P.m} 秒</span></div></div>
     <div class="pillnote">成績 <b style="font-size:20px">${fmtSec(total)}</b> 秒</div>
     <div id="rkBox">${G.ranked ? '<p class="pillnote">讀取榮譽榜中…</p>' : '<p class="pillnote">用種子碼開的題目不列入榮譽榜。</p>'}</div>
     <div class="mbtns"><button class="btn pri" data-act="new" data-v="${G.lv}">再來一題</button><button class="btn" data-act="copyseed">複製種子碼</button><button class="btn" data-act="hidefin">看盤面</button><button class="btn" data-act="menu">選單</button></div></div>`;
