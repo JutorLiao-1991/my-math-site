@@ -44,7 +44,7 @@
       boards: [0, 1, 2, 3].flatMap(l => [1, 2, 3, 4, 5].map(c => ({ r: 'gm_battle', b: l + '_' + c, n: ['幼年鳩特', '青年鳩特', '成年鳩特', '作弊鳩特'][l] + '・連' + NN[c - 1] + '條', f: s => s + ' 手' })))
         .concat([3, 5, 7].map(k => ({ r: 'gm_rank', b: String(k), n: k + ' 手殺限時賽', f: clock }))), ladder: ['3_1', '2_1', '1_1', '0_1'], vac: '在連一條打贏作弊鳩特' },
     minesweeper: { name: '鳩特踩地雷', url: 'minesweeper.html', thumb: 'thumbs/minesweeper.svg', theme: 'minesweeper', boards: [['b', '新兵'], ['i', '士官'], ['e', '特戰']].map(([b, n]) => ({ r: 'ms_rank', b, n, f: secs(2) })), ladder: ['e', 'i', 'b'], vac: '完成特戰級' },
-    sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L4.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), ladder: ['4', '3', '2', '1'], vac: '解開大師級' },
+    sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L5.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), ladder: ['5', '4', '3', '2', '1'], vac: '解開大師級' },
     hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), ladder: [3, 2, 1, 0].flatMap(d => [6, 12, 3].map(r => `d${d}_r${r}`)), vac: '在 6 局賽贏過大師鳩特' }
   };
   const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'minesweeper', 'sudoku'];

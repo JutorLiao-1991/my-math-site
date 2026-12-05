@@ -81,7 +81,7 @@ const lessonData = [
         thumb: "games/thumbs/sudoku.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "和紙朱印風的數獨，四種難度，可用種子碼和同學比同一題。"
+        desc: "和紙朱印風的數獨，五種難度，可用種子碼和同學比同一題。"
     },
     {
         title: "鳩特五子棋",

@@ -24,11 +24,18 @@ header h1 small{font:700 12px var(--zh);letter-spacing:.05em;margin-left:8px;col
 .btn.on{background:var(--indigo);border-color:#1b3561;color:#fff;box-shadow:0 2px 0 #1b3561}
 .btn[disabled]{opacity:.4;pointer-events:none}
 #hud{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 8px}
-.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid #b9a98a;background:#fffaf0aa;font-size:13px;color:var(--ink2);cursor:pointer}
+#hudL{display:flex;align-items:center;gap:6px;min-width:0}
+.pill.act{flex:none;border:1.5px solid var(--ink);color:var(--ink);font-weight:800;box-shadow:0 2px 0 var(--ink);padding:5px 11px 5px 9px}
+.pill.act i{font-style:normal;font-weight:900;letter-spacing:-.05em}
+.pill.act:active{transform:translateY(2px);box-shadow:none}
+.pill.act[disabled]{opacity:.35;pointer-events:none}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;white-space:nowrap;border-radius:999px;border:1px solid #b9a98a;background:#fffaf0aa;font-size:13px;color:var(--ink2);cursor:pointer}
 .pill b{font:800 14px var(--num);letter-spacing:.08em;color:var(--ink)}
 .pill.daily{border-color:var(--ver);color:var(--ver)}
+#seedPill{min-width:0;overflow:hidden}#seedPill b{overflow:hidden;text-overflow:ellipsis}
 .clock{display:flex;align-items:center;gap:6px;font:800 20px var(--num);letter-spacing:.04em}
 .icon{appearance:none;border:1.5px solid var(--ink);background:#fffaf0;border-radius:50%;width:38px;height:38px;font:900 13px var(--zh);color:var(--ink);cursor:pointer}
+@media (max-width:400px){#hud{gap:4px}#hudL{gap:4px}.pill{padding:5px 7px;font-size:11.5px;gap:3px}.pill b{font-size:12.5px;letter-spacing:.02em}.pill.act{padding:5px 7px 5px 6px}.clock{font-size:17px;gap:4px}.icon{width:34px;height:34px}}
 /* 版面：直向上下、橫放左右 */
 #play{display:flex;flex-direction:column;align-items:center;gap:10px}
 #boardWrap{position:relative;width:var(--bs);height:var(--bs);--bs:min(calc(100vw - 24px),700px,calc(100dvh - 330px));min-width:288px;min-height:288px}
@@ -55,6 +62,7 @@ header h1 small{font:700 12px var(--zh);letter-spacing:.05em;margin-left:8px;col
 .cell.tgt{box-shadow:inset 0 0 0 3px var(--ver);animation:pulse 1.2s ease-in-out infinite}
 .cell.xx::after{content:'✕';position:absolute;font:900 calc(var(--bs) * .05) var(--zh);color:#c23b2a99}
 .cell.pop{animation:pop .28s ease-out}
+.cell .ord{position:absolute;left:2px;top:1px;z-index:2;font:900 calc(var(--bs) * .022)/1 var(--num);font-style:normal;color:#fff;background:var(--ver);border-radius:6px;padding:1px 3px}
 .cell.flash{animation:flash .6s ease-out}
 @keyframes ring{from{transform:scale(1.6);opacity:0}}
 @keyframes pulse{50%{box-shadow:inset 0 0 0 5px #c23b2a55}}
@@ -66,7 +74,7 @@ header h1 small{font:700 12px var(--zh);letter-spacing:.05em;margin-left:8px;col
 .notes span.st{color:var(--ver);text-decoration:line-through;font-weight:900}
 #pauseCover{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--paper2);border-radius:6px;border:3px solid var(--ink);font:900 22px var(--serif);letter-spacing:.2em;z-index:3}
 /* 控制區 */
-#tools{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .tool{appearance:none;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font:700 12px var(--zh);color:var(--ink2);cursor:pointer;border-radius:10px}
 .tool i{font-style:normal;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--ink);background:#fffaf0;font:900 18px var(--zh);color:var(--ink)}
 .tool.on i{background:var(--indigo);color:#fff;border-color:#1b3561}
@@ -105,6 +113,9 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
 .lvbtn span{font-size:12px;color:var(--ink2)}
 .lvbtn em{float:right;font-style:normal;color:var(--ver);font:900 13px var(--serif)}
 .lvbtn.on{background:var(--indigo-soft);border-color:var(--indigo)}
+.grid2 .lvbtn:nth-child(5){grid-column:1/-1}
+.lvbtn small{display:block;margin-top:3px;font:700 11px var(--zh);color:var(--ver)}
+.lvbtn small i{font-style:normal;display:inline-block;white-space:nowrap;margin-right:8px}
 .lvbtn:active{transform:translateY(2px);box-shadow:none}
 .menuTop{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:6px}
 .menuTop svg{width:74px;height:74px}
@@ -123,8 +134,8 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
 .lessons .t b{display:block;font:900 15px var(--serif);letter-spacing:.08em}
 .lessons .t span{font-size:12px;color:var(--ink2)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:6px 0}
-.tabs4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0}.tabs4 .btn{padding:9px 4px}
-@media (max-width:480px){.tabs4{grid-template-columns:1fr 1fr}}
+.tabs5{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:6px 0}.tabs5 .btn{padding:9px 2px;font-size:13px;letter-spacing:0;white-space:normal;line-height:1.2}
+@media (max-width:480px){.tabs5 .btn{font-size:12px;padding:8px 1px}}
 .rk{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
 .rk li{display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:10px;border:1px solid #0003;font-size:14px}
 .rk li .n{width:26px;font:900 15px var(--num)}
@@ -168,7 +179,10 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
   <button class="btn" data-act="menu">選單</button>
  </header>
  <div id="hud">
-  <span class="pill" id="seedPill" data-act="copyseed" title="點一下複製種子碼，傳給朋友挑戰同一題">種子碼 <b id="seed">—</b></span>
+  <div id="hudL">
+   <span class="pill" id="seedPill" data-act="copyseed" title="點一下複製種子碼，傳給朋友挑戰同一題">種子碼 <b id="seed">—</b></span>
+   <button class="pill act" data-act="allnotes" id="allNotesBtn" title="幫每個空格寫好所有可能的數字"><i>⋯</i>全部筆記</button>
+  </div>
   <div class="clock"><span id="time" aria-live="off">0:00</span><button class="icon" data-act="pause" aria-label="暫停" id="pauseBtn">❚❚</button></div>
  </div>
  <main id="play">
@@ -183,7 +197,6 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
     <button class="tool" data-act="undo"><i>↶</i>復原</button>
     <button class="tool" data-act="erase"><i>⌫</i>擦除</button>
     <button class="tool" data-act="note" id="noteBtn"><i>✎</i>筆記</button>
-    <button class="tool" data-act="allnotes"><i>⋯</i>全部筆記</button>
     <button class="tool" data-act="hint" id="hintBtn"><i>？</i>提示<span class="badge" id="hintCount"></span></button>
    </div>
    <div id="pad"></div>
@@ -203,12 +216,16 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無法儲存 */ } } };
 const LV = {
-  1: { n: '幼年鳩特', d: '只靠摒除法就能解完，提示數字多' },
-  2: { n: '青年鳩特', d: '摒除法＋唯一餘數' },
-  3: { n: '成年鳩特', d: '要用區塊摒除、數對、三數組' },
-  4: { n: '大師鳩特', d: '要用 X 翼、劍魚、XY 翼' }
+  1: { n: '嬰兒鳩特', d: '只靠摒除法就能解完，提示數字多' },
+  2: { n: '幼年鳩特', d: '摒除法＋唯一餘數' },
+  3: { n: '青年鳩特', d: '要用區塊摒除、數對、三數組' },
+  4: { n: '成年鳩特', d: '要用 X 翼、劍魚、XY 翼' },
+  5: { n: '大師鳩特', d: '要用摩天樓、XYZ 翼、推理鏈，而且一題要用好幾次' }
 };
-const HINT_PEN = 30000, MISTAKE_PEN = 10000;
+const LVS = [1, 2, 3, 4, 5];
+/* 加秒懲罰依難度調整：越難的題目，看提示、亂猜的代價越高，避免直接試錯 */
+const PEN = { 1: { h: 30, m: 15 }, 2: { h: 45, m: 20 }, 3: { h: 60, m: 30 }, 4: { h: 90, m: 45 }, 5: { h: 120, m: 60 } };
+const penOf = lv => PEN[lv] || PEN[1];
 const OPT = Object.assign({ lv: 1, check: false, autoClear: true, sound: true }, LS.get('sdk_opt', {}));
 const saveOpt = () => LS.set('sdk_opt', OPT);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -261,7 +278,7 @@ const cells = [];
 })();
 
 function newState(o) {
-  return Object.assign({ mode: 'play', lv: 1, code: '', ranked: false, daily: null, given: [], sol: [], val: [], notes: new Array(81).fill(0), ms: 0, hints: 0, mistakes: 0,
+  return Object.assign({ mode: 'play', lv: 1, code: '', ranked: false, daily: null, given: [], sol: [], val: [], notes: new Array(81).fill(0), elim: new Array(81).fill(0), ms: 0, hints: 0, mistakes: 0,
     done: false, sel: -1, focus: 0, noteMode: false, hist: [], paused: false, wrongs: new Set(), lesson: null }, o);
 }
 function loadPuzzle(puzzle, sol, o) {
@@ -269,6 +286,7 @@ function loadPuzzle(puzzle, sol, o) {
   H = null; $('hintBox').hidden = true; $('lessonBar').hidden = G.mode !== 'lesson';
   document.body.classList.remove('note'); $('noteBtn').classList.remove('on');
   $('pauseCover').hidden = true; $('hintBtn').disabled = false; $('pauseBtn').textContent = '❚❚';
+  $('allNotesBtn').disabled = false;
   renderAll();
 }
 function startGame(code, o = {}) {
@@ -286,7 +304,7 @@ function renderAll() {
   $('lvName').textContent = G.mode === 'lesson' ? '新手教學' : LV[G.lv].n;
   $('seed').textContent = G.mode === 'lesson' ? '教學' : G.code;
   $('seedPill').classList.toggle('daily', !!G.daily);
-  $('seedPill').firstChild.textContent = G.daily ? `今日挑戰 ${G.daily.slice(5).replace('-', '/')}・` : '種子碼 ';
+  $('seedPill').firstChild.textContent = G.daily ? `今日 ${G.daily.slice(5).replace('-', '/')}・` : '種子碼 ';
   $('hintCount').textContent = G.hints ? `×${G.hints}` : '';
   renderCells(); renderPad(); renderTime();
 }
@@ -310,6 +328,7 @@ function renderCells() {
     if (V.tgt === i) cls.push('tgt');
     if (V.xs && V.xs.has(i)) cls.push('xx');
     c.className = cls.join(' ');
+    const ord = V.ord && V.ord[i] ? `<em class="ord">${V.ord[i].join('·')}</em>` : '';
     const strike = V.strike && V.strike[i];
     if (v) { c.textContent = v; c.setAttribute('aria-label', `${S.cellName(i)}：${v}${G.given[i] ? '（題目）' : ''}`); }
     else {
@@ -319,6 +338,7 @@ function renderCells() {
         for (let d = 1; d <= 9; d++) h += `<span class="${strike && strike & S.bit(d) ? 'st' : fd === d && G.notes[i] & S.bit(d) ? 'fd' : ''}">${m & S.bit(d) ? d : ''}</span>`;
         c.innerHTML = h + '</div>';
       } else c.textContent = '';
+      if (ord) c.insertAdjacentHTML('beforeend', ord);
       c.setAttribute('aria-label', `${S.cellName(i)}：空格`);
     }
   }
@@ -350,7 +370,7 @@ document.addEventListener('visibilitychange', () => { lastTick = performance.now
 function save() {
   if (!G || G.mode !== 'play') return;
   if (G.done) { LS.set('sdk_save', null); return; }
-  LS.set('sdk_save', { code: G.code, lv: G.lv, ranked: G.ranked, daily: G.daily, val: G.val, notes: G.notes, ms: Math.round(G.ms), hints: G.hints, mistakes: G.mistakes });
+  LS.set('sdk_save', { code: G.code, lv: G.lv, ranked: G.ranked, daily: G.daily, val: G.val, notes: G.notes, elim: G.elim, ms: Math.round(G.ms), hints: G.hints, mistakes: G.mistakes });
 }
 function resume() {
   const s = LS.get('sdk_save', null); if (!s) return false;
@@ -358,6 +378,7 @@ function resume() {
   loadPuzzle(p.puzzle, p.solution, { lv: p.lv, code: p.code, ranked: s.ranked && (!s.daily || s.daily === today()), daily: s.daily === today() ? s.daily : null });
   if (Array.isArray(s.val) && s.val.length === 81) G.val = s.val.map((v, i) => (G.given[i] ? p.puzzle[i] : v | 0));
   if (Array.isArray(s.notes) && s.notes.length === 81) G.notes = s.notes.map(n => n | 0);
+  if (Array.isArray(s.elim) && s.elim.length === 81) G.elim = s.elim.map((n, i) => (n | 0) & ~S.bit(p.solution[i]));
   G.ms = s.ms || 0; G.hints = s.hints || 0; G.mistakes = s.mistakes || 0;
   if (OPT.check) G.val.forEach((v, i) => { if (v && !G.given[i] && v !== G.sol[i]) G.wrongs.add(i); });
   closeModal(); renderAll(); return true;
@@ -385,7 +406,7 @@ function input(d) {
   else {
     G.val[i] = d; G.notes[i] = 0;
     if (OPT.autoClear) for (const p of S.PEERS[i]) G.notes[p] &= ~S.bit(d);
-    if (OPT.check && d !== G.sol[i]) { G.wrongs.add(i); G.mistakes++; sfx('bad'); toast(`這格不是 ${d}（+${MISTAKE_PEN / 1000} 秒）`); }
+    if (OPT.check && d !== G.sol[i]) { G.wrongs.add(i); G.mistakes++; sfx('bad'); toast(`這格不是 ${d}（+${penOf(G.lv).m} 秒）`); }
     else {
       G.wrongs.delete(i);
       if (S.conflicts(G.val).has(i)) sfx('bad'); else { sfx('put'); celebrateUnits(i); }
@@ -443,37 +464,57 @@ function hint() {
   /* 先檢查有沒有填錯的格子 */
   const wrong = []; for (let i = 0; i < 81; i++) if (G.val[i] && !G.given[i] && G.val[i] !== G.sol[i]) wrong.push(i);
   G.hints++; renderAll(); sfx('hint');
+  if (G.mode === 'play') toast(`使用提示（+${penOf(G.lv).h} 秒）`);
   if (wrong.length) {
     H = { kind: 'wrong', wrong, view: { hl: new Set(wrong), refs: new Set(), dim: false } };
     showHintBox(`<h3>先停一下</h3><p>有 <b>${wrong.length}</b> 格填的數字和答案不一樣（標成黃色）。錯的數字會讓後面的推理全部跟著錯。</p><div class="row"><button class="btn" data-act="hintclose">我自己改</button><button class="btn pri" data-act="hintfix">幫我擦掉</button></div>`);
     save(); return;
   }
-  const r = S.hint(G.val);
+  const base = hintBase(), r = S.hint(G.val, base);
   if (!r.step) { H = null; toast('目前找不到下一步，先檢查有沒有填錯'); return; }
-  const first = r.pre[0] || r.step;
-  H = { kind: 'step', r, stage: 1, view: { hl: new Set(first.cells), dim: true } };
+  const first = r.pre[0] || r.step, n = r.pre.length + 1;
+  H = { kind: 'step', r, k: 0, base, view: { hl: new Set(first.cells), dim: true } };
   const techs = [...new Set([...r.pre, r.step].map(s => s.name))];
-  showHintBox(`<h3>破題點</h3><p>這一步要用 ${techs.map(t => `<span class="tech">${t}</span>`).join('＋')}。先看亮起來的地方${r.pre.length ? `：${S.UNIT_NAME(first.unit)}` : `：${S.UNIT_NAME(r.step.unit)}`}。</p><div class="row"><button class="btn" data-act="hintclose">我自己想</button><button class="btn pri" data-act="hintmore">看說明</button></div>`);
+  const plan = n > 1 ? `共 ${n} 步：先刪 ${n - 1} 次候選數，再填一格。` : '';
+  showHintBox(`<h3>破題點</h3><p>這一步要用 ${techs.map(t => `<span class="tech">${t}</span>`).join('＋')}。${plan}先看亮起來的${first.chain ? '幾格' : `地方：${S.UNIT_NAME(first.unit)}`}。</p><div class="row"><button class="btn" data-act="hintclose">我自己想</button><button class="btn pri" data-act="hintmore">看說明</button></div>`);
   renderCells(); save();
 }
+/* 提示的起點：之前提示刪過的候選數＋學生自己寫的正確筆記（筆記裡有正確答案才採用） */
+function hintBase() {
+  const b = new Array(81).fill(0);
+  for (let i = 0; i < 81; i++) if (!G.val[i]) {
+    let m = S.ALL & ~(G.elim[i] || 0);
+    if (G.notes[i] && G.notes[i] & S.bit(G.sol[i])) m &= G.notes[i];
+    b[i] = m | S.bit(G.sol[i]);
+  }
+  return b;
+}
+/* 說明一步一步看：先一次刪一組候選數，最後填入答案 */
 function hintMore() {
   if (!H || H.kind !== 'step') return;
-  const { r } = H, st = r.step;
-  if (H.stage === 1) {
-    H.stage = 2;
-    const strike = {}, hl = new Set(st.cells), refs = new Set(st.refs);
-    if (r.pre.length) {
-      const cand = S.candidates(G.val);
-      r.pre.forEach(p => { p.cells.forEach(i => hl.add(i)); p.refs.forEach(i => refs.add(i)); p.elims.forEach(({ i, d }) => { strike[i] = (strike[i] || 0) | S.bit(d); }); });
-      /* 刪候選數的格子：把全部候選數秀出來，被刪的打紅線 */
-      const show = {}; for (const i in strike) show[i] = cand[i];
-      show[st.place.i] = cand[st.place.i];
-      H.view = { hl, refs, dim: true, tgt: st.place.i, strike, show };
-    } else H.view = { hl, refs, dim: true, tgt: st.place.i };
-    const lines = [...r.pre.map(p => `<li><span class="tech">${p.name}</span> ${esc(p.text)}</li>`), `<li><span class="tech">${st.name}</span> ${esc(st.text)}</li>`];
-    showHintBox(`<h3>說明</h3><ol>${lines.join('')}</ol><div class="row"><button class="btn" data-act="hintclose">我來填</button><button class="btn pri" data-act="hintfill">填入答案</button></div>`);
-    G.sel = st.place.i; renderCells(); renderPad();
+  const { r } = H, n = r.pre.length + 1, k = H.k, head = n > 1 ? `說明（第 ${k + 1}／${n} 步）` : '說明';
+  const cand = S.candidates(G.val).map((m, i) => m & (H.base[i] || S.ALL));
+  if (k < r.pre.length) {
+    const p = r.pre[k], strike = {}, show = {};
+    p.elims.forEach(({ i, d }) => { strike[i] = (strike[i] || 0) | S.bit(d); });
+    for (const i in strike) show[i] = cand[i];
+    let ord = null;
+    if (p.chain) { ord = {}; p.chain.forEach(({ i }, m) => { (ord[i] = ord[i] || []).push(m + 1); show[i] = cand[i]; }); }
+    H.view = { hl: new Set([...p.cells, ...p.elims.map(x => x.i)]), refs: new Set(p.refs), dim: true, strike, show, ord };
+    showHintBox(`<h3>${head}</h3><p><span class="tech">${p.name}</span> ${esc(p.text)}</p><div class="row"><button class="btn" data-act="hintclose">先關掉</button><button class="btn pri" data-act="hintnext">刪掉紅線，下一步</button></div>`);
+  } else {
+    const st = r.step, show = { [st.place.i]: cand[st.place.i] };
+    H.view = { hl: new Set(st.cells), refs: new Set(st.refs), dim: true, tgt: st.place.i, show };
+    showHintBox(`<h3>${head}</h3><p><span class="tech">${st.name}</span> ${esc(st.text)}</p><div class="row"><button class="btn" data-act="hintclose">我來填</button><button class="btn pri" data-act="hintfill">填入答案</button></div>`);
+    G.sel = st.place.i;
   }
+  renderCells(); renderPad();
+}
+function hintNext() {
+  if (!H || H.kind !== 'step' || H.k >= H.r.pre.length) return;
+  /* 刪掉的候選數記下來（同時從筆記擦掉），下次提示從這裡接著推 */
+  H.r.pre[H.k].elims.forEach(({ i, d }) => { G.elim[i] |= S.bit(d); G.notes[i] &= ~S.bit(d); H.base[i] &= ~S.bit(d); });
+  H.k++; sfx('note'); hintMore(); save();
 }
 function hintFill() {
   if (!H || H.kind !== 'step') return;
@@ -498,7 +539,7 @@ function modal(html) { $('mbox').innerHTML = html; $('modal').hidden = false; la
 function closeModal() { $('modal').hidden = true; lastTick = performance.now(); }
 const SEAL = (a, b, c, d, cls = 'seal') => `<svg class="${cls}" viewBox="0 0 140 140" aria-hidden="true"><defs><filter id="rough${cls}" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="3.4"/></filter></defs><g filter="url(#rough${cls})" fill="#c23b2a"><path fill-rule="evenodd" d="M6 12a6 6 0 0 1 6-6h116a6 6 0 0 1 6 6v116a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6zM15 15v110h110V15z"/><g font-family="'Noto Serif TC','Songti TC','PMingLiU',serif" font-weight="900" font-size="46" text-anchor="middle"><text x="96" y="64">${a}</text><text x="96" y="114">${b}</text><text x="44" y="64">${c}</text><text x="44" y="114">${d}</text></g></g></svg>`;
 function lvButtons(act) {
-  return `<div class="grid2">${[1, 2, 3, 4].map(l => `<button class="lvbtn${OPT.lv === l ? ' on' : ''}" data-act="${act}" data-v="${l}"><em>${'★'.repeat(l)}</em><b>${LV[l].n}</b><span>${LV[l].d}</span></button>`).join('')}</div>`;
+  return `<div class="grid2">${LVS.map(l => `<button class="lvbtn${OPT.lv === l ? ' on' : ''}" data-act="${act}" data-v="${l}"><em>${'★'.repeat(l)}</em><b>${LV[l].n}</b><span>${LV[l].d}</span><small><i>提示 +${penOf(l).h} 秒</i><i>填錯 +${penOf(l).m} 秒</i></small></button>`).join('')}</div>`;
 }
 function showMenu() {
   const s = LS.get('sdk_save', null), done = LS.get('sdk_daily_done', {});
@@ -508,7 +549,7 @@ function showMenu() {
     ${resumeBtn ? `<div class="mbtns" style="margin-top:0">${resumeBtn}</div>` : ''}
     <h4>開新的一局</h4>${lvButtons('new')}
     <h4>今日挑戰 ${today().slice(5).replace('-', '/')}<small style="font-weight:600;letter-spacing:0">　全站同一題，比誰快</small></h4>
-    <div class="tabs4">${[1, 2, 3, 4].map(l => `<button class="btn${done[today() + '-' + l] ? ' on' : ''}" data-act="daily" data-v="${l}">${done[today() + '-' + l] ? '✓ ' : ''}${LV[l].n}</button>`).join('')}</div>
+    <div class="tabs5">${LVS.map(l => `<button class="btn${done[today() + '-' + l] ? ' on' : ''}" data-act="daily" data-v="${l}">${done[today() + '-' + l] ? '✓ ' : ''}${LV[l].n}</button>`).join('')}</div>
     <div class="mbtns"><button class="btn" data-act="seedmenu">輸入種子碼</button><button class="btn ver" data-act="lessons">新手教學</button><button class="btn" data-act="rank">榮譽榜</button><button class="btn" data-act="settings">設定</button>${G && !G.done && G.code ? '<button class="btn" data-act="close">回到這一局</button>' : ''}</div>`);
   const s2 = document.querySelector('.seal-s'); if (s2) { s2.style.width = '74px'; s2.style.height = '74px'; }
 }
@@ -522,7 +563,7 @@ function showSeed() {
 function showSettings() {
   const sw = (k, t, s) => `<label class="opt"><span>${t}<small>${s}</small></span><input type="checkbox" class="sw" data-opt="${k}" ${OPT[k] ? 'checked' : ''}></label>`;
   modal(`<h2>設定</h2>
-    ${sw('check', '填錯立即提醒', `填的數字和答案不同時馬上標紅。每錯一次加 ${MISTAKE_PEN / 1000} 秒。`)}
+    ${sw('check', '填錯立即提醒', `填的數字和答案不同時馬上標紅。每錯一次加秒（${LVS.map(l => `${LV[l].n.slice(0, 2)} ${penOf(l).m}`).join('、')} 秒）。`)}
     ${sw('autoClear', '自動清除筆記', '填入數字時，同列、同行、同宮的同一個筆記自動擦掉。')}
     ${sw('sound', '音效', '填數字、完成一列和解開時的聲音。')}
     <p class="note">操作小技巧：沒有選格子時按數字，會把盤面上同一個數字全部亮起來。電腦可用方向鍵移動、數字鍵填入、N 切換筆記、Z 復原。</p>
@@ -531,12 +572,12 @@ function showSettings() {
 
 /* ===== 完成畫面＋榮譽榜 ===== */
 function showWin() {
-  const pen = G.hints * HINT_PEN + G.mistakes * MISTAKE_PEN, total = G.ms + pen;
+  const P = penOf(G.lv), pen = (G.hints * P.h + G.mistakes * P.m) * 1000, total = G.ms + pen;
   if (G.daily) { const d = LS.get('sdk_daily_done', {}); d[`${G.daily}-${G.lv}`] = 1; LS.set('sdk_daily_done', d); }
   const best = LS.get('sdk_best', {}); const isBest = !best[G.lv] || total < best[G.lv]; if (isBest) { best[G.lv] = Math.round(total); LS.set('sdk_best', best); }
   $('fin').innerHTML = `<div class="mbox">${SEAL('鳩', '特', '數', '獨')}<div class="ftitle">解題完成</div>
     <div class="pillnote">${LV[G.lv].n}・${G.daily ? `今日挑戰 ${G.daily.slice(5).replace('-', '/')}` : `種子碼 ${G.code}`}${isBest ? '・<b style="color:var(--ver)">個人新紀錄！</b>' : ''}</div>
-    <div class="fstat"><div><b>${fmtTime(G.ms)}</b><span>解題時間</span></div><div><b>${G.hints}</b><span>提示（+${HINT_PEN / 1000} 秒）</span></div><div><b>${G.mistakes}</b><span>填錯（+${MISTAKE_PEN / 1000} 秒）</span></div></div>
+    <div class="fstat"><div><b>${fmtTime(G.ms)}</b><span>解題時間</span></div><div><b>${G.hints}</b><span>提示（各 +${P.h} 秒）</span></div><div><b>${G.mistakes}</b><span>填錯（各 +${P.m} 秒）</span></div></div>
     <div class="pillnote">成績 <b style="font-size:20px">${fmtSec(total)}</b> 秒</div>
     <div id="rkBox">${G.ranked ? '<p class="pillnote">讀取榮譽榜中…</p>' : '<p class="pillnote">用種子碼開的題目不列入榮譽榜。</p>'}</div>
     <div class="mbtns"><button class="btn pri" data-act="new" data-v="${G.lv}">再來一題</button><button class="btn" data-act="copyseed">複製種子碼</button><button class="btn" data-act="hidefin">看盤面</button><button class="btn" data-act="menu">選單</button></div></div>`;
@@ -585,9 +626,9 @@ let RKV = { lv: 1, daily: false };
 function showRank() {
   RKV.lv = OPT.lv;
   const draw = () => {
-    modal(`<h2>榮譽榜</h2><p class="note">成績＝解題時間＋提示加秒＋填錯加秒。每個難度取前十名，所有人共用同一份榜單；今日挑戰每天換一題。</p>
+    modal(`<h2>榮譽榜</h2><p class="note">成績＝解題時間＋提示加秒＋填錯加秒（加幾秒依難度而定，越難加越多）。每個難度取前十名，所有人共用同一份榜單；今日挑戰每天換一題。</p>
       <div class="tabs"><button class="btn${!RKV.daily ? ' on' : ''}" data-act="rkmode" data-v="0">本季最快</button><button class="btn${RKV.daily ? ' on' : ''}" data-act="rkmode" data-v="1">今日挑戰</button></div>
-      <div class="tabs4">${[1, 2, 3, 4].map(l => `<button class="btn${RKV.lv === l ? ' on' : ''}" data-act="rklv" data-v="${l}">${LV[l].n}</button>`).join('')}</div>
+      <div class="tabs5">${LVS.map(l => `<button class="btn${RKV.lv === l ? ' on' : ''}" data-act="rklv" data-v="${l}">${LV[l].n}</button>`).join('')}</div>
       <div id="rkView"><p class="pillnote">讀取中…</p></div><div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
     const lv = RKV.lv, day = RKV.daily ? today() : null;
     rkTop(lv, day).then(list => { if (RKV.lv === lv && $('rkView')) { $('rkView').innerHTML = rkList(list); if (!day) JutorSeason.decorate($('rkView'), 'sudoku', String(lv)); } }).catch(e => { if ($('rkView')) $('rkView').innerHTML = `<p class="pillnote">${rkErr(e)}</p>`; });
@@ -611,7 +652,7 @@ const LESSONS = [
   { key: 'nakedSingle', t: '唯一餘數', s: '一格只剩一個數字能填' },
   { key: 'pointing', t: '筆記與區塊摒除', s: '用候選數刪去不可能的位置' },
   { key: 'nakedPair', t: '數對', s: '兩格兩數，互相鎖住' },
-  { key: 'practice', t: '實戰演練', s: '自己解一題幼年鳩特' }
+  { key: 'practice', t: '實戰演練', s: '自己解一題嬰兒鳩特' }
 ];
 function showLessons() {
   const done = LS.get('sdk_lessons', {});
@@ -626,7 +667,7 @@ function startLesson(k) {
   loadPuzzle(grid, sol, { mode: 'lesson', lv: 1, code: '' });
   G.lesson = { k, key: meta.key, data: L, step: 0, steps: lessonSteps(meta.key, L, grid), view: null };
   if (meta.key === 'pointing' || meta.key === 'nakedPair') G.notes = S.candidates(grid);
-  $('lessonBar').hidden = false; $('hintBtn').disabled = meta.key !== 'practice';
+  $('lessonBar').hidden = false; $('hintBtn').disabled = meta.key !== 'practice'; $('allNotesBtn').disabled = meta.key !== 'practice';
   showLessonStep();
 }
 function lessonSteps(key, L, g) {
@@ -665,7 +706,7 @@ function lessonSteps(key, L, g) {
         { text: `刪掉之後，局面就清楚了。${L.text}點它並填入！`, view: { hl: new Set(S.UNITS[L.unit]), dim: true, tgt: T.i }, expect: T, before: () => { E.elims.forEach(({ i, d: x }) => { G.notes[i] &= ~S.bit(x); }); } }
       ];
     }
-    default: return [{ text: '最後來實戰！這是一題幼年鳩特，只要用前面學的摒除法就能解完。卡住的時候可以按「提示」，它會先告訴你破題點。', view: {}, free: true }];
+    default: return [{ text: '最後來實戰！這是一題嬰兒鳩特，只要用前面學的摒除法就能解完。卡住的時候可以按「提示」，它會先告訴你破題點。', view: {}, free: true }];
   }
 }
 function showLessonStep() {
@@ -692,7 +733,7 @@ function lessonDone() {
   const Ls = G.lesson, done = LS.get('sdk_lessons', {}); done[Ls.key] = 1; LS.set('sdk_lessons', done);
   G.done = true; sfx('win');
   const next = Ls.k + 1 < LESSONS.length;
-  $('lessonBar').innerHTML = `<h3>第 ${Ls.k + 1} 課・完成！</h3><p>${['你學會規則了：每列、每行、每宮的數字都不能重複。', '這就是宮摒除：盯住一個宮、一個數字，把被擋住的格子刪掉。', '行列摒除和宮摒除的想法一樣，只是換成看一列或一行。', '唯一餘數：從一格出發，看它周圍已經出現的數字。', '區塊摒除讓候選數變少，答案就浮出來了。', '數對：兩格只能放兩個數字時，同一個單位的其他格子就不能放這兩個數字。', '恭喜你完成新手教學！可以挑戰幼年鳩特或青年鳩特了。'][Ls.k]}</p><div class="row"><span class="dots"></span><button class="btn" data-act="lessons">課程列表</button>${next ? `<button class="btn pri" data-act="lesson" data-v="${Ls.k + 1}">下一課</button>` : '<button class="btn pri" data-act="new" data-v="1">開始幼年鳩特</button>'}</div>`;
+  $('lessonBar').innerHTML = `<h3>第 ${Ls.k + 1} 課・完成！</h3><p>${['你學會規則了：每列、每行、每宮的數字都不能重複。', '這就是宮摒除：盯住一個宮、一個數字，把被擋住的格子刪掉。', '行列摒除和宮摒除的想法一樣，只是換成看一列或一行。', '唯一餘數：從一格出發，看它周圍已經出現的數字。', '區塊摒除讓候選數變少，答案就浮出來了。', '數對：兩格只能放兩個數字時，同一個單位的其他格子就不能放這兩個數字。', '恭喜你完成新手教學！可以挑戰嬰兒鳩特或幼年鳩特了。'][Ls.k]}</p><div class="row"><span class="dots"></span><button class="btn" data-act="lessons">課程列表</button>${next ? `<button class="btn pri" data-act="lesson" data-v="${Ls.k + 1}">下一課</button>` : '<button class="btn pri" data-act="new" data-v="1">開始嬰兒鳩特</button>'}</div>`;
   Ls.view = null; G.sel = -1; renderCells();
 }
 
@@ -736,6 +777,7 @@ document.addEventListener('click', e => {
   else if (act === 'hintclose') closeHint();
   else if (act === 'hintmore') hintMore();
   else if (act === 'hintfill') hintFill();
+  else if (act === 'hintnext') hintNext();
   else if (act === 'hintfix') hintFix();
 });
 $('modal').addEventListener('click', e => { if (e.target === $('modal') && G && (G.code || G.mode === 'lesson')) closeModal(); });

@@ -30,7 +30,7 @@
   const B32 = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 去掉容易混淆的 0 O 1 I
   function encodeSeed(lv, n) { let s = ''; n = n >>> 0; for (let k = 0; k < 6; k++) { s = B32[n & 31] + s; n = Math.floor(n / 32); } return `${lv}-${s}`; }
   function decodeSeed(code) {
-    const m = String(code || '').toUpperCase().replace(/[\s_]/g, '').match(/^([1-4])-?([2-9A-HJ-NP-Z]{6})$/);
+    const m = String(code || '').toUpperCase().replace(/[\s_]/g, '').match(/^([1-5])-?([2-9A-HJ-NP-Z]{6})$/);
     if (!m) return null;
     let n = 0; for (const ch of m[2]) n = n * 32 + B32.indexOf(ch);
     return { lv: Number(m[1]), n: n >>> 0 };
@@ -131,7 +131,7 @@
     for (let i = 0; i < 81; i++) if (!g[i]) { let m = ALL; for (const p of PEERS[i]) if (g[p]) m &= ~bit(g[p]); cand[i] = m; }
     return cand;
   }
-  /* 技巧等級：1 宮摒除；2 行列摒除、唯一餘數；3 區塊摒除、數對、三數組；4 X 翼、劍魚、XY 翼 */
+  /* 技巧等級：1 宮摒除；2 行列摒除、唯一餘數；3 區塊摒除、數對、三數組；4 X 翼、劍魚、XY 翼、水母；5 摩天樓、風箏、XYZ 翼、唯一矩形、W 翼、各種推理鏈 */
   const TECH = {
     hiddenBox: { name: '宮摒除', level: 1 },
     hiddenLine: { name: '行列摒除', level: 2 },
@@ -143,7 +143,19 @@
     nakedTriple: { name: '三數組', level: 3 },
     xWing: { name: 'X 翼', level: 4 },
     swordfish: { name: '劍魚', level: 4 },
-    xyWing: { name: 'XY 翼', level: 4 }
+    xyWing: { name: 'XY 翼', level: 4 },
+    hiddenTriple: { name: '隱性三數組', level: 3 },
+    nakedQuad: { name: '四數組', level: 4 },
+    jellyfish: { name: '水母', level: 4 },
+    skyscraper: { name: '摩天樓', level: 5 },
+    kite: { name: '雙線風箏', level: 5 },
+    turbot: { name: '多寶魚', level: 5 },
+    xyzWing: { name: 'XYZ 翼', level: 5 },
+    uniqueRect: { name: '唯一矩形', level: 5 },
+    wWing: { name: 'W 翼', level: 5 },
+    xChain: { name: 'X 鏈', level: 5 },
+    xyChain: { name: 'XY 鏈', level: 5 },
+    aic: { name: '推理鏈', level: 5 }
   };
 
   function findHiddenSingle(g, cand, units) {
@@ -217,7 +229,7 @@
         if (popcount(m) !== k) continue;
         const ds = digitsOf(m);
         const elims = elimResult(cand, empty.filter(i => !set.includes(i)).flatMap(i => ds.map(d => ({ i, d }))));
-        if (elims.length) return { tech: k === 2 ? 'nakedPair' : 'nakedTriple', elims, unit: u, refs: set, cells: UNITS[u],
+        if (elims.length) return { tech: k === 2 ? 'nakedPair' : k === 3 ? 'nakedTriple' : 'nakedQuad', elims, unit: u, refs: set, cells: UNITS[u],
           text: `看${UNIT_NAME(u)}：有 ${k} 個格子的候選數合起來只有 ${ds.join('、')} 這 ${k} 個數字。這 ${k} 個數字一定會用掉這 ${k} 格，所以${UNIT_NAME(u)}的其他格子都不能再放 ${ds.join('、')}。` };
       }
     }
@@ -261,7 +273,7 @@
         const refs = set.flatMap(x => x.pos.map(p => (byRow ? x.l * 9 + p : p * 9 + x.l)));
         const L = byRow ? '列' : '行', C = byRow ? '行' : '列';
         const lsN = ls.map(x => x + 1).join('、'), csN = cover.sort((a, b) => a - b).map(x => x + 1).join('、');
-        return { tech: size === 2 ? 'xWing' : 'swordfish', elims, unit: byRow ? ls[0] : 9 + ls[0], refs, cells: refs,
+        return { tech: size === 2 ? 'xWing' : size === 3 ? 'swordfish' : 'jellyfish', elims, unit: byRow ? ls[0] : 9 + ls[0], refs, cells: refs,
           text: `看數字 ${d}：在第 ${lsN} ${L}，${d} 都只能放在第 ${csN} ${C}。這 ${size} ${L}各需要一個 ${d}，剛好會占滿第 ${csN} ${C}，所以這幾${C}的其他格子都不能再放 ${d}。` };
       }
     }
@@ -286,12 +298,161 @@
     }
     return null;
   }
+  /* 隱性三數組：三個數字在某個單位裡只能放在同樣的三格 */
+  function findHiddenTriple(g, cand) {
+    for (let u = 0; u < 27; u++) {
+      const where = {};
+      for (let d = 1; d <= 9; d++) { if (UNITS[u].some(i => g[i] === d)) continue; const w = UNITS[u].filter(i => !g[i] && cand[i] & bit(d)); if (w.length >= 2 && w.length <= 3) where[d] = w; }
+      const ds = Object.keys(where).map(Number);
+      for (const tri of combos(ds, 3)) {
+        const cells = [...new Set(tri.flatMap(d => where[d]))];
+        if (cells.length !== 3) continue;
+        const keep = tri.reduce((a, d) => a | bit(d), 0);
+        const elims = elimResult(cand, cells.flatMap(i => digitsOf(cand[i] & ~keep).map(d => ({ i, d }))));
+        if (elims.length) return { tech: 'hiddenTriple', elims, unit: u, refs: cells, cells: UNITS[u],
+          text: `看${UNIT_NAME(u)}：數字 ${tri.join('、')} 都只能放在同樣的三格裡。這三格一定被 ${tri.join('、')} 占走，所以這三格的其他候選數都可以刪掉。` };
+      }
+    }
+    return null;
+  }
+  /* XYZ 翼：中心格有 x、y、z 三個候選數，兩個翼各是 xz、yz */
+  function findXYZWing(g, cand) {
+    for (let p = 0; p < 81; p++) {
+      if (g[p] || popcount(cand[p]) !== 3) continue;
+      const wings = PEERS[p].filter(q => !g[q] && popcount(cand[q]) === 2 && (cand[q] & ~cand[p]) === 0);
+      for (const a of wings) for (const b of wings) {
+        if (a >= b || cand[a] === cand[b] || (cand[a] | cand[b]) !== cand[p]) continue;
+        const zm = cand[a] & cand[b]; if (popcount(zm) !== 1) continue;
+        const z = digitsOf(zm)[0];
+        const elims = elimResult(cand, PEERS[p].filter(i => i !== a && i !== b && !g[i] && PEERS[a].includes(i) && PEERS[b].includes(i)).map(i => ({ i, d: z })));
+        if (elims.length) {
+          const [x, y, w] = digitsOf(cand[p]);
+          return { tech: 'xyzWing', elims, unit: 18 + boxOf(p), refs: [p, a, b], cells: [p, a, b],
+            text: `看三格：${cellName(p)}只能是 ${x}、${y}、${w}，${cellName(a)}只能是 ${digitsOf(cand[a]).join(' 或 ')}，${cellName(b)}只能是 ${digitsOf(cand[b]).join(' 或 ')}。不管中心格填哪一個，這三格裡總有一格是 ${z}，所以同時看得到這三格的格子都不能放 ${z}。` };
+        }
+      }
+    }
+    return null;
+  }
+  /* 唯一矩形（第一型）：跨兩個宮的長方形，三個角都只剩 a、b，第四個角就不能是 a、b（否則答案不唯一） */
+  function findUniqueRect(g, cand) {
+    for (let r1 = 0; r1 < 9; r1++) for (let r2 = r1 + 1; r2 < 9; r2++) for (let c1 = 0; c1 < 9; c1++) for (let c2 = c1 + 1; c2 < 9; c2++) {
+      const sameBand = ((r1 / 3) | 0) === ((r2 / 3) | 0), sameStack = ((c1 / 3) | 0) === ((c2 / 3) | 0);
+      if (sameBand === sameStack) continue;
+      const cs = [r1 * 9 + c1, r1 * 9 + c2, r2 * 9 + c1, r2 * 9 + c2];
+      if (cs.some(i => g[i])) continue;
+      const bi = cs.filter(i => popcount(cand[i]) === 2);
+      if (bi.length !== 3 || cand[bi[0]] !== cand[bi[1]] || cand[bi[0]] !== cand[bi[2]]) continue;
+      const f = cs.find(i => !bi.includes(i)), m = cand[bi[0]];
+      if ((cand[f] & m) !== m) continue;
+      const [a, b] = digitsOf(m);
+      const elims = [{ i: f, d: a }, { i: f, d: b }];
+      return { tech: 'uniqueRect', elims, unit: 18 + boxOf(f), refs: bi, cells: cs,
+        text: `看這四格組成的長方形（跨兩個宮）：其中三格都只剩 ${a}、${b}。如果${cellName(f)}也填 ${a} 或 ${b}，這四格的 ${a}、${b} 可以互換，答案就不只一個。數獨題目只有唯一解，所以${cellName(f)}不能放 ${a}、${b}。` };
+    }
+    return null;
+  }
+  /* 推理鏈：強連結（兩者至少一個成立）與弱連結（兩者不能同時成立）交替串起來。
+   * 鏈的兩端「至少一個成立」，所以同時和兩端衝突的候選數可以刪掉。摩天樓、雙線風箏、W 翼、X 鏈、XY 鏈都是它的特例。 */
+  const SEE = Array.from({ length: 81 }, (_, i) => { const a = new Uint8Array(81); PEERS[i].forEach(p => { a[p] = 1; }); return a; });
+  function chainLinks(g, cand) {
+    const strong = new Map();
+    for (let i = 0; i < 81; i++) if (!g[i]) for (const d of digitsOf(cand[i])) {
+      const out = [], seenTo = new Set();
+      if (popcount(cand[i]) === 2) { const e = digitsOf(cand[i] & ~bit(d))[0]; out.push({ to: i * 10 + e, kind: 'cell' }); }
+      for (const u of [rowOf(i), 9 + colOf(i), 18 + boxOf(i)]) {
+        if (UNITS[u].some(k => g[k] === d)) continue;
+        const sp = UNITS[u].filter(k => !g[k] && cand[k] & bit(d));
+        if (sp.length === 2) { const j = sp[0] === i ? sp[1] : sp[0]; if (!seenTo.has(j)) { seenTo.add(j); out.push({ to: j * 10 + d, kind: 'unit', u }); } }
+      }
+      strong.set(i * 10 + d, out);
+    }
+    return strong;
+  }
+  function chainTargets(g, cand, s, e) {
+    const si = (s / 10) | 0, sd = s % 10, ei = (e / 10) | 0, ed = e % 10, out = [];
+    if (si === ei) { for (const d of digitsOf(cand[si])) if (d !== sd && d !== ed) out.push({ i: si, d }); }
+    else if (sd === ed) { for (let i = 0; i < 81; i++) if (i !== si && i !== ei && !g[i] && cand[i] & bit(sd) && SEE[i][si] && SEE[i][ei]) out.push({ i, d: sd }); }
+    else if (SEE[si][ei]) { if (cand[si] & bit(ed)) out.push({ i: si, d: ed }); if (cand[ei] & bit(sd)) out.push({ i: ei, d: sd }); }
+    return out;
+  }
+  function findChain(g, cand, maxNodes) {
+    const strong = chainLinks(g, cand);
+    let best = null;
+    for (const s of strong.keys()) {
+      /* 狀態：[節點, 是否成立]；從「起點不成立」出發 */
+      const prev = new Map([[s, null]]), depth = new Map([[s, 1]]), truth = new Map([[s, false]]);
+      let q = [s];
+      while (q.length) {
+        const nq = [];
+        for (const a of q) {
+          const da = depth.get(a); if (da >= (best ? Math.min(maxNodes, best.n - 1) : maxNodes)) continue;
+          if (!truth.get(a)) {
+            for (const L of strong.get(a)) {
+              if (prev.has(L.to)) continue;
+              prev.set(L.to, { from: a, L }); depth.set(L.to, da + 1); truth.set(L.to, true); nq.push(L.to);
+              if (da + 1 >= 4) {
+                const elims = chainTargets(g, cand, s, L.to);
+                if (elims.length && (!best || da + 1 < best.n || (da + 1 === best.n && elims.length > best.elims.length))) {
+                  const path = []; for (let x = L.to; x !== null; x = prev.get(x) ? prev.get(x).from : null) path.unshift({ node: x, L: prev.get(x) && prev.get(x).L });
+                  best = { n: da + 1, elims, path };
+                }
+              }
+            }
+          } else {
+            const ai = (a / 10) | 0, ad = a % 10;
+            const weak = digitsOf(cand[ai]).filter(d => d !== ad).map(d => ({ to: ai * 10 + d, kind: 'cell' }));
+            for (const p of PEERS[ai]) if (!g[p] && cand[p] & bit(ad)) weak.push({ to: p * 10 + ad, kind: 'peer' });
+            for (const L of weak) {
+              if (prev.has(L.to) || !strong.has(L.to)) continue;
+              prev.set(L.to, { from: a, L }); depth.set(L.to, da + 1); truth.set(L.to, false); nq.push(L.to);
+            }
+          }
+        }
+        q = nq;
+      }
+    }
+    if (!best) return null;
+    return describeChain(cand, best);
+  }
+  function describeChain(cand, best) {
+    const P = best.path, nodes = P.map(x => ({ i: (x.node / 10) | 0, d: x.node % 10 }));
+    const S0 = nodes[0], E = nodes[nodes.length - 1];
+    const strongL = P.filter((x, k) => k && k % 2 === 1).map(x => x.L);
+    const sameDigit = nodes.every(x => x.d === S0.d);
+    let tech = 'aic';
+    if (sameDigit && nodes.length === 4) {
+      const [u1, u2] = strongL.map(L => L.u);
+      if (u1 < 18 && u2 < 18 && (u1 < 9) === (u2 < 9)) tech = 'skyscraper';
+      else if (u1 < 18 && u2 < 18 && boxOf(nodes[1].i) === boxOf(nodes[2].i)) tech = 'kite';
+      else tech = 'turbot';
+    } else if (sameDigit) tech = 'xChain';
+    else if (strongL.every(L => L.kind === 'cell')) tech = 'xyChain';
+    else if (nodes.length === 6 && strongL.map(L => L.kind).join() === 'cell,unit,cell' && cand[S0.i] === cand[E.i] && S0.d === E.d) tech = 'wWing';
+    const cn = i => `第${rowOf(i) + 1}列第${colOf(i) + 1}行`;
+    const steps = [];
+    for (let k = 1; k < nodes.length; k++) {
+      const A = nodes[k - 1], B = nodes[k], L = P[k].L;
+      if (k % 2 === 1) steps.push(L.kind === 'cell' ? `${cn(A.i)}只剩 ${digitsOf(cand[A.i]).join('、')}，所以是 ${B.d}` : `${UNIT_NAME(L.u)}的 ${B.d} 只能在${cn(A.i)}或${cn(B.i)}，所以${cn(B.i)}是 ${B.d}`);
+      else steps.push(L.kind === 'cell' ? `這格不能再是 ${B.d}` : `${cn(B.i)}跟它同${rowOf(A.i) === rowOf(B.i) ? '列' : colOf(A.i) === colOf(B.i) ? '行' : '宮'}，不能是 ${B.d}`);
+    }
+    const end = S0.i === E.i ? `所以${cn(S0.i)}只能是 ${S0.d} 或 ${E.d}，其他候選數刪掉`
+      : S0.d === E.d ? `所以同時看得到這兩格的格子都不能放 ${S0.d}` : '所以同時和兩端衝突的候選數可以刪掉';
+    const intro = { skyscraper: `數字 ${S0.d} 排成一座「摩天樓」：`, kite: `數字 ${S0.d} 排成一只「雙線風箏」：`, turbot: `只看數字 ${S0.d}：`, xChain: `只看數字 ${S0.d}，串成一條鏈：`,
+      xyChain: '把只剩兩個候選數的格子串成一條鏈：', wWing: `兩格都只剩 ${digitsOf(cand[S0.i]).join('、')}，中間用一條強連結接起來：`, aic: '這一步要用一條推理鏈：' }[tech];
+    const cells = [...new Set(nodes.map(x => x.i))];
+    return { tech, elims: best.elims, unit: 18 + boxOf(S0.i), refs: cells, cells, chain: nodes,
+      text: `${intro}假設${cn(S0.i)}不是 ${S0.d} → ${steps.join(' → ')}。也就是說「${cn(S0.i)}是 ${S0.d}」和「${cn(E.i)}是 ${E.d}」至少有一個成立，${end}。` };
+  }
+
   const FINDERS = [
     (g, c) => findHiddenSingle(g, c, [18, 19, 20, 21, 22, 23, 24, 25, 26]),
     (g, c) => findHiddenSingle(g, c, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]),
     findNakedSingle, findPointing, findClaiming,
     (g, c) => findNakedSubset(g, c, 2), findHiddenPair, (g, c) => findNakedSubset(g, c, 3),
-    (g, c) => findFish(g, c, 2), (g, c) => findFish(g, c, 3), findXYWing
+    (g, c) => findFish(g, c, 2), (g, c) => findFish(g, c, 3), findXYWing,
+    findHiddenTriple, (g, c) => findNakedSubset(g, c, 4), (g, c) => findFish(g, c, 4),
+    (g, c) => findChain(g, c, 4), findXYZWing, findUniqueRect, (g, c) => findChain(g, c, 6), (g, c) => findChain(g, c, 16)
   ];
   function nextStep(g, cand) {
     for (const f of FINDERS) { const s = f(g, cand); if (s) { s.name = TECH[s.tech].name; s.level = TECH[s.tech].level; return s; } }
@@ -315,9 +476,11 @@
     }
     return { solved: true, maxLevel, used, steps };
   }
-  /* 提示：從目前盤面（只看已填數字）找下一個能確定的格子；需要先刪候選數時，連同前置步驟一起回傳 */
-  function hint(grid) {
+  /* 提示：從目前盤面找下一個能確定的格子；需要先刪候選數時，連同前置步驟一起回傳 */
+  function hint(grid, base) {
     const g = grid.slice(), cand = candidates(g), pre = [];
+    /* base：已知可以刪掉的候選數（例如學生正確的筆記、之前提示刪過的），從這裡接著推，不用每次從頭來 */
+    if (base) for (let i = 0; i < 81; i++) if (!g[i] && base[i]) cand[i] &= base[i];
     for (let k = 0; k < 200 && g.includes(0); k++) {
       const s = nextStep(g, cand);
       if (!s) return { pre, step: null };
