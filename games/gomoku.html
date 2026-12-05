@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="鳩特五子棋：四級電腦（含會擲骰作弊的作弊鳩特）、可選連一到連五條獲勝、9／15／19 路棋盤、連珠禁手規則與配樂。">
+<meta name="description" content="鳩特五子棋：四級電腦（含會擲骰作弊的作弊鳩特）、可選連一到連五條獲勝、9／15／19 路棋盤、連珠禁手規則、線上對決三間對戰房與配樂。">
 <title>鳩特五子棋</title>
 <link rel="icon" type="image/svg+xml" href="thumbs/gomoku_logo.svg">
 <link rel="stylesheet" href="rank_medals.css">
@@ -175,6 +175,27 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
 #toast{position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));transform:translate(-50%,40px);opacity:0;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:700;transition:.25s;z-index:30;pointer-events:none;max-width:92vw;text-align:center}
 #toast.show{transform:translate(-50%,0);opacity:1}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 線上對決 */
+.nrooms{display:grid;gap:8px;margin:10px 0}
+.nroom{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px 12px;border-radius:12px;background:#fffaf0;border:1.5px solid var(--ink);box-shadow:0 2px 0 var(--ink)}
+.nroom .nh{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.nroom .nh b{font:900 17px var(--serif);letter-spacing:.12em}
+.nroom .st{font:700 12px var(--zh);color:var(--ink2)}.nroom .st.wait{color:var(--indigo)}.nroom .st.play{color:var(--ver)}
+.nroom .nps{grid-column:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.nroom>.btn{grid-column:2;grid-row:1/3}
+.np{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;background:var(--paper2);font:700 13px var(--zh)}
+.np i,.nseat i{font-style:normal;font:700 11px var(--zh);padding:1px 6px;border-radius:6px;background:var(--ink);color:var(--paper)}
+.nseat i.y{background:var(--indigo)}
+.np.off{opacity:.55}.np.empty{background:none;color:var(--ink2)}
+.ncfg{flex-basis:100%;font-size:12px;color:var(--ink2)}
+.nseats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 4px}
+.nseat{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 6px;border:1.5px solid #b9a98a;border-radius:12px;background:#fffaf0;text-align:center}
+.nseat.me{border-color:var(--indigo);box-shadow:0 0 0 2px var(--indigo-soft)}
+.nseat b{font:900 16px var(--serif);letter-spacing:.06em;word-break:break-all}
+.nseat .rd{color:var(--indigo);font-weight:800;font-size:13px}.nseat .nr{color:var(--ink2);font-size:13px}.nseat .off{color:var(--ver);font-weight:800;font-size:13px}
+.nseat.empty{justify-content:center;color:var(--ink2);border-style:dashed;min-height:84px;font-size:13px}
+.tmr{flex:none;font:900 15px var(--num);color:var(--ink2);white-space:nowrap}.tmr.warn{color:var(--ver)}
+#netbar{position:absolute;left:8px;right:8px;top:8px;z-index:4;padding:8px 12px;border-radius:10px;background:var(--ver);color:#fff;font:800 14px/1.5 var(--zh);text-align:center;box-shadow:0 6px 14px #0005}
+#netbar[hidden]{display:none}
 .mate-bubble{position:absolute;z-index:40;pointer-events:none;padding:10px 16px;border-radius:18px;background:linear-gradient(180deg,#fffdf7,#f3e9d6);color:#2b2014;font-weight:700;font-size:16px;line-height:1.35;letter-spacing:.04em;white-space:nowrap;box-shadow:0 10px 22px #0005,0 0 0 1.5px #b9a98a,inset 0 1px 0 #fff;transform-origin:22px calc(100% + 12px);animation:bubbleGrow .5s cubic-bezier(.2,1.5,.4,1) both}
 .mate-bubble b{font-size:20px;color:#b3261e;margin:0 2px}
 .mate-bubble:after{content:"";position:absolute;left:16px;top:calc(100% - 1px);border:10px solid transparent;border-top-color:#f3e9d6;border-bottom:0;filter:drop-shadow(0 1.5px 0 #b9a98a)}
@@ -200,6 +221,7 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
   <section id="boardWrap">
    <canvas id="board" aria-label="五子棋棋盤"></canvas>
    <div id="banner" role="status"></div>
+   <div id="netbar" role="status" hidden></div>
    <div id="doom" hidden><div class="dbox"><b>🎲 蛇眼！</b><span>雙一點：鳩特要隨機翻掉你一顆棋……</span><div class="dbtns"><button class="btn reroll" id="rerollBtn" hidden>要求重骰</button><button class="btn" id="doomBtn">我完蛋了</button></div><small id="rerollNote" hidden>每局只有一次重骰機會，重骰的結果就是最終結果。</small></div></div>
   </section>
   <div id="me" class="card side"></div>
@@ -264,10 +286,10 @@ function newGame(o, started) {
 }
 const cheat = () => !G.pvp && !!LEVELS[G.level].cheat;
 const turnColor = () => (G.turns.length ? 3 - G.turns[G.turns.length - 1].c : 1);
-const myTurn = () => (G.puz ? !!G.puz.wait && !G.puz.busy : G.lesson ? !!G.lesson.wait && !G.lesson.busy : G.started && !G.over && !G.busy && turnColor() === G.me);
+const myTurn = () => (G.puz ? !!G.puz.wait && !G.puz.busy : G.lesson ? !!G.lesson.wait && !G.lesson.busy : G.started && !G.over && !G.busy && turnColor() === G.me && (!G.net || (!!G.await && G.await.p === 0)));
 
 function serialize() { return { S: G.S, N: G.N, renju: G.renju, level: G.level, me: G.me, pvp: G.pvp, dice: G.dice, turns: G.turns.map(t => ({ c: t.c, ps: t.ps, d: t.d, fl: t.fl })), sixes: G.sixes, ones: G.ones, rr: G.rerolled, nr: G.nextRoll, hints: G.hints, undos: G.undos }; }
-function persist() { if (G.lesson || G.puz) return; if (G.started && !G.over && G.turns.length) lsSet(GKEY, serialize()); else if (G.over || (G.started && !G.turns.length)) { try { localStorage.removeItem(GKEY); } catch (e) { /* ignore */ } } }
+function persist() { if (!G || G.lesson || G.puz || G.net) return; if (G.started && !G.over && G.turns.length) lsSet(GKEY, serialize()); else if (G.over || (G.started && !G.turns.length)) { try { localStorage.removeItem(GKEY); } catch (e) { /* ignore */ } } }
 function loadSaved() {
   const s = lsGet(GKEY, null);
   if (!s || !Array.isArray(s.turns) || !s.turns.length || !SIZES.includes(s.S) || !(s.N >= 1 && s.N <= 5)) return null;
@@ -432,17 +454,24 @@ function putStone(c, p) {
 }
 function endTurn(c, ps, d, fl) {
   G.turns.push({ c, ps, d: isRoll(d) ? d : null, fl }); G.last = ps.slice(); G.hint = -1; G.ghost = -1; G.flp = null; G.curRoll = null;
-  if (G.pvp) G.flipped = fl >= 0 ? [fl] : [];
+  if (G.pvp || G.net) G.flipped = fl >= 0 ? [fl] : [];
   else if (c === G.me) G.flipped = [];
   if (!G.over && G.pos.full()) { G.over = true; G.winner = 0; }
   if (G.pvp) { G.part = []; G.turnRoll = null; G.turnFl = undefined; G.nextRoll = null; G.nextFl = undefined; if (!G.over) { G.me = 3 - c; G.ai = c; } }
+  if (G.net) { G.part = []; G.turnRoll = null; G.turnFl = undefined; }
   refreshThreats(); persist(); render(); draw();
   if (G.over) { finish(); return; }
   if (G.pvp) pvpTurn();
+  if (G.net) netTurn();
 }
 function playerMove(p) {
   const c = G.me;
   if (G.renju && c === 1 && E.forbidden(G.pos, p, 0)) { G.ghost = -1; toast('禁手！黑棋不能下在這裡（三三、四四或長連）'); AU.sfx('error'); draw(); return; }
+  if (G.net) {   // 線上對決：雙六下完兩子（或先連成）才把這一手送出
+    const won = putStone(c, p); G.part.push(p);
+    if (!won && kindOf(G.turnRoll) === 'six' && G.part.length < 2 && !G.pos.full()) { G.ghost = -1; G.hint = -1; G.last = G.part.slice(); refreshThreats(); render(); draw(); netTimer(0); return; }
+    const ps = G.part.slice(); netSend({ i: G.turns.length, ps }); netClearTurn(); endTurn(c, ps, G.turnRoll, G.turnFl); return;
+  }
   if (G.pvp) {
     const won = putStone(c, p); G.part.push(p);
     if (!won && kindOf(G.turnRoll) === 'six' && G.part.length < 2 && !G.pos.full()) { G.ghost = -1; G.hint = -1; G.last = G.part.slice(); refreshThreats(); render(); draw(); return; }
@@ -641,6 +670,7 @@ function render() {
   if (!G) return;
   if (G.puz) { renderPuzzle(); return; }
   if (G.lesson) { renderLesson(); return; }
+  if (G.net) { renderNet(); return; }
   if (G.pvp) { renderPvp(); return; }
   $('opp').innerHTML = cardHtml(G.ai, 'ai'); $('me').innerHTML = cardHtml(G.me, 'me');
   if (cheat()) {
@@ -669,7 +699,7 @@ function render() {
 }
 /* 新手鼓勵：幼年、青年鳩特對局時，輪到玩家且能靠「連續衝四」連成五子，就從玩家這側冒出對話框，只說幾步殺，不說下哪裡 */
 let senseTok = 0, senseKey = '', senseN = 0, senseT = 0;
-const senseOn = () => G && !G.puz && !G.lesson && !G.pvp && G.level <= 1 && G.N === 1 && !cheat();
+const senseOn = () => G && !G.puz && !G.lesson && !G.pvp && !G.net && G.level <= 1 && G.N === 1 && !cheat();
 function bubbleEl() {
   const me = $('me'), par = me.parentNode; let b = $('mateBubble');
   if (!b) { b = document.createElement('div'); b.id = 'mateBubble'; b.className = 'mate-bubble'; b.setAttribute('role', 'status'); b.hidden = true; par.appendChild(b); if (getComputedStyle(par).position === 'static') par.style.position = 'relative'; }
@@ -726,13 +756,14 @@ function menu(keep) {
   const lv = LEVELS.map((l, i) => { const r = st[i]; return `<button class="lvbtn ${l.cheat ? 'cheat' : ''} ${d.level === i ? 'on' : ''}" data-lv="${i}"><b>${l.n}</b>${r ? `<em>勝${r.w} 敗${r.l}${r.d ? ' 和' + r.d : ''}</em>` : ''}<span>${l.d}</span></button>`; }).join('');
   const nn = [1, 2, 3, 4, 5].map(n => `<button class="chip ${d.N === n ? 'on' : ''}" data-n="${n}">連${NN[n - 1]}條</button>`).join('');
   const ss = SIZES.map(s => `<button class="chip ${d.S === s ? 'on' : ''}" data-s="${s}">${s}×${s}</button>`).join('');
-  const pv = d.mode === 'pvp', md = [['ai', '對戰電腦'], ['pvp', '單機雙人']].map(([k, n]) => `<button class="chip ${(d.mode || 'ai') === k ? 'on' : ''}" data-md="${k}">${n}</button>`).join('');
+  const pv = d.mode === 'pvp', nt = d.mode === 'net', md = [['ai', '對戰電腦'], ['pvp', '單機雙人'], ['net', '線上對決']].map(([k, n]) => `<button class="chip ${(d.mode || 'ai') === k ? 'on' : ''}" data-md="${k}">${n}</button>`).join('');
   const me = [1, 2].map(c => `<button class="chip ${d.me === c ? 'on' : ''}" data-me="${c}">執${faceName(c)}${c === 1 ? '（先手）' : '（後手）'}</button>`).join('');
   modal(`<div class="menuTop"><img src="thumbs/gomoku_logo.svg" alt=""><h2>鳩特五子棋</h2><small>五子連珠・擲骰作弊</small></div>
   <div class="mbtns" style="margin:6px 0 2px"><button class="btn ${Object.keys(lDone()).length ? '' : 'ver'}" data-act="lessons">新手教學（${Object.keys(lDone()).length}／${LESSONS.length} 課）</button><button class="btn" data-act="puzzles">殺局挑戰（${pTotal()}／300）</button><button class="btn" data-act="brank">對戰榮譽榜</button><button class="btn" data-act="growth">我的成長</button></div>
   ${saved ? `<div class="mbtns" style="margin:6px 0 2px"><button class="btn ver" data-act="resume">繼續上一局（連${NN[saved.N - 1]}條・${saved.pvp ? '單機雙人' : LEVELS[saved.level].n}・第 ${saved.turns.length} 手）</button></div>` : ''}
   <h4>模式</h4><div class="chips">${md}</div>
-  ${pv ? `<p class="note">兩個人用同一台裝置輪流下，黑方先手。</p>
+  ${nt ? `<p class="note">和另一台裝置上的同學即時對戰。共有<b>天元之間、星位之間、連珠之間</b>三間對戰房，每間兩人；先進房的房主決定連幾條、棋盤大小與連珠禁手；要不要擲骰作弊由兩人<b>各自決定</b>。開局時隨機決定誰執黑先手。</p>
+  <div class="mbtns"><button class="btn ver" data-act="net">進入對戰大廳</button><button class="btn" data-act="rules2">規則說明</button></div>` : `${pv ? `<p class="note">兩個人用同一台裝置輪流下，黑方先手。</p>
   <div class="opt"><div>允許雙方擲骰作弊 🎲<small>每回合先擲兩顆骰子：雙六（1／36）這回合下兩子；雙一・蛇眼（1／36）隨機翻對方一顆棋</small></div><input type="checkbox" class="sw" data-opt="dice" ${d.dice ? 'checked' : ''}></div>` : `<h4>對手</h4><div class="lvs">${lv}</div>`}
   <h4>獲勝條件</h4><div class="chips five">${nn}</div>
   <p class="note">連續五子算一條；六子連線算兩條、七子算三條，依此類推。先達到條數就贏。</p>
@@ -742,7 +773,7 @@ function menu(keep) {
   <div class="opt"><div>連珠規則（黑棋禁手）<small>${d.N === 1 ? '黑棋不能下三三、四四、長連；白棋不受限' : '只在「連一條」時可以開啟'}</small></div><input type="checkbox" class="sw" data-opt="renju" ${d.renju && d.N === 1 ? 'checked' : ''} ${d.N === 1 ? '' : 'disabled'}></div>
   <div class="opt"><div>落子前先預覽<small>點一下出現預覽、再點同一格才落子，避免手指點歪</small></div><input type="checkbox" class="sw" data-opt="confirm" ${d.confirm ? 'checked' : ''}></div>
   <div class="opt"><div>危險提醒<small>對手再下一子就獲勝時，在棋盤上標出紅圈</small></div><input type="checkbox" class="sw" data-opt="warn" ${d.warn ? 'checked' : ''}></div>
-  <div class="mbtns"><button class="btn pri" data-act="start">開始對戰</button><button class="btn" data-act="rules2">規則說明</button>${G && G.started && !G.over ? '<button class="btn" data-act="back">回到棋局</button>' : ''}</div>`, keep);
+  <div class="mbtns"><button class="btn pri" data-act="start">開始對戰</button><button class="btn" data-act="rules2">規則說明</button>${G && G.started && !G.over ? '<button class="btn" data-act="back">回到棋局</button>' : ''}</div>`}`, keep);
 }
 function rules() {
   modal(`<h2>規則說明</h2>
@@ -751,6 +782,7 @@ function rules() {
   <p><b>連珠規則</b>（只在連一條時可選）：黑棋不能下三三、四四、長連（六子以上），下錯位置會被擋下並提醒；剛好連成五子永遠算贏。白棋不受限制。</p>
   <p><b>作弊鳩特</b>🎲：棋力同青年，但輪到它時會先擲<b>兩顆骰子</b>。<b>雙六</b>（1／36）：一次下兩子，擲到時如果它有三子在同一個五格裡、沒被你擋住，就能直接連成五子！<b>雙一・蛇眼</b>（1／36）：隨機把你的一顆棋翻成它的顏色（黑白棋的概念），沒有任何限制。其他點數沒有特殊效果。<b>要求重骰</b>：鳩特擲出雙六或雙一時，你每局有<b>一次</b>機會按「要求重骰」讓它重擲，重擲的點數就是最終結果（悔棋不會把機會還給你）。</p>
   <p><b>單機雙人</b>：兩個人用同一台裝置輪流下，黑方先手。開賽前可以選擇連幾條、是否允許<b>雙方擲骰作弊</b>：每回合輪到的一方先擲兩顆骰子，雙六這回合下兩子，雙一（蛇眼）隨機把對方一顆棋翻成自己的顏色，由被翻的一方按「我完蛋了」。雙人模式的悔棋一次收回一手，骰子點數維持不變。</p>
+  <p><b>線上對決</b>：三間對戰房（天元、星位、連珠之間），每間兩人，用兩台裝置對戰。先進房的是房主，決定連幾條、棋盤大小與連珠禁手；<b>擲骰作弊</b>由兩人各自選擇，只有選了的人輪到自己時會擲骰（規則同單機雙人，但蛇眼由系統自動翻棋）；兩人都按「準備」後由房主開始，開局隨機決定誰執黑。每一手限時 30 秒，時間到由電腦代下一手；斷線超過 60 秒判定離席，中途離開算輸。線上對決不能悔棋、不能用提示。</p>
   <p><b>悔棋</b>：收回你和電腦各一手（作弊鳩特的兩子或翻面一起收回，骰子點數維持不變）。<b>提示</b>：由電腦幫你想一手，棋盤上會出現藍色圈。</p>
   <div class="mbtns"><button class="btn pri" data-act="${G && G.started ? 'back' : 'menu'}">知道了</button></div>`);
 }
@@ -763,6 +795,7 @@ function startFromDraft() {
 }
 function finish() {
   AU.tension(false); persist();
+  if (G.net) { netFinish(); return; }
   if (G.pvp) { finishPvp(); return; }
   const win = G.winner === G.me, drawn = G.winner === 0;
   record(G.level, drawn ? 'd' : win ? 'w' : 'l');
@@ -813,7 +846,7 @@ function undoPvp() {
   pvpTurn();
 }
 function undo() {
-  if (!G || G.busy || G.over || !G.started) return;
+  if (!G || G.busy || G.over || !G.started || G.net) return;
   if (G.pvp) { undoPvp(); return; }
   let i = G.turns.length - 1; while (i >= 0 && G.turns[i].c !== G.me) i--;
   if (i < 0) { toast('還沒有可以悔的棋'); return; }
@@ -826,7 +859,7 @@ function undo() {
   if (turnColor() === G.ai) aiTurn();
 }
 async function hint() {
-  if (!myTurn()) return;
+  if (!myTurn() || G.net) return;
   G.busy = true; G.busyMsg = '想一想…'; G.hints++; render(); const game = G;
   const r = await ask(G.me, 2, false, 500);
   if (G !== game) return;
@@ -847,7 +880,7 @@ document.addEventListener('click', e => {
   if (t.dataset.me !== undefined) { draft.me = +t.dataset.me; menu(true); return; }
   if (t.dataset.md !== undefined) { draft.mode = t.dataset.md; menu(true); return; }
   switch (t.dataset.act) {
-    case 'menu': draft = null; menu(); break;
+    case 'menu': if (netMenu()) break; draft = null; menu(); break;
     case 'start': if (G && G.started && !G.over && G.turns.length && !confirm('目前這一局還沒下完，要放棄並開新局嗎？')) break; startFromDraft(); break;
     case 'again': draft = Object.assign({}, cfg); startFromDraft(); break;
     case 'resume': { const s = loadSaved(); if (s) { CH = null; draft = null; closeModal(); AU.music(cfg.music); restore(s); refreshThreats(); render(); draw(); if (G.pvp) { if (!G.over) pvpTurn(); } else if (!G.over && turnColor() === G.ai) aiTurn(); } break; }
@@ -870,6 +903,7 @@ document.addEventListener('click', e => {
     case 'hint': hint(); break;
     case 'sfx': cfg.sfx = !cfg.sfx; saveCfg(); render(); break;
     case 'music': cfg.music = !cfg.music; saveCfg(); AU.music(cfg.music); render(); break;
+    default: if (t.dataset.act.startsWith('net')) netAct(t.dataset.act, t);
   }
 });
 document.addEventListener('change', e => { const o = e.target.dataset && e.target.dataset.opt; if (!o) return; draft[o] = e.target.checked; });
@@ -1181,27 +1215,470 @@ function rkDoSubmit() {
   rkSubmit(res.k, { n, s: res.s }, res.root).then(id => rkTop(res.k, res.root).then(list => { const box = $('rkBox'); if (!box) return; box.innerHTML = `<h4 style="text-align:center">${esc(res.title)}</h4><p class="note" style="text-align:center">已登上榜單！</p>${rkRows(list, id, res.unit)}`; AU.sfx('win'); lastRes = null; }))
     .catch(e => { if (b) b.disabled = false; toast(rkErr(e)); });
 }
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'rkName') rkDoSubmit(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'rkName') rkDoSubmit(); if (e.key === 'Enter' && e.target.id === 'pnIn') netSetName(); });
+
+/* ---------- 線上對決：gm_rooms 放房間與玩家，gm_moves 放每一手 ----------
+   比照鳩特花牌的雙人對決：三間房、房主決定設定、雙方準備後由房主開局。
+   骰子點數與蛇眼翻哪一顆都由開局種子決定，雙方各自推演，只同步每一手下在哪裡，流量極小。 */
+const ROOMS = [['r1', '天元之間'], ['r2', '星位之間'], ['r3', '連珠之間']], RN = Object.fromEntries(ROOMS);
+const TURN_MS = 30000, DROP_MS = 60000, STALE_MS = 90000, RKEY = 'jutor-gomoku-netroom-v1', PNKEY = 'jutor-gomoku-pname-v1', UKEY = 'jutor-gomoku-uid-v1';
+const cleanName = v => String(v || '').replace(/[<>&"'`]/g, '').slice(0, 12) || '對手';
+const NET = { uid: lsGet(UKEY, ''), name: '', rid: null, rooms: {}, gid: 0, seat: 0, opp: null, oppName: '對手', q: [], seen: new Set(), deadline: 0, tmo: 0, tick: 0, dropT: 0, view: null, offset: 0, used: false, clean: {} };
+if (!/^u[a-z0-9]{6,}$/.test(NET.uid)) { NET.uid = 'u' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); lsSet(UKEY, NET.uid); }
+NET.name = String(lsGet(PNKEY, '') || [...String(lsGet(NKEY, '') || '')].slice(0, 8).join(''));
+const nowS = () => Date.now() + NET.offset;
+function netReady(ms = 8000) { return new Promise((res, rej) => { if (window.GMNet) return res(window.GMNet); const t = setTimeout(() => rej(new Error('offline')), ms); addEventListener('gmnet-ready', () => { clearTimeout(t); res(window.GMNet); }, { once: true }); }); }
+const netErr = e => /denied|PERMISSION/i.test(String(e && (e.code || e.message) || e)) ? '線上對決尚未開通（需要在 Firebase 加入 gm_rooms、gm_moves 權限規則）。' : '目前連不上伺服器，請確認網路後再試。';
+const validPs = R => Object.entries((R && R.players) || {}).filter(([u, p]) => p && typeof p.n === 'string').sort((a, b) => a[1].seat - b[1].seat);
+const roomCfg = R => { R = R || {}; const N = [1, 2, 3, 4, 5].includes(R.N) ? R.N : 1; return { N, S: SIZES.includes(R.S) ? R.S : 15, renju: !!R.renju && N === 1 }; };
+const cfgText = c => `連${NN[c.N - 1]}條・${c.S}路${c.renju ? '・連珠禁手' : ''}`;
+const diceTag = p => (p && p.dice ? '<i>🎲 作弊</i>' : '');
+const netNote = t => `<p class="note" style="text-align:center">${t}</p>`;
+const netMsg = h => modal(`<h2>線上對決</h2>${h}<div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
+
+async function netEnter() {
+  closeModal();
+  if (!NET.name || badName(NET.name)) return netNameForm();
+  NET.view = 'lobby'; netMsg(netNote('連線中…'));
+  try {
+    const H = await netReady(); if (!NET.used) { H.use(); NET.used = true; }
+    H.watchOffset(o => { NET.offset = o; });
+    H.watchRooms((v, err) => { if (err) { if (NET.view === 'lobby') netMsg(netNote(netErr(err))); return; } NET.rooms = v || {}; netOnRooms(); });
+  } catch (e) { netMsg(netNote(netErr(e))); }
+}
+function netNameForm(msg) {
+  NET.view = 'name';
+  modal(`<h2>線上對決</h2><p style="text-align:center">先幫自己取個名字（最多 8 個字），對手會在房間裡看到它。</p>
+    <div class="rkF"><input id="pnIn" maxlength="8" autocomplete="off" value="${esc(NET.name)}" placeholder="你的名字"><button class="btn pri" data-act="netsetname">確定</button></div>
+    ${msg ? `<p class="note" style="text-align:center;color:var(--ver);font-weight:800">${msg}</p>` : ''}<div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
+  setTimeout(() => { const i = $('pnIn'); if (i) i.focus(); }, 60);
+}
+function netSetName() {
+  const v = (($('pnIn') || {}).value || '').trim();
+  if (!v) return netNameForm('名字不能空白。');
+  if ([...v].length > 8) return netNameForm('名字最多 8 個字。');
+  if (/[<>&"'`]/.test(v)) return netNameForm('名字不能包含 < > & " \' ` 這些符號。');
+  if (badName(v)) return netNameForm('這個名字含有不適當的字詞，請換一個。');
+  NET.name = v; lsSet(PNKEY, v);
+  if (NET.rid && window.GMNet) window.GMNet.rename(NET.rid, NET.uid, v);
+  netEnter();
+}
+function netLobby() {
+  NET.view = 'lobby';
+  const cards = ROOMS.map(([rid, rn]) => {
+    const R = NET.rooms[rid] || {}, ps = validPs(R), full = ps.length >= 2, play = R.state === 'play' && ps.length > 0, can = !full && !play;
+    const st = !ps.length ? '空房' : play ? '對戰中' : full ? '已滿' : '等待對手';
+    const who = ps.length ? ps.map(([u, p]) => `<span class="np${p.on === false ? ' off' : ''}">${esc(cleanName(p.n))}${u === R.host ? '<i>房主</i>' : ''}${diceTag(p)}${p.on === false ? '<i>離線</i>' : ''}</span>`).join('') + `<small class="ncfg">${cfgText(roomCfg(R))}</small>` : '<span class="np empty">（沒有人）</span>';
+    return `<div class="nroom"><div class="nh"><b>${rn}</b><small class="st ${play ? 'play' : full ? 'full' : ps.length ? 'wait' : 'emp'}">${st}・${ps.length}/2</small></div><div class="nps">${who}</div><button class="btn ${can ? 'pri' : ''}" data-act="netjoin" data-v="${rid}" ${can ? '' : 'disabled'}>${can ? '加入' : play ? '對戰中' : '已滿'}</button></div>`;
+  }).join('');
+  modal(`<h2>線上對決</h2><p style="text-align:center">你的名字：<b>${esc(NET.name)}</b>　<button class="btn" data-act="netname" style="padding:6px 10px;font-size:12px">修改</button></p><div class="nrooms">${cards}</div>
+    <p class="note">每間房兩人。先進房的是房主，決定連幾條、棋盤大小與連珠禁手；要不要擲骰作弊由兩人各自決定；兩人都按「準備」後由房主開始，開局時隨機決定誰執黑先手。每一手限時 30 秒（時間到由電腦代下），斷線超過 60 秒判定離席。</p>
+    <div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`, true);
+}
+function netCleanup() {
+  const H = window.GMNet; if (!H) return; const t = nowS();
+  for (const [rid] of ROOMS) {
+    const R = NET.rooms[rid]; if (!R) continue; const ps = R.players || {};
+    const stale = Object.keys(ps).filter(u => u !== NET.uid && (!ps[u] || typeof ps[u].n !== 'string' || (ps[u].on === false && t - (ps[u].seen || 0) > STALE_MS)));
+    if ((stale.length || !Object.keys(ps).length) && !(NET.clean[rid] > Date.now())) { NET.clean[rid] = Date.now() + 8000; H.cleanup(rid, stale, t, STALE_MS).catch(() => {}); }
+  }
+}
+function netOnRooms() {
+  netCleanup();
+  const R = NET.rid ? NET.rooms[NET.rid] : null;
+  if (!NET.rid) {
+    const mine = ROOMS.map(r => r[0]).find(r => { const p = NET.rooms[r] && NET.rooms[r].players && NET.rooms[r].players[NET.uid]; return p && typeof p.n === 'string'; });
+    if (mine && NET.view === 'lobby') return netJoin(mine);
+    if (NET.view === 'lobby') netLobby();
+    return;
+  }
+  const me = R && R.players && R.players[NET.uid];
+  if (!me || typeof me.n !== 'string') { const inGame = G && G.net && !G.over; netDrop(); if (inGame) return netGameOver('kicked'); if (NET.view === 'room') { toast('你已離開房間'); netLobby(); } return; }
+  NET.seat = me.seat;
+  const opp = validPs(R).find(([u]) => u !== NET.uid); NET.opp = opp ? opp[0] : null;
+  if (R.state === 'play' && R.gid !== NET.gid) return netStart(R);
+  if (R.state !== 'play' && G && G.net && !G.over && NET.gid === R.gid && R.res && R.res.g === NET.gid && R.res.why !== 'end') return netGameOver(R.res.w === NET.seat ? 'oppgone' : 'kicked');
+  if (G && G.net && !G.over && R.state === 'play') netWatchOpp(R);
+  if (NET.view === 'room') netRoom();
+}
+async function netJoin(rid) {
+  try {
+    const H = await netReady(), ok = await H.join(rid, NET.uid, NET.name);
+    if (!ok) { toast('這間房目前不能加入'); return netLobby(); }
+    NET.rid = rid; NET.view = 'room'; lsSet(RKEY, rid);
+    NET.gid = (NET.rooms[rid] && NET.rooms[rid].state === 'play') ? -1 : (NET.rooms[rid] ? NET.rooms[rid].gid || 0 : 0);
+    H.presence(rid, NET.uid); netOnRooms(); if (NET.view === 'room') netRoom();
+  } catch (e) { toast(netErr(e)); }
+}
+function netRoom() {
+  NET.view = 'room'; const R = NET.rooms[NET.rid]; if (!R) return;
+  const ps = validPs(R), me = (R.players || {})[NET.uid], host = R.host === NET.uid, c = roomCfg(R);
+  const seats = [0, 1].map(k => {
+    const e = ps.find(([u, p]) => p.seat === k); if (!e) return '<div class="nseat empty">等待對手加入…</div>';
+    const [u, p] = e;
+    return `<div class="nseat${u === NET.uid ? ' me' : ''}"><b>${esc(cleanName(p.n))}</b><span>${u === R.host ? '<i>房主</i> ' : ''}${u === NET.uid ? '<i class="y">你</i> ' : ''}${diceTag(p)}</span><span class="${p.on === false ? 'off' : p.ready ? 'rd' : 'nr'}">${p.on === false ? '離線中' : p.ready ? '✔ 已準備' : '未準備'}</span></div>`;
+  }).join('');
+  const all = ps.length === 2 && ps.every(([u, p]) => p.ready && p.on !== false);
+  const ch = (k, v, t, on, dis) => `<button class="chip ${on ? 'on' : ''}" data-act="netopt" data-k="${k}" data-v="${v}" ${dis ? 'disabled' : ''}>${t}</button>`;
+  const set = host ? `<h4>獲勝條件</h4><div class="chips five">${[1, 2, 3, 4, 5].map(n => ch('N', n, `連${NN[n - 1]}條`, c.N === n)).join('')}</div>
+    <h4>棋盤</h4><div class="chips">${SIZES.map(s => ch('S', s, `${s}×${s}`, c.S === s)).join('')}</div>
+    <h4>規則</h4><div class="chips">${ch('renju', c.renju ? 0 : 1, `連珠禁手：${c.renju ? '開' : '關'}`, c.renju, c.N !== 1)}</div>
+    <p class="note">連珠禁手只在連一條時可以開啟（黑棋不能下三三、四四、長連）。改設定時，對手要重新按「準備」。</p>`
+    : `<h4>對局設定</h4><p style="text-align:center;margin:4px 0"><b>${cfgText(c)}</b></p><p class="note" style="text-align:center">由房主決定。開局時隨機決定誰執黑先手。</p>`;
+  const mine = !!(me && me.dice);
+  const cheat = `<h4>我要不要作弊（自己決定）</h4><div class="chips"><button class="chip ${mine ? '' : 'on'}" data-act="netcheat" data-v="0">不作弊</button><button class="chip ${mine ? 'on' : ''}" data-act="netcheat" data-v="1">擲骰作弊 🎲</button></div>
+    <p class="note">選擲骰作弊的人，輪到自己時先擲兩顆骰子：雙六（1／36）這回合下兩子；雙一・蛇眼（1／36）隨機把對手一顆棋翻成自己的顏色。只有選了的人會擲，對手看得到你有沒有選；改選時對手要重新按「準備」。</p>`;
+  modal(`<h2>${RN[NET.rid]}</h2><div class="nseats">${seats}</div>${set}${cheat}
+    <p class="note" style="text-align:center;font-weight:800">${ps.length < 2 ? '等待另一位玩家進房。' : all ? (host ? '雙方都準備好了，按「開始對戰」！' : '雙方都準備好了，等房主開始對戰。') : '兩人都按「準備」後，房主就能開始對戰。'}</p>
+    <div class="mbtns"><button class="btn" data-act="netleave">離開房間</button><button class="btn ${me && me.ready ? '' : 'pri'}" data-act="netready">${me && me.ready ? '取消準備' : '準備'}</button>${host ? `<button class="btn ver" data-act="netgo" ${all ? '' : 'disabled'}>開始對戰</button>` : ''}</div>`, true);
+}
+
+/* --- 對局：每一手先由種子決定骰子（雙方算出一樣的點數與翻面），再等輪到的一方落子 --- */
+function netRnd(i, salt) {
+  let h = (G.net.seed ^ Math.imul(i + 1, 0x9E3779B1) ^ Math.imul(salt + 7, 0x85EBCA77)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d); h = Math.imul(h ^ (h >>> 15), 0x846ca68b); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const seatColor = s => (s === G.net.black ? 1 : 2);
+function netPre() {
+  const i = G.turns.length, c = turnColor();
+  const d = G.netDice && G.netDice[c] ? (window.__gmNetDice && window.__gmNetDice(i)) || [1 + Math.floor(netRnd(i, 1) * 6), 1 + Math.floor(netRnd(i, 2) * 6)] : null, k = kindOf(d);
+  let fl = -1, cands = [];
+  if (k === 'one') { cands = stonesOf(G.turns).filter(x => x[1] === 3 - c).map(x => x[0]).sort((a, b) => a - b); if (cands.length) fl = cands[Math.floor(netRnd(i, 3) * cands.length)]; }
+  return { i, c, d, k, fl, cands };
+}
+function netPreSet(pr) { G.turnRoll = pr.d; G.part = []; G.turnFl = undefined; G.flp = null; if (pr.k === 'six') G.sixes++; if (pr.k === 'one') G.ones++; }
+function netFlip(pr) { G.flp = { p: pr.fl, c: pr.c }; G.turnFl = pr.fl; rebuildPos(); G.flipped = [pr.fl]; }
+function netPush(c, ps, d, fl) {
+  G.turns.push({ c, ps: ps.slice(), d: isRoll(d) ? d : null, fl: fl >= 0 ? fl : undefined }); G.last = ps.slice(); G.flp = null; G.flipped = fl >= 0 ? [fl] : [];
+  G.part = []; G.turnRoll = null; G.turnFl = undefined;
+  if (!G.over && G.pos.full()) { G.over = true; G.winner = 0; }
+}
+/* 重新整理或斷線回來：把已經下過的每一手快速重演一遍 */
+function netReplay(list) {
+  for (const m of list) {
+    if (G.over) break;
+    const pr = netPre();
+    if (m.i !== pr.i || seatColor(m.s) !== pr.c || !Array.isArray(m.ps) || !m.ps.length || m.ps.length > (pr.k === 'six' ? 2 : 1)) return false;
+    netPreSet(pr); if (pr.fl >= 0) netFlip(pr);
+    if (pr.fl >= 0 && G.pos.won(pr.c)) { G.over = true; G.winner = pr.c; netPush(pr.c, [], pr.d, pr.fl); break; }
+    for (const p of m.ps) { if (!(p >= 0 && p < G.pos.n) || G.pos.b[p]) return false; G.pos.place(p, pr.c); if (G.pos.won(pr.c)) { G.over = true; G.winner = pr.c; break; } }
+    netPush(pr.c, m.ps, pr.d, pr.fl);
+  }
+  return true;
+}
+async function netStart(R) {
+  NET.gid = R.gid; const H = await netReady();
+  NET.view = 'game'; closeModal(); netClearTurn(); clearInterval(NET.dropT); NET.dropT = 0; $('netbar').hidden = true;
+  const opp = validPs(R).find(([u]) => u !== NET.uid); NET.oppName = cleanName(opp ? opp[1].n : '對手');
+  let list = [];
+  try { list = (await H.moves(NET.rid)).filter(m => m && m.g === R.gid && Number.isInteger(m.i)); } catch (e) { toast(netErr(e)); }
+  if (NET.gid !== R.gid || !NET.rid) return;
+  list.sort((a, b) => a.i - b.i || (a.k < b.k ? -1 : 1)); list = list.filter((m, j) => !j || m.i !== list[j - 1].i);
+  NET.seen = new Set(list.map(m => m.k)); NET.q = [];
+  CH = null; draft = null; hideBubble();
+  const c = roomCfg(R), black = R.black === 1 ? 1 : 0;
+  newGame({ S: c.S, N: c.N, renju: c.renju, level: 1, me: NET.seat === black ? 1 : 2, pvp: false }, true);
+  G.net = { seed: (R.seed >>> 0) || 1, gid: R.gid, black };
+  const ct = Array.isArray(R.cheat) ? R.cheat : [false, false]; G.netDice = { 1: !!ct[black], 2: !!ct[1 - black] }; G.dice = G.netDice[1] || G.netDice[2];
+  AU.unlock(); AU.music(cfg.music); AU.tension(false);
+  if (!netReplay(list)) toast('棋譜讀取有誤，請離開房間後重新加入');
+  H.watchMoves(NET.rid, netOnMove);
+  netWatchOpp(R); refreshThreats(); render(); draw();
+  if (G.over) { finish(); return; }
+  if (list.length) toast('已回到對戰');
+  else banner(G.me === 1 ? '你執黑先手' : '你執白後手');
+  netTurn(list.length > 0);
+}
+async function netTurn(resumed) {
+  if (!G || !G.net || G.over) return;
+  const game = G, token = G.token = Math.random(), alive = () => G === game && G.token === token && !G.over;
+  netClearTurn();
+  const pr = netPre(), mine = pr.c === G.me, oppN = NET.oppName;
+  netPreSet(pr);
+  if (pr.d && !resumed) {
+    G.busy = true; G.busyMsg = `${mine ? '你' : oppN}擲骰子中…`; render();
+    if (!(await animRoll(pr.d, alive))) return;
+    render();
+    if (pr.k === 'six') { AU.sfx('six'); await sleep(300); if (!alive()) return; banner(mine ? '雙六！你連下兩子' : '雙六！對手連下兩子'); AU.sfx('cheat'); await sleep(900); }
+    else if (pr.k === 'one') {
+      AU.sfx('six'); await sleep(300); if (!alive()) return;
+      if (pr.fl >= 0) {
+        banner(mine ? '蛇眼！翻對手一顆棋' : '蛇眼！你被翻一顆棋'); G.busyMsg = mine ? `蛇眼！你要隨機翻掉${oppN}一顆棋…` : `蛇眼！${oppN}要隨機翻掉你一顆棋…`; render();
+        await sleep(700); if (!alive()) return;
+        if (!(await snakeFx(pr.cands, pr.fl, 3 - pr.c, pr.c, alive, () => netFlip(pr), null, true))) return;
+      } else { toast('蛇眼落空：對手還沒有棋子'); await sleep(700); }
+    } else await sleep(250);
+    if (!alive()) return;
+  } else if (pr.fl >= 0) netFlip(pr);
+  G.busy = false; G.busyMsg = '';
+  if (pr.fl >= 0 && G.pos.won(pr.c)) { G.over = true; G.winner = pr.c; endTurn(pr.c, [], pr.d, pr.fl); return; }
+  refreshThreats(); render(); draw();
+  netAwait(mine ? 0 : 1);
+}
+function netAwait(p) { G.await = { p }; if (p === 1) netPump(); if (G && G.await && G.await.p === p) netTimer(p); render(); }
+function netOnMove(m) {
+  if (!G || !G.net || !m || m.g !== NET.gid || NET.seen.has(m.k)) return;
+  NET.seen.add(m.k); if (m.s === NET.seat || !Number.isInteger(m.i)) return;
+  NET.q.push(m); NET.q.sort((a, b) => a.i - b.i); netPump();
+}
+function netPump() {
+  if (!G || !G.net || G.over || !G.await || G.await.p !== 1) return;
+  while (NET.q.length && NET.q[0].i < G.turns.length) NET.q.shift();
+  const m = NET.q[0]; if (!m || m.i !== G.turns.length) return;
+  NET.q.shift(); netClearTurn(); netApplyOpp(m);
+}
+async function netApplyOpp(m) {
+  const c = G.ai, game = G, max = kindOf(G.turnRoll) === 'six' ? 2 : 1;
+  if (seatColor(m.s) !== c || !Array.isArray(m.ps) || !m.ps.length || m.ps.length > max) return netDesync();
+  G.busy = true;
+  for (let j = 0; j < m.ps.length; j++) {
+    const p = m.ps[j];
+    if (!(p >= 0 && p < G.pos.n) || G.pos.b[p]) { G.busy = false; return netDesync(); }
+    if (j) { await sleep(480); if (G !== game || G.over) return; }
+    G.part.push(p); const won = putStone(c, p); G.last = G.part.slice(); draw();
+    if (won) break;
+  }
+  G.busy = false;
+  endTurn(c, G.part.slice(), G.turnRoll, G.turnFl);
+}
+function netDesync() { toast('連線資料不同步，重新載入棋局…'); const R = NET.rooms[NET.rid]; NET.gid = 0; if (R && R.state === 'play') setTimeout(() => netStart(R), 300); }
+function netSend(m) {
+  if (!G || !G.net) return; m.g = NET.gid; m.s = NET.seat;
+  const H = window.GMNet; if (!H || !NET.rid) { toast('目前離線，這一手可能沒有送出'); return; }
+  try { NET.seen.add(H.pushMove(NET.rid, m)); } catch (e) { toast(netErr(e)); }
+}
+function netTimer(p) { clearTimeout(NET.tmo); clearInterval(NET.tick); NET.deadline = Date.now() + TURN_MS; if (p === 0) NET.tmo = setTimeout(netAuto, TURN_MS); NET.tick = setInterval(netTickUI, 250); netTickUI(); }
+function netClearTurn() { clearTimeout(NET.tmo); clearInterval(NET.tick); if (G) G.await = null; const e = $('tmr'); if (e) e.textContent = ''; }
+const netLeft = () => Math.max(0, Math.ceil((NET.deadline - Date.now()) / 1000));
+function netTickUI() { const e = $('tmr'); if (!e || !G || !G.net || G.over || !G.await) return; const s = netLeft(); e.textContent = `⏱ ${s}`; e.classList.toggle('warn', s <= 10); }
+/* 時間到：由電腦（青年鳩特的棋力）代下一手 */
+async function netAuto() {
+  if (!G || !G.net || G.over || !G.await || G.await.p !== 0) return;
+  const game = G; toast('時間到，電腦幫你下一手'); G.busy = true; G.busyMsg = '時間到，電腦代下中…'; render();
+  let r = null; try { r = await ask(G.me, 1, false, 300); } catch (e) { r = null; }
+  if (G !== game || G.over || !G.await) return;
+  G.busy = false; G.busyMsg = ''; G.ghost = -1;
+  const okp = q => q >= 0 && !G.pos.b[q] && !(G.renju && G.me === 1 && E.forbidden(G.pos, q, 0));
+  let p = ((r && r.moves) || []).find(okp);
+  if (p === undefined) for (let q = 0; q < G.pos.n; q++) if (okp(q)) { p = q; break; }
+  if (p !== undefined) playerMove(p);
+}
+function netWatchOpp(R) {
+  const o = NET.opp && R && R.players && R.players[NET.opp];
+  if (o && o.on === false) { if (!NET.dropT) NET.dropT = setInterval(netDropTick, 500); netDropTick(); }
+  else { clearInterval(NET.dropT); NET.dropT = 0; $('netbar').hidden = true; }
+}
+function netDropTick() {
+  const R = NET.rooms[NET.rid], o = R && R.players && NET.opp && R.players[NET.opp];
+  if (!o || o.on !== false || !G || !G.net || G.over || R.state !== 'play') { clearInterval(NET.dropT); NET.dropT = 0; $('netbar').hidden = true; return; }
+  const left = DROP_MS - (nowS() - (o.seen || nowS())), b = $('netbar'); b.hidden = false;
+  b.textContent = `${cleanName(o.n)} 斷線了，等待重新連線… ${Math.max(0, Math.ceil(left / 1000))} 秒後判定離席`;
+  if (left <= 0) { clearInterval(NET.dropT); NET.dropT = 0; window.GMNet && window.GMNet.claim(NET.rid, NET.gid, NET.uid, NET.opp, NET.seat).catch(() => {}); }
+}
+function netDrop() {
+  const H = window.GMNet; if (H && NET.rid) H.unpresence(NET.rid, NET.uid); if (H) H.unwatchMoves();
+  NET.rid = null; NET.gid = 0; NET.opp = null; netClearTurn(); clearInterval(NET.dropT); NET.dropT = 0; $('netbar').hidden = true;
+  try { localStorage.removeItem(RKEY); } catch (e) { /* ignore */ }
+}
+function netCard(c, me) {
+  const cnt = G.pos.cnt[c - 1], turn = G.started && !G.over && turnColor() === c;
+  const dots = Array.from({ length: G.N }, (_, i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('');
+  const av = `<svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="19" fill="${c === 1 ? '#211c18' : '#fffaf0'}" stroke="#211c18" stroke-width="1.5"/><text x="20" y="27" text-anchor="middle" font-size="${me ? 18 : 20}" font-weight="900" font-family="serif" fill="${me ? '#c23b2a' : c === 1 ? '#fffaf0' : '#211c18'}">${me ? '你' : faceName(c)}</text></svg>`;
+  const dice = G.netDice[c] && turn ? '<div class="dice on" id="dice">' + ['die', 'die2'].map(i => `<div class="die" id="${i}">` + '<b></b>'.repeat(9) + '</div>').join('') + '</div>' : '';
+  const tm = turn && G.await ? `<span class="tmr${netLeft() <= 10 ? ' warn' : ''}" id="tmr">⏱ ${netLeft()}</span>` : '';
+  return `<div class="av">${av}<span class="stone ${c === 1 ? 'b' : 'w'}"></span></div><div class="who"><b>${esc(me ? NET.name || '你' : NET.oppName)}</b><small>${me ? '你・' : ''}執${faceName(c)}${c === 1 ? '・先手' : '・後手'}${G.renju && c === 1 ? '・連珠禁手' : ''}${G.netDice[c] ? '・擲骰作弊🎲' : ''}</small>
+    <div class="prog">${dots}<span>${cnt} / ${G.N} 條</span></div></div>${tm}${dice}`;
+}
+function renderNet() {
+  const tc = turnColor(), active = G.started && !G.over;
+  $('opp').innerHTML = netCard(G.ai, false); $('me').innerHTML = netCard(G.me, true);
+  if (G.dice && $('dice') && !G.rolling) { showFaces(G.turnRoll); markDice(G.turnRoll); }
+  $('opp').classList.toggle('turn', active && tc === G.ai); $('me').classList.toggle('turn', active && tc === G.me);
+  $('modeLabel').textContent = `線上・${RN[NET.rid] || ''}・連${NN[G.N - 1]}條`;
+  let msg = '', cls = '';
+  if (G.over) msg = G.winner === 0 ? '棋盤下滿了，和棋！' : G.winner === G.me ? '你贏了！' : `${NET.oppName}贏了。`;
+  else if (G.busy) msg = G.busyMsg || '…';
+  else if (tc !== G.me) msg = `等待 ${NET.oppName} 下子…${kindOf(G.turnRoll) === 'six' ? '（雙六：對手這回合下兩子）' : ''}`;
+  else if (G.warn.length && cfg.warn) { msg = `⚠ ${NET.oppName}再下一子就達成目標，快擋住紅圈的位置！`; cls = 'warn'; }
+  else if (G.part.length) { msg = '🎲 雙六！請再下第二子'; cls = 'good'; }
+  else if (G.pos.winCells(G.me).length) { msg = '你再下一子就能獲勝！'; cls = 'good'; }
+  else msg = `輪到你下子・第 ${G.turns.length + 1} 手${kindOf(G.turnRoll) === 'six' ? '（雙六：這回合下兩子）' : ''}${cfg.confirm ? '（點一下預覽、再點一下確認）' : ''}`;
+  setStatus(msg, cls);
+  $('undoBtn').disabled = true; $('hintBtn').disabled = true;
+  $('sfxBtn').classList.toggle('off', !cfg.sfx); $('musicBtn').classList.toggle('on', cfg.music);
+}
+function netFinishCard(title, cls, line, btns) {
+  modal(`<div class="finish ${cls}"><img src="thumbs/gomoku_logo.svg" alt=""><div class="ftitle">${title}</div><p>${line}</p>
+    <div class="fstat"><div><b>${G.turns.length}</b><span>總手數</span></div><div><b>${G.pos.cnt[G.me - 1]}/${G.N}</b><span>你的條數</span></div><div><b>${G.pos.cnt[G.ai - 1]}/${G.N}</b><span>${esc(NET.oppName)}的條數</span></div></div>
+    <p class="note" style="text-align:center">線上對決・${RN[NET.rid] || ''}・${cfgText({ N: G.N, S: G.S, renju: G.renju })}${G.netDice[G.me] ? '・你擲骰作弊' : ''}${G.netDice[G.ai] ? '・對手擲骰作弊' : ''}</p>
+    <div class="mbtns">${btns}</div></div>`);
+}
+function netFinish() {
+  netClearTurn(); clearInterval(NET.dropT); NET.dropT = 0; $('netbar').hidden = true; AU.tension(false);
+  const w = G.winner, black = G.net.black, ws = w === 0 ? -1 : w === 1 ? black : 1 - black;
+  if (window.GMNet && NET.rid) window.GMNet.finish(NET.rid, G.net.gid, ws).catch(() => {});
+  G.lines = w ? G.pos.fives(w) : [];
+  const win = w === G.me, drawn = w === 0;
+  AU.sfx(drawn ? 'draw' : win ? 'win' : 'lose'); render(); draw();
+  const game = G;
+  setTimeout(() => {
+    if (G !== game || NET.view !== 'game') return;
+    const dice = G.dice && (G.sixes || G.ones) ? `這局共擲出雙六 ${G.sixes} 次、蛇眼 ${G.ones} 次。` : '';
+    netFinishCard(drawn ? '和棋' : win ? '勝利' : '敗北', drawn ? 'draw' : win ? 'win' : 'lose',
+      (drawn ? '棋盤下滿了，不分勝負。' : win ? `你先連成${NN[G.N - 1]}條，贏了${esc(NET.oppName)}！` : `${esc(NET.oppName)}先連成${NN[G.N - 1]}條，再來一場討回來！`) + dice,
+      '<button class="btn" data-act="netleave">離開房間</button><button class="btn pri" data-act="netroom">回到房間（再戰）</button><button class="btn" data-act="close">看棋盤</button>');
+  }, 1200);
+}
+function netGameOver(kind) {
+  if (!G || !G.net) return;
+  const win = kind === 'oppgone';
+  G.over = true; G.winner = win ? G.me : G.ai; G.busy = false; G.sel = -1; G.token = Math.random(); $('doom').hidden = true;
+  netClearTurn(); clearInterval(NET.dropT); NET.dropT = 0; $('netbar').hidden = true; AU.tension(false);
+  AU.sfx(win ? 'win' : 'lose'); render(); draw();
+  netFinishCard(win ? '勝利' : '敗北', win ? 'win' : 'lose', win ? `${esc(NET.oppName)}離開了對戰，這場算你獲勝。` : '你離線超過 60 秒或已離開房間，這場判定落敗。',
+    win ? '<button class="btn" data-act="netleave">離開房間</button><button class="btn pri" data-act="netroom">回到房間</button><button class="btn" data-act="close">看棋盤</button>'
+      : '<button class="btn" data-act="menu">主選單</button><button class="btn pri" data-act="net">回到大廳</button>');
+}
+/* 按「選單」：對戰中先確認是否離開（判輸）；在房間裡就回到房間；否則斷線回主選單 */
+function netMenu() {
+  if (G && G.net && !G.over && NET.rid) {
+    modal(`<h2>線上對決中</h2><p style="text-align:center">對手：<b>${esc(NET.oppName)}</b>　房間：${RN[NET.rid] || '—'}</p><p class="note" style="text-align:center">離開對戰會直接判你落敗。</p>
+      <div class="mbtns"><button class="btn" data-act="netquit">離開對戰（判輸）</button><button class="btn pri" data-act="back">返回對戰</button></div>`);
+    return true;
+  }
+  if (NET.rid) { netRoom(); return true; }
+  NET.view = null;
+  if (NET.used && window.GMNet) { window.GMNet.unwatch(); window.GMNet.release(); NET.used = false; }
+  if (G && G.net) { newGame(cfg, false); render(); draw(); }
+  return false;
+}
+async function netAct(a, el) {
+  const H = window.GMNet;
+  if (a === 'net') return netEnter();
+  if (a === 'netname') return netNameForm();
+  if (a === 'netsetname') return netSetName();
+  if (a === 'netjoin') return netJoin(el.dataset.v);
+  if (!H || !NET.rid) { if (a === 'netleave' || a === 'netroom' || a === 'netquit') { netDrop(); return netEnter(); } return; }
+  try {
+    if (a === 'netopt') return await H.opt(NET.rid, NET.uid, el.dataset.k, +el.dataset.v);
+    if (a === 'netcheat') return await H.cheat(NET.rid, NET.uid, el.dataset.v === '1');
+    if (a === 'netready') { const me = NET.rooms[NET.rid] && NET.rooms[NET.rid].players && NET.rooms[NET.rid].players[NET.uid]; return await H.ready(NET.rid, NET.uid, !(me && me.ready)); }
+    if (a === 'netgo') { const ok = await H.start(NET.rid, NET.uid); if (!ok) toast('還不能開始：需要兩人都準備好'); return; }
+    if (a === 'netroom') { closeModal(); NET.view = 'room'; return netRoom(); }
+    if (a === 'netquit' || a === 'netleave') {
+      const rid = NET.rid; closeModal(); if (G && G.net) { G.over = true; G.token = Math.random(); G.sel = -1; $('doom').hidden = true; }
+      netDrop(); await H.leave(rid, NET.uid); newGame(cfg, false); render(); draw(); return netEnter();
+    }
+  } catch (e) { toast(netErr(e)); }
+}
 
 /* ---------- 開場 ---------- */
 newGame(cfg, false); render(); layout(); draw();
-menu();
+if (lsGet(RKEY, '')) netEnter(); else menu();
 window.addEventListener('pagehide', persist);
 })();
 </script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getDatabase, ref, push, query, orderByChild, limitToFirst, get, serverTimestamp, goOnline, goOffline } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { getDatabase, ref, push, query, orderByChild, limitToFirst, get, remove, onValue, onChildAdded, onDisconnect, runTransaction, serverTimestamp, goOnline, goOffline } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 const app = initializeApp({ apiKey: "AIzaSyA7TJh1sfGLUVGQgFhdvFLd9Xm5_l447Ug", authDomain: "element-uno.firebaseapp.com", databaseURL: "https://element-uno-default-rtdb.firebaseio.com", projectId: "element-uno", storageBucket: "element-uno.firebasestorage.app", messagingSenderId: "665324599764", appId: "1:665324599764:web:d151cd9014e600fcd53e41" }, "gm-rank");
 const db = getDatabase(app);
-/* 讀寫完就斷線，避免佔用同時連線數 */
+/* 讀寫完就斷線，避免佔用同時連線數；線上對決只在大廳／房間／對戰時保持連線 */
 let users = 0, offT = 0;
-const once = async f => { users++; clearTimeout(offT); goOnline(db); try { return await f(); } finally { users--; clearTimeout(offT); if (!users) offT = setTimeout(() => { if (!users) goOffline(db); }, 1500); } };
+const use = () => { users++; clearTimeout(offT); goOnline(db); };
+const release = () => { users = Math.max(0, users - 1); clearTimeout(offT); if (!users) offT = setTimeout(() => { if (!users) goOffline(db); }, 1500); };
+const once = async f => { use(); try { return await f(); } finally { release(); } };
 window.GMRank = {
   async top(k, root) { return once(async () => { const snap = await get(query(ref(db, JutorSeason.path(root || "gm_rank", k)), orderByChild("s"), limitToFirst(10))); const out = []; snap.forEach(c => { const v = c.val(); if (v && typeof v.s === "number" && JutorSeason.inSeason(v)) out.push({ id: c.key, n: String(v.n || "").slice(0, 12), s: v.s, t: v.t || 0 }); }); return out.sort((a, b) => a.s - b.s || a.t - b.t); }); },
   async submit(k, rec, root) { return once(async () => { const r = await push(ref(db, JutorSeason.path(root || "gm_rank", k)), { n: rec.n, s: rec.s, t: serverTimestamp() }); return r.key; }); }
 };
 dispatchEvent(new Event("gmrank-ready"));
+/* 線上對決：gm_rooms/{r1,r2,r3} 放房間（玩家、房主、設定、狀態），gm_moves/{房} 放每一手 */
+const subs = {}, R = rid => ref(db, "gm_rooms/" + rid), PL = (rid, uid) => ref(db, `gm_rooms/${rid}/players/${uid}`);
+const ok = p => p && typeof p.n === "string";
+const tx = async (r, f) => (await runTransaction(r, f)).committed;
+const unready = (cur, keep) => { for (const [u, p] of Object.entries(cur.players || {})) if (ok(p) && u !== keep) p.ready = false; };
+window.GMNet = {
+  use, release,
+  watchOffset(cb) { subs.off && subs.off(); subs.off = onValue(ref(db, ".info/serverTimeOffset"), s => cb(s.val() || 0)); },
+  watchRooms(cb) { subs.rooms && subs.rooms(); subs.rooms = onValue(ref(db, "gm_rooms"), s => cb(s.val()), e => cb(null, e)); },
+  unwatch() { for (const k of Object.keys(subs)) { try { subs[k](); } catch (e) { /* ignore */ } delete subs[k]; } },
+  join: (rid, uid, n) => tx(R(rid), cur => {
+    cur = cur || {}; const ps = cur.players || {}; for (const u of Object.keys(ps)) if (!ok(ps[u])) delete ps[u];
+    if (ps[uid]) { Object.assign(ps[uid], { n, on: true, seen: Date.now() }); cur.players = ps; return cur; }
+    const ids = Object.keys(ps); if (ids.length >= 2 || (cur.state === "play" && ids.length)) return;
+    ps[uid] = { n, seat: ids.some(u => ps[u].seat === 0) ? 1 : 0, ready: false, on: true, seen: Date.now() }; cur.players = ps;
+    if (!cur.host || !ps[cur.host]) cur.host = uid;
+    if (![1, 2, 3, 4, 5].includes(cur.N)) cur.N = 1; if (![9, 15, 19].includes(cur.S)) cur.S = 15; cur.renju = !!cur.renju && cur.N === 1; delete cur.dice;
+    if (!ids.length || cur.state !== "play") cur.state = "wait"; cur.gid = cur.gid || 0; return cur;
+  }),
+  presence(rid, uid) {
+    subs.conn && subs.conn();
+    subs.conn = onValue(ref(db, ".info/connected"), s => {
+      if (s.val() !== true) return;
+      onDisconnect(PL(rid, uid)).update({ on: false, seen: serverTimestamp() }).catch(() => {});
+      runTransaction(PL(rid, uid), p => ok(p) ? { ...p, on: true, seen: Date.now() } : undefined).catch(() => {});
+    });
+  },
+  unpresence(rid, uid) { if (subs.conn) { subs.conn(); delete subs.conn; } onDisconnect(PL(rid, uid)).cancel().catch(() => {}); },
+  rename: (rid, uid, n) => runTransaction(PL(rid, uid), p => ok(p) ? { ...p, n } : undefined).catch(() => {}),
+  ready: (rid, uid, v) => tx(PL(rid, uid), p => ok(p) ? { ...p, ready: !!v } : undefined),
+  opt: (rid, uid, k, v) => tx(R(rid), cur => {
+    if (!cur || cur.host !== uid || cur.state === "play") return;
+    if (k === "N" && [1, 2, 3, 4, 5].includes(v)) { cur.N = v; if (v > 1) cur.renju = false; if (v >= 4 && !(cur.S >= 19)) cur.S = 19; }
+    else if (k === "S" && [9, 15, 19].includes(v)) cur.S = v;
+    else if (k === "renju") cur.renju = !!v && (cur.N || 1) === 1;
+    else return;
+    unready(cur, uid); return cur;
+  }),
+  cheat: (rid, uid, v) => tx(R(rid), cur => {
+    if (!cur || cur.state === "play") return; const ps = cur.players || {}; if (!ok(ps[uid])) return;
+    ps[uid].dice = !!v; unready(cur, uid); return cur;
+  }),
+  async start(rid, uid) {
+    const snap = await get(R(rid)); const v = snap.val(); if (!v || v.host !== uid) return false;
+    await remove(ref(db, "gm_moves/" + rid));
+    return tx(R(rid), cur => {
+      if (!cur || cur.host !== uid || cur.state === "play") return;
+      const ps = Object.values(cur.players || {}).filter(ok); if (ps.length !== 2 || !ps.every(p => p.ready && p.on !== false)) return;
+      cur.state = "play"; cur.gid = (cur.gid || 0) + 1; cur.seed = 1 + Math.floor(Math.random() * 2147483646); cur.black = Math.random() < 0.5 ? 0 : 1; cur.res = null;
+      const by = [false, false]; for (const p of Object.values(cur.players || {})) if (ok(p) && (p.seat === 0 || p.seat === 1)) by[p.seat] = !!p.dice; cur.cheat = by; return cur;
+    });
+  },
+  async moves(rid) { const snap = await get(ref(db, "gm_moves/" + rid)); const a = []; snap.forEach(c => { a.push({ k: c.key, ...c.val() }); }); return a; },
+  watchMoves(rid, cb) { subs.moves && subs.moves(); subs.moves = onChildAdded(ref(db, "gm_moves/" + rid), s => cb({ k: s.key, ...s.val() })); },
+  unwatchMoves() { if (subs.moves) { subs.moves(); delete subs.moves; } },
+  pushMove: (rid, m) => push(ref(db, "gm_moves/" + rid), m).key,
+  finish: (rid, gid, w) => tx(R(rid), cur => { if (!cur || cur.state !== "play" || cur.gid !== gid) return; cur.state = "wait"; cur.res = { g: gid, w, why: "end" }; unready(cur); return cur; }),
+  claim: (rid, gid, uid, opp, seat) => tx(R(rid), cur => {
+    if (!cur || cur.state !== "play" || cur.gid !== gid) return; const ps = cur.players || {}; if (!ps[opp] || ps[opp].on !== false) return;
+    delete ps[opp]; cur.players = ps; cur.state = "wait"; cur.res = { g: gid, w: seat, why: "drop" }; cur.host = uid; unready(cur); return cur;
+  }),
+  async leave(rid, uid) {
+    this.unpresence(rid, uid); let gone = false;
+    await tx(R(rid), cur => {
+      if (!cur) return cur; const ps = cur.players || {}; if (!ps[uid]) return cur; delete ps[uid];
+      const ids = Object.keys(ps).filter(u => ok(ps[u])); if (!ids.length) { gone = true; return null; } gone = false;
+      if (cur.state === "play") { cur.state = "wait"; cur.res = { g: cur.gid || 0, w: ps[ids[0]].seat, why: "leave" }; }
+      cur.players = ps; unready(cur); if (!ids.includes(cur.host)) cur.host = ids[0]; return cur;
+    });
+    if (gone) await remove(ref(db, "gm_moves/" + rid)).catch(() => {});
+  },
+  async cleanup(rid, stale, now, ms) {
+    let gone = false;
+    await tx(R(rid), cur => {
+      if (!cur) return cur; const ps = cur.players || {};
+      for (const u of stale) { const p = ps[u]; if (p && (!ok(p) || (p.on === false && now - (p.seen || 0) > ms))) delete ps[u]; }
+      const ids = Object.keys(ps).filter(u => ok(ps[u])); if (!ids.length) { gone = true; return null; } gone = false;
+      cur.players = ps; if (!ids.includes(cur.host)) cur.host = ids[0];
+      if (cur.state === "play" && ids.length < 2) { cur.state = "wait"; cur.res = { g: cur.gid || 0, w: ps[ids[0]].seat, why: "drop" }; }
+      return cur;
+    });
+    if (gone) await remove(ref(db, "gm_moves/" + rid)).catch(() => {});
+  }
+};
+dispatchEvent(new Event("gmnet-ready"));
 </script>
 </body>
 </html>
