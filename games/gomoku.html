@@ -762,7 +762,7 @@ function menu(keep) {
   <div class="mbtns" style="margin:6px 0 2px"><button class="btn ${Object.keys(lDone()).length ? '' : 'ver'}" data-act="lessons">新手教學（${Object.keys(lDone()).length}／${LESSONS.length} 課）</button><button class="btn" data-act="puzzles">殺局挑戰（${pTotal()}／300）</button><button class="btn" data-act="brank">對戰榮譽榜</button><button class="btn" data-act="growth">我的成長</button></div>
   ${saved ? `<div class="mbtns" style="margin:6px 0 2px"><button class="btn ver" data-act="resume">繼續上一局（連${NN[saved.N - 1]}條・${saved.pvp ? '單機雙人' : LEVELS[saved.level].n}・第 ${saved.turns.length} 手）</button></div>` : ''}
   <h4>模式</h4><div class="chips">${md}</div>
-  ${nt ? `<p class="note">和另一台裝置上的同學即時對戰。共有<b>天元之間、星位之間、連珠之間</b>三間對戰房，每間兩人；先進房的房主決定連幾條、棋盤大小、連珠禁手與擲骰作弊，開局時隨機決定誰執黑先手。</p>
+  ${nt ? `<p class="note">和另一台裝置上的同學即時對戰。共有<b>天元之間、星位之間、連珠之間</b>三間對戰房，每間兩人；先進房的房主決定連幾條、棋盤大小與連珠禁手；要不要擲骰作弊由兩人<b>各自決定</b>。開局時隨機決定誰執黑先手。</p>
   <div class="mbtns"><button class="btn ver" data-act="net">進入對戰大廳</button><button class="btn" data-act="rules2">規則說明</button></div>` : `${pv ? `<p class="note">兩個人用同一台裝置輪流下，黑方先手。</p>
   <div class="opt"><div>允許雙方擲骰作弊 🎲<small>每回合先擲兩顆骰子：雙六（1／36）這回合下兩子；雙一・蛇眼（1／36）隨機翻對方一顆棋</small></div><input type="checkbox" class="sw" data-opt="dice" ${d.dice ? 'checked' : ''}></div>` : `<h4>對手</h4><div class="lvs">${lv}</div>`}
   <h4>獲勝條件</h4><div class="chips five">${nn}</div>
@@ -782,7 +782,7 @@ function rules() {
   <p><b>連珠規則</b>（只在連一條時可選）：黑棋不能下三三、四四、長連（六子以上），下錯位置會被擋下並提醒；剛好連成五子永遠算贏。白棋不受限制。</p>
   <p><b>作弊鳩特</b>🎲：棋力同青年，但輪到它時會先擲<b>兩顆骰子</b>。<b>雙六</b>（1／36）：一次下兩子，擲到時如果它有三子在同一個五格裡、沒被你擋住，就能直接連成五子！<b>雙一・蛇眼</b>（1／36）：隨機把你的一顆棋翻成它的顏色（黑白棋的概念），沒有任何限制。其他點數沒有特殊效果。<b>要求重骰</b>：鳩特擲出雙六或雙一時，你每局有<b>一次</b>機會按「要求重骰」讓它重擲，重擲的點數就是最終結果（悔棋不會把機會還給你）。</p>
   <p><b>單機雙人</b>：兩個人用同一台裝置輪流下，黑方先手。開賽前可以選擇連幾條、是否允許<b>雙方擲骰作弊</b>：每回合輪到的一方先擲兩顆骰子，雙六這回合下兩子，雙一（蛇眼）隨機把對方一顆棋翻成自己的顏色，由被翻的一方按「我完蛋了」。雙人模式的悔棋一次收回一手，骰子點數維持不變。</p>
-  <p><b>線上對決</b>：三間對戰房（天元、星位、連珠之間），每間兩人，用兩台裝置對戰。先進房的是房主，決定連幾條、棋盤大小、連珠禁手與<b>擲骰作弊</b>（規則同單機雙人，但蛇眼由系統自動翻棋）；兩人都按「準備」後由房主開始，開局隨機決定誰執黑。每一手限時 30 秒，時間到由電腦代下一手；斷線超過 60 秒判定離席，中途離開算輸。線上對決不能悔棋、不能用提示。</p>
+  <p><b>線上對決</b>：三間對戰房（天元、星位、連珠之間），每間兩人，用兩台裝置對戰。先進房的是房主，決定連幾條、棋盤大小與連珠禁手；<b>擲骰作弊</b>由兩人各自選擇，只有選了的人輪到自己時會擲骰（規則同單機雙人，但蛇眼由系統自動翻棋）；兩人都按「準備」後由房主開始，開局隨機決定誰執黑。每一手限時 30 秒，時間到由電腦代下一手；斷線超過 60 秒判定離席，中途離開算輸。線上對決不能悔棋、不能用提示。</p>
   <p><b>悔棋</b>：收回你和電腦各一手（作弊鳩特的兩子或翻面一起收回，骰子點數維持不變）。<b>提示</b>：由電腦幫你想一手，棋盤上會出現藍色圈。</p>
   <div class="mbtns"><button class="btn pri" data-act="${G && G.started ? 'back' : 'menu'}">知道了</button></div>`);
 }
@@ -1230,8 +1230,9 @@ const nowS = () => Date.now() + NET.offset;
 function netReady(ms = 8000) { return new Promise((res, rej) => { if (window.GMNet) return res(window.GMNet); const t = setTimeout(() => rej(new Error('offline')), ms); addEventListener('gmnet-ready', () => { clearTimeout(t); res(window.GMNet); }, { once: true }); }); }
 const netErr = e => /denied|PERMISSION/i.test(String(e && (e.code || e.message) || e)) ? '線上對決尚未開通（需要在 Firebase 加入 gm_rooms、gm_moves 權限規則）。' : '目前連不上伺服器，請確認網路後再試。';
 const validPs = R => Object.entries((R && R.players) || {}).filter(([u, p]) => p && typeof p.n === 'string').sort((a, b) => a[1].seat - b[1].seat);
-const roomCfg = R => { R = R || {}; const N = [1, 2, 3, 4, 5].includes(R.N) ? R.N : 1; return { N, S: SIZES.includes(R.S) ? R.S : 15, renju: !!R.renju && N === 1, dice: !!R.dice }; };
-const cfgText = c => `連${NN[c.N - 1]}條・${c.S}路${c.renju ? '・連珠禁手' : ''}${c.dice ? '・擲骰作弊🎲' : ''}`;
+const roomCfg = R => { R = R || {}; const N = [1, 2, 3, 4, 5].includes(R.N) ? R.N : 1; return { N, S: SIZES.includes(R.S) ? R.S : 15, renju: !!R.renju && N === 1 }; };
+const cfgText = c => `連${NN[c.N - 1]}條・${c.S}路${c.renju ? '・連珠禁手' : ''}`;
+const diceTag = p => (p && p.dice ? '<i>🎲 作弊</i>' : '');
 const netNote = t => `<p class="note" style="text-align:center">${t}</p>`;
 const netMsg = h => modal(`<h2>線上對決</h2>${h}<div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`);
 
@@ -1267,11 +1268,11 @@ function netLobby() {
   const cards = ROOMS.map(([rid, rn]) => {
     const R = NET.rooms[rid] || {}, ps = validPs(R), full = ps.length >= 2, play = R.state === 'play' && ps.length > 0, can = !full && !play;
     const st = !ps.length ? '空房' : play ? '對戰中' : full ? '已滿' : '等待對手';
-    const who = ps.length ? ps.map(([u, p]) => `<span class="np${p.on === false ? ' off' : ''}">${esc(cleanName(p.n))}${u === R.host ? '<i>房主</i>' : ''}${p.on === false ? '<i>離線</i>' : ''}</span>`).join('') + `<small class="ncfg">${cfgText(roomCfg(R))}</small>` : '<span class="np empty">（沒有人）</span>';
+    const who = ps.length ? ps.map(([u, p]) => `<span class="np${p.on === false ? ' off' : ''}">${esc(cleanName(p.n))}${u === R.host ? '<i>房主</i>' : ''}${diceTag(p)}${p.on === false ? '<i>離線</i>' : ''}</span>`).join('') + `<small class="ncfg">${cfgText(roomCfg(R))}</small>` : '<span class="np empty">（沒有人）</span>';
     return `<div class="nroom"><div class="nh"><b>${rn}</b><small class="st ${play ? 'play' : full ? 'full' : ps.length ? 'wait' : 'emp'}">${st}・${ps.length}/2</small></div><div class="nps">${who}</div><button class="btn ${can ? 'pri' : ''}" data-act="netjoin" data-v="${rid}" ${can ? '' : 'disabled'}>${can ? '加入' : play ? '對戰中' : '已滿'}</button></div>`;
   }).join('');
   modal(`<h2>線上對決</h2><p style="text-align:center">你的名字：<b>${esc(NET.name)}</b>　<button class="btn" data-act="netname" style="padding:6px 10px;font-size:12px">修改</button></p><div class="nrooms">${cards}</div>
-    <p class="note">每間房兩人。先進房的是房主，決定連幾條、棋盤大小與規則；兩人都按「準備」後由房主開始，開局時隨機決定誰執黑先手。每一手限時 30 秒（時間到由電腦代下），斷線超過 60 秒判定離席。</p>
+    <p class="note">每間房兩人。先進房的是房主，決定連幾條、棋盤大小與連珠禁手；要不要擲骰作弊由兩人各自決定；兩人都按「準備」後由房主開始，開局時隨機決定誰執黑先手。每一手限時 30 秒（時間到由電腦代下），斷線超過 60 秒判定離席。</p>
     <div class="mbtns"><button class="btn" data-act="menu">返回</button></div>`, true);
 }
 function netCleanup() {
@@ -1315,16 +1316,19 @@ function netRoom() {
   const seats = [0, 1].map(k => {
     const e = ps.find(([u, p]) => p.seat === k); if (!e) return '<div class="nseat empty">等待對手加入…</div>';
     const [u, p] = e;
-    return `<div class="nseat${u === NET.uid ? ' me' : ''}"><b>${esc(cleanName(p.n))}</b><span>${u === R.host ? '<i>房主</i> ' : ''}${u === NET.uid ? '<i class="y">你</i>' : ''}</span><span class="${p.on === false ? 'off' : p.ready ? 'rd' : 'nr'}">${p.on === false ? '離線中' : p.ready ? '✔ 已準備' : '未準備'}</span></div>`;
+    return `<div class="nseat${u === NET.uid ? ' me' : ''}"><b>${esc(cleanName(p.n))}</b><span>${u === R.host ? '<i>房主</i> ' : ''}${u === NET.uid ? '<i class="y">你</i> ' : ''}${diceTag(p)}</span><span class="${p.on === false ? 'off' : p.ready ? 'rd' : 'nr'}">${p.on === false ? '離線中' : p.ready ? '✔ 已準備' : '未準備'}</span></div>`;
   }).join('');
   const all = ps.length === 2 && ps.every(([u, p]) => p.ready && p.on !== false);
   const ch = (k, v, t, on, dis) => `<button class="chip ${on ? 'on' : ''}" data-act="netopt" data-k="${k}" data-v="${v}" ${dis ? 'disabled' : ''}>${t}</button>`;
   const set = host ? `<h4>獲勝條件</h4><div class="chips five">${[1, 2, 3, 4, 5].map(n => ch('N', n, `連${NN[n - 1]}條`, c.N === n)).join('')}</div>
     <h4>棋盤</h4><div class="chips">${SIZES.map(s => ch('S', s, `${s}×${s}`, c.S === s)).join('')}</div>
-    <h4>規則</h4><div class="chips">${ch('renju', c.renju ? 0 : 1, `連珠禁手：${c.renju ? '開' : '關'}`, c.renju, c.N !== 1)}${ch('dice', c.dice ? 0 : 1, `擲骰作弊🎲：${c.dice ? '開' : '關'}`, c.dice)}</div>
-    <p class="note">${c.dice ? '每回合先擲兩顆骰子：雙六這回合下兩子；雙一（蛇眼）隨機把對手一顆棋翻成自己的顏色。' : '連珠禁手只在連一條時可以開啟（黑棋不能下三三、四四、長連）。'}改設定時，對手要重新按「準備」。</p>`
+    <h4>規則</h4><div class="chips">${ch('renju', c.renju ? 0 : 1, `連珠禁手：${c.renju ? '開' : '關'}`, c.renju, c.N !== 1)}</div>
+    <p class="note">連珠禁手只在連一條時可以開啟（黑棋不能下三三、四四、長連）。改設定時，對手要重新按「準備」。</p>`
     : `<h4>對局設定</h4><p style="text-align:center;margin:4px 0"><b>${cfgText(c)}</b></p><p class="note" style="text-align:center">由房主決定。開局時隨機決定誰執黑先手。</p>`;
-  modal(`<h2>${RN[NET.rid]}</h2><div class="nseats">${seats}</div>${set}
+  const mine = !!(me && me.dice);
+  const cheat = `<h4>我要不要作弊（自己決定）</h4><div class="chips"><button class="chip ${mine ? '' : 'on'}" data-act="netcheat" data-v="0">不作弊</button><button class="chip ${mine ? 'on' : ''}" data-act="netcheat" data-v="1">擲骰作弊 🎲</button></div>
+    <p class="note">選擲骰作弊的人，輪到自己時先擲兩顆骰子：雙六（1／36）這回合下兩子；雙一・蛇眼（1／36）隨機把對手一顆棋翻成自己的顏色。只有選了的人會擲，對手看得到你有沒有選；改選時對手要重新按「準備」。</p>`;
+  modal(`<h2>${RN[NET.rid]}</h2><div class="nseats">${seats}</div>${set}${cheat}
     <p class="note" style="text-align:center;font-weight:800">${ps.length < 2 ? '等待另一位玩家進房。' : all ? (host ? '雙方都準備好了，按「開始對戰」！' : '雙方都準備好了，等房主開始對戰。') : '兩人都按「準備」後，房主就能開始對戰。'}</p>
     <div class="mbtns"><button class="btn" data-act="netleave">離開房間</button><button class="btn ${me && me.ready ? '' : 'pri'}" data-act="netready">${me && me.ready ? '取消準備' : '準備'}</button>${host ? `<button class="btn ver" data-act="netgo" ${all ? '' : 'disabled'}>開始對戰</button>` : ''}</div>`, true);
 }
@@ -1338,7 +1342,7 @@ function netRnd(i, salt) {
 const seatColor = s => (s === G.net.black ? 1 : 2);
 function netPre() {
   const i = G.turns.length, c = turnColor();
-  const d = G.dice ? (window.__gmNetDice && window.__gmNetDice(i)) || [1 + Math.floor(netRnd(i, 1) * 6), 1 + Math.floor(netRnd(i, 2) * 6)] : null, k = kindOf(d);
+  const d = G.netDice && G.netDice[c] ? (window.__gmNetDice && window.__gmNetDice(i)) || [1 + Math.floor(netRnd(i, 1) * 6), 1 + Math.floor(netRnd(i, 2) * 6)] : null, k = kindOf(d);
   let fl = -1, cands = [];
   if (k === 'one') { cands = stonesOf(G.turns).filter(x => x[1] === 3 - c).map(x => x[0]).sort((a, b) => a - b); if (cands.length) fl = cands[Math.floor(netRnd(i, 3) * cands.length)]; }
   return { i, c, d, k, fl, cands };
@@ -1375,7 +1379,8 @@ async function netStart(R) {
   CH = null; draft = null; hideBubble();
   const c = roomCfg(R), black = R.black === 1 ? 1 : 0;
   newGame({ S: c.S, N: c.N, renju: c.renju, level: 1, me: NET.seat === black ? 1 : 2, pvp: false }, true);
-  G.net = { seed: (R.seed >>> 0) || 1, gid: R.gid, black }; G.dice = c.dice;
+  G.net = { seed: (R.seed >>> 0) || 1, gid: R.gid, black };
+  const ct = Array.isArray(R.cheat) ? R.cheat : [false, false]; G.netDice = { 1: !!ct[black], 2: !!ct[1 - black] }; G.dice = G.netDice[1] || G.netDice[2];
   AU.unlock(); AU.music(cfg.music); AU.tension(false);
   if (!netReplay(list)) toast('棋譜讀取有誤，請離開房間後重新加入');
   H.watchMoves(NET.rid, netOnMove);
@@ -1391,7 +1396,7 @@ async function netTurn(resumed) {
   netClearTurn();
   const pr = netPre(), mine = pr.c === G.me, oppN = NET.oppName;
   netPreSet(pr);
-  if (G.dice && !resumed) {
+  if (pr.d && !resumed) {
     G.busy = true; G.busyMsg = `${mine ? '你' : oppN}擲骰子中…`; render();
     if (!(await animRoll(pr.d, alive))) return;
     render();
@@ -1480,9 +1485,9 @@ function netCard(c, me) {
   const cnt = G.pos.cnt[c - 1], turn = G.started && !G.over && turnColor() === c;
   const dots = Array.from({ length: G.N }, (_, i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('');
   const av = `<svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="19" fill="${c === 1 ? '#211c18' : '#fffaf0'}" stroke="#211c18" stroke-width="1.5"/><text x="20" y="27" text-anchor="middle" font-size="${me ? 18 : 20}" font-weight="900" font-family="serif" fill="${me ? '#c23b2a' : c === 1 ? '#fffaf0' : '#211c18'}">${me ? '你' : faceName(c)}</text></svg>`;
-  const dice = G.dice && turn ? '<div class="dice on" id="dice">' + ['die', 'die2'].map(i => `<div class="die" id="${i}">` + '<b></b>'.repeat(9) + '</div>').join('') + '</div>' : '';
+  const dice = G.netDice[c] && turn ? '<div class="dice on" id="dice">' + ['die', 'die2'].map(i => `<div class="die" id="${i}">` + '<b></b>'.repeat(9) + '</div>').join('') + '</div>' : '';
   const tm = turn && G.await ? `<span class="tmr${netLeft() <= 10 ? ' warn' : ''}" id="tmr">⏱ ${netLeft()}</span>` : '';
-  return `<div class="av">${av}<span class="stone ${c === 1 ? 'b' : 'w'}"></span></div><div class="who"><b>${esc(me ? NET.name || '你' : NET.oppName)}</b><small>${me ? '你・' : ''}執${faceName(c)}${c === 1 ? '・先手' : '・後手'}${G.renju && c === 1 ? '・連珠禁手' : ''}</small>
+  return `<div class="av">${av}<span class="stone ${c === 1 ? 'b' : 'w'}"></span></div><div class="who"><b>${esc(me ? NET.name || '你' : NET.oppName)}</b><small>${me ? '你・' : ''}執${faceName(c)}${c === 1 ? '・先手' : '・後手'}${G.renju && c === 1 ? '・連珠禁手' : ''}${G.netDice[c] ? '・擲骰作弊🎲' : ''}</small>
     <div class="prog">${dots}<span>${cnt} / ${G.N} 條</span></div></div>${tm}${dice}`;
 }
 function renderNet() {
@@ -1506,7 +1511,7 @@ function renderNet() {
 function netFinishCard(title, cls, line, btns) {
   modal(`<div class="finish ${cls}"><img src="thumbs/gomoku_logo.svg" alt=""><div class="ftitle">${title}</div><p>${line}</p>
     <div class="fstat"><div><b>${G.turns.length}</b><span>總手數</span></div><div><b>${G.pos.cnt[G.me - 1]}/${G.N}</b><span>你的條數</span></div><div><b>${G.pos.cnt[G.ai - 1]}/${G.N}</b><span>${esc(NET.oppName)}的條數</span></div></div>
-    <p class="note" style="text-align:center">線上對決・${RN[NET.rid] || ''}・${cfgText({ N: G.N, S: G.S, renju: G.renju, dice: G.dice })}</p>
+    <p class="note" style="text-align:center">線上對決・${RN[NET.rid] || ''}・${cfgText({ N: G.N, S: G.S, renju: G.renju })}${G.netDice[G.me] ? '・你擲骰作弊' : ''}${G.netDice[G.ai] ? '・對手擲骰作弊' : ''}</p>
     <div class="mbtns">${btns}</div></div>`);
 }
 function netFinish() {
@@ -1557,6 +1562,7 @@ async function netAct(a, el) {
   if (!H || !NET.rid) { if (a === 'netleave' || a === 'netroom' || a === 'netquit') { netDrop(); return netEnter(); } return; }
   try {
     if (a === 'netopt') return await H.opt(NET.rid, NET.uid, el.dataset.k, +el.dataset.v);
+    if (a === 'netcheat') return await H.cheat(NET.rid, NET.uid, el.dataset.v === '1');
     if (a === 'netready') { const me = NET.rooms[NET.rid] && NET.rooms[NET.rid].players && NET.rooms[NET.rid].players[NET.uid]; return await H.ready(NET.rid, NET.uid, !(me && me.ready)); }
     if (a === 'netgo') { const ok = await H.start(NET.rid, NET.uid); if (!ok) toast('還不能開始：需要兩人都準備好'); return; }
     if (a === 'netroom') { closeModal(); NET.view = 'room'; return netRoom(); }
@@ -1604,7 +1610,7 @@ window.GMNet = {
     const ids = Object.keys(ps); if (ids.length >= 2 || (cur.state === "play" && ids.length)) return;
     ps[uid] = { n, seat: ids.some(u => ps[u].seat === 0) ? 1 : 0, ready: false, on: true, seen: Date.now() }; cur.players = ps;
     if (!cur.host || !ps[cur.host]) cur.host = uid;
-    if (![1, 2, 3, 4, 5].includes(cur.N)) cur.N = 1; if (![9, 15, 19].includes(cur.S)) cur.S = 15; cur.renju = !!cur.renju && cur.N === 1; cur.dice = !!cur.dice;
+    if (![1, 2, 3, 4, 5].includes(cur.N)) cur.N = 1; if (![9, 15, 19].includes(cur.S)) cur.S = 15; cur.renju = !!cur.renju && cur.N === 1; delete cur.dice;
     if (!ids.length || cur.state !== "play") cur.state = "wait"; cur.gid = cur.gid || 0; return cur;
   }),
   presence(rid, uid) {
@@ -1623,9 +1629,12 @@ window.GMNet = {
     if (k === "N" && [1, 2, 3, 4, 5].includes(v)) { cur.N = v; if (v > 1) cur.renju = false; if (v >= 4 && !(cur.S >= 19)) cur.S = 19; }
     else if (k === "S" && [9, 15, 19].includes(v)) cur.S = v;
     else if (k === "renju") cur.renju = !!v && (cur.N || 1) === 1;
-    else if (k === "dice") cur.dice = !!v;
     else return;
     unready(cur, uid); return cur;
+  }),
+  cheat: (rid, uid, v) => tx(R(rid), cur => {
+    if (!cur || cur.state === "play") return; const ps = cur.players || {}; if (!ok(ps[uid])) return;
+    ps[uid].dice = !!v; unready(cur, uid); return cur;
   }),
   async start(rid, uid) {
     const snap = await get(R(rid)); const v = snap.val(); if (!v || v.host !== uid) return false;
@@ -1633,7 +1642,8 @@ window.GMNet = {
     return tx(R(rid), cur => {
       if (!cur || cur.host !== uid || cur.state === "play") return;
       const ps = Object.values(cur.players || {}).filter(ok); if (ps.length !== 2 || !ps.every(p => p.ready && p.on !== false)) return;
-      cur.state = "play"; cur.gid = (cur.gid || 0) + 1; cur.seed = 1 + Math.floor(Math.random() * 2147483646); cur.black = Math.random() < 0.5 ? 0 : 1; cur.res = null; return cur;
+      cur.state = "play"; cur.gid = (cur.gid || 0) + 1; cur.seed = 1 + Math.floor(Math.random() * 2147483646); cur.black = Math.random() < 0.5 ? 0 : 1; cur.res = null;
+      const by = [false, false]; for (const p of Object.values(cur.players || {})) if (ok(p) && (p.seat === 0 || p.seat === 1)) by[p.seat] = !!p.dice; cur.cheat = by; return cur;
     });
   },
   async moves(rid) { const snap = await get(ref(db, "gm_moves/" + rid)); const a = []; snap.forEach(c => { a.push({ k: c.key, ...c.val() }); }); return a; },

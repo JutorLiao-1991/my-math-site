@@ -54,7 +54,7 @@ class GomokuTests(unittest.TestCase):
         for token in ["gm_rooms", "gm_moves", "'天元之間'", "'星位之間'", "'連珠之間'", "TURN_MS = 30000", "DROP_MS = 60000",
                       "onDisconnect", "runTransaction", "goOffline", "window.GMNet", "gmnet-ready", "function netReplay",
                       "function netAuto", "GMNet.claim(", 'data-act="netopt"', 'data-act="netready"', 'data-act="netgo"',
-                      "['net', '線上對決']", "netSend({ i: G.turns.length, ps })", "function netRnd", "badName(v)"]:
+                      "['net', '線上對決']", "netSend({ i: G.turns.length, ps })", "function netRnd", "badName(v)", 'data-act="netcheat"', "G.netDice[c]", "cur.cheat = by"]:
             self.assertIn(token, page)
         # 線上對局不存進單機續局、不能悔棋與提示
         self.assertIn("if (!G || G.lesson || G.puz || G.net) return;", page)
