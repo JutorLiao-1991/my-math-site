@@ -12,9 +12,11 @@ const seen = new Set();
 const givensOf = g => g.filter(Boolean).length;
 const only = (used, ok) => Object.keys(used).every(k => ok.includes(k));
 
+/* 1～4 級沿用第一版的技巧範圍：用到後來才加的技巧就不收，確保舊題庫、舊種子碼完全不變 */
+const LATER = ['hiddenTriple', 'nakedQuad', 'jellyfish'];
 function levelOf(p, gr) {
   const n = givensOf(p);
-  if (!gr.solved) return 0;
+  if (!gr.solved || gr.maxLevel > 4 || LATER.some(k => gr.used[k])) return 0;
   if (gr.maxLevel <= 2 && n >= 36 && n <= 40 && only(gr.used, ['hiddenBox', 'hiddenLine'])) return 1;
   if (gr.maxLevel <= 2 && n <= 32 && gr.used.nakedSingle) return 2;
   if (gr.maxLevel === 3 && n <= 30) return 3;
@@ -33,7 +35,32 @@ while (Object.values(bank).some(l => l.length < PER_LEVEL)) {
   if (!lv || bank[lv].length >= PER_LEVEL) continue;
   seen.add(key); bank[lv].push(key.replace(/\./g, '0'));
 }
-console.error(`題庫完成：嘗試 ${tries} 題，用時 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+console.error(`題庫 1～4 級完成：嘗試 ${tries} 題，用時 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+
+/* 第 5 級（大師鳩特）：要用摩天樓、風箏、XYZ 翼、唯一矩形、W 翼或推理鏈。
+ * 另外用一組亂數產生，1～4 級的題目和種子碼完全不受影響。
+ * 門檻：提示數 ≤ 28，第 5 級技巧至少用 3 次，而且至少有一次是較長的推理鏈（X 鏈、XY 鏈、AIC）。 */
+const LONG = ['xChain', 'xyChain', 'aic'];
+const L5 = Object.keys(S.TECH).filter(k => S.TECH[k].level === 5);
+function isMaster(p, gr) {
+  if (!gr.solved || gr.maxLevel !== 5 || givensOf(p) > 28) return false;
+  const n5 = L5.reduce((a, k) => a + (gr.used[k] || 0), 0);
+  return n5 >= 3 && LONG.some(k => gr.used[k]);
+}
+{
+  const rng5 = S.mulberry32(20261205);
+  bank[5] = [];
+  let t5 = 0;
+  while (bank[5].length < PER_LEVEL) {
+    t5++;
+    const { puzzle } = S.makePuzzle(rng5, 22);
+    const key = S.format(puzzle);
+    if (seen.has(key)) continue;
+    if (!isMaster(puzzle, S.grade(puzzle))) continue;
+    seen.add(key); bank[5].push(key.replace(/\./g, '0'));
+  }
+  console.error(`題庫第 5 級完成：嘗試 ${t5} 題，用時 ${((Date.now() - t0) / 1000).toFixed(1)} 秒`);
+}
 
 /* ---------- 新手教學關卡：從題庫裡找出「只能用這個技巧」的局面 ---------- */
 const tutorial = [];
@@ -111,14 +138,15 @@ for (const [key, techs, lv] of [['pointing', ['pointing', 'claiming'], 3], ['nak
     return { elim: { tech: e.tech, unit: e.unit, refs: e.refs, elims: e.elims, text: e.text }, target: h.step.place, unit: h.step.unit, refs: h.step.refs, tech: h.step.tech, text: h.step.text };
   }) });
 }
-/* 第 7 課：實戰——幼年題一題 */
+/* 第 7 課：實戰——嬰兒鳩特一題 */
 tutorial.push({ key: 'practice', grid: bank[1][1] });
 
 const out = `/* 鳩特數獨題庫（由 tools/sudoku_bank.cjs 產生，請勿手動修改）
- * 1 幼年鳩特：只靠摒除法、提示數 36～40
- * 2 青年鳩特：摒除法＋唯一餘數
- * 3 成年鳩特：需要區塊摒除、數對或三數組
- * 4 大師鳩特：需要 X 翼、劍魚或 XY 翼
+ * 1 嬰兒鳩特：只靠摒除法、提示數 36～40
+ * 2 幼年鳩特：摒除法＋唯一餘數
+ * 3 青年鳩特：需要區塊摒除、數對或三數組
+ * 4 成年鳩特：需要 X 翼、劍魚或 XY 翼
+ * 5 大師鳩特：需要摒除以外的高階推理（摩天樓、風箏、XYZ 翼、唯一矩形、W 翼、推理鏈），而且要用好幾次
  * 每題都經過驗證：唯一解，而且只靠技巧就能解完（不用猜）。
  */
 (function (root) {

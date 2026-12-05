@@ -24,18 +24,22 @@ class SudokuBankTests(unittest.TestCase):
     def test_every_bank_puzzle_is_unique_and_matches_its_level(self):
         r = run_node("""
           const rep = {};
-          for (const lv of [1, 2, 3, 4]) {
+          const L5 = Object.keys(S.TECH).filter(k => S.TECH[k].level === 5);
+          for (const lv of [1, 2, 3, 4, 5]) {
             const list = BANK[lv]; let bad = [];
             list.forEach((p, k) => {
               const g = S.parse(p), gr = S.grade(g), n = g.filter(Boolean).length;
+              const n5 = L5.reduce((a, t) => a + (gr.used[t] || 0), 0);
               const ok = S.isUnique(g) && gr.solved && (lv === 1 ? gr.maxLevel <= 2 && !gr.used.nakedSingle && n >= 36
-                : lv === 2 ? gr.maxLevel === 2 && gr.used.nakedSingle : gr.maxLevel === lv);
+                : lv === 2 ? gr.maxLevel === 2 && gr.used.nakedSingle
+                : lv === 5 ? gr.maxLevel === 5 && n <= 28 && n5 >= 3 && ['xChain', 'xyChain', 'aic'].some(t => gr.used[t])
+                : gr.maxLevel === lv);
               if (!ok) bad.push(k);
             });
             rep[lv] = { n: list.length, bad: bad.length, distinct: new Set(list).size };
           }
           console.log(JSON.stringify(rep));""")
-        for lv in "1234":
+        for lv in "12345":
             self.assertGreaterEqual(r[lv]["n"], 150, lv)
             self.assertEqual(r[lv]["bad"], 0, lv)
             self.assertEqual(r[lv]["distinct"], r[lv]["n"], lv)
@@ -44,11 +48,11 @@ class SudokuBankTests(unittest.TestCase):
         r = run_node("""
           const rng = S.mulberry32(5); const out = [];
           for (let k = 0; k < 200; k++) {
-            const lv = 1 + (k % 4), code = S.randomSeed(lv, rng), d = S.decodeSeed(code.toLowerCase().replace('-', ' '));
+            const lv = 1 + (k % 5), code = S.randomSeed(lv, rng), d = S.decodeSeed(code.toLowerCase().replace('-', ' '));
             const a = S.puzzleFromSeed(code, BANK), b = S.puzzleFromSeed(code, BANK);
             out.push(d && d.lv === lv && S.encodeSeed(d.lv, d.n) === code && S.format(a.puzzle) === S.format(b.puzzle) && a.lv === lv);
           }
-          const bad = ['', '5-ABCDEF', '2-ABC', '2-ABCDE1', 'hello'].map(c => S.decodeSeed(c));
+          const bad = ['', '6-ABCDEF', '2-ABC', '2-ABCDE1', 'hello'].map(c => S.decodeSeed(c));
           console.log(JSON.stringify({ ok: out.every(Boolean), bad }));""")
         self.assertTrue(r["ok"])
         self.assertEqual(r["bad"], [None] * 5)
@@ -57,7 +61,7 @@ class SudokuBankTests(unittest.TestCase):
         r = run_node("""
           const rng = S.mulberry32(9); const out = [];
           for (let k = 0; k < 60; k++) {
-            const lv = 1 + (k % 4), p = S.puzzleFromSeed(S.randomSeed(lv, rng), BANK);
+            const lv = 1 + (k % 5), p = S.puzzleFromSeed(S.randomSeed(lv, rng), BANK);
             const base = S.grade(S.parse(BANK[lv][p.idx])), now = S.grade(p.puzzle);
             const solValid = S.conflicts(p.solution).size === 0 && !p.solution.includes(0) && p.puzzle.every((v, i) => !v || v === p.solution[i]);
             out.push(solValid && S.isUnique(p.puzzle) && base.maxLevel === now.maxLevel);
@@ -71,8 +75,8 @@ class SudokuBankTests(unittest.TestCase):
     def test_hints_always_point_to_the_real_answer(self):
         r = run_node("""
           const rng = S.mulberry32(3); let checks = 0, bad = 0, missing = 0;
-          for (let k = 0; k < 40; k++) {
-            const lv = 1 + (k % 4), p = S.puzzleFromSeed(S.randomSeed(lv, rng), BANK), g = p.puzzle.slice();
+          for (let k = 0; k < 50; k++) {
+            const lv = 1 + (k % 5), p = S.puzzleFromSeed(S.randomSeed(lv, rng), BANK), g = p.puzzle.slice();
             /* 隨機填一些正確答案，模擬解到一半 */
             g.forEach((v, i) => { if (!v && rng() < .3) g[i] = p.solution[i]; });
             while (g.includes(0)) {
@@ -103,10 +107,28 @@ class SudokuBankTests(unittest.TestCase):
                 self.assertTrue(x["elimsOk"], x)
 
 
+class SudokuMasterTests(unittest.TestCase):
+    def test_old_seed_codes_keep_their_puzzles(self):
+        """1～4 級題庫不能變：舊種子碼要開出同一題（只是難度名稱往下降一級）"""
+        r = run_node("""
+          const p = S.puzzleFromSeed('4-U58MZ6', BANK);
+          console.log(JSON.stringify({ lv: p.lv, idx: p.idx, g: S.format(p.puzzle) }));""")
+        self.assertEqual(r["lv"], 4)
+        self.assertEqual(r["g"], "....3.94....5.6..858.......4..2..5.7..64......2...9.6.1....2.5..9.38.2....7...6..")
+
+    def test_master_hints_name_the_advanced_technique(self):
+        r = run_node("""
+          const g = S.parse(BANK[5][0]); const c = S.candidates(g); const names = new Set();
+          while (g.includes(0)) { const s = S.nextStep(g, c); if (s.level === 5) names.add(s.tech); S.applyStep(g, c, s); }
+          console.log(JSON.stringify([...names]));""")
+        self.assertTrue(r)
+        self.assertTrue(set(r) & {"xChain", "xyChain", "aic"}, r)
+
+
 class SudokuPageTests(unittest.TestCase):
     def test_page_wiring_and_listing(self):
         for needle in ['src="sudoku_engine.js"', 'src="sudoku_bank.js"', "page_views.js", 'id="board"', 'id="pad"', 'data-act="hint"',
-                       "幼年鳩特", "青年鳩特", "成年鳩特", "大師鳩特", "function badName", "sdk_daily", "sdk_rank"]:
+                       "嬰兒鳩特", "幼年鳩特", "青年鳩特", "成年鳩特", "大師鳩特", "function badName", "sdk_daily", "sdk_rank"]:
             self.assertIn(needle, HTML)
         data = (ROOT / "data.js").read_text(encoding="utf-8")
         self.assertIn('url: "games/sudoku.html"', data)
