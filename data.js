@@ -468,7 +468,7 @@ const lessonData = [
         url: "senior/physics/spectrum.html",
         tagClass: "phys",
         tagName: "高中物理",
-        desc: "親手操作當年的光譜實驗，並以能階理解現象。"
+        desc: "連續、吸收、發射三種光譜，用真實能階解釋躍遷；還能比對太陽暗線、辨識神秘光譜。"
     },
     {
         title: "向量加減與內積（高二）",

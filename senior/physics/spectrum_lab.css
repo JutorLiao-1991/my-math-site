@@ -1,0 +1,56 @@
+/* 光譜實驗室 */
+#spectrum{background:#07111d}
+.proj-hint{font-size:.85rem;color:var(--muted);margin:10px 0 0}
+
+.readout{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-variant-numeric:tabular-nums}
+.readout:empty{display:none}
+.readout .card{background:#eef4fa;border-radius:10px;padding:10px 12px;font-size:.92rem;line-height:1.55;min-width:0}
+.readout .card h3{margin:0 0 4px;font-size:.9rem;color:var(--muted)}
+.readout .card b{font-size:1.02rem}
+.readout .card.wide{grid-column:1/-1}
+.readout .calc{font-size:.88rem;color:var(--ink);background:#fff;border-radius:8px;padding:6px 8px;margin-top:6px;overflow-wrap:anywhere}
+.readout .good{color:var(--good)}
+.readout .bad{color:var(--bad)}
+.swatch{display:inline-block;width:.9em;height:.9em;border-radius:3px;vertical-align:-.1em;margin-right:4px;border:1px solid #0002}
+
+.op-group{margin:0 0 12px}
+.op-group>.lab-field-label,.op-label{display:block;font-weight:600;font-size:.92rem;margin:0 0 6px}
+.op-group .actions{gap:6px}
+.op-group .actions button{padding:6px 11px;font-size:.92rem;min-height:40px}
+.op-group .actions button.small{padding:4px 9px;font-size:.85rem;min-height:36px}
+.op-note{font-size:.85rem;color:var(--muted);margin:6px 0 0}
+.op-status{background:var(--light);border-radius:9px;padding:8px 10px;font-size:.92rem;margin:0 0 12px}
+.energy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.energy-row label{font-size:.9rem}
+.energy-row input[type=number]{width:96px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font:inherit;font-variant-numeric:tabular-nums}
+.energy-row input[type=range]{flex:1;min-width:140px;accent-color:var(--accent);height:36px}
+.mystery-score{font-weight:700}
+.el-pick button[aria-pressed=true]{background:var(--accent);color:#fff}
+.el-pick button.right{outline:3px solid #2e9a62;outline-offset:1px}
+.el-pick button.wrong{outline:3px solid #c3485a;outline-offset:1px}
+
+.model-panel table{width:100%;border-collapse:collapse;font-size:.9rem;margin-bottom:8px}
+.model-panel th,.model-panel td{border:1px solid var(--line,#d8e2ec);padding:6px;text-align:center;vertical-align:middle}
+.model-panel p,.model-panel li{font-size:.9rem}
+.model-panel ul{padding-left:1.2em;margin:6px 0}
+
+/* 橫向（桌機、平板橫放、手機橫放）：動畫縮到一個畫面內看得完 */
+@media (orientation:landscape) and (min-width:568px){body.science-layout #spectrum{width:min(100%,max(340px,calc((100vh - 370px)*1.25)));width:min(100%,max(340px,calc((100dvh - 370px)*1.25)))}}
+@media (orientation:landscape) and (min-width:568px) and (max-height:600px){body.science-layout #spectrum{width:min(100%,max(300px,calc((100vh - 110px)*1.25)));width:min(100%,max(300px,calc((100dvh - 110px)*1.25)))}}
+
+/* 投影模式：給教室後排看得清楚 */
+body.projection{font-size:19px}
+body.projection header,body.projection .toolbar,body.projection #study-panel,body.projection #free-panel,body.projection .model-panel{display:none!important}
+body.projection .shell{padding-top:10px;max-width:min(1880px,100%)}
+body.projection .lab-grid{grid-template-columns:minmax(0,2.1fr) minmax(340px,1fr)}
+body.projection .lab-main-panel h2{font-size:1.5rem}
+body.projection #scene-caption{font-size:1.05rem}
+body.science-layout.projection #spectrum{width:min(100%,max(360px,calc((100vh - 230px)*1.25)));width:min(100%,max(360px,calc((100dvh - 230px)*1.25)));margin:0 auto}
+body.projection .readout .card{font-size:1.1rem}
+body.projection .tabs button{font-size:1.15rem;min-height:52px}
+body.projection button,body.projection select{min-height:52px;font-size:1.05rem}
+body.projection .op-group .actions button{min-height:48px;font-size:1rem}
+body.projection .energy-row input{min-height:48px;font-size:1.1rem}
+body.projection #proj-hint{display:block}
+@media(max-width:700px){body.projection .lab-grid{grid-template-columns:1fr}}
+@media (orientation:portrait){body.science-layout .readout{order:1}}
