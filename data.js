@@ -90,7 +90,7 @@ const lessonData = [
         thumb: "games/thumbs/gomoku.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "榧木棋盤上的五子棋，可選連幾條與棋盤大小，還有會擲骰作弊的鳩特。"
+        desc: "榧木棋盤上的五子棋，可選連幾條與棋盤大小，還有會擲骰作弊的鳩特，也能進三間線上對戰房和同學對決。"
     },
     {
         title: "九九乘法試煉（二年級）",
