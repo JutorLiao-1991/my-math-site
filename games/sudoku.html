@@ -209,6 +209,7 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
 <div id="toast" role="status"></div>
 <script src="sudoku_engine.js"></script>
 <script src="sudoku_bank.js"></script>
+<script src="sudoku_tactics.js"></script>
 <script>
 'use strict';
 const S = window.SDK, BANK = window.SUDOKU_BANK, LESSON_DATA = window.SUDOKU_TUTORIAL;
@@ -301,7 +302,7 @@ const newRandom = lv => startGame(S.randomSeed(lv), { ranked: true });
 const newDaily = lv => { const d = today(); startGame(S.dailySeed(lv, d), { ranked: true, daily: d }); };
 
 function renderAll() {
-  $('lvName').textContent = G.mode === 'lesson' ? '新手教學' : LV[G.lv].n;
+  $('lvName').textContent = G.mode === 'lesson' ? (G.tac ? '戰術教學' : '新手教學') : LV[G.lv].n;
   $('seed').textContent = G.mode === 'lesson' ? '教學' : G.code;
   $('seedPill').classList.toggle('daily', !!G.daily);
   $('seedPill').firstChild.textContent = G.daily ? `今日 ${G.daily.slice(5).replace('-', '/')}・` : '種子碼 ';
@@ -550,7 +551,7 @@ function showMenu() {
     <h4>開新的一局</h4>${lvButtons('new')}
     <h4>今日挑戰 ${today().slice(5).replace('-', '/')}<small style="font-weight:600;letter-spacing:0">　全站同一題，比誰快</small></h4>
     <div class="tabs5">${LVS.map(l => `<button class="btn${done[today() + '-' + l] ? ' on' : ''}" data-act="daily" data-v="${l}">${done[today() + '-' + l] ? '✓ ' : ''}${LV[l].n}</button>`).join('')}</div>
-    <div class="mbtns"><button class="btn" data-act="seedmenu">輸入種子碼</button><button class="btn ver" data-act="lessons">新手教學</button><button class="btn" data-act="rank">榮譽榜</button><button class="btn" data-act="settings">設定</button>${G && !G.done && G.code ? '<button class="btn" data-act="close">回到這一局</button>' : ''}</div>`);
+    <div class="mbtns"><button class="btn" data-act="seedmenu">輸入種子碼</button><button class="btn ver" data-act="lessons">新手教學</button><button class="btn ver" data-act="tactics">戰術教學</button><button class="btn" data-act="rank">榮譽榜</button><button class="btn" data-act="settings">設定</button>${G && !G.done && G.code ? '<button class="btn" data-act="close">回到這一局</button>' : ''}</div>`);
   const s2 = document.querySelector('.seal-s'); if (s2) { s2.style.width = '74px'; s2.style.height = '74px'; }
 }
 function showSeed() {
@@ -710,18 +711,31 @@ function lessonSteps(key, L, g) {
   }
 }
 function showLessonStep() {
-  const Ls = G.lesson, st = Ls.steps[Ls.step], meta = LESSONS[Ls.k];
-  if (st.before) st.before();
+  const Ls = G.lesson, st = Ls.steps[Ls.step], title = Ls.tac ? Ls.title : `第 ${Ls.k + 1} 課・${LESSONS[Ls.k].t}`;
+  if (st.before && !st.ran) { st.ran = true; st.before(); }
+  if (st.expectElims && !st.pending) st.pending = st.expectElims.filter(({ i, d }) => G.notes[i] & S.bit(d));
+  document.body.classList.toggle('note', !!st.expectElims);
   Ls.view = st.free ? null : st.view;
   if (st.expect) G.sel = -1;
   const dots = Ls.steps.length > 1 ? `<span class="dots">${Ls.steps.map((_, n) => (n === Ls.step ? '●' : '○')).join(' ')}</span>` : '<span class="dots"></span>';
-  const btn = st.expect || st.free ? '' : `<button class="btn pri" data-act="lnext">${st.btn || '下一步'}</button>`;
-  $('lessonBar').innerHTML = `<h3>第 ${Ls.k + 1} 課・${meta.t}</h3><p>${esc(st.text)}</p><div class="row">${dots}<button class="btn" data-act="lessons">課程列表</button>${btn}</div>`;
+  const btn = st.expect || st.free || st.expectElims ? '' : `<button class="btn pri" data-act="lnext">${st.btn || '下一步'}</button>`;
+  const text = st.expectElims ? `${st.text}（還剩 ${st.pending.length} 個）` : st.text;
+  $('lessonBar').innerHTML = `<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="row">${dots}<button class="btn" data-act="${Ls.tac ? 'tactics' : 'lessons'}">${Ls.tac ? '戰術列表' : '課程列表'}</button>${btn}</div>`;
   renderCells(); renderPad();
 }
 function lessonNext() { const Ls = G.lesson; if (Ls.step < Ls.steps.length - 1) { Ls.step++; showLessonStep(); sfx('note'); } }
 function lessonInput(i, d) {
   const st = G.lesson.steps[G.lesson.step];
+  if (st.expectElims) {
+    if (G.val[i]) return;
+    const k = st.pending.findIndex(x => x.i === i && x.d === d);
+    if (k >= 0) {
+      G.notes[i] &= ~S.bit(d); st.pending.splice(k, 1); sfx('erase');
+      if (st.pending.length) showLessonStep(); else { renderCells(); sfx('unit'); setTimeout(() => (G.lesson.step < G.lesson.steps.length - 1 ? lessonNext() : lessonDone()), 450); }
+    } else if (G.notes[i] & S.bit(d)) { toast('這個候選數還不能刪，回想一下剛剛的說明'); sfx('bad'); }
+    else toast('這格沒有這個候選數');
+    return;
+  }
   if (!st.expect) { toast('先看完說明，按「下一步」'); return; }
   if (i !== st.expect.i) { toast('先看紅框的那一格'); sfx('bad'); return; }
   if (d !== st.expect.d) { toast('再想想看，這格放不下這個數字'); sfx('bad'); return; }
@@ -730,10 +744,82 @@ function lessonInput(i, d) {
   setTimeout(lessonDone, 500);
 }
 function lessonDone() {
+  if (G.lesson.tac) return tacticDone();
   const Ls = G.lesson, done = LS.get('sdk_lessons', {}); done[Ls.key] = 1; LS.set('sdk_lessons', done);
   G.done = true; sfx('win');
   const next = Ls.k + 1 < LESSONS.length;
   $('lessonBar').innerHTML = `<h3>第 ${Ls.k + 1} 課・完成！</h3><p>${['你學會規則了：每列、每行、每宮的數字都不能重複。', '這就是宮摒除：盯住一個宮、一個數字，把被擋住的格子刪掉。', '行列摒除和宮摒除的想法一樣，只是換成看一列或一行。', '唯一餘數：從一格出發，看它周圍已經出現的數字。', '區塊摒除讓候選數變少，答案就浮出來了。', '數對：兩格只能放兩個數字時，同一個單位的其他格子就不能放這兩個數字。', '恭喜你完成新手教學！可以挑戰嬰兒鳩特或幼年鳩特了。'][Ls.k]}</p><div class="row"><span class="dots"></span><button class="btn" data-act="lessons">課程列表</button>${next ? `<button class="btn pri" data-act="lesson" data-v="${Ls.k + 1}">下一課</button>` : '<button class="btn pri" data-act="new" data-v="1">開始嬰兒鳩特</button>'}</div>`;
+  Ls.view = null; G.sel = -1; renderCells();
+}
+
+/* ===== 戰術教學：一種技巧三題，先看概念，再自己動手刪候選數，最後填入答案 ===== */
+const TAC_DATA = window.SUDOKU_TACTICS || {};
+const TACTICS = [
+  { id: 'pointing', g: 3, t: '區塊摒除（宮→列行）', s: '宮裡的數字排成一直線', intro: ['一個宮裡，某個數字的候選位置剛好都排在同一列（或同一行）上。', '不管最後放在哪一格，那一列的這個數字一定在這個宮裡，所以同一列在其他宮的格子都不能再放它。'] },
+  { id: 'claiming', g: 3, t: '區塊摒除（列行→宮）', s: '一列的數字都擠在同一宮', intro: ['反過來看：一列（或一行）裡，某個數字只可能出現在同一個宮。', '那個宮的這個數字就一定在這一列上，所以宮裡其他格子都可以刪掉它。'] },
+  { id: 'nakedPair', g: 3, t: '顯性數對', s: '兩格兩數，互相鎖住', intro: ['同一個單位（列、行或宮）裡，有兩格的候選數都只剩同樣兩個數字，例如都是 3、7。', '這兩個數字一定被這兩格用掉，所以同單位的其他格子都不能再放這兩個數字。'] },
+  { id: 'hiddenPair', g: 3, t: '隱性數對', s: '兩個數字只能去同樣兩格', intro: ['換個角度看：同一個單位裡，有兩個數字都只能放在同樣的兩格。', '這兩格一定被這兩個數字占走，所以這兩格裡其他的候選數都可以刪掉。數對「藏」在別的候選數裡，所以叫隱性。'] },
+  { id: 'nakedTriple', g: 3, t: '三數組', s: '三格三數，數對的進階版', intro: ['同一個單位裡有三格，候選數合起來只有三個數字（每格不一定三個都有，例如 12、23、13）。', '這三個數字會用掉這三格，所以同單位的其他格子都不能放這三個數字。'] },
+  { id: 'hiddenTriple', g: 3, t: '隱性三數組', s: '三個數字只能去同樣三格', intro: ['三個數字在同一個單位裡，只能放在同樣的三格。', '這三格一定被這三個數字占走，所以這三格裡其他的候選數都可以刪掉。'] },
+  { id: 'xWing', g: 4, t: 'X 翼', s: '一個數字排成長方形', intro: ['只看一個數字。有兩列，這個數字在每一列都只剩兩個位置，而且這四格剛好在同樣的兩行上，排成一個長方形。', '兩列各需要一個，只有兩種擺法（左上右下或右上左下）。不管哪一種，這兩行都會被占滿，所以這兩行的其他格子都不能放這個數字。把列和行互換也一樣。'] },
+  { id: 'swordfish', g: 4, t: '劍魚', s: '三列三行版的 X 翼', intro: ['X 翼的三列版本：某個數字在三列裡，每列只剩兩三個位置，而且全部都落在同樣的三行上。', '三列各需要一個，剛好占滿這三行，所以這三行的其他格子都不能放這個數字。'] },
+  { id: 'xyWing', g: 4, t: 'XY 翼', s: '一個中心、兩個翅膀', intro: ['找三格只剩兩個候選數的格子：中心格是 xy，兩翼分別是 xz、yz，而且兩翼都看得到中心格。', '中心格是 x，一翼就被逼成 z；中心格是 y，另一翼就被逼成 z。不管怎樣總有一翼是 z，所以同時看得到兩翼的格子都不能放 z。'] },
+  { id: 'skyscraper', g: 5, t: '摩天樓', s: '推理鏈入門：強連結與弱連結', intro: ['從這裡開始要用「推理鏈」。先學兩個名詞：「強連結」是兩者至少一個成立，例如某列的 5 只剩兩個位置，不是這格就是那格；「弱連結」是兩者不能同時成立，例如同一行不能有兩個 5。', '摩天樓：某個數字在兩列都只剩兩個位置，一端對齊在同一行（樓底），另一端沒對齊（樓頂）。兩個樓底不能同時成立，所以兩個樓頂至少有一個是這個數字，同時看得到兩個樓頂的格子都不能放它。'] },
+  { id: 'kite', g: 5, t: '雙線風箏', s: '一列一行在宮裡打結', intro: ['某個數字在一列只剩兩個位置、在一行也只剩兩個位置，而且這一列和這一行各有一端落在同一個宮。', '宮裡那兩端不能同時成立，所以另外兩端（風箏的兩個角）至少有一個是這個數字，同時看得到這兩個角的格子都不能放它。'] },
+  { id: 'xyzWing', g: 5, t: 'XYZ 翼', s: '中心格有三個候選數的 XY 翼', intro: ['XY 翼的變形：中心格有三個候選數 xyz，兩翼分別是 xz、yz，都看得到中心格。', '中心格不管填 x、y 還是 z，這三格中總有一格是 z。所以同時看得到這三格的格子都不能放 z。'] },
+  { id: 'uniqueRect', g: 5, t: '唯一矩形', s: '利用「答案只有一個」', intro: ['數獨題目只有一個答案。如果四格排成長方形（跨兩個宮），四格都只剩同樣兩個數字 a、b，那 a、b 可以互換，答案就會有兩個，這不可能發生。', '所以當三個角都只剩 a、b 時，第四個角一定不是 a、也不是 b，可以把這兩個候選數刪掉。'] },
+  { id: 'wWing', g: 5, t: 'W 翼', s: '兩個相同的數對，用一條線接起來', intro: ['兩格互相看不到，但都只剩同樣兩個數字 x、y。', '如果某個單位裡 y 只剩兩個位置，而且這兩個位置分別看得到這兩格，那兩格不可能都是 y，所以至少有一格是 x。同時看得到兩格的格子都不能放 x。'] },
+  { id: 'xChain', g: 5, t: 'X 鏈', s: '只看一個數字的推理鏈', intro: ['只看一個數字，把強連結和弱連結交替串成一條鏈，像骨牌一樣一路推下去。', '假設起點不是這個數字，推到終點就一定是。所以起點和終點至少一個成立，同時看得到兩端的格子都不能放它。摩天樓和風箏其實就是很短的 X 鏈。'] },
+  { id: 'xyChain', g: 5, t: 'XY 鏈', s: '用雙候選格串成的推理鏈', intro: ['只用「只剩兩個候選數」的格子串成鏈：每一格不是這個就是那個，相鄰兩格互相看得到。', '從起點一路推到終點，兩端至少有一端是同一個數字，所以同時看得到兩端的格子都不能放它。XY 翼就是最短的 XY 鏈。'] },
+  { id: 'aic', g: 5, t: '推理鏈', s: '大師的萬用武器', intro: ['最通用的武器：把「一格只剩兩個數字」和「某個單位裡某數字只剩兩個位置」這兩種強連結，用弱連結交替串起來。', '照著鏈一路推：假設起點不成立，終點就一定成立。兩端至少一個成立，就能刪掉同時和兩端衝突的候選數。格子左上角的紅色數字是推理的順序。'] }
+].filter(m => TAC_DATA[m.id]);
+const TAC_GROUP = { 3: '青年鳩特的武器', 4: '成年鳩特的武器', 5: '大師鳩特的武器' };
+function showTactics() {
+  const done = LS.get('sdk_tactics', {});
+  let h = '<h2>戰術教學</h2><p class="note">每個技巧先看概念，再用真正題目的局面練三題：自己刪掉候選數，再填出答案。筆記都已經幫你寫好了。</p>';
+  for (const g of [3, 4, 5]) {
+    h += `<h4>${TAC_GROUP[g]}</h4><ul class="lessons">`;
+    h += TACTICS.filter(m => m.g === g).map(m => { const n = Math.min(done[m.id] || 0, TAC_DATA[m.id].length), ok = n >= TAC_DATA[m.id].length;
+      return `<li class="${ok ? 'ok' : ''}"><button class="lvbtn" data-act="tac" data-v="${m.id}:${ok ? 0 : n}"><span class="no">${ok ? '✓' : TACTICS.indexOf(m) + 1}</span><span class="t"><b>${m.t}</b><span>${m.s}・${n}／${TAC_DATA[m.id].length} 題</span></span></button></li>`; }).join('');
+    h += '</ul>';
+  }
+  modal(h + '<div class="mbtns"><button class="btn" data-act="menu">返回</button></div>');
+}
+function startTactic(v) {
+  const [id, exs] = String(v).split(':'), ex = +exs || 0, meta = TACTICS.find(m => m.id === id), D = meta && TAC_DATA[id] && TAC_DATA[id][ex];
+  if (!D) return showTactics();
+  const grid = S.parse(D.grid), sol = S.solve(grid);
+  closeModal(); $('fin').hidden = true;
+  loadPuzzle(grid, sol, { mode: 'lesson', lv: D.lv, code: '', tac: true });
+  G.notes = D.notes.slice();
+  G.lesson = { k: -1, key: 'tac', tac: { id, ex }, title: `${meta.t}・第 ${ex + 1}／${TAC_DATA[id].length} 題`, step: 0, steps: tacticSteps(meta, D, ex), view: null };
+  $('lessonBar').hidden = false; $('hintBtn').disabled = true; $('allNotesBtn').disabled = true;
+  showLessonStep();
+}
+function tacticSteps(meta, D, ex) {
+  const st = D.step, strike = {};
+  st.elims.forEach(({ i, d }) => { strike[i] = (strike[i] || 0) | S.bit(d); });
+  const ord = st.chain ? st.chain.reduce((o, { i }, n) => { (o[i] = o[i] || []).push(n + 1); return o; }, {}) : null;
+  const pat = new Set(st.cells), refs = new Set(st.refs), hlAll = new Set([...st.cells, ...st.elims.map(x => x.i)]);
+  const steps = [];
+  if (ex === 0) meta.intro.forEach((t, n) => steps.push({ text: t, view: n ? { hl: pat, dim: true, refs } : {} }));
+  steps.push({ text: `${ex === 0 ? '來看真正的局面。' : `第 ${ex + 1} 題：`}這一題可以用「${meta.t}」，亮起來的地方藏著它。先自己找找看，想好了再按「看說明」。`, view: { hl: pat, dim: true }, btn: '看說明' });
+  steps.push({ text: st.text, view: { hl: hlAll, dim: true, refs, strike, ord }, btn: '換我刪' });
+  steps.push({ text: '換你動手：把剛剛打紅線的候選數刪掉。先點格子，再按數字（已經切成筆記模式）。', view: { hl: hlAll, dim: true, refs, ord }, expectElims: st.elims });
+  const F = D.follow;
+  if (F) steps.push({ text: `刪掉之後，局面就清楚了。${F.text}點它並填入！`, view: { hl: new Set(S.UNITS[F.unit]), dim: true, refs: new Set(F.refs), tgt: F.target.i }, expect: F.target });
+  return steps;
+}
+function tacticDone() {
+  const Ls = G.lesson, { id, ex } = Ls.tac, total = TAC_DATA[id].length, done = LS.get('sdk_tactics', {});
+  done[id] = Math.max(done[id] || 0, ex + 1); LS.set('sdk_tactics', done);
+  G.done = true; sfx('win'); document.body.classList.remove('note');
+  const k = TACTICS.findIndex(m => m.id === id), nextT = TACTICS[k + 1], meta = TACTICS[k];
+  const last = ex + 1 >= total;
+  const msg = last ? `「${meta.t}」三題都完成了！實戰時看到類似的形狀，就可以用這招。` : `第 ${ex + 1} 題完成！再練一題，換個局面認認看。`;
+  const nextBtn = !last ? `<button class="btn pri" data-act="tac" data-v="${id}:${ex + 1}">下一題</button>`
+    : nextT ? `<button class="btn pri" data-act="tac" data-v="${nextT.id}:0">下一招：${nextT.t}</button>` : `<button class="btn pri" data-act="new" data-v="5">挑戰大師鳩特</button>`;
+  $('lessonBar').innerHTML = `<h3>${esc(meta.t)}・完成！</h3><p>${msg}</p><div class="row"><span class="dots"></span><button class="btn" data-act="tactics">戰術列表</button>${nextBtn}</div>`;
   Ls.view = null; G.sel = -1; renderCells();
 }
 
@@ -761,6 +847,8 @@ document.addEventListener('click', e => {
   else if (act === 'rksubmit') rkDoSubmit(+v);
   else if (act === 'lessons') { showLessons(); }
   else if (act === 'lesson') startLesson(+v);
+  else if (act === 'tactics') { document.body.classList.remove('note'); showTactics(); }
+  else if (act === 'tac') startTactic(v);
   else if (act === 'lnext') lessonNext();
   else if (act === 'hidefin') $('fin').hidden = true;
   else if (act === 'copyseed') {

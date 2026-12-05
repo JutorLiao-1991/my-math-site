@@ -125,6 +125,32 @@ class SudokuMasterTests(unittest.TestCase):
         self.assertTrue(set(r) & {"xChain", "xyChain", "aic"}, r)
 
 
+class SudokuTacticsTests(unittest.TestCase):
+    def test_tactic_positions_are_sound(self):
+        r = run_node("""
+          const { SUDOKU_TACTICS: T } = require('./games/sudoku_tactics.js');
+          const rep = {};
+          for (const [id, list] of Object.entries(T)) rep[id] = list.map(D => {
+            const g = S.parse(D.grid), sol = S.solve(g);
+            const notesOk = g.every((v, i) => v || (D.notes[i] & S.bit(sol[i])));
+            const elimsOk = D.step.elims.length > 0 && D.step.elims.every(({ i, d }) => !g[i] && sol[i] !== d && D.notes[i] & S.bit(d));
+            const followOk = !D.follow || (!g[D.follow.target.i] && sol[D.follow.target.i] === D.follow.target.d);
+            return S.isUnique(g) && notesOk && elimsOk && followOk && D.step.tech === id && !!D.step.text;
+          });
+          console.log(JSON.stringify(rep));""")
+        self.assertGreaterEqual(len(r), 17)
+        for tid, oks in r.items():
+            self.assertEqual(len(oks), 3, tid)
+            self.assertTrue(all(oks), tid)
+
+    def test_page_lists_every_tactic(self):
+        self.assertIn('src="sudoku_tactics.js"', HTML)
+        self.assertIn('data-act="tactics"', HTML)
+        data = (ROOT / "games" / "sudoku_tactics.js").read_text(encoding="utf-8")
+        for tid in re.findall(r"\{ id: '([a-zA-Z]+)', g: [345]", HTML):
+            self.assertIn('"%s":' % tid, data)
+
+
 class SudokuPageTests(unittest.TestCase):
     def test_page_wiring_and_listing(self):
         for needle in ['src="sudoku_engine.js"', 'src="sudoku_bank.js"', "page_views.js", 'id="board"', 'id="pad"', 'data-act="hint"',
