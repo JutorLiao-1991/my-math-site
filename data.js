@@ -459,7 +459,7 @@ const lessonData = [
         url: "senior/physics/photoelectric_effect.html",
         tagClass: "phys",
         tagName: "高中物理",
-        desc: "經由調整光線的頻率、強度、金屬靶，觀察發射出來的電子。"
+        desc: "調波長、強度、電壓找出停止電壓，畫 I–V 曲線、量出普朗克常數，並和波動說的預測並排比較。"
     },
     {
         title: "高中光譜實驗（高一）",
