@@ -56,7 +56,6 @@
   }
   function stepSim(sim, g, dt) {
     sim.t += dt; sim.flash = Math.max(0, sim.flash - dt);
-    const gap = g.ax - g.cx - g.pw;
     if (sim.model === 'photon') {
       // 光子：數量和「每秒光子數」成正比（畫面只畫出一小部分）
       const rate = S.P <= 0 ? 0 : Math.min(45, 0.33 * S.P * (S.wl / 400));
@@ -83,17 +82,17 @@
     const a = CV * CV * S.V / 2;
     sim.electrons.forEach(e => {
       if (e.dead) { e.fade -= dt; return; }
-      e.vs += a * dt; e.s += e.vs * dt; e.y += e.vy * dt * gap;
+      e.vs += a * dt; e.s += e.vs * dt;
       if (e.s >= 1) { e.dead = true; e.fade = 0.15; e.s = 1; sim.hits++; sim.flash = 0.18; }
       else if (e.s <= 0 && e.vs < 0) { e.dead = true; e.fade = 0.4; e.s = 0; e.back = true; }
-      else if (e.y < g.top - 18 || e.y > g.bot + 18) { e.dead = true; e.fade = 0.3; }
     });
     sim.electrons = sim.electrons.filter(e => !e.dead || e.fade > 0);
     if (sim.electrons.length > 260) sim.electrons.splice(0, sim.electrons.length - 260);
   }
   function emit(sim, g, y, K) {
-    const u = Math.random(), sign = Math.random() < 0.5 ? -1 : 1;
-    sim.electrons.push({ s: 0.002, y, vs: CV * Math.sqrt(Math.max(0, K * u)), vy: sign * CV * Math.sqrt(Math.max(0, K * (1 - u))), dead: false });
+    // 電子沿水平直線飛向對面的陽極；速度取「朝陽極方向」的動能（0～Kmax 間分布），和電流計的讀數一致
+    const u = Math.random();
+    sim.electrons.push({ s: 0.002, y, vs: CV * Math.sqrt(Math.max(0, K * u)), dead: false });
   }
   function drawTube(sim, r, title) {
     const g = geom(r), gap = g.ax - g.cx - g.pw, k = r.w < 360 ? 0.82 : 1, m = P.metal(S.metal);
