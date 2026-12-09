@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1116">
+<title>著名棋譜・鳩特西洋棋</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Noto+Serif+TC:wght@600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0e1116;--line:#2b3442;--ink:#efe8da;--mut:#a7a99f;--gold:#d6b46a;--gold2:#f0d79b;--jade:#3f9b84;--red:#c9483a;
+ --serif:"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif;--latin:"Cormorant Garamond","Palatino Linotype","Book Antiqua",Georgia,serif;--bd:360px}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{font:15px/1.5 -apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC",sans-serif;color:var(--ink);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;
+ background:radial-gradient(ellipse 80% 70% at 36% 42%,#1d2634 0,#121820 55%,#0a0d12 100%) fixed,var(--bg)}
+[hidden]{display:none!important}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:#0b0e13cc}
+header .home{color:var(--ink);text-decoration:none;font-size:20px;min-width:34px;min-height:38px;display:inline-flex;align-items:center;justify-content:center}
+header h1{margin:0;font:700 18px/1.2 var(--serif);letter-spacing:.06em;color:var(--gold2)}
+.sp{flex:1}.pill{font-size:13px;color:var(--mut)}
+button,select{font:inherit;font-size:14px;color:var(--ink);background:linear-gradient(180deg,#26303d,#1c242f);border:1px solid #3a4758;border-radius:10px;min-height:38px;padding:6px 11px;cursor:pointer;touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(1px)}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+button[aria-pressed="true"]{border-color:var(--gold);color:var(--gold2)}
+.pri{background:linear-gradient(180deg,#ecd08e,#c99f4f);color:#1f1608;font-weight:800;border-color:#f0d79b}
+.red{background:linear-gradient(180deg,#c9483a,#992c22);border-color:#e07a6c;color:#fff;font-weight:700}
+.sbb{background:linear-gradient(180deg,#2f7f8f,#1f5a66);border-color:#5bb3c4;color:#fff;font-weight:700}
+main{display:flex;flex-direction:column;min-height:0}
+#stage{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 8px 8px}
+#panel{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:7px;padding:8px 10px 12px;border-top:1px solid var(--line);background:#0c1016aa}
+.plr{display:flex;align-items:center;gap:8px;width:var(--bd);font-size:13px;color:var(--mut);min-height:24px}
+.plr b{color:var(--ink);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plr .dot{width:13px;height:13px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #000a}
+.plr .dot.w{background:#f3eee4}.plr .dot.b{background:#20242c;box-shadow:0 0 0 1px #8a93a3}
+.plr.turn b{color:var(--gold2)}.plr .you{color:var(--jade);font-weight:700}
+#wrap{width:var(--bd);padding:calc(var(--bd)*.022);border-radius:10px;position:relative;
+ background:radial-gradient(ellipse at 30% 20%,#3a3f47,#15181d 70%),#16191e;box-shadow:inset 0 0 0 1px #ffffff14,inset 0 0 0 calc(var(--bd)*.008) #0b0d10,inset 0 0 0 calc(var(--bd)*.0105) #c9a55c,0 16px 34px #000b}
+#wrap::after{content:"鳩特數理";position:absolute;right:10px;bottom:-16px;font:700 11px/1 var(--serif);letter-spacing:.4em;color:var(--ink);opacity:.28}
+#board{width:100%;aspect-ratio:1;position:relative;isolation:isolate;touch-action:manipulation}
+#art{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#sqs{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);z-index:2}
+.sq{position:relative;display:grid;place-items:center;cursor:pointer}
+.sq .rk,.sq .fl{position:absolute;font:700 calc(var(--bd)*.026)/1 var(--latin);pointer-events:none;opacity:.85}
+.sq .rk{left:4%;top:4%}.sq .fl{right:6%;bottom:3%}
+.sq.l .rk,.sq.l .fl{color:#4e5f5a}.sq.d .rk,.sq.d .fl{color:#ece6dc}
+.sq.lm::before{content:"";position:absolute;inset:0;background:#e9c56a59;pointer-events:none}
+.sq.sel::before{content:"";position:absolute;inset:0;background:#3fbf9a5e;pointer-events:none}
+.sq.tg::after{content:"";position:absolute;width:28%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 40% 35%,#5fd1b0,#1a7c66);box-shadow:0 0 0 2px #f6efe1cc;z-index:4;pointer-events:none}
+.sq.tc::after{content:"";position:absolute;inset:5%;border-radius:12%;border:3px solid #d8402f;box-shadow:0 0 10px #ff4a2a99;z-index:4;pointer-events:none}
+.sq.ck::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,#ff3b22 0,#ff3b22aa 30%,#ff3b2200 72%);pointer-events:none}
+.sq.hl::after{content:"";position:absolute;inset:3%;border:3px solid #3fbf9a;border-radius:10%;box-shadow:0 0 12px #3fbf9aaa;z-index:4;pointer-events:none;animation:blink .55s ease-in-out infinite alternate}
+@keyframes blink{to{opacity:.35}}
+.pc{position:relative;width:92%;height:92%;display:block;background-size:100% 100%;background-repeat:no-repeat;pointer-events:none;filter:drop-shadow(0 2px 2px #0008);z-index:3}
+.pc.mv{transition:transform .22s cubic-bezier(.3,.9,.4,1)}
+.sq.sel .pc{transform:translateY(-7%) scale(1.08)}
+.pc .nm{display:none;position:absolute;left:50%;bottom:-3%;translate:-50% 0;padding:1px 4px;border-radius:5px;font:700 calc(var(--bd)*.024)/1.25 var(--serif);font-style:normal;white-space:nowrap;color:#1d1a16;background:#f6efe1e8;box-shadow:0 1px 2px #0007}
+.pc.bk .nm{color:#f6efe1;background:#1c2029e8}
+#board.named .pc .nm{display:block}
+body.shake #board{animation:shake .3s}
+@keyframes shake{20%{transform:translateX(-6px)}60%{transform:translateX(6px)}}
+#cur{text-align:center;font-size:15px;min-height:24px}
+#cur b{color:var(--gold2);font-family:var(--latin);font-size:18px}
+#cur .ck{color:#ff7565;font-weight:700;margin-left:6px}
+#nt{background:#00000040;border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;gap:4px}
+#nt b{color:var(--gold2);font:700 16px/1.3 var(--serif)}#nt p{margin:0;font-size:14px;line-height:1.65}#nt .pz{font-size:12px;color:#ffe28a}
+.san{font-family:var(--latin);font-weight:700;font-size:1.08em;color:var(--gold2)}
+#bar{width:100%;accent-color:var(--gold);height:28px}
+.ctl{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.ctl button{min-width:44px}
+.chk1{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--mut)}.chk1 input{width:18px;height:18px;accent-color:var(--gold)}
+#sctl,#xctl{display:none}body.solve #sctl,body.sbx #xctl{display:flex}
+body.solve #wctl,body.sbx #wctl,body.solve #bar,body.sbx #bar,body.solve #octl,body.sbx #octl{display:none}
+#msg{text-align:center;font-size:14px;color:var(--mut);min-height:20px}
+#msg.you{color:#7fe0c3;font-weight:700}#msg.bad{color:#ff8b7a;font-weight:700}
+#kifu{display:grid;grid-template-columns:2.6em 1fr 1fr;gap:2px 4px;font:600 15px/1.5 var(--latin);max-height:240px;overflow:auto;padding:6px;border:1px solid var(--line);border-radius:10px;background:#00000030}
+#kifu .no{color:var(--mut);text-align:right;padding-right:4px}
+#kifu span.m{padding:0 6px;border-radius:6px;cursor:pointer}
+#kifu span.m.on{background:var(--gold);color:#1f1608}
+#kifu span.m.fu{opacity:.38}
+body.solve #kifu span.m.fu{visibility:hidden}
+#modal{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px;z-index:50}
+.box{background:linear-gradient(180deg,#19202b,#121820);border:1px solid #3d4a5c;border-radius:14px;padding:16px;max-width:600px;width:100%;max-height:90dvh;overflow:auto;box-shadow:0 20px 50px #000c}
+.box h2{margin:0 0 8px;font:700 22px/1.3 var(--serif);color:var(--gold2)}.box h3{margin:14px 0 6px;font-size:16px;color:var(--gold)}.box p{margin:6px 0;line-height:1.65}
+.btns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}
+.btns .pri{min-width:120px}
+.gl{display:grid;gap:8px;margin:10px 0}
+.gl button{display:grid;grid-template-columns:3.6em 1fr auto;gap:2px 10px;text-align:left;align-items:center;padding:9px 12px;min-height:58px}
+.gl .yr{grid-row:1/3;font:700 20px/1 var(--latin);color:var(--gold)}
+.gl .gn{font:700 16px/1.3 var(--serif)}
+.gl .gp{grid-column:2;font-size:12px;color:var(--mut)}
+.gl .st{grid-row:1/3;grid-column:3;font-size:12px;color:var(--mut);text-align:right}
+.gl .st.done{color:#7fe0c3;font-weight:700}
+.gl button.on{border-color:var(--gold)}
+.nl{display:grid;gap:6px;margin:8px 0}.nl button{display:flex;gap:10px;text-align:left;min-height:42px;align-items:center}.nl span{color:var(--gold);font-weight:700;min-width:4.8em;font-family:var(--latin);font-size:16px}.nl .on{border-color:var(--gold)}
+.promo{display:flex;gap:10px;justify-content:center;margin:12px 0;flex-wrap:wrap}
+.promo button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 12px;min-width:76px}
+.promo .pc{width:50px;height:50px}
+.note{font-size:13px;color:var(--mut);line-height:1.6}
+.note a,.box a{color:var(--gold2)}
+#toast{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);background:#141922f0;border:1px solid var(--gold);color:var(--gold2);font:700 20px/1.3 var(--serif);padding:12px 22px;border-radius:12px;z-index:60;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;max-width:88vw}
+#toast.show{opacity:1}
+header .ib{min-width:38px;padding:6px 0}
+@media (max-width:480px){header{gap:4px;padding:5px 6px}header h1{font-size:16px}#ginfo{display:none}header button{padding:6px 8px}header .ib{padding:6px 0}}
+@media (orientation:landscape) and (min-width:700px){
+ main{flex-direction:row}#stage{flex:1;justify-content:center}
+ #panel{flex:0 0 min(380px,38%);border-top:0;border-left:1px solid var(--line)}
+ #kifu{max-height:none;flex:1 1 160px}
+}
+</style>
+<script src="../page_views.js" defer></script>
+<script src="../sync.js" defer></script>
+</head>
+<body>
+<div id="app">
+ <header>
+  <a class="home" href="chess.html" aria-label="回鳩特西洋棋">←</a><h1>著名棋譜</h1><button data-act="list">選局</button><span class="pill" id="ginfo"></span><span class="sp"></span>
+  <button id="bName" data-act="names" aria-pressed="false">名稱</button><button data-act="flip">翻轉</button><button id="bSnd" class="ib" data-act="snd" aria-label="音效">🔊</button><button class="ib" data-act="info" aria-label="說明">？</button>
+ </header>
+ <main>
+  <section id="stage" aria-label="棋盤">
+   <div class="plr" id="pTop"></div>
+   <div id="wrap"><div id="board" role="group" aria-label="八乘八西洋棋盤">
+    <svg id="art" viewBox="0 0 800 800" preserveAspectRatio="none" aria-hidden="true">
+     <defs>
+      <filter id="veinLight" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".0045 .011" numOctaves="5" seed="7"/><feColorMatrix type="matrix" values="0 0 0 0 .46  0 0 0 0 .43  0 0 0 0 .4  0 0 -2.6 0 1.32"/></filter>
+      <filter id="veinDark" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency=".006 .014" numOctaves="5" seed="3"/><feColorMatrix type="matrix" values="0 0 0 0 .86  0 0 0 0 .86  0 0 0 0 .82  0 0 -2.4 0 1.12"/></filter>
+      <radialGradient id="sheen" cx=".32" cy=".24" r=".95"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".5" stop-color="#fff" stop-opacity=".04"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></radialGradient>
+      <clipPath id="darkSq"><path id="darkPath" d=""/></clipPath>
+     </defs>
+     <rect width="800" height="800" fill="#ece6dc"/>
+     <g transform="rotate(-32 400 400)"><rect x="-220" y="-220" width="1240" height="1240" filter="url(#veinLight)" opacity=".34"/></g>
+     <g clip-path="url(#darkSq)"><rect width="800" height="800" fill="#4e5f5a"/><g transform="rotate(-32 400 400)"><rect x="-220" y="-220" width="1240" height="1240" filter="url(#veinDark)" opacity=".3"/></g></g>
+     <rect width="800" height="800" fill="url(#sheen)"/>
+    </svg>
+    <div id="sqs"></div>
+   </div></div>
+   <div class="plr" id="pBot"></div>
+  </section>
+  <section id="panel">
+   <div id="cur" aria-live="polite"></div>
+   <div id="nt" hidden></div>
+   <input id="bar" type="range" min="0" max="100" value="0" aria-label="步數">
+   <div class="ctl" id="wctl">
+    <button data-act="first" aria-label="回到開頭">⏮</button><button data-act="prev" aria-label="上一步">◀</button><button class="pri" data-act="auto" id="bAuto">▶ 自動播放</button><button data-act="next" aria-label="下一步">▶</button><button data-act="last" aria-label="跳到結尾">⏭</button>
+   </div>
+   <div class="ctl" id="octl"><select id="spd" aria-label="播放速度"><option value="1800">慢速</option><option value="1000" selected>中速</option><option value="500">快速</option></select><label class="chk1"><input type="checkbox" id="pz" checked>講解時暫停</label><button data-act="nav">重點導覽</button></div>
+   <div class="ctl" id="mctl"><button class="red" data-act="solve" id="bSolve">自己解題</button><button class="sbb" data-act="sandbox" id="bSbx">沙盤推演</button></div>
+   <div class="ctl" id="sctl"><button data-act="hint">提示</button><button data-act="undo">悔棋</button><button data-act="exit">回到觀看</button></div>
+   <div class="ctl" id="xctl"><button data-act="sbundo">悔棋</button><button data-act="sbreset">回到推演起點</button><button data-act="sborig">對局開始局面</button><button data-act="exit">回到觀看</button></div>
+   <div id="msg"></div>
+   <div id="kifu" aria-label="棋譜"></div>
+  </section>
+ </main>
+</div>
+<div id="modal" hidden><div class="box" id="mbox" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status"></div>
+<script src="chess_engine.js"></script>
+<script src="chess_pieces.js"></script>
+<script src="chess_audio.js"></script>
+<script src="chess_classics_data.js"></script>
+<script>
+(function(){
+'use strict';
+const C=window.Chess,PCS=window.ChessPieces||{},GAMES=window.ChessClassics||[],$=id=>document.getElementById(id);
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+(function pieceStyles(){const st=document.createElement('style');let css='';for(const k of Object.keys(PCS)){const cls=(k===k.toUpperCase()?'w':'b')+k.toUpperCase();css+=`.pc-${cls}{background-image:url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(PCS[k])}")}`}st.textContent=css;document.head.appendChild(st)})();
+{let d='';for(let r=0;r<8;r++)for(let c=0;c<8;c++)if((r+c)&1)d+=`M${c*100} ${r*100}h100v100h-100z`;$('darkPath').setAttribute('d',d)}
+const pcCls=v=>'pc-'+(v>0?'w':'b')+'?PNBRQK'[Math.abs(v)];
+const pieceH=v=>`<i class="pc ${pcCls(v)}${v<0?' bk':''}"><em class="nm">${C.names(v)}</em></i>`;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const strip=s=>s.replace(/[+#!?]/g,'');
+const sideName=s=>s>0?'白方':'黑方';
+const moveNo=i=>Math.floor(i/2)+1;                 // 第 i 個半步（0 起算）屬於第幾回合
+const label=(i,san)=>moveNo(i)+(i%2?'… ':'. ')+san;
+
+/* ---------- 載入對局：解析 SAN、預先算好每一步的局面 ---------- */
+function parseGame(g){if(g._p)return g._p;const p=C.fromFEN(C.START),states=[C.clone(p)],mv=[],sans=[],zhs=[];
+  for(const t of g.moves.trim().split(/\s+/)){const m=C.legal(p).find(x=>strip(C.san(p,x))===strip(t));if(!m)throw Error(g.id+' 無法解析：'+t);
+    sans.push(C.san(p,m));zhs.push(C.zh(p,m));mv.push(m);C.make(p,m);states.push(C.clone(p))}
+  const len=mv.length,notes=g.notes.map(([at,t,x])=>{let a=at;if(typeof at==='string'){const n=parseInt(at,10);a=at.endsWith('w')?2*n-1:2*n}return{at:Math.max(0,Math.min(len,a)),t,x}}).sort((a,b)=>a.at-b.at);
+  return g._p={states,mv,sans,zhs,len,notes}}
+
+let TIP='',TIPC='',G=null,P=null,step=0,mode='watch',SEL=null,auto=null,busy=false,pausedAt=-1,HLS=null,hintStage=0,miss=0,hints=0,solveFrom=0,FLIP=false,flipUser=null;
+let SB=[],SBM=[],SBH=[];
+let MUTE=LS.get('cc_mute',false),NAMED=LS.get('cc_named',false),PAUSE=LS.get('cc_pause',true);
+const prog=()=>LS.get('cc_prog',{});
+function saveProg(id,patch){const all=prog(),cur=all[id]||{};for(const k of Object.keys(patch))cur[k]=k==='step'?patch[k]:Math.max(cur[k]||0,patch[k]);all[id]=cur;LS.set('cc_prog',all)}
+
+/* ---------- 音效 ---------- */
+const AU=window.ChessAudio;
+function sfx(t){if(MUTE||!AU)return;try{AU.sfx(t)}catch(e){}}
+function moveSfx(pos,m){const after=C.clone(pos);C.make(after,m);const st=C.status(after);
+  if(st.over&&st.reason==='Checkmate')return sfx('slam');
+  if(C.inCheck(after))return sfx('check');
+  if(C.promo(m))return sfx('promote');
+  if(C.flags(m)&C.CASTLE)return sfx('castle');
+  if(pos.b[C.to(m)]||(C.flags(m)&C.EP))return sfx('capture');
+  sfx('move')}
+
+function toast(t,ms=1500){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),ms)}
+function modal(h){$('mbox').innerHTML=h;$('modal').hidden=false}
+function closeModal(){$('modal').hidden=true}
+
+/* ---------- 版面 ---------- */
+function layout(){const land=matchMedia('(orientation:landscape) and (min-width:700px)').matches,hdr=document.querySelector('header').offsetHeight;
+  const aw=(land?innerWidth*.6:innerWidth)-24,ah=innerHeight-hdr-(land?80:300);
+  const bd=Math.max(240,Math.min(aw,ah,640));document.documentElement.style.setProperty('--bd',bd.toFixed(0)+'px')}
+
+/* ---------- 目前局面 ---------- */
+const cur=()=>mode==='sandbox'?SB[SB.length-1]:P.states[step];
+const lastMove=()=>mode==='sandbox'?(SBM.length?SBM[SBM.length-1]:0):(step?P.mv[step-1]:0);
+function targets(){const t=new Map();if(SEL===null)return t;const p=cur();for(const m of C.legal(p))if(C.from(m)===SEL)t.set(C.to(m),m);return t}
+function canTouch(sq){const p=cur(),v=p.b[sq];if(!v)return false;if(mode==='sandbox')return Math.sign(v)===p.side;if(mode==='solve')return !busy&&step<P.len&&p.side===G.side&&Math.sign(v)===G.side;return false}
+
+/* ---------- 畫面 ---------- */
+let anim=null;
+function draw(){const p=cur(),lm=lastMove(),tg=targets(),chk=C.inCheck(p),ks=chk?C.king(p,p.side):-1;let h='';
+  for(let vr=0;vr<8;vr++)for(let vc=0;vc<8;vc++){const r=FLIP?7-vr:vr,c=FLIP?7-vc:vc,sq=r*16+c,v=p.b[sq];
+    let cls='sq '+(((r+c)&1)?'d':'l');if(lm&&(C.from(lm)===sq||C.to(lm)===sq))cls+=' lm';if(SEL===sq)cls+=' sel';if(tg.has(sq))cls+=v||((C.flags(tg.get(sq))&C.EP))?' tc':' tg';if(sq===ks)cls+=' ck';if(HLS&&HLS.includes(sq))cls+=' hl';
+    h+=`<div class="${cls}" data-sq="${sq}">${vc===0?`<i class="rk">${8-r}</i>`:''}${vr===7?`<i class="fl">${'abcdefgh'[c]}</i>`:''}${v?pieceH(v):''}</div>`}
+  $('sqs').innerHTML=h;$('board').classList.toggle('named',NAMED);
+  if(anim){const a=anim;anim=null;const el=$('sqs').querySelector(`[data-sq="${a.to}"] .pc`);if(el){const dc=(C.col(a.from)-C.col(a.to))*(FLIP?-1:1),dr=(C.row(a.from)-C.row(a.to))*(FLIP?-1:1);
+    el.style.transform=`translate(${dc*108.7}%,${dr*108.7}%)`;el.getBoundingClientRect();el.classList.add('mv');el.style.transform=''}}
+  /* 對局者 */
+  const topS=FLIP?1:-1,botS=-topS,plr=s=>{const nm=s>0?G.white:G.black,you=mode==='solve'&&s===G.side;return `<span class="dot ${s>0?'w':'b'}"></span><b>${esc(nm)}</b><span>${sideName(s)}</span>${you?'<span class="you">・你</span>':''}`};
+  $('pTop').innerHTML=plr(topS);$('pBot').innerHTML=plr(botS);$('pTop').classList.toggle('turn',p.side===topS);$('pBot').classList.toggle('turn',p.side===botS);
+  /* 目前這一步 */
+  const st=C.status(p,mode==='sandbox'?SBH:[]),tag=st.over?`<span class="ck">${st.reason==='Checkmate'?'Checkmate':'和棋'}</span>`:chk?'<span class="ck">Check</span>':'';
+  if(mode==='sandbox'){const n=SBM.length;$('cur').innerHTML=n?`沙盤第 ${n} 步　<b>${C.san(SB[n-1],SBM[n-1])}</b>　${C.zh(SB[n-1],SBM[n-1])}${tag}`:`沙盤推演・輪到${sideName(p.side)}${tag}`}
+  else $('cur').innerHTML=step?`<b>${label(step-1,P.sans[step-1])}</b>　${sideName(step%2?1:-1)}${P.zhs[step-1]}${tag}`:`開始局面・共 ${Math.ceil(P.len/2)} 回合`;
+  /* 講解 */
+  const nn=mode==='watch'?P.notes.filter(n=>n.at<=step).pop():null;$('nt').hidden=!nn;
+  if(nn)$('nt').innerHTML=`<b>${esc(nn.t)}</b><p>${esc(nn.x)}</p>${pausedAt===step&&!auto?'<span class="pz">已暫停・按「自動播放」繼續</span>':''}`;
+  $('bar').max=P.len;$('bar').value=step;$('pz').checked=PAUSE;
+  $('bAuto').textContent=auto?'⏸ 暫停':'▶ 自動播放';$('bSnd').textContent=MUTE?'🔇':'🔊';$('bSnd').setAttribute('aria-label',MUTE?'音效已關閉':'音效');$('bName').setAttribute('aria-pressed',NAMED);
+  document.body.classList.toggle('solve',mode==='solve');document.body.classList.toggle('sbx',mode==='sandbox');
+  $('mctl').hidden=mode!=='watch';
+  /* 提示文字 */
+  const msg=$('msg');msg.className='';
+  if(mode==='solve'&&TIP&&!busy&&step<P.len){msg.innerHTML=TIP;msg.className=TIPC}
+  else if(mode==='solve'){if(step>=P.len){msg.textContent='全局完成！';msg.className='you'}else if(busy||p.side!==G.side)msg.textContent='對手應對中⋯⋯';else{msg.textContent=`輪到你（${sideName(G.side)}）：找出 ${G.side>0?G.white:G.black} 的下一步`;msg.className='you'}}
+  else if(mode==='sandbox')msg.textContent='自由推演：點棋子再點目的地，兩方都由你操作。';
+  else{const pr=prog()[G.id]||{};msg.textContent=pr.done?`已經完整解過這局${pr.done>1?` ${pr.done} 次`:''}。`:pr.best?`解題最遠紀錄：第 ${moveNo(pr.best-1)} 回合`:''}
+  drawKifu();if(mode==='watch')saveProg(G.id,{step})}
+function drawKifu(){const k=$('kifu');let h='';const sb=mode==='sandbox';
+  if(sb){for(let i=0;i<SBM.length;i++){const idx=SBstart+i;if(i===0&&idx%2)h+=`<span class="no">${moveNo(idx)}.</span><span>…</span>`;else if(idx%2===0)h+=`<span class="no">${moveNo(idx)}.</span>`;h+=`<span class="m${i===SBM.length-1?' on':''}">${C.san(SB[i],SBM[i])}</span>`}
+    k.innerHTML=h||'<span></span><span class="note" style="grid-column:2/4">從目前局面開始推演</span>'}
+  else{for(let i=0;i<P.len;i++){if(i%2===0)h+=`<span class="no">${moveNo(i)}.</span>`;h+=`<span class="m${i===step-1?' on':''}${i>=step?' fu':''}" data-i="${i}">${P.sans[i]}</span>`}
+    h+=`<span></span><span class="note" style="grid-column:2/4">${G.result}</span>`;k.innerHTML=h}
+  const on=k.querySelector('.on');if(on){const top=on.offsetTop-k.offsetTop;if(top<k.scrollTop||top>k.scrollTop+k.clientHeight-30)k.scrollTop=top-k.clientHeight/2}else if(!sb&&step===0)k.scrollTop=0}
+
+/* ---------- 觀看 ---------- */
+function go(n,snd){pausedAt=-1;const old=step;step=Math.max(0,Math.min(P.len,n));SEL=null;HLS=null;
+  if(step===old+1){anim={from:C.from(P.mv[old]),to:C.to(P.mv[old])};if(snd)moveSfx(P.states[old],P.mv[old])}draw()}
+function stopAuto(){if(auto){clearInterval(auto);auto=null}}
+function startAuto(){stopAuto();if(step>=P.len)step=0;AU&&AU.unlock&&AU.unlock();const iv=+$('spd').value;
+  auto=setInterval(()=>{if(step>=P.len){stopAuto();draw();return}go(step+1,true);if(PAUSE&&P.notes.some(n=>n.at===step)){pausedAt=step;stopAuto();draw()}},iv);draw()}
+function navList(){const cn=P.notes.filter(n=>n.at<=step).pop();modal(`<h2>重點導覽</h2><div class="nl">${P.notes.map(n=>`<button data-act="jump" data-at="${n.at}"${n===cn?' class="on"':''}><span>${n.at?label(n.at-1,P.sans[n.at-1]):'開始'}</span>${esc(n.t)}</button>`).join('')}</div><div class="btns"><button data-act="close">關閉</button></div>`)}
+
+/* ---------- 自己解題：你下獲勝的一方，每一步要和棋譜相同 ---------- */
+function orient(){FLIP=flipUser!==null?flipUser:(mode==='solve'||mode==='watch'?G.side<0:FLIP)}
+function enterSolve(){stopAuto();mode='solve';TIP='';if(step>=P.len)step=0;const want=G.side>0?0:1;if(step%2!==want)step=step>0?step-1:1;
+  solveFrom=step;SEL=null;HLS=null;hintStage=0;miss=0;hints=0;busy=false;orient();AU&&AU.unlock&&AU.unlock();draw();
+  toast(`自己解題：你是 ${G.side>0?G.white:G.black}（${sideName(G.side)}）`)}
+function exitMode(){stopAuto();mode='watch';SEL=null;HLS=null;busy=false;orient();draw()}
+function commit(m){if(mode==='sandbox')return sbCommit(m);if(busy)return;const exp=P.mv[step],pos=P.states[step];
+  if(m===exp){busy=true;SEL=null;HLS=null;hintStage=0;TIP='';moveSfx(pos,m);anim={from:C.from(m),to:C.to(m)};step++;saveProg(G.id,{best:step});draw();
+    if(step>=P.len){busy=false;return finish()}
+    setTimeout(()=>{if(mode!=='solve')return;const om=P.mv[step];moveSfx(P.states[step],om);anim={from:C.from(om),to:C.to(om)};step++;busy=false;draw();if(step>=P.len)finish()},650)}
+  else{miss++;sfx('wrong');SEL=null;const q=C.clone(pos);C.make(q,m);const st=C.status(q);
+    TIP=`<span class="san">${C.san(pos,m)}</span> ${st.over&&st.reason==='Checkmate'?'也能 Checkmate，但不是棋譜的走法，再找找看。':'不是棋譜的走法，再想想。'}`;TIPC='bad';
+    document.body.classList.add('shake');setTimeout(()=>document.body.classList.remove('shake'),320);draw()}}
+function hint(){if(mode!=='solve'||busy||step>=P.len)return;const m=P.mv[step];hints++;
+  if(hintStage<1){hintStage=1;HLS=[C.from(m)];TIP=`提示：動 <span class="san">${C.sqName(C.from(m))}</span> 的${C.names(P.states[step].b[C.from(m)])}。再按一次「提示」看答案。`}
+  else{HLS=[C.from(m),C.to(m)];TIP=`答案：<span class="san">${P.sans[step]}</span>（${P.zhs[step]}）`}TIPC='you';draw()}
+function finish(){const pr=prog()[G.id]||{};saveProg(G.id,{done:(pr.done||0)+1,best:P.len});sfx('win');
+  const idx=GAMES.indexOf(G),nx=GAMES[idx+1],whole=solveFrom<=1,me=G.side>0?G.white:G.black;
+  modal(`<h2>${G.result==='1-0'||G.result==='0-1'?'對局完成！':'完成！'}</h2><p>你替 <b>${esc(me)}</b> 從第 ${moveNo(solveFrom)} 回合下到最後${whole?'，整局都走完了':''}。</p><p>提示 ${hints} 次・走錯 ${miss} 次${!hints&&!miss?'，完美重現大師的每一步！':''}</p>${P.notes.length?`<p class="note">${esc(P.notes[P.notes.length-1].x)}</p>`:''}
+    <div class="btns"><button data-act="exit">回到觀看</button><button data-act="again">從頭再解</button>${nx?`<button class="pri" data-act="pick" data-id="${nx.id}">下一局：${esc(nx.name)}</button>`:''}</div>`)}
+
+/* ---------- 沙盤推演：從目前局面起，雙方都由你操作 ---------- */
+let SBstart=0;
+function enterSbx(from){stopAuto();const base=from||C.clone(cur());SB=[C.clone(base)];SBM=[];SBH=[{key:C.key(base)}];SBstart=from?0:(mode==='sandbox'?0:step);
+  mode='sandbox';SEL=null;HLS=null;busy=false;draw();toast('沙盤推演：雙方都由你操作')}
+function sbCommit(m){const p=cur(),q=C.clone(p);moveSfx(p,m);C.make(q,m);SB.push(q);SBM.push(m);SBH.push({key:C.key(q)});SEL=null;anim={from:C.from(m),to:C.to(m)};draw();
+  const st=C.status(q,SBH);if(st.over)toast(st.reason==='Checkmate'?'Checkmate！':st.reason,2000)}
+
+/* ---------- 點棋盤 ---------- */
+function tryMove(m0){const p=cur(),c=C.legal(p).filter(m=>C.from(m)===C.from(m0)&&C.to(m)===C.to(m0));
+  if(c.length>1){window._pm=c;modal(`<h2>Promotion：要換成哪一種？</h2><div class="promo">${[C.Q,C.R,C.B,C.N].map(t=>{const i=c.findIndex(m=>C.promo(m)===t);return i<0?'':`<button data-act="pm" data-i="${i}">${pieceH(t*p.side)}<span>${C.names(t)}</span></button>`}).join('')}</div>`);return}
+  commit(c[0])}
+$('sqs').addEventListener('click',e=>{const el=e.target.closest('.sq');if(!el||mode==='watch')return;const sq=+el.dataset.sq,tg=targets();
+  AU&&AU.unlock&&AU.unlock();
+  if(SEL!==null&&tg.has(sq))return tryMove(tg.get(sq));
+  if(canTouch(sq)){SEL=SEL===sq?null:sq;sfx('tap')}else SEL=null;draw()});
+$('kifu').addEventListener('click',e=>{const el=e.target.closest('span.m[data-i]');if(!el||mode!=='watch')return;stopAuto();go(+el.dataset.i+1)});
+$('bar').addEventListener('input',e=>{stopAuto();go(+e.target.value)});
+$('spd').addEventListener('change',()=>{if(auto)startAuto()});
+$('pz').addEventListener('change',e=>{PAUSE=e.target.checked;LS.set('cc_pause',PAUSE)});
+
+/* ---------- 選局與說明 ---------- */
+function gameList(land){const all=prog();modal(`<h2>${land?'著名棋譜':'選局'}</h2>${land?'<p class="note">從十九世紀的浪漫派到人機大戰，12 局西洋棋史上的名局。可以逐步觀看、自動播放並看講解，也可以「自己解題」：替勝方找出每一步。</p>':''}
+  <div class="gl">${GAMES.map(g=>{const pr=all[g.id]||{},n=g.moves.trim().split(/\s+/).length;return `<button data-act="pick" data-id="${g.id}"${G&&g.id===G.id?' class="on"':''}><span class="yr">${g.year}</span><span class="gn">${esc(g.name)}</span><span class="gp">${esc(g.white)} – ${esc(g.black)}・${g.result}</span><span class="st${pr.done?' done':''}">${pr.done?'✓ 解完':Math.ceil(n/2)+' 回合'}</span></button>`}).join('')}</div>
+  <div class="btns">${land?'<a class="note" style="padding:8px 12px" href="chess.html">回鳩特西洋棋</a>':'<button data-act="close">關閉</button>'}</div>`)}
+function info(){const n=Math.ceil(P.len/2);modal(`<h2>${esc(G.name)}</h2><p><b>${esc(G.en)}</b></p>
+  <p>白方：${esc(G.white)}<br>黑方：${esc(G.black)}<br>${G.year} 年・${esc(G.place)}<br>開局：${esc(G.opening)}<br>結果：${G.result}（${n} 回合）</p>
+  <h3>怎麼玩</h3><p class="note">觀看：用按鈕、拉桿、點棋譜，或按「自動播放」；開啟「講解時暫停」會停在每段講解。<br>自己解題：你下${sideName(G.side)}（${esc(G.side>0?G.white:G.black)}），每一步要和棋譜相同，對手會照棋譜回應。卡住可以按「提示」，按兩次直接看答案。<br>沙盤推演：從目前局面起，自己操作雙方，試試看別的下法會怎樣。</p>
+  <h3>記法</h3><p class="note">K 國王、Q 皇后、R 城堡、B 主教、N 騎士，士兵不寫字母；x 吃子、+ Check、# Checkmate、O-O 短 Castling、O-O-O 長 Castling。</p>
+  <p class="note">棋譜為公開的歷史對局紀錄，並已用本站引擎逐步檢查合法性；講解由鳩特數理撰寫。棋子圖：Colin M.L. Burnett（維基共享資源，BSD 授權）。</p><div class="btns"><button class="pri" data-act="close">知道了</button></div>`)}
+
+function load(id,keepStep){const g=GAMES.find(x=>x.id===id)||GAMES[0];stopAuto();G=g;P=parseGame(g);mode='watch';SEL=null;HLS=null;busy=false;pausedAt=-1;flipUser=null;
+  const pr=prog()[g.id]||{};step=keepStep?Math.min(P.len,Math.max(0,pr.step||0)):0;LS.set('cc_last',g.id);
+  $('ginfo').textContent=`${g.year}・${g.name}`;document.title=`${g.name}・著名棋譜`;
+  try{if(location.hash.slice(1)!==g.id)history.replaceState(null,'','#'+g.id)}catch(e){}
+  orient();draw()}
+
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act;
+  if(a==='first'){stopAuto();go(0)}else if(a==='last'){stopAuto();go(P.len)}else if(a==='prev'){stopAuto();go(step-1)}else if(a==='next'){stopAuto();go(step+1,true)}
+  else if(a==='auto'){auto?(stopAuto(),draw()):startAuto()}
+  else if(a==='nav')navList();else if(a==='jump'){closeModal();stopAuto();go(+el.dataset.at)}
+  else if(a==='solve')enterSolve();else if(a==='exit'){closeModal();exitMode()}
+  else if(a==='again'){closeModal();step=0;enterSolve()}
+  else if(a==='hint')hint();else if(a==='undo'){if(busy)return;const want=G.side>0?0:1;let s=step-2;if(s<0)s=want;if(s%2!==want)s++;step=Math.max(want,s);SEL=null;HLS=null;hintStage=0;TIP='';draw()}
+  else if(a==='sandbox')enterSbx();else if(a==='sbundo'){if(SBM.length){SB.pop();SBM.pop();SBH.pop();SEL=null;draw()}}
+  else if(a==='sbreset'){SB.length=1;SBM.length=0;SBH.length=1;SEL=null;draw()}else if(a==='sborig'){enterSbx(C.fromFEN(C.START))}
+  else if(a==='pm'){const m=window._pm[+el.dataset.i];closeModal();commit(m)}
+  else if(a==='flip'){flipUser=!FLIP;FLIP=flipUser;draw()}
+  else if(a==='names'){NAMED=!NAMED;LS.set('cc_named',NAMED);draw()}
+  else if(a==='snd'){MUTE=!MUTE;LS.set('cc_mute',MUTE);if(!MUTE)sfx('tap');draw()}
+  else if(a==='info')info();else if(a==='list')gameList();else if(a==='pick'){closeModal();load(el.dataset.id,true)}
+  else if(a==='close')closeModal()});
+$('modal').addEventListener('click',e=>{if(e.target===$('modal')&&G)closeModal()});
+addEventListener('keydown',e=>{if(!$('modal').hidden||mode!=='watch'||e.target.tagName==='INPUT'&&e.target.type!=='range')return;if(e.key==='ArrowRight'){stopAuto();go(step+1,true);e.preventDefault()}else if(e.key==='ArrowLeft'){stopAuto();go(step-1);e.preventDefault()}});
+addEventListener('resize',layout);addEventListener('hashchange',()=>{const id=location.hash.slice(1);if(id&&(!G||id!==G.id))load(id,true)});
+layout();
+{const h=location.hash.slice(1),last=LS.get('cc_last',null);load(GAMES.some(g=>g.id===h)?h:last||GAMES[0].id,true);if(!GAMES.some(g=>g.id===h))gameList(true)}
+window.__cc={load,get state(){return{step,mode,id:G.id,len:P.len,side:G.side}},commit:m=>commit(m),exp:()=>P.mv[step]};
+})();
+</script>
+</body>
+</html>
