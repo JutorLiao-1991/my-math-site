@@ -19,10 +19,10 @@
     [/^sdk_best$/, 'min'],
     [/^ms_rec$/, 'msrec'],
     [/^(xq|cs|sg)_record$|^jutor-gomoku-stats-v1$|^rec_sg_\d+$|^rec_hf$/, 'max'],
-    [/^xq_progress_.+$|^cs_progress$|^sg_les$|^sg_tsu3$|^sdk_lessons$|^sdk_tactics$|^sdk_daily_done$|^jutor-gomoku-lessons-v1$|^jutor-gomoku-puz-v1$/, 'max'],
+    [/^xq_progress_.+$|^cs_progress$|^sg_les$|^sg_tsu3$|^sdk_lessons$|^sdk_tactics$|^sdk_daily_done$|^cc_prog$|^jutor-gomoku-lessons-v1$|^jutor-gomoku-puz-v1$/, 'max'],
     [/^ms_les$|^zk\d+_(best|step)$/, 'num'],
     [/^jc_seen_[a-z]+$/, 'strmax'],
-    [/^(xq|cs|sg|sdk|ms)_name$|^hf_name$|^hf_pname$|^jutor-gomoku-name-v1$|^zk_last$/, 'latest']
+    [/^(xq|cs|sg|sdk|ms)_name$|^hf_name$|^hf_pname$|^jutor-gomoku-name-v1$|^zk_last$|^cc_last$/, 'latest']
   ];
   const typeOf = k => { for (const [re, t] of RULES) if (re.test(k)) return t; return null; };
   const J = s => { try { return JSON.parse(s); } catch (e) { return undefined; } };

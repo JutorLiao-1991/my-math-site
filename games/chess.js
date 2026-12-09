@@ -362,7 +362,7 @@
       <button class="mode" data-act="lessons"><span class="mode-ic ${pcCls(C.P)}"></span><b>新手教學</b><small>${(()=>{const d=Object.keys(progs()).length;return d?`已完成 ${d} / ${LESSONS.length} 課`:`${LESSONS.length} 課，從棋子走法學起`})()}</small></button>
       <button class="mode" data-act="mates"><span class="mode-ic ${pcCls(-C.Q)}"></span><b class="lt">Check&shy;mate 挑戰</b><small>${(()=>{const d=MN.reduce((a,n)=>a+mateDoneCount(n),0),t=MN.reduce((a,n)=>a+MATES[n].length,0);return d?`已完成 ${d}／${t} 題`:`Mate in 1～4，共 ${t} 題實戰殺局`})()}</small></button>
       <button class="mode" data-act="tactics"><span class="mode-ic ${pcCls(C.N)}"></span><b>戰術學習</b><small>${(()=>{const d=TN.reduce((a,n)=>a+mateDoneCount(n),0),t=TN.reduce((a,n)=>a+bank(n).length,0);return d?`已完成 ${d}／${t} 題`:'雙攻、牽制、串擊、閃擊'})()}</small></button>
-      <button class="mode soon" data-act="soon" aria-disabled="true"'><span class="mode-ic ${pcCls(-C.B)}"></span><b>著名棋譜</b><small>製作中：歌劇院之局、不朽之局⋯⋯</small></button></div>
+      <button class="mode" data-act="classics"><span class="mode-ic ${pcCls(-C.B)}"></span><b>著名棋譜</b><small>${(()=>{const d=Object.values(LS.get('cc_prog',{})).filter(x=>x&&x.done).length;return d?`已解完 ${d} / 12 局`:'歌劇院之局、不朽之局等 12 局名局'})()}</small></button></div>
       <div class="actions left menu-links"><button data-act="rank"><svg class="ic"><use href="#i-trophy"/></svg>最少手數榜</button><button data-act="rules"><svg class="ic"><use href="#i-book"/></svg>玩法與規則</button><button data-act="growth"><svg class="ic"><use href="#i-trophy"/></svg>我的成長</button></div><p class="note">國際標準規則・白方先手・自動存檔</p>`)}
   function opt(k,values){return `<div class="opts">${values.map(([v,t])=>`<button data-act="option" data-k="${k}" data-v="${v}" aria-pressed="${OPT[k]===v}">${t}</button>`).join('')}</div>`}
   let setupPvp=false;
@@ -483,7 +483,7 @@
     if(a==='vocabreset'){document.querySelectorAll('.tab.flip').forEach(t=>t.classList.remove('flip'));return}
     if(a==='vocabshuffle'){const v=$('box').querySelector('.vocab'),items=[...v.children];for(let k=items.length-1;k>0;k--){const j=Math.random()*(k+1)|0;[items[k],items[j]]=[items[j],items[k]]}items.forEach(e=>{e.classList.remove('flip');v.appendChild(e)});sfx('tap');return}
     if(a==='lessons')return showLessons();if(a==='lesson')return startLesson(i);
-    if(a==='soon')return toast('這個模式還在製作中，下一批推出！');
+    if(a==='soon')return toast('這個模式還在製作中，下一批推出！');if(a==='classics'){saveGame();location.href='chess_classics.html';return}
     if(a==='rank')return showRank();if(a==='ranklevel'){rankLevel=i;return showRank()}if(a==='ranktab'){rankTab=el.dataset.v;return showRank()}if(a==='ranksubmitform')return showSubmit();if(a==='result')return showFinish();if(a==='export')return exportKifu();
     if(a==='evalinfo')return toast('形勢條由子力、位置與限時搜尋估計，並非實際勝率。')}
   document.addEventListener('click',e=>{if(finale&&e.target.closest('#boardWrap')){if(performance.now()-finale.t0>350)finale.skip();return}if(senseN&&e.target.closest('#self')&&!e.target.closest('button')){showBubble(senseN);return}const pr=e.target.closest('[data-promo]');if(pr)return choosePromo(Number(pr.dataset.promo));const sq=e.target.closest('[data-sq]');if(sq)return onSquare(Number(sq.dataset.sq));
