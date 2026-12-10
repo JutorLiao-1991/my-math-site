@@ -126,6 +126,18 @@ class StockDataScriptTest(unittest.TestCase):
             self.assertEqual(store["board"]["list"][0]["n"], "小明")
             self.assertAlmostEqual(store["board"]["list"][0]["b"], 38500 / 38000 - 1)
 
+    def test_late_institutional_data_is_filled_in_on_a_later_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = dict(os.environ, FAKE_NOW=str(utc("2026-12-10T15:00:00")), STOCK_THROTTLE_MS="0", FIREBASE_DB_SECRET="", FIREBASE_SA="")
+            run = lambda env: subprocess.run(["node", "-r", "./tests/stock_mock.cjs", "tools/stock_data.cjs", "--out", tmp], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+            self.assertEqual(run(dict(base, MOCK_NO_T86="20261210")).returncode, 0)
+            s = json.loads((Path(tmp) / "s" / "2330.json").read_text(encoding="utf-8"))
+            self.assertIsNone(s["fi"][-1])                       # 15:00 還沒公布
+            p = run(base)                                        # 之後的排程再跑一次
+            self.assertIn("補上三大法人", p.stdout)
+            s = json.loads((Path(tmp) / "s" / "2330.json").read_text(encoding="utf-8"))
+            self.assertEqual(s["fi"][-1], 1500)
+
     def test_without_firebase_key_only_publishes_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, FAKE_NOW=str(utc("2026-12-10T15:00:00")), STOCK_THROTTLE_MS="0", FIREBASE_DB_SECRET="", FIREBASE_SA="")
