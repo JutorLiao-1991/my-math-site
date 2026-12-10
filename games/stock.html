@@ -319,6 +319,7 @@ async function register(nick) {
   if (!SC.nickOk(nick)) throw new Error('暱稱要 1～10 個字，只能用中文、英文、數字或底線。');
   if (SC.badWord(nick)) throw new Error('這個暱稱有不適合的字眼，換一個吧！也不要用同學的名字開玩笑喔。');
   if (await fb('GET', 'names/' + encodeURIComponent(nick))) throw new Error('這個暱稱已經有人用了，換一個吧！');
+  if (await fb('GET', 'old/' + encodeURIComponent(nick)).catch(() => null)) throw new Error('這個暱稱不能用，換一個吧！');
   const code = SC.makeCode(rnd), uid = rid(20), pw = await hashCode(code, uid);
   await fb('PUT', 'u/' + uid, { n: nick, pw, cash: SC.START, t0: { '.sv': 'timestamp' } });
   await fb('PUT', 'names/' + encodeURIComponent(nick), uid);
@@ -368,7 +369,7 @@ async function adminRename(row, nick, allowSelf) {
   checkNick(nick);
   if (nick === row.n) throw new Error('新暱稱和原本一樣。');
   if (await fb('GET', 'names/' + encodeURIComponent(nick))) throw new Error('「' + nick + '」已經有人用了。');
-  const up = { ['names/' + row.n]: null, ['names/' + nick]: row.uid, [`u/${row.uid}/n`]: nick, [`u/${row.uid}/hide`]: null, [`u/${row.uid}/rn`]: allowSelf ? true : null }, list = await boardList();
+  const up = { ['names/' + row.n]: null, ['old/' + row.n]: row.uid, ['names/' + nick]: row.uid, [`u/${row.uid}/n`]: nick, [`u/${row.uid}/hide`]: null, [`u/${row.uid}/rn`]: allowSelf ? true : null }, list = await boardList();
   if (list) {
     const l = list.map(x => x.n === row.n ? Object.assign({}, x, { n: nick }) : x);
     if (row.u.sum && !l.some(x => x.n === nick)) l.push(Object.assign({ n: nick, t0: +row.u.t0 || 0 }, row.u.sum));
@@ -381,11 +382,21 @@ async function login(nick, codeIn) {
   nick = String(nick || '').trim();
   const code = SC.normCode(codeIn);
   if (!nick || !code) throw new Error('請輸入暱稱和流水碼（格式像 JT-ABCD-2345）。');
-  const uid = await fb('GET', 'names/' + encodeURIComponent(nick));
+  let uid = await fb('GET', 'names/' + encodeURIComponent(nick)), old = false;
+  /* 被老師改過名的學生：舊暱稱可以再用一次 */
+  if (!uid) { uid = await fb('GET', 'old/' + encodeURIComponent(nick)).catch(() => null); old = !!uid; }
   if (!uid) throw new Error('找不到這個暱稱，檢查一下有沒有打錯。');
   const u = await fb('GET', 'u/' + uid);
   if (!u || u.pw !== await hashCode(code, uid)) throw new Error('流水碼不對喔！');
-  LS.set(SESS, { mode: 'cloud', uid, n: nick, code });
+  LS.set(SESS, { mode: 'cloud', uid, n: u.n, code });
+  return old ? nick : '';
+}
+/* 用舊暱稱登入以後：把舊暱稱作廢，跳出視窗 */
+async function afterOldLogin(oldNick) {
+  LS.del('stk_key_' + A.uid); await ensureKey();
+  try { await fb('PATCH', '', { ['old/' + oldNick]: null, [`ugate/${A.uid}/${await userKey(A.code)}`]: TS }); } catch (e) { /* 刪不掉也不影響登入 */ }
+  if (A.rn) { FORCE_RN = true; openSelfRename(oldNick); }
+  else openSheet(`<h3>你的暱稱換了</h3><p>老師把你的暱稱從「${esc(oldNick)}」改成「<b>${esc(A.n)}</b>」。</p><div class="warn">舊暱稱已經不能再登入了。以後請用「<b>${esc(A.n)}</b>」＋原本的流水碼登入。</div><button class="btn pri wide" data-act="close">我記住了</button>`);
 }
 function startLocal(nick) {
   nick = String(nick || '').trim() || '我';
@@ -767,7 +778,8 @@ function drawHist(cv) {
 /* ================= 下單抽屜 ================= */
 const OS = { code: '', side: 'b', unit: 'lot', n: 1 };
 function openSheet(html) { $('sheet').innerHTML = '<div class="grab"></div>' + html; $('sheet').classList.add('show'); $('mask').classList.add('show'); $('sheet').scrollTop = 0; }
-function closeSheet() { $('sheet').classList.remove('show'); $('mask').classList.remove('show'); }
+let FORCE_RN = false; /* 用舊暱稱登入後，一定要先換好暱稱才能關掉視窗 */
+function closeSheet() { if (FORCE_RN) return; $('sheet').classList.remove('show'); $('mask').classList.remove('show'); }
 function openOrder(code, side) {
   if (!A) { toast('先開戶或登入，才能下單喔！'); location.hash = '#/home'; return; }
   if (A.offline) return toast('現在連不上雲端帳戶，等一下再試。');
@@ -965,15 +977,15 @@ function openAdminRename(r) {
   ADM_R = r;
   openSheet(`<h3>幫「${esc(r.n)}」換暱稱</h3>
     <form id="fARn"><input class="inp" id="arN" maxlength="10" placeholder="新暱稱（1～10 個字）" autocomplete="off">
-    <label class="tiny" style="display:flex;gap:6px;align-items:center;margin:8px 0"><input type="checkbox" id="arSelf" checked> 改完之後，讓學生自己再改一次</label>
+    <label class="tiny" style="display:flex;gap:6px;align-items:center;margin:8px 0"><input type="checkbox" id="arSelf" checked> 改完之後，讓學生自己再改一次（他用舊暱稱登入時會被要求換名）</label>
     <div class="tiny" id="arMsg" style="color:#c0392b;min-height:1.2em"></div>
     <button class="btn pri wide">老師直接改名</button></form>
     <div class="tiny" style="margin:12px 0 6px">或者不幫他取名：先從排行榜隱藏，讓他登入後自己換一個。</div>
     <button class="btn wide" data-act="aask" data-i="${ADM.indexOf(r)}">請他自己換（先隱藏）</button>`);
   setTimeout(() => $('arN') && $('arN').focus(), 50);
 }
-function openSelfRename() {
-  openSheet(`<h3>換一個暱稱</h3><p class="muted" style="margin:0 0 8px">不要用真實姓名，也不要拿同學開玩笑。換好之後，登入要用<b>新暱稱＋原本的流水碼</b>，而且只能換這一次。</p>
+function openSelfRename(oldNick) {
+  openSheet(`<h3>${oldNick ? '請先換一個暱稱' : '換一個暱稱'}</h3>${oldNick ? `<div class="warn" style="margin-top:0">老師已經把「${esc(oldNick)}」這個暱稱停用了，現在暫時叫「${esc(A.n)}」。請自己取一個新暱稱，換好才能繼續玩。</div>` : ''}<p class="muted" style="margin:0 0 8px">不要用真實姓名，也不要拿同學開玩笑。換好之後，登入要用<b>新暱稱＋原本的流水碼</b>，而且只能換這一次。</p>
     <form id="fRn"><input class="inp" id="rnN" maxlength="10" placeholder="新暱稱（1～10 個字）" autocomplete="off"><div class="tiny" id="rnMsg" style="color:#c0392b;min-height:1.2em;margin-top:6px"></div><button class="btn pri wide">確定換暱稱</button></form>`);
   setTimeout(() => $('rnN') && $('rnN').focus(), 50);
 }
@@ -1027,6 +1039,7 @@ document.addEventListener('click', async e => {
   if (a === 'lprev') return viewLesson(LSTATE.id, LSTATE.i - 1);
   if (a === 'ldone') { const L = LN.LESSONS, k = L.findIndex(x => x.id === LSTATE.id); toast(`完成「${L[k].t}」！`); location.hash = k < L.length - 1 ? '#/learn/' + L[k + 1].id : '#/learn'; return; }
   if (a === 'local') { const n = ($('rgN') && $('rgN').value) || ''; startLocal(n); await loadAccount(); toast('本機帳戶開好了，100 萬已入帳！'); location.hash = '#/home'; route(); return; }
+  if (a === 'logout' && FORCE_RN) return;
   if (a === 'logout') { if (!confirm('確定要登出嗎？再登入要用暱稱和流水碼。')) return; LS.del(SESS); A = null; route(); return; }
   if (a === 'resetlocal') { if (!confirm('確定要清空本機帳戶，重新拿 100 萬開始嗎？')) return; startLocal(A.n); await loadAccount(); route(); return; }
   if (a === 'showcode') return showCode(A.code, false);
@@ -1050,7 +1063,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   if (f.id === 'fLogin') {
     const msg = $('lgMsg'); msg.textContent = '登入中…';
-    try { await login($('lgN').value, $('lgC').value); await loadAccount(); toast(`歡迎回來，${A.n}！`); route(); }
+    try { const old = await login($('lgN').value, $('lgC').value); await loadAccount(); route(); if (old) await afterOldLogin(old); else toast(`歡迎回來，${A.n}！`); }
     catch (err) { msg.textContent = err.status ? '連不上雲端帳戶，等一下再試。' : err.message; }
   }
   if (f.id === 'fReg') {
@@ -1066,8 +1079,8 @@ document.addEventListener('submit', async e => {
   }
   if (f.id === 'fRn') {
     const msg = $('rnMsg'), btn = f.querySelector('button'); btn.disabled = true; msg.textContent = '';
-    try { await selfRename($('rnN').value); await loadAccount(); closeSheet(); toast(`換好了！下次登入請用「${A.n}」。`); route(); }
-    catch (err) { btn.disabled = false; msg.textContent = err.status ? '資料庫拒絕了，請找老師幫忙。' : err.message; }
+    try { await selfRename($('rnN').value); await loadAccount(); FORCE_RN = false; closeSheet(); toast(`換好了！下次登入請用「${A.n}」。`); route(); }
+    catch (err) { btn.disabled = false; if (err.status) FORCE_RN = false; msg.textContent = err.status ? '資料庫拒絕了，請找老師幫忙。' : err.message; }
   }
   if (f.id === 'fSave') {
     try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: A.n, password: A.code, name: A.n })); } catch (err) { /* 有些瀏覽器不支援 */ }
