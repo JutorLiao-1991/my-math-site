@@ -1,0 +1,66 @@
+/* 測試用：假裝成證交所和 Firebase，讓 tools/stock_data.cjs 可以離線跑完一輪。
+   用法：node -r ./tests/stock_mock.cjs tools/stock_data.cjs --out 資料夾
+   環境變數：FAKE_NOW（毫秒）、MOCK_DB（Firebase 初始資料 JSON 檔，跑完會寫回同一個檔） */
+'use strict';
+const fs = require('fs');
+const NOW = +process.env.FAKE_NOW;
+if (NOW) Date.now = () => NOW;
+
+const PRICES = {
+  '20261208': { '0050': [90, 92, 89, 91], '2330': [2100, 2120, 2090, 2110], '00679B': [30, 30, 30, 30] },
+  '20261209': { '0050': [92, 94, 91, 93], '2330': [2120, 2140, 2110, 2130], '00679B': [30, 31, 30, 31] },
+  '20261210': { '0050': [94, 96, 93, 95], '2330': [2140, 2160, 2130, 2150], '00679B': [31, 31, 31, 31] }
+};
+const NAMES = { '0050': '元大台灣50', '2330': '台積電', '00679B': '元大美債20年' };
+const IDX = { '20261208': 38000, '20261209': 38100, '20261210': 38500 };
+const n = v => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function daily(date) {
+  const p = PRICES[date];
+  if (!p) return { stat: '很抱歉，沒有符合條件的資料!' };
+  return {
+    tables: [
+      { title: '價格指數', fields: ['指數', '收盤指數', '漲跌(+/-)', '漲跌點數', '漲跌百分比(%)', '特殊處理註記'], data: [['寶島股價指數', '42,000.00', '', '1', '0', ''], ['發行量加權股價指數', n(IDX[date]), '', '1', '0', '']] },
+      { title: '每日收盤行情', fields: ['證券代號', '證券名稱', '成交股數', '成交筆數', '成交金額', '開盤價', '最高價', '最低價', '收盤價', '漲跌(+/-)', '漲跌價差', '最後揭示買價', '最後揭示買量', '最後揭示賣價', '最後揭示賣量', '本益比'],
+        data: Object.entries(p).map(([c, [o, h, l, k]]) => [c, NAMES[c], '1,234,000', '100', '999', n(o), n(h), n(l), n(k), '<p> </p>', '0.00', '0', '0', '0', '0', '0.00']).concat([['020038', '元大ESG配息N', '0', '0', '0', '--', '--', '--', '--', '', '0', '0', '0', '0', '0', '0']]) }
+    ],
+    stat: 'OK', date
+  };
+}
+function t86(date) {
+  if (!PRICES[date]) return { stat: '很抱歉' };
+  return { stat: 'OK', date, fields: ['證券代號', '證券名稱', '外陸資買進股數(不含外資自營商)', '外陸資賣出股數(不含外資自營商)', '外陸資買賣超股數(不含外資自營商)', '外資自營商買進股數', '外資自營商賣出股數', '外資自營商買賣超股數', '投信買進股數', '投信賣出股數', '投信買賣超股數', '自營商買賣超股數', '自營商買進股數(自行買賣)', '自營商賣出股數(自行買賣)', '自營商買賣超股數(自行買賣)', '自營商買進股數(避險)', '自營商賣出股數(避險)', '自營商買賣超股數(避險)', '三大法人買賣超股數'],
+    data: [['2330', '台積電 ', '0', '0', '1,500,000', '0', '0', '0', '0', '0', '-2,000', '30,000', '0', '0', '0', '0', '0', '0', '1,528,000']] };
+}
+const DB = process.env.MOCK_DB ? JSON.parse(fs.readFileSync(process.env.MOCK_DB, 'utf8')) : {};
+const at = (p, create) => { let o = DB; for (const k of p.split('/').filter(Boolean)) { if (o[k] == null) { if (!create) return undefined; o[k] = {}; } o = o[k]; } return o; };
+function setPath(p, v) {
+  const ks = p.split('/').filter(Boolean), last = ks.pop();
+  let o = DB; for (const k of ks) { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }
+  if (v === null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)) delete o[last]; else o[last] = JSON.parse(JSON.stringify(v));
+}
+const reply = (obj, status) => ({ ok: (status || 200) < 400, status: status || 200, json: async () => obj, text: async () => JSON.stringify(obj) });
+
+global.fetch = async (url, opt) => {
+  url = String(url); opt = opt || {};
+  const u = new URL(url);
+  if (u.hostname === 'www.twse.com.tw') {
+    const date = u.searchParams.get('date');
+    if (u.pathname.includes('MI_INDEX')) return reply(daily(date));
+    if (u.pathname.includes('T86')) return reply(t86(date));
+    if (u.pathname.includes('BWIBBU_d')) return reply({ stat: 'OK', fields: ['證券代號', '證券名稱', '收盤價', '殖利率(%)', '股利年度', '本益比', '股價淨值比', '財報年/季'], data: [['2330', '台積電', '2,150.00', '1.04', 114, '21.58', '7.86', '115/3']] });
+  }
+  if (u.hostname === 'openapi.twse.com.tw') {
+    if (u.pathname.endsWith('t187ap05_L')) return reply([{ '資料年月': '11511', '公司代號': '2330', '公司名稱': '台積電', '產業別': '半導體業', '營業收入-當月營收': '586890319', '營業收入-上月營收': '511857399', '營業收入-去年當月營收': '367473051', '營業收入-上月比較增減(%)': '14.6', '營業收入-去年同月增減(%)': '59.7', '累計營業收入-當月累計營收': '4485617293', '累計營業收入-前期比較增減(%)': '43.2', '備註': '-' }]);
+    if (u.pathname.endsWith('t187ap03_L')) return reply([{ '公司代號': '2330', '公司名稱': '台灣積體電路製造股份有限公司', '產業別': '24', '董事長': '魏哲家', '成立日期': '19870221', '上市日期': '19940905', '實收資本額': '259327332420', '已發行普通股數或TDR原股發行股數': '25932733242' }]);
+  }
+  if (u.hostname === 'element-uno-default-rtdb.firebaseio.com') {
+    if (!u.searchParams.get('auth') && !u.searchParams.get('access_token')) return reply({ error: 'Permission denied' }, 401);
+    const p = u.pathname.replace(/^\/stk\/?/, '').replace(/\.json$/, '');
+    const m = (opt.method || 'GET').toUpperCase();
+    if (m === 'GET') return reply(at(p) == null ? null : at(p));
+    if (m === 'PATCH') { const body = JSON.parse(opt.body); for (const [k, v] of Object.entries(body)) setPath((p ? p + '/' : '') + k, v); return reply(body); }
+  }
+  return reply({ error: 'unexpected ' + url }, 404);
+};
+process.on('exit', () => { if (process.env.MOCK_DB) fs.writeFileSync(process.env.MOCK_DB, JSON.stringify(DB)); });

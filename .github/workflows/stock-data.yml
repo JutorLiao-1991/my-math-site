@@ -1,0 +1,51 @@
+name: Stock data
+
+# 鳩特模擬股市：每個交易日收盤後抓證交所資料、撮合學生委託單、更新排行榜。
+# 資料推到 stock-data 分支（每次只留一個 commit，不會讓 repo 越來越大）。
+on:
+  schedule:
+    - cron: '43 6 * * 1-5'   # 台灣 14:43：收盤行情
+    - cron: '17 8 * * 1-5'   # 台灣 16:17：補三大法人
+    - cron: '37 10 * * 1-5'  # 台灣 18:37：最後再確認一次
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: '回補最近幾天（日曆天，第一次建議 200）'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stock-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 取回現有資料
+        run: git clone --depth 1 --branch stock-data "https://github.com/${GITHUB_REPOSITORY}.git" data || mkdir -p data
+      - name: 抓資料與結算
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          FIREBASE_DB_SECRET: ${{ secrets.FIREBASE_DB_SECRET }}
+        run: node tools/stock_data.cjs --out data --backfill "${{ github.event.inputs.backfill || '0' }}"
+      - name: 發布到 stock-data 分支
+        if: ${{ !cancelled() && hashFiles('data/meta.json') != '' }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd data
+          rm -rf .git
+          git init -q
+          git checkout -q -b stock-data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898182+github-actions[bot]@users.noreply.github.com" commit -qm "股價資料 $(TZ=Asia/Taipei date '+%F %R')"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" stock-data
