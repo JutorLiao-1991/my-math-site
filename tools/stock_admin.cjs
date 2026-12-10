@@ -59,8 +59,8 @@ async function findUid(auth, name) {
     if (SC.badWord(NEW)) fail(`新暱稱含有不適合的字眼「${SC.badWord(NEW)}」。`);
     if (NEW !== NAME && await fb('GET', 'names/' + key(NEW), auth)) fail(`「${NEW}」已經有人用了。`);
     const renamed = list.map(x => x.n === NAME ? Object.assign({}, x, { n: NEW }) : x);
-    await fb('PATCH', '', auth, { [`names/${NAME}`]: null, [`names/${NEW}`]: uid, [`u/${uid}/n`]: NEW, [`u/${uid}/hide`]: null, 'board/list': renamed });
-    console.log(`已把「${NAME}」改名為「${NEW}」。請告訴學生：之後要用新暱稱登入，流水碼不變。`);
+    await fb('PATCH', '', auth, { [`names/${NAME}`]: null, [`old/${NAME}`]: uid, [`names/${NEW}`]: uid, [`u/${uid}/n`]: NEW, [`u/${uid}/rn`]: true, [`u/${uid}/hide`]: null, 'board/list': renamed });
+    console.log(`已把「${NAME}」改名為「${NEW}」。學生可以用舊暱稱登入一次，登入後會要求他自己換暱稱；流水碼不變。`);
   } else {
     fail(`不認得的動作「${ACTION}」。`);
   }
