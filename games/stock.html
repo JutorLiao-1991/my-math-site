@@ -272,7 +272,7 @@ const idxNow = () => D.idx && D.idx.c.length ? D.idx.c[D.idx.c.length - 1] : nul
 /* ================= 雲端帳戶（Firebase element-uno／stk） ================= */
 let cloud = null; /* true 可用、false 不可用 */
 async function fb(method, p, body) {
-  const r = await fetch(`${FB}/${p}.json`, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch(`${FB}${p ? '/' + p : ''}.json`, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const t = await r.text(); let j = null;
   try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
   if (!r.ok) { const e = new Error((j && j.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
@@ -290,6 +290,14 @@ async function hashCode(code, uid) {
   return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+async function sha(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
+/* 自己改暱稱、老師管理時，用流水碼算出的鑰匙向資料庫證明身分（鑰匙本身不能被讀取） */
+const userKey = code => sha('jutor-stock-key|' + code);
+const adminKey = code => sha('jutor-stock-admin|' + code);
+const ADMIN_NICK = '鳩特本人';
+const isAdmin = () => !!(A && A.mode === 'cloud' && !A.offline && A.code && A.n === ADMIN_NICK);
+const TS = { '.sv': 'timestamp' };
+
 /* A：目前登入的帳戶 */
 let A = null;
 const SESS = 'stk_sess', LOCAL = 'stk_local';
@@ -302,6 +310,8 @@ async function loadAccount() {
     const u = await fb('GET', 'u/' + s.uid);
     if (!u) { LS.del(SESS); A = null; return; }
     A = Object.assign({ mode: 'cloud', uid: s.uid, code: s.code }, u, { hold: u.hold || {}, ord: u.ord || {}, hist: u.hist || {} });
+    if (s.n !== u.n) LS.set(SESS, Object.assign({}, s, { n: u.n }));
+    ensureKey();
   } catch (e) { A = { mode: 'cloud', uid: s.uid, n: s.n, code: s.code, offline: true, cash: 0, hold: {}, ord: {} }; }
 }
 async function register(nick) {
@@ -313,8 +323,60 @@ async function register(nick) {
   await fb('PUT', 'u/' + uid, { n: nick, pw, cash: SC.START, t0: { '.sv': 'timestamp' } });
   await fb('PUT', 'names/' + encodeURIComponent(nick), uid);
   LS.set(SESS, { mode: 'cloud', uid, n: nick, code });
+  try { await fb('PUT', 'key/' + uid, await userKey(code)); LS.set('stk_key_' + uid, true); } catch (e) { /* 規則還沒更新也能開戶 */ }
   return code;
 }
+/* 舊帳號：登入後補上鑰匙（只能寫一次） */
+async function ensureKey() {
+  if (!A || A.mode !== 'cloud' || A.offline || !A.code || LS.get('stk_key_' + A.uid, false)) return;
+  try { await fb('PUT', 'key/' + A.uid, await userKey(A.code)); } catch (e) { /* 已經有鑰匙時會被拒絕，沒關係 */ }
+  LS.set('stk_key_' + A.uid, true);
+}
+function checkNick(nick) {
+  if (!SC.nickOk(nick)) throw new Error('暱稱要 1～10 個字，只能用中文、英文、數字或底線。');
+  if (SC.badWord(nick)) throw new Error('這個暱稱有不適合的字眼，換一個吧！也不要用同學的名字開玩笑喔。');
+}
+/* 被老師要求換暱稱（或老師改過名）的學生，可以自己改一次 */
+async function selfRename(nick) {
+  nick = String(nick || '').trim();
+  if (!A || A.mode !== 'cloud' || !A.rn) throw new Error('現在不能改暱稱。');
+  checkNick(nick);
+  if (nick === A.n) throw new Error('這就是你現在的暱稱喔。');
+  if (await fb('GET', 'names/' + encodeURIComponent(nick))) throw new Error('這個暱稱已經有人用了，換一個吧！');
+  const k = await userKey(A.code);
+  await fb('PATCH', '', { ['names/' + nick]: A.uid, ['names/' + A.n]: null, [`u/${A.uid}/n`]: nick, [`u/${A.uid}/rn`]: null, [`u/${A.uid}/hide`]: null, [`ugate/${A.uid}/${k}`]: TS });
+  LS.set(SESS, Object.assign({}, LS.get(SESS, {}), { n: nick }));
+}
+
+/* ================= 老師管理（只有「鳩特本人」看得到，資料庫規則會再驗證流水碼） ================= */
+async function adminPatch(up) { up['agate/' + await adminKey(A.code)] = TS; return fb('PATCH', '', up); }
+async function boardList() { const b = await fb('GET', 'board'); return b && Array.isArray(b.list) ? b.list : null; }
+const sortBoard = l => l.sort((a, b) => b.r - a.r || (a.t0 || 0) - (b.t0 || 0));
+async function adminHide(row, askRename) {
+  const up = { [`u/${row.uid}/hide`]: true }, list = await boardList();
+  if (askRename) up[`u/${row.uid}/rn`] = true;
+  if (list) up['board/list'] = list.filter(x => x.n !== row.n);
+  await adminPatch(up);
+}
+async function adminUnhide(row) {
+  const up = { [`u/${row.uid}/hide`]: null, [`u/${row.uid}/rn`]: null }, list = await boardList();
+  if (list && row.u.sum && !list.some(x => x.n === row.n)) up['board/list'] = sortBoard(list.concat([Object.assign({ n: row.n, t0: +row.u.t0 || 0 }, row.u.sum)]));
+  await adminPatch(up);
+}
+async function adminRename(row, nick, allowSelf) {
+  nick = String(nick || '').trim();
+  checkNick(nick);
+  if (nick === row.n) throw new Error('新暱稱和原本一樣。');
+  if (await fb('GET', 'names/' + encodeURIComponent(nick))) throw new Error('「' + nick + '」已經有人用了。');
+  const up = { ['names/' + row.n]: null, ['names/' + nick]: row.uid, [`u/${row.uid}/n`]: nick, [`u/${row.uid}/hide`]: null, [`u/${row.uid}/rn`]: allowSelf ? true : null }, list = await boardList();
+  if (list) {
+    const l = list.map(x => x.n === row.n ? Object.assign({}, x, { n: nick }) : x);
+    if (row.u.sum && !l.some(x => x.n === nick)) l.push(Object.assign({ n: nick, t0: +row.u.t0 || 0 }, row.u.sum));
+    up['board/list'] = sortBoard(l);
+  }
+  await adminPatch(up);
+}
+let ADM = [], ADM_R = null;
 async function login(nick, codeIn) {
   nick = String(nick || '').trim();
   const code = SC.normCode(codeIn);
@@ -446,7 +508,9 @@ function viewHome() {
   const res = reservedNow(), b0 = idxBase(A.t0), b1 = idxNow(), br = b0 && b1 ? b1 / b0 - 1 : null;
   let h = '';
   if (A.offline) h += `<div class="warn">現在連不上雲端帳戶，畫面上的數字可能不是最新的。</div>`;
-  if (A.hide) h += `<div class="warn">你的暱稱被老師從排行榜上隱藏了。請找老師換一個暱稱，交易不受影響。</div>`;
+  if (isAdmin()) h += `<a class="btn pri wide" href="#/admin" style="display:block;text-align:center;text-decoration:none;margin:8px 0">🛡️ 管理學生暱稱</a>`;
+  if (A.rn) h += `<div class="warn">${A.hide ? '老師請你換一個暱稱（交易不受影響）。換好之後，下次結算會重新回到排行榜。' : `老師把你的暱稱改成「${esc(A.n)}」。想自己取一個也可以，但只能改一次。`}<br><button class="btn sm" data-act="selfrn" style="margin-top:6px">自己換暱稱</button></div>`;
+  else if (A.hide) h += `<div class="warn">你的暱稱被老師從排行榜上隱藏了。請找老師換一個暱稱，交易不受影響。</div>`;
   h += `<section class="hero"><div class="lbl">${esc(A.n)} 的總資產（現金＋股票市值）</div><div class="big">${fmt(v)} <small style="font-size:14px">元</small></div>
     <div class="ret ${cls(r)}">${arrow(r)} ${sgn(v - SC.START)} 元（${pct(r)}）</div>
     <div class="vs">${br == null || !done.some(o => o.st === 'f') ? '<span>還沒有成交，下第一張單開始和大盤比賽吧！</span>' : `同期大盤 <b class="num ${cls(br)}" style="color:${br >= 0 ? '#ff8a84' : '#5fe39a'}">${pct(br)}</b> ${r > br ? '<span class="tag gold">贏過大盤</span>' : '<span class="tag gray">還沒贏過大盤</span>'}`}</div>
@@ -875,11 +939,51 @@ async function viewRank() {
     ${A && A.mode === 'local' ? '<div class="tiny" style="text-align:center">本機帳戶不會出現在排行榜上。</div>' : ''}`;
 }
 
+/* ================= 畫面：老師管理 ================= */
+async function viewAdmin() {
+  if (!isAdmin()) { location.hash = '#/home'; return; }
+  $('view').innerHTML = `<section class="card"><h2>管理學生暱稱</h2><div class="empty"><span class="spin"></span></div></section>`;
+  let rows = [];
+  try {
+    const names = (await fb('GET', 'names')) || {};
+    rows = await Promise.all(Object.entries(names).map(async ([n, uid]) => ({ n, uid, u: await fb('GET', 'u/' + uid).catch(() => null) })));
+  } catch (e) {
+    $('view').innerHTML = `<section class="card"><h2>管理學生暱稱</h2><div class="warn">讀不到帳號清單（${esc(e.message)}）。請確認 Firebase 規則已經換成新版。</div></section>`; return;
+  }
+  if (!location.hash.startsWith('#/admin')) return;
+  ADM = rows.filter(r => r.u && r.u.n === r.n && r.n !== ADMIN_NICK)
+    .map(r => Object.assign(r, { bad: SC.badWord(r.n) }))
+    .sort((a, b) => (b.bad ? 1 : 0) - (a.bad ? 1 : 0) || (+b.u.t0 || 0) - (+a.u.t0 || 0));
+  const flagged = ADM.filter(r => r.bad && !r.u.hide).length;
+  $('view').innerHTML = `<section class="card"><h2>管理學生暱稱<span class="tiny" style="margin-left:auto">共 ${ADM.length} 個帳號</span></h2>
+    <div class="tiny" style="margin-bottom:6px">「隱藏」只會從排行榜拿掉，交易照常。「改名」後學生用新暱稱＋原本的流水碼登入。${flagged ? `<br><b style="color:#c0392b">有 ${flagged} 個暱稱含不適合字眼，排在最上面。</b>` : ''}</div>
+    ${ADM.map((r, i) => `<div class="item" style="cursor:default"><div class="nm"><b>${esc(r.n)} ${r.bad ? '<span class="tag up">不適合字眼</span>' : ''}${r.u.hide ? '<span class="tag gray">隱藏中</span>' : ''}${r.u.rn ? '<span class="tag gold">可自己改名</span>' : ''}</b><span>${r.u.t0 ? SC.mdw(SC.tp(+r.u.t0).date) + ' 開戶' : ''}${r.u.sum ? ' · 總資產 ' + fmt(r.u.sum.v) : ''}</span></div>
+      <div class="row" style="gap:6px;flex:none">${r.u.hide ? `<button class="btn sm ghost" data-act="aunhide" data-i="${i}">取消隱藏</button>` : `<button class="btn sm ghost" data-act="ahide" data-i="${i}">隱藏</button>`}<button class="btn sm" data-act="arename" data-i="${i}">改名</button></div></div>`).join('') || '<div class="empty">還沒有學生開戶。</div>'}</section>
+    <div class="tiny" style="text-align:center">管理動作會用你的流水碼向資料庫驗證，別人就算看到這個按鈕也改不了。</div>`;
+}
+function openAdminRename(r) {
+  ADM_R = r;
+  openSheet(`<h3>幫「${esc(r.n)}」換暱稱</h3>
+    <form id="fARn"><input class="inp" id="arN" maxlength="10" placeholder="新暱稱（1～10 個字）" autocomplete="off">
+    <label class="tiny" style="display:flex;gap:6px;align-items:center;margin:8px 0"><input type="checkbox" id="arSelf" checked> 改完之後，讓學生自己再改一次</label>
+    <div class="tiny" id="arMsg" style="color:#c0392b;min-height:1.2em"></div>
+    <button class="btn pri wide">老師直接改名</button></form>
+    <div class="tiny" style="margin:12px 0 6px">或者不幫他取名：先從排行榜隱藏，讓他登入後自己換一個。</div>
+    <button class="btn wide" data-act="aask" data-i="${ADM.indexOf(r)}">請他自己換（先隱藏）</button>`);
+  setTimeout(() => $('arN') && $('arN').focus(), 50);
+}
+function openSelfRename() {
+  openSheet(`<h3>換一個暱稱</h3><p class="muted" style="margin:0 0 8px">不要用真實姓名，也不要拿同學開玩笑。換好之後，登入要用<b>新暱稱＋原本的流水碼</b>，而且只能換這一次。</p>
+    <form id="fRn"><input class="inp" id="rnN" maxlength="10" placeholder="新暱稱（1～10 個字）" autocomplete="off"><div class="tiny" id="rnMsg" style="color:#c0392b;min-height:1.2em;margin-top:6px"></div><button class="btn pri wide">確定換暱稱</button></form>`);
+  setTimeout(() => $('rnN') && $('rnN').focus(), 50);
+}
+const admErr = e => e.status === 401 || /permission/i.test(e.message || '') ? '資料庫拒絕了：Firebase 規則可能還沒換成新版。' : (e.message || String(e));
+
 /* ================= 路由 ================= */
 function route() {
   closeSheet(); $('pop').classList.remove('show');
   const h = location.hash || '#/home', parts = h.slice(2).split('/');
-  const tab = { home: 'home', market: 'market', s: 'market', learn: 'learn', glossary: 'learn', rank: 'rank' }[parts[0]] || 'home';
+  const tab = { admin: 'home', home: 'home', market: 'market', s: 'market', learn: 'learn', glossary: 'learn', rank: 'rank' }[parts[0]] || 'home';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   renderTop();
   window.scrollTo(0, 0);
@@ -889,6 +993,7 @@ function route() {
   if (parts[0] === 'learn') return viewLearn();
   if (parts[0] === 'glossary') return viewGlossary();
   if (parts[0] === 'rank') return viewRank();
+  if (parts[0] === 'admin') return viewAdmin();
   return viewHome();
 }
 
@@ -928,6 +1033,16 @@ document.addEventListener('click', async e => {
   if (a === 'codeok') return afterCode();
   if (a === 'rules') return showRules(false);
   if (a === 'rulesok') { LS.set(RULES_SEEN, true); closeSheet(); if (!location.hash.startsWith('#/home')) location.hash = '#/home'; return; }
+  if (a === 'selfrn') return openSelfRename();
+  if (a === 'arename') return openAdminRename(ADM[+b.dataset.i]);
+  if (a === 'ahide' || a === 'aunhide' || a === 'aask') {
+    const r = ADM[+b.dataset.i]; if (!r) return;
+    if (a === 'ahide' && !confirm(`把「${r.n}」從排行榜隱藏？`)) return;
+    b.disabled = true;
+    try { if (a === 'aunhide') await adminUnhide(r); else await adminHide(r, a === 'aask'); toast(a === 'aunhide' ? '已取消隱藏。' : a === 'aask' ? `已隱藏，「${r.n}」登入後會看到換暱稱的提示。` : '已隱藏。'); closeSheet(); viewAdmin(); }
+    catch (err) { b.disabled = false; toast(admErr(err)); }
+    return;
+  }
   if (a === 'copycode') { try { await navigator.clipboard.writeText($('codeBox').textContent); toast('複製好了！'); } catch (err) { toast('複製不了，請用手抄下來。'); } return; }
 });
 document.addEventListener('submit', async e => {
@@ -942,6 +1057,17 @@ document.addEventListener('submit', async e => {
     const msg = $('rgMsg'), btn = f.querySelector('button'); btn.disabled = true; msg.textContent = '開戶中…';
     try { const code = await register($('rgN').value); await loadAccount(); renderTop(); showCode(code, true); viewLesson('open', LSTATE.i); }
     catch (err) { btn.disabled = false; msg.textContent = err.status === 401 ? '雲端帳戶還沒開通，可以先用本機帳戶試玩。' : (err.status ? '連不上雲端帳戶，等一下再試。' : err.message); if (err.status === 401) { cloud = false; renderAct('register', $('act')); } }
+  }
+  if (f.id === 'fARn') {
+    const r = ADM_R, msg = $('arMsg');
+    msg.textContent = '';
+    try { await adminRename(r, $('arN').value, $('arSelf').checked); toast('改好了！'); closeSheet(); viewAdmin(); }
+    catch (err) { msg.textContent = admErr(err); }
+  }
+  if (f.id === 'fRn') {
+    const msg = $('rnMsg'), btn = f.querySelector('button'); btn.disabled = true; msg.textContent = '';
+    try { await selfRename($('rnN').value); await loadAccount(); closeSheet(); toast(`換好了！下次登入請用「${A.n}」。`); route(); }
+    catch (err) { btn.disabled = false; msg.textContent = err.status ? '資料庫拒絕了，請找老師幫忙。' : err.message; }
   }
   if (f.id === 'fSave') {
     try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: A.n, password: A.code, name: A.n })); } catch (err) { /* 有些瀏覽器不支援 */ }
