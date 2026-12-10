@@ -194,12 +194,18 @@
     for (const ch of s) if (!ABC.includes(ch)) return '';
     return `JT-${s.slice(0, 4)}-${s.slice(4)}`;
   }
+  /* 開戶時擋掉的字眼（不分大小寫）：嘲笑、髒話、性別或外表的取笑 */
+  const BAD_WORDS = ['gay', 'fuck', 'shit', 'bitch', 'dick', 'porn', 'sex', '同性戀', '娘炮', '娘娘腔', '人妖', '智障', '白癡', '白痴', '低能', '腦殘', '弱智', '廢物', '垃圾', '去死', '幹你', '幹妳', '操你', '靠北', '靠杯', '雞掰', '機掰', '雞巴', '屌', '婊', '賤', '妓', '色狼', '變態', '肥豬', '醜八怪'];
+  function badWord(n) {
+    const t = String(n || '').toLowerCase().replace(/[\s_]/g, '');
+    return BAD_WORDS.find(w => t.includes(w)) || '';
+  }
   function nickOk(n) {
     n = String(n || '').trim();
     return n.length >= 1 && n.length <= 10 && /^[\p{L}\p{N}_]+$/u.test(n);
   }
 
-  const SC = { START, FEE_PPM, OPEN, CLOSE, WD, tp, md, mdw, wdOf, tradable, kind, taxPermille, taxLabel, amountOf, fee, tax, buy, sell, reserve, whenFill, timing, settleDay, settle, value, reserved, pendingSell, sma, kd, makeCode, normCode, nickOk };
+  const SC = { START, FEE_PPM, OPEN, CLOSE, WD, tp, md, mdw, wdOf, tradable, kind, taxPermille, taxLabel, amountOf, fee, tax, buy, sell, reserve, whenFill, timing, settleDay, settle, value, reserved, pendingSell, sma, kd, makeCode, normCode, nickOk, badWord, BAD_WORDS };
   if (typeof module === 'object' && module.exports) module.exports = SC;
   else root.StockCore = SC;
 })(typeof window !== 'undefined' ? window : globalThis);

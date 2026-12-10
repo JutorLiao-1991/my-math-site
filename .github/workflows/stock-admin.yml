@@ -1,0 +1,48 @@
+name: Stock admin
+
+# 鳩特模擬股市：老師的管理工具（隱藏、改名、列出帳號）。
+# 到 Actions → Stock admin → Run workflow，填好欄位後按執行；約 30 秒完成，點進去可以看結果。
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: '要做什麼'
+        required: true
+        type: choice
+        options:
+          - 列出全部帳號
+          - 隱藏
+          - 取消隱藏
+          - 改名
+      name:
+        description: '目前的暱稱（列出全部帳號時不用填）'
+        required: false
+        default: ''
+      new_name:
+        description: '新暱稱（改名才需要）'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stock-data
+  cancel-in-progress: false
+
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: 執行
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          STOCK_ACTION: ${{ inputs.action }}
+          STOCK_NAME: ${{ inputs.name }}
+          STOCK_NEW: ${{ inputs.new_name }}
+        run: node tools/stock_admin.cjs

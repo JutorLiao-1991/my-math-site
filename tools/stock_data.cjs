@@ -7,7 +7,6 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const SC = require('../games/stock_core.js');
 
 const args = process.argv.slice(2);
@@ -17,7 +16,6 @@ const BACKFILL = Math.max(0, Math.min(400, parseInt(opt('--backfill') || '0', 10
 const NO_SETTLE = args.includes('--no-settle');
 const KEEP = 260, KEEP_DAYS = 60;
 const GAP = process.env.STOCK_THROTTLE_MS ? +process.env.STOCK_THROTTLE_MS : 3500; /* 證交所每 5 秒最多 3 次，保守一點 */
-const DB = 'https://element-uno-default-rtdb.firebaseio.com/stk';
 const UA = { 'User-Agent': 'Mozilla/5.0 (jutor-stock-sim; educational)', Accept: 'application/json' };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -132,27 +130,7 @@ function putDay(code, date, row, inst) {
   if (s.d.length > KEEP) for (const k of ['d', 'o', 'h', 'l', 'k', 'v', 'fi', 'it', 'dl']) s[k].splice(0, s.d.length - KEEP);
 }
 
-/* ---------- Firebase（管理員權限，不受規則限制） ---------- */
-async function firebaseAuth() {
-  const sa = process.env.FIREBASE_SA, secret = process.env.FIREBASE_DB_SECRET;
-  if (sa && sa.trim().startsWith('{')) {
-    const key = JSON.parse(sa), b64 = x => Buffer.from(JSON.stringify(x)).toString('base64url'), now = Math.floor(Date.now() / 1000);
-    const head = b64({ alg: 'RS256', typ: 'JWT' }), body = b64({ iss: key.client_email, scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
-    const sig = crypto.createSign('RSA-SHA256').update(head + '.' + body).sign(key.private_key).toString('base64url');
-    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${body}.${sig}` }) });
-    const j = await r.json();
-    if (!j.access_token) throw new Error('拿不到 Firebase 存取權：' + JSON.stringify(j).slice(0, 200));
-    return 'access_token=' + encodeURIComponent(j.access_token);
-  }
-  if (secret && secret.trim()) return 'auth=' + encodeURIComponent(secret.trim());
-  return null;
-}
-async function fb(method, p, auth, body) {
-  const r = await fetch(`${DB}/${p}.json?${auth}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const t = await r.text();
-  if (!r.ok) throw new Error(`Firebase ${method} ${p} 失敗：${r.status} ${t.slice(0, 200)}`);
-  return t ? JSON.parse(t) : null;
-}
+const { firebaseAuth, fb } = require('./stock_fb.cjs');
 
 /* 帳號加入時的大盤基準：加入當下「最近一次已收盤」的加權指數 */
 function baseIndex(t0, dates, closes) {
@@ -190,7 +168,7 @@ async function settleAll(meta, index, days, lastClose) {
     const v = SC.value(u, lastClose.at(meta.last)), b0 = baseIndex(u0.t0, index.d, index.c), b1 = idxAt(meta.last);
     const sum = { v, r: v / SC.START - 1, b: b0 && b1 ? b1 / b0 - 1 : 0, d: meta.last, nf: Object.values(u.ord).filter(o => o && o.st === 'f').length };
     up[`u/${uid}/sum`] = sum;
-    board.push(Object.assign({ n: u0.n, t0: +u0.t0 || 0 }, sum));
+    if (!u0.hide) board.push(Object.assign({ n: u0.n, t0: +u0.t0 || 0 }, sum));
   }
   board.sort((a, b) => b.r - a.r || a.t0 - b.t0);
   up.board = { d: meta.last, at: Date.now(), idx: idxAt(meta.last), list: board.slice(0, 300) };

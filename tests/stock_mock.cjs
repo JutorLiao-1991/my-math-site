@@ -56,7 +56,7 @@ global.fetch = async (url, opt) => {
   }
   if (u.hostname === 'element-uno-default-rtdb.firebaseio.com') {
     if (!u.searchParams.get('auth') && !u.searchParams.get('access_token')) return reply({ error: 'Permission denied' }, 401);
-    const p = u.pathname.replace(/^\/stk\/?/, '').replace(/\.json$/, '');
+    const p = decodeURIComponent(u.pathname).replace(/^\/stk\/?/, '').replace(/\.json$/, '');
     const m = (opt.method || 'GET').toUpperCase();
     if (m === 'GET') return reply(at(p) == null ? null : at(p));
     if (m === 'PATCH') { const body = JSON.parse(opt.body); for (const [k, v] of Object.entries(body)) setPath((p ? p + '/' : '') + k, v); return reply(body); }

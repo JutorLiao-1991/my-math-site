@@ -88,7 +88,8 @@ class StockDataScriptTest(unittest.TestCase):
                 "o5": {"c": "2330", "s": "b", "q": 1, "t": ms("2026-12-08T10:00:00"), "st": "x"},
                 "o6": {"c": "00679B", "s": "b", "q": 1000, "t": ms("2026-12-09T10:00:00"), "st": "p"},
                 "o7": {"c": "00679B", "s": "s", "q": 1000, "t": ms("2026-12-10T08:00:00"), "st": "p"},
-                "o8": {"c": "2330", "s": "s", "q": 100, "t": ms("2026-12-09T09:30:00"), "st": "p"}}}}}), encoding="utf-8")
+                "o8": {"c": "2330", "s": "s", "q": 100, "t": ms("2026-12-09T09:30:00"), "st": "p"}}},
+                "uid2": {"n": "被隱藏", "pw": "y" * 64, "cash": 1000000, "t0": ms("2026-12-07T20:00:00"), "hide": True}}}), encoding="utf-8")
             env = dict(os.environ, FAKE_NOW=str(ms("2026-12-10T15:00:00")), MOCK_DB=str(db), STOCK_THROTTLE_MS="0", FIREBASE_DB_SECRET="test", FIREBASE_SA="")
             p = subprocess.run(["node", "-r", "./tests/stock_mock.cjs", "tools/stock_data.cjs", "--out", str(out)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -123,7 +124,8 @@ class StockDataScriptTest(unittest.TestCase):
             self.assertEqual(u["hist"]["2026-12-08"], 1000842)
             self.assertEqual(u["sum"]["v"], 1003543)
             self.assertEqual(store["meta"]["settled"], "2026-12-10")
-            self.assertEqual(store["board"]["list"][0]["n"], "小明")
+            self.assertEqual([x["n"] for x in store["board"]["list"]], ["小明"])   # 隱藏的帳號照樣結算但不上榜
+            self.assertEqual(store["u"]["uid2"]["sum"]["v"], 1000000)
             self.assertAlmostEqual(store["board"]["list"][0]["b"], 38500 / 38000 - 1)
 
     def test_without_firebase_key_only_publishes_data(self):
@@ -133,6 +135,62 @@ class StockDataScriptTest(unittest.TestCase):
             self.assertEqual(p.returncode, 0, p.stderr)
             self.assertIn("沒有 Firebase 金鑰", p.stdout)
             self.assertTrue((Path(tmp) / "quotes.json").exists())
+
+
+class StockAdminTest(unittest.TestCase):
+    def run_admin(self, db, **env):
+        e = dict(os.environ, MOCK_DB=str(db), FIREBASE_DB_SECRET="test", FIREBASE_SA="", STOCK_NAME="", STOCK_NEW="")
+        e.update({k: v for k, v in env.items()})
+        return subprocess.run(["node", "-r", "./tests/stock_mock.cjs", "tools/stock_admin.cjs"], cwd=ROOT, env=e, capture_output=True, text=True, timeout=60)
+
+    def test_hide_rename_and_list(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "db.json"
+            row = lambda n, r: {"n": n, "r": r, "b": 0, "v": 1000000, "t0": 1, "d": "2026-12-10", "nf": 0}
+            db.write_text(json.dumps({
+                "names": {"阿明": "u1", "壞名字gay": "u2"},
+                "u": {"u1": {"n": "阿明", "t0": 1, "sum": {"v": 1000000, "r": 0, "b": 0, "nf": 0}},
+                      "u2": {"n": "壞名字gay", "t0": 2, "sum": {"v": 1001000, "r": 0.001, "b": 0, "nf": 1}}},
+                "board": {"d": "2026-12-10", "list": [row("壞名字gay", 0.001), row("阿明", 0)]}}), encoding="utf-8")
+            load = lambda: json.loads(db.read_text(encoding="utf-8"))
+
+            p = self.run_admin(db, STOCK_ACTION="列出全部帳號")
+            self.assertIn("壞名字gay", p.stdout)
+            self.assertIn("【暱稱有不適合字眼】", p.stdout)
+
+            self.assertEqual(self.run_admin(db, STOCK_ACTION="隱藏", STOCK_NAME="壞名字gay").returncode, 0)
+            st = load()
+            self.assertTrue(st["u"]["u2"]["hide"])
+            self.assertEqual([x["n"] for x in st["board"]["list"]], ["阿明"])
+
+            self.assertEqual(self.run_admin(db, STOCK_ACTION="取消隱藏", STOCK_NAME="壞名字gay").returncode, 0)
+            self.assertEqual([x["n"] for x in load()["board"]["list"]], ["壞名字gay", "阿明"])
+
+            bad = self.run_admin(db, STOCK_ACTION="改名", STOCK_NAME="壞名字gay", STOCK_NEW="智障王")
+            self.assertNotEqual(bad.returncode, 0)                     # 新名字也要過濾
+            taken = self.run_admin(db, STOCK_ACTION="改名", STOCK_NAME="壞名字gay", STOCK_NEW="阿明")
+            self.assertNotEqual(taken.returncode, 0)
+
+            self.assertEqual(self.run_admin(db, STOCK_ACTION="改名", STOCK_NAME="壞名字gay", STOCK_NEW="小股神").returncode, 0)
+            st = load()
+            self.assertEqual(st["names"], {"阿明": "u1", "小股神": "u2"})
+            self.assertEqual(st["u"]["u2"]["n"], "小股神")
+            self.assertIn("小股神", [x["n"] for x in st["board"]["list"]])
+
+            missing = self.run_admin(db, STOCK_ACTION="隱藏", STOCK_NAME="不存在")
+            self.assertIn("找不到暱稱", missing.stderr)
+
+    def test_nickname_filter(self):
+        r = core("[SC.badWord('徐翊宸GAY'), SC.badWord('超級 智 障'), SC.badWord('豬皮濃湯'), SC.badWord('巴菲特重生歸來')]")
+        self.assertEqual(r, ["gay", "智障", "", ""])
+        self.assertIn("SC.badWord(nick)", HTML)
+
+    def test_admin_workflow_passes_inputs_through_env(self):
+        wf = (ROOT / ".github" / "workflows" / "stock-admin.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch", wf)
+        self.assertIn("STOCK_NAME: ${{ inputs.name }}", wf)
+        run_line = [l for l in wf.splitlines() if l.strip().startswith("run:")][0]
+        self.assertNotIn("${{", run_line)                          # 不把輸入直接塞進指令，避免注入
 
 
 class StockPageTest(unittest.TestCase):
