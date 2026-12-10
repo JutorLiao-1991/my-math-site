@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="鳩特模擬股市示意圖">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1e3a66"/><stop offset="1" stop-color="#13294b"/></linearGradient></defs>
+<rect width="120" height="120" rx="18" fill="url(#bg)"/>
+<path d="M14 34H106M14 58H106M14 82H106" stroke="#ffffff1a" stroke-width="1"/>
+<g stroke-width="2">
+<line x1="24" y1="70" x2="24" y2="96" stroke="#3fd086"/><rect x="19" y="74" width="10" height="16" fill="#3fd086"/>
+<line x1="40" y1="62" x2="40" y2="92" stroke="#ff5a52"/><rect x="35" y="68" width="10" height="18" fill="#ff5a52"/>
+<line x1="56" y1="56" x2="56" y2="84" stroke="#ff5a52"/><rect x="51" y="60" width="10" height="16" fill="#ff5a52"/>
+<line x1="72" y1="50" x2="72" y2="76" stroke="#3fd086"/><rect x="67" y="56" width="10" height="12" fill="#3fd086"/>
+<line x1="88" y1="34" x2="88" y2="70" stroke="#ff5a52"/><rect x="83" y="40" width="10" height="22" fill="#ff5a52"/>
+</g>
+<path d="M18 88C34 80 44 74 56 70S78 60 100 40" fill="none" stroke="#c99a3b" stroke-width="3" stroke-linecap="round"/>
+<circle cx="100" cy="40" r="4" fill="#c99a3b"/>
+<text x="60" y="27" text-anchor="middle" font-size="15" font-weight="900" fill="#f7ecd2" font-family="'PingFang TC','Noto Sans TC',sans-serif" letter-spacing="2">鳩特證券</text>
+</svg>

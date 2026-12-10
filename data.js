@@ -93,6 +93,15 @@ const lessonData = [
         desc: "榧木棋盤上的五子棋，可選連幾條與棋盤大小，還有會擲骰作弊的鳩特，也能進三間線上對戰房和同學對決。"
     },
     {
+        title: "鳩特模擬股市",
+        category: "games",
+        url: "games/stock.html",
+        thumb: "games/thumbs/stock.svg",
+        tagClass: "game",
+        tagName: "理財練習",
+        desc: "用 100 萬虛擬資金挑戰真實台股，跟著情境學開戶、買賣、交割，看懂基本面、技術面、籌碼面，和同學比報酬率。"
+    },
+    {
         title: "九九乘法試煉（二年級）",
         category: "elementary",
         grades: [2],

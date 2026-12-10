@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13294b">
+<title>鳩特模擬股市</title>
+<style>
+:root{--navy:#13294b;--navy2:#1e3a66;--bg:#f3f5f9;--card:#fff;--ink:#1b2333;--ink2:#56607a;--line:#e3e7ef;--gold:#c99a3b;--gold2:#f7ecd2;
+ --up:#d8312e;--up-soft:#fde7e6;--dn:#0b9346;--dn-soft:#e1f5e9;--eq:#7a8399;--blue:#2a6fdb;--blue-soft:#e6efff;
+ --zh:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--num:"SF Pro Text","Avenir Next","Segoe UI","Roboto",var(--zh)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 var(--zh)}
+button{font-family:inherit}
+a{color:var(--blue)}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.dn{color:var(--dn)}.eq{color:var(--eq)}
+#top{position:sticky;top:0;z-index:20;background:var(--navy);color:#fff;padding:calc(6px + env(safe-area-inset-top)) 12px 8px}
+#topRow{display:flex;align-items:center;gap:8px;max-width:860px;margin:0 auto}
+#topRow a.back{color:#fff;text-decoration:none;font-size:24px;line-height:1;padding:2px 8px 4px 0}
+#topRow h1{margin:0;font-size:18px;letter-spacing:.12em;flex:1;white-space:nowrap}
+#topRow h1 small{font-size:11px;letter-spacing:.05em;color:var(--gold);margin-left:6px;font-weight:700}
+#me{border:1px solid #ffffff55;background:#ffffff14;color:#fff;border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer;max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#strip{max-width:860px;margin:6px auto 0;display:flex;gap:8px;align-items:center;font-size:12.5px;color:#cfd8ea;flex-wrap:wrap}
+#strip b{color:#fff;font-weight:800}
+.phase{display:inline-flex;align-items:center;gap:5px;background:#ffffff1a;border-radius:999px;padding:2px 9px;color:#fff;font-weight:700}
+.phase i{width:7px;height:7px;border-radius:50%;background:#9aa6bd;display:inline-block}
+.phase.open i{background:#ff5a52;box-shadow:0 0 0 3px #ff5a5233}
+#strip .idx.up b,#strip .idx .up{color:#ff8a84}#strip .idx.dn b,#strip .idx .dn{color:#5fe39a}
+main{max-width:860px;margin:0 auto;padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+#nav a{flex:1;max-width:200px;text-align:center;text-decoration:none;color:var(--ink2);font-size:12px;font-weight:700;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:2px}
+#nav a svg{width:23px;height:23px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+#nav a.on{color:var(--navy)}#nav a.on svg{stroke:var(--gold);stroke-width:2.2}
+.card{background:var(--card);border-radius:16px;padding:14px;margin:0 0 12px;box-shadow:0 1px 2px #13294b0f,0 4px 14px #13294b0a}
+.card h2{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px}
+.card h2 .more{margin-left:auto;font-size:12.5px;font-weight:700;color:var(--blue);text-decoration:none;cursor:pointer;background:none;border:0;padding:0}
+.muted{color:var(--ink2);font-size:13px}
+.tiny{font-size:12px;color:var(--ink2)}
+.btn{appearance:none;border:0;border-radius:12px;padding:11px 16px;font-weight:800;font-size:15px;cursor:pointer;background:var(--blue-soft);color:var(--blue);letter-spacing:.03em}
+.btn.pri{background:var(--navy);color:#fff}
+.btn.buy{background:var(--up);color:#fff}.btn.sell{background:var(--dn);color:#fff}
+.btn.gold{background:var(--gold);color:#fff}
+.btn.ghost{background:transparent;border:1.5px solid var(--line);color:var(--ink)}
+.btn.sm{padding:6px 11px;font-size:13px;border-radius:9px}
+.btn.wide{width:100%}
+.btn[disabled]{opacity:.4;pointer-events:none}
+.row{display:flex;gap:8px;align-items:center}
+.grow{flex:1}
+.hero{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;border-radius:18px;padding:16px;margin-bottom:12px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;background:#c99a3b22}
+.hero .lbl{font-size:12.5px;color:#cfd8ea}
+.hero .big{font:800 30px/1.2 var(--num);letter-spacing:.01em;margin:2px 0 4px}
+.hero .ret{font:800 15px var(--num)}
+.hero .ret.up{color:#ff8a84}.hero .ret.dn{color:#5fe39a}
+.hero .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;position:relative;z-index:1}
+.hero .grid div{background:#ffffff12;border-radius:10px;padding:7px 9px}
+.hero .grid b{display:block;font:800 14.5px var(--num)}
+.hero .grid span{font-size:11.5px;color:#cfd8ea}
+.vs{display:flex;gap:10px;align-items:center;margin-top:6px;font-size:12.5px;color:#cfd8ea;position:relative;z-index:1;flex-wrap:wrap}
+.tag{display:inline-block;font-size:11.5px;font-weight:800;border-radius:6px;padding:1px 7px;background:var(--blue-soft);color:var(--blue)}
+.tag.up{background:var(--up-soft);color:var(--up)}.tag.dn{background:var(--dn-soft);color:var(--dn)}.tag.gold{background:var(--gold2);color:#8a6418}.tag.gray{background:#eef0f4;color:var(--ink2)}
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);cursor:pointer;text-decoration:none;color:inherit}
+.item:first-child{border-top:0}
+.item .nm{flex:1;min-width:0}
+.item .nm b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .nm span{font-size:12px;color:var(--ink2)}
+.item .px{text-align:right;font-family:var(--num)}
+.item .px b{display:block;font-size:15px}
+.item .px span{font-size:12px}
+details.calc{background:#f7f8fb;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+details.calc>summary{cursor:pointer;padding:9px 12px;font-size:13.5px;font-weight:800;color:var(--navy);list-style:none;display:flex;align-items:center;gap:6px}
+details.calc>summary::-webkit-details-marker{display:none}
+details.calc>summary:before{content:"▸";transition:transform .15s;display:inline-block}
+details.calc[open]>summary:before{transform:rotate(90deg)}
+.eq-lines{padding:0 12px 10px;font-size:13.5px}
+.eq-lines div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px dashed #d9dee8}
+.eq-lines div:first-child{border-top:0}
+.eq-lines .f{color:var(--ink2);font-family:var(--num)}
+.eq-lines .r{font-weight:800;font-family:var(--num);white-space:nowrap}
+.eq-lines .note{display:block;color:var(--ink2);font-size:12px;border:0;padding:2px 0 0}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{font-size:12px;color:var(--ink2);font-weight:700;text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line);font-family:var(--num);white-space:nowrap}
+table.t th:first-child,table.t td:first-child{text-align:left}
+.seg{display:flex;background:#e9edf4;border-radius:11px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:8px 6px;font-weight:800;font-size:14px;color:var(--ink2);cursor:pointer}
+.seg button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px #13294b22}
+.seg.buyseg button.on.b{background:var(--up);color:#fff}.seg.buyseg button.on.s{background:var(--dn);color:#fff}
+input.inp{width:100%;font:700 16px var(--zh);padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);outline:none}
+input.inp:focus{border-color:var(--blue)}
+.term{color:var(--navy);font-weight:800;border-bottom:2px dotted var(--gold);cursor:pointer;background:none;border-top:0;border-left:0;border-right:0;padding:0;font-size:inherit;line-height:inherit}
+.empty{text-align:center;color:var(--ink2);padding:18px 6px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#13294bee;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.25s;z-index:60;max-width:88vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+/* 底部抽屜 */
+#mask{position:fixed;inset:0;background:#0b152966;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s}
+#mask.show{opacity:1;pointer-events:auto}
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#fff;border-radius:20px 20px 0 0;max-height:92vh;overflow:auto;transform:translateY(105%);transition:transform .25s ease;padding:8px 16px calc(18px + env(safe-area-inset-bottom));max-width:620px;margin:0 auto}
+#sheet:not(.show){visibility:hidden;transition:transform .25s ease,visibility 0s .25s}
+#sheet.show{transform:none}
+#sheet .grab{width:42px;height:5px;border-radius:3px;background:#d5dae4;margin:2px auto 10px}
+#sheet h3{margin:0 0 10px;font-size:18px}
+#pop{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:#0b152966;padding:20px}
+#pop.show{display:flex}
+#pop .box{background:#fff;border-radius:18px;padding:16px;max-width:420px;width:100%;box-shadow:0 10px 40px #0004;animation:fade .2s}
+#pop h4{margin:0 0 6px;font-size:18px;color:var(--navy)}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper button{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-size:22px;font-weight:800;color:var(--navy);cursor:pointer}
+.stepper input{text-align:center;font:800 20px var(--num)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.chips button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;color:var(--ink2);cursor:pointer}
+.when{display:flex;gap:10px;align-items:flex-start;background:var(--gold2);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
+.when b{color:#7a5410}
+.sum-big{font:800 24px var(--num)}
+.warn{background:#fff4e5;color:#8a4b00;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:8px 0}
+.okbox{background:var(--dn-soft);color:#075f2e;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:8px 0}
+/* 個股 */
+.shead{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.shead .nm{font-size:21px;font-weight:900}
+.shead .cd{font:700 14px var(--num);color:var(--ink2)}
+.shead .p{font:900 30px/1 var(--num)}
+.shead .c{font:800 15px var(--num)}
+.ohlc{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.ohlc div{background:#f5f7fb;border-radius:9px;padding:5px 8px;font-size:11.5px;color:var(--ink2)}
+.ohlc b{display:block;font:800 14px var(--num);color:var(--ink)}
+.tabs{display:flex;gap:4px;margin:4px 0 12px;position:sticky;top:calc(74px + env(safe-area-inset-top));z-index:5;background:var(--bg);padding:4px 0}
+.tabs button{flex:1;border:0;border-radius:11px;padding:10px 4px;font-weight:900;font-size:14.5px;background:#e3e8f1;color:var(--ink2);cursor:pointer}
+.tabs button.on{background:var(--navy);color:#fff}
+canvas.chart{width:100%;display:block;touch-action:pan-y}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink2);margin:2px 0 6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+.tip{font:600 12px var(--num);color:var(--ink2);min-height:18px}
+.insight{list-style:none;margin:8px 0 0;padding:0}
+.insight li{padding:8px 10px;border-radius:10px;background:#f5f7fb;margin-bottom:6px;font-size:13.5px}
+.insight li b{color:var(--navy)}
+.metric{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metric>div{background:#f5f7fb;border-radius:12px;padding:10px}
+.metric .k{font-size:12px;color:var(--ink2)}
+.metric .v{font:900 20px var(--num);margin:2px 0}
+.metric .h{font-size:12px;color:var(--ink2);line-height:1.5}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13.5px}
+.kv dt{color:var(--ink2)}.kv dd{margin:0;text-align:right;font-weight:700}
+.disc{font-size:11.5px;color:var(--ink2);text-align:center;margin:6px 0 0}
+/* 教學 */
+.lesson{display:flex;gap:12px;align-items:center;padding:12px;border-radius:14px;background:#fff;margin-bottom:10px;cursor:pointer;text-decoration:none;color:inherit;box-shadow:0 1px 2px #13294b0f}
+.lesson .no{width:38px;height:38px;border-radius:12px;background:var(--navy);color:var(--gold);display:flex;align-items:center;justify-content:center;font:900 17px var(--num);flex:none}
+.lesson.done .no{background:var(--gold);color:#fff}
+.lesson b{display:block}
+.prog{height:6px;background:#e3e8f1;border-radius:3px;overflow:hidden;margin-top:5px}
+.prog i{display:block;height:100%;background:var(--gold)}
+.step{animation:fade .25s}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.step h3{margin:0 0 8px;font-size:19px}
+.step .body{font-size:15.5px;line-height:1.85}
+.quiz{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+.quiz .ask{font-weight:800;margin-bottom:8px}
+.quiz button.opt{display:block;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:7px;font-size:15px;cursor:pointer;color:var(--ink)}
+.quiz button.opt.right{border-color:var(--dn);background:var(--dn-soft)}
+.quiz button.opt.wrong{border-color:var(--up);background:var(--up-soft)}
+.quiz .why{font-size:14px;padding:8px 10px;border-radius:10px;background:#f5f7fb}
+.dots{display:flex;gap:5px;justify-content:center;margin:12px 0}
+.dots i{width:8px;height:8px;border-radius:50%;background:#d5dae4}.dots i.on{background:var(--navy);width:20px;border-radius:4px}
+.tl .bar{display:flex;height:40px;border-radius:10px;overflow:hidden;font-size:12px;font-weight:800;color:#fff}
+.tl .bar div{display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;padding:0 4px}
+.tl .ticks{display:flex;justify-content:space-between;font:700 11px var(--num);color:var(--ink2);margin-top:3px}
+.tl .now{position:absolute;top:0;transform:translateX(-50%);font-size:11px;font-weight:900;color:var(--up);white-space:nowrap}
+.tl .now:after{content:"";position:absolute;left:50%;top:16px;width:2px;height:48px;background:var(--up);transform:translateX(-50%)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px;text-align:center;font-size:12.5px}
+.cal .hd{color:var(--ink2);font-weight:700}
+.cal button{border:1.5px solid var(--line);background:#fff;border-radius:9px;padding:7px 0;font:700 13px var(--num);cursor:pointer;color:var(--ink)}
+.cal button.off{background:#f1f2f5;color:#b4bac6;cursor:default}
+.cal button.t{background:var(--navy);color:#fff;border-color:var(--navy)}
+.cal button.t2{background:var(--gold);color:#fff;border-color:var(--gold)}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini label{font-size:12px;color:var(--ink2);font-weight:700}
+.codebox{font:900 26px var(--num);letter-spacing:.12em;text-align:center;background:var(--gold2);color:#5a3e07;border-radius:14px;padding:14px 8px;margin:10px 0;border:2px dashed var(--gold)}
+.rk{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line)}
+.rk:first-child{border-top:0}
+.rk .no{width:30px;text-align:center;font:900 16px var(--num);color:var(--ink2)}
+.rk .no.m1{color:#c99a3b}.rk .no.m2{color:#8d99ae}.rk .no.m3{color:#b0703c}
+.rk.me{background:var(--gold2);border-radius:10px}
+.hl{font-weight:800;color:var(--navy)}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid #cfd6e4;border-top-color:var(--navy);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (min-width:700px){.hero .big{font-size:36px}.metric{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<header id="top">
+  <div id="topRow">
+    <a class="back" href="../index.html" aria-label="回首頁">‹</a>
+    <h1>鳩特模擬股市<small>虛擬資金・真實台股</small></h1>
+    <button id="me" data-act="me">登入</button>
+  </div>
+  <div id="strip"><span class="phase" id="phase"><i></i><span>—</span></span><span class="idx" id="idx">資料載入中…</span></div>
+</header>
+<main id="view"><div class="empty"><span class="spin"></span> 載入中…</div></main>
+<nav id="nav">
+  <a href="#/home" data-tab="home"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/></svg>我的帳戶</a>
+  <a href="#/market" data-tab="market"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>找股票</a>
+  <a href="#/learn" data-tab="learn"><svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5z"/><path d="M12 6v13.5"/></svg>情境教學</a>
+  <a href="#/rank" data-tab="rank"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>排行榜</a>
+</nav>
+<div id="mask" data-act="close"></div>
+<div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="pop" data-act="pclose"><div class="box" id="popBox"></div></div>
+<div id="toast"></div>
+<script src="stock_core.js"></script>
+<script src="stock_learn.js"></script>
+<script>
+(function () {
+'use strict';
+const SC = window.StockCore, LN = window.StockLearn;
+const RAW = 'https://raw.githubusercontent.com/JutorLiao-1991/my-math-site/stock-data/';
+const FB = 'https://element-uno-default-rtdb.firebaseio.com/stk';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n, d) => (n == null || !isFinite(n)) ? '—' : Number(n).toLocaleString('zh-TW', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 });
+const fp = n => (n == null || !isFinite(n)) ? '—' : Number(n).toLocaleString('zh-TW', { maximumFractionDigits: 2 });
+const pct = (x, d) => (x == null || !isFinite(x)) ? '—' : (x > 0 ? '+' : '') + (x * 100).toFixed(d == null ? 2 : d) + '%';
+const sgn = n => (n > 0 ? '+' : '') + fmt(n);
+const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : 'eq';
+const arrow = v => v > 0 ? '▲' : v < 0 ? '▼' : '';
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不了就算了 */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* 忽略 */ } }
+};
+let toastT = 0;
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+const qty = q => q >= 1000 && q % 1000 === 0 ? `${fmt(q / 1000)} 張（${fmt(q)} 股）` : `${fmt(q)} 股`;
+const term = (t, label) => `<button class="term" data-term="${esc(t)}">${esc(label || t)}</button>`;
+const markup = s => s.replace(/\[\[([^\]]+)\]\]/g, (m, t) => term(t));
+
+/* ================= 資料 ================= */
+const D = { meta: null, q: null, idx: null, s: {}, days: {}, err: '' };
+async function raw(p, bust) {
+  const v = bust ? 't=' + Date.now() : 'v=' + encodeURIComponent(D.meta && D.meta.updated || '');
+  const r = await fetch(RAW + p + '?' + v, { cache: bust ? 'no-store' : 'default' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function loadData() {
+  try {
+    D.meta = await raw('meta.json', true);
+    [D.q, D.idx] = await Promise.all([raw('quotes.json'), raw('index.json')]);
+  } catch (e) { D.err = '股價資料還沒準備好（每個交易日下午會自動更新）。'; }
+}
+const Q = c => D.q && D.q.s[c];
+const nameOf = c => (Q(c) || [])[0] || c;
+const closeOf = c => { const q = Q(c); return q ? q[4] : null; };
+const closeMap = () => { const o = {}; if (D.q) for (const [c, q] of Object.entries(D.q.s)) o[c] = q[4]; return o; };
+const chgOf = c => { const q = Q(c); return q && q[5] ? { d: q[4] - q[5], p: q[4] / q[5] - 1 } : { d: 0, p: 0 }; };
+async function stockData(c) { if (!D.s[c]) D.s[c] = await raw('s/' + c + '.json'); return D.s[c]; }
+async function dayPx(d) { if (!D.days[d]) D.days[d] = (await raw('days/' + d + '.json')).px || {}; return D.days[d]; }
+function idxBase(t0) {
+  if (!D.idx || !D.idx.d.length) return null;
+  const p = SC.tp(+t0 || Date.now());
+  let v = null;
+  for (let i = 0; i < D.idx.d.length; i++) { const d = D.idx.d[i]; if (d < p.date || (d === p.date && p.min >= SC.CLOSE)) v = D.idx.c[i]; else break; }
+  return v == null ? D.idx.c[0] : v;
+}
+const idxNow = () => D.idx && D.idx.c.length ? D.idx.c[D.idx.c.length - 1] : null;
+
+/* ================= 雲端帳戶（Firebase element-uno／stk） ================= */
+let cloud = null; /* true 可用、false 不可用 */
+async function fb(method, p, body) {
+  const r = await fetch(`${FB}/${p}.json`, { method, cache: 'no-store', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text(); let j = null;
+  try { j = t ? JSON.parse(t) : null; } catch (e) { j = null; }
+  if (!r.ok) { const e = new Error((j && j.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+async function probeCloud() {
+  try { const b = await fb('GET', 'board'); cloud = true; return b; } catch (e) { cloud = false; return null; }
+}
+const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+const rid = n => { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; let s = ''; for (let i = 0; i < n; i++) s += a[Math.floor(rnd() * a.length)]; return s; };
+async function hashCode(code, uid) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('jutor-stock|' + uid), iterations: 100000, hash: 'SHA-256' }, key, 256);
+  return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/* A：目前登入的帳戶 */
+let A = null;
+const SESS = 'stk_sess', LOCAL = 'stk_local';
+async function loadAccount() {
+  const s = LS.get(SESS, null);
+  if (!s) { A = null; return; }
+  if (s.mode === 'local') { A = Object.assign({ mode: 'local' }, LS.get(LOCAL, null)); if (!A.n) A = null; else await settleLocal(); return; }
+  if (cloud === false) { A = { mode: 'cloud', uid: s.uid, n: s.n, code: s.code, offline: true, cash: 0, hold: {}, ord: {} }; return; }
+  try {
+    const u = await fb('GET', 'u/' + s.uid);
+    if (!u) { LS.del(SESS); A = null; return; }
+    A = Object.assign({ mode: 'cloud', uid: s.uid, code: s.code }, u, { hold: u.hold || {}, ord: u.ord || {}, hist: u.hist || {} });
+  } catch (e) { A = { mode: 'cloud', uid: s.uid, n: s.n, code: s.code, offline: true, cash: 0, hold: {}, ord: {} }; }
+}
+async function register(nick) {
+  nick = String(nick || '').trim();
+  if (!SC.nickOk(nick)) throw new Error('暱稱要 1～10 個字，只能用中文、英文、數字或底線。');
+  if (await fb('GET', 'names/' + encodeURIComponent(nick))) throw new Error('這個暱稱已經有人用了，換一個吧！');
+  const code = SC.makeCode(rnd), uid = rid(20), pw = await hashCode(code, uid);
+  await fb('PUT', 'u/' + uid, { n: nick, pw, cash: SC.START, t0: { '.sv': 'timestamp' } });
+  await fb('PUT', 'names/' + encodeURIComponent(nick), uid);
+  LS.set(SESS, { mode: 'cloud', uid, n: nick, code });
+  return code;
+}
+async function login(nick, codeIn) {
+  nick = String(nick || '').trim();
+  const code = SC.normCode(codeIn);
+  if (!nick || !code) throw new Error('請輸入暱稱和流水碼（格式像 JT-ABCD-2345）。');
+  const uid = await fb('GET', 'names/' + encodeURIComponent(nick));
+  if (!uid) throw new Error('找不到這個暱稱，檢查一下有沒有打錯。');
+  const u = await fb('GET', 'u/' + uid);
+  if (!u || u.pw !== await hashCode(code, uid)) throw new Error('流水碼不對喔！');
+  LS.set(SESS, { mode: 'cloud', uid, n: nick, code });
+}
+function startLocal(nick) {
+  nick = String(nick || '').trim() || '我';
+  LS.set(LOCAL, { n: nick, cash: SC.START, hold: {}, ord: {}, hist: {}, t0: Date.now(), settled: null });
+  LS.set(SESS, { mode: 'local' });
+}
+/* 本機模式：自己用每天的開盤／收盤價撮合 */
+async function settleLocal() {
+  if (!A || A.mode !== 'local' || !D.meta || !D.meta.days) return;
+  const join = SC.tp(A.t0).date, todo = D.meta.days.filter(d => d >= join && (!A.settled || d > A.settled));
+  if (!todo.length) return;
+  const pending = Object.values(A.ord || {}).some(o => o.st === 'p');
+  let acct = { cash: A.cash, hold: A.hold || {}, ord: A.ord || {} };
+  for (const d of todo) {
+    let px = {};
+    try { px = await dayPx(d); } catch (e) { return; }
+    if (pending) acct = SC.settle(acct, d, px).acct;
+    const close = closeMap(); for (const [c, v] of Object.entries(px)) close[c] = v[1];
+    A.hist = A.hist || {}; A.hist[d] = SC.value(acct, close);
+  }
+  Object.assign(A, acct, { settled: todo[todo.length - 1] });
+  saveLocal();
+}
+function saveLocal() { if (A && A.mode === 'local') { const o = Object.assign({}, A); delete o.mode; LS.set(LOCAL, o); } }
+async function refreshAccount() { if (A && A.mode === 'cloud') await loadAccount(); }
+
+/* ================= 下單 ================= */
+function refPrice(code) { return closeOf(code); }
+/* 收盤後、資料還沒更新前下的單，會用「明天開盤」成交，可能已經連漲兩天，所以多圈一點 */
+function reserveFor(code, q) {
+  const c = refPrice(code); if (!c) return 0;
+  const now = SC.tp(Date.now()), t = SC.timing(Date.now());
+  const stale = t.phase === 'after' && D.q && D.q.d < now.date;
+  const top = Math.round(c * (stale ? 1.21 : 1.1) * 100) / 100;
+  return SC.buy(top, q).total;
+}
+const reservedNow = () => { let s = 0; for (const o of Object.values((A && A.ord) || {})) if (o && o.st === 'p' && o.s === 'b') s += +o.rs || 0; return s; };
+const available = () => A ? (+A.cash || 0) - reservedNow() : 0;
+const sellable = c => A && A.hold && A.hold[c] ? A.hold[c].q - SC.pendingSell(A, c) : 0;
+async function placeOrder(code, side, q) {
+  const o = { c: code, s: side, q, st: 'p', ref: refPrice(code) || 0 };
+  if (side === 'b') o.rs = reserveFor(code, q);
+  const oid = Date.now().toString(36) + rid(4);
+  if (A.mode === 'local') { o.t = Date.now(); A.ord = A.ord || {}; A.ord[oid] = o; saveLocal(); return; }
+  await fb('PUT', `u/${A.uid}/ord/${oid}`, Object.assign({}, o, { t: { '.sv': 'timestamp' } }));
+  await refreshAccount();
+}
+function canCancel(o) {
+  if (!o || o.st !== 'p') return false;
+  const n = SC.tp(Date.now());
+  if (n.wd === 0 || n.wd === 6) return true;
+  const k = SC.whenFill(+o.t, n.date);
+  if (!k) return true;
+  return k === 'o' ? n.min < SC.OPEN : n.min < SC.CLOSE;
+}
+async function cancelOrder(oid) {
+  const o = A.ord[oid];
+  if (!canCancel(o)) return toast('已經在撮合了，不能取消。');
+  if (A.mode === 'local') { o.st = 'x'; saveLocal(); }
+  else { await fb('PATCH', `u/${A.uid}/ord/${oid}`, { st: 'x' }); await refreshAccount(); }
+  toast('委託已取消，預留的錢放回來了。');
+}
+function fillWhen(o) {
+  const p = SC.tp(+o.t), wk = p.wd !== 0 && p.wd !== 6;
+  if (wk && p.min < SC.OPEN) return `${SC.mdw(p.date)} 開盤價`;
+  if (wk && p.min < SC.CLOSE) return `${SC.mdw(p.date)} 收盤價`;
+  return '下一個交易日的開盤價';
+}
+
+/* ================= 共用小元件 ================= */
+function eqLines(rows) {
+  return `<div class="eq-lines">${rows.map(r => r.note ? `<span class="note">${r.note}</span>` : `<div><span><b>${r.k}</b><br><span class="f">${r.f || ''}</span></span><span class="r">${r.r}</span></div>`).join('')}</div>`;
+}
+function buyRows(b, est) {
+  const f = b.feeInfo;
+  return [
+    { k: '成交價金', f: `${fp(b.price)} 元 × ${fmt(b.shares)} 股`, r: `${fmt(b.amount)} 元` },
+    { k: '手續費', f: `${fmt(b.amount)} × 0.1425% = ${f.raw.toFixed(2)} → 捨去 ${fmt(f.floor)}${f.usedMin ? `，不足 ${f.min} 元以 ${f.min} 元計` : ''}`, r: `${fmt(b.fee)} 元` },
+    { k: est ? '預估要付' : '實際付出', f: `${fmt(b.amount)} + ${fmt(b.fee)}`, r: `${fmt(b.total)} 元` }
+  ];
+}
+function sellRows(s, code, est) {
+  const f = s.feeInfo, t = s.taxInfo;
+  return [
+    { k: '成交價金', f: `${fp(s.price)} 元 × ${fmt(s.shares)} 股`, r: `${fmt(s.amount)} 元` },
+    { k: '手續費', f: `${fmt(s.amount)} × 0.1425% = ${f.raw.toFixed(2)} → 捨去 ${fmt(f.floor)}${f.usedMin ? `，不足 ${f.min} 元以 ${f.min} 元計` : ''}`, r: `− ${fmt(s.fee)} 元` },
+    { k: '證交稅', f: t.permille ? `${fmt(s.amount)} × ${t.permille / 10}%（${SC.taxLabel(code)}）= ${t.raw.toFixed(2)} → 捨去` : SC.taxLabel(code), r: `− ${fmt(s.tax)} 元` },
+    { k: est ? '預估實拿' : '實際拿到', f: `${fmt(s.amount)} − ${fmt(s.fee)} − ${fmt(s.tax)}`, r: `${fmt(s.total)} 元` }
+  ];
+}
+function stockItem(c, extra) {
+  const q = Q(c); if (!q) return '';
+  const ch = chgOf(c);
+  return `<a class="item" href="#/s/${c}"><div class="nm"><b>${esc(q[0])}</b><span class="num">${c}</span>${q[8] ? ` <span>· ${esc(q[8])}</span>` : ''}${extra || ''}</div><div class="px ${cls(ch.d)}"><b>${fp(q[4])}</b><span>${arrow(ch.d)} ${fp(Math.abs(ch.d))}（${pct(ch.p)}）</span></div></a>`;
+}
+
+/* ================= 畫面：頂端 ================= */
+function renderTop() {
+  const t = SC.timing(Date.now());
+  $('phase').className = 'phase' + (t.phase === 'open' ? ' open' : '');
+  $('phase').lastElementChild.textContent = t.phaseText;
+  const i = D.idx && D.idx.c.length;
+  if (i) {
+    const c = D.idx.c[i - 1], p = i > 1 ? D.idx.c[i - 2] : c, d = c - p;
+    $('idx').className = 'idx ' + cls(d);
+    $('idx').innerHTML = `加權指數 <b class="num">${fmt(c, 2)}</b> <span class="num ${cls(d)}">${arrow(d)}${fmt(Math.abs(d), 2)}（${pct(d / p)}）</span> · ${SC.md(D.idx.d[i - 1])} 收盤`;
+  } else $('idx').textContent = D.err || '資料載入中…';
+  $('me').textContent = A ? (A.mode === 'local' ? `${A.n}（本機）` : A.n) : '登入／開戶';
+}
+
+/* ================= 畫面：我的帳戶 ================= */
+function viewHome() {
+  if (!A) return viewWelcome();
+  const t = SC.timing(Date.now());
+  const ords = Object.entries(A.ord || {}).map(([id, o]) => Object.assign({ id }, o));
+  const pend = ords.filter(o => o.st === 'p').sort((a, b) => b.t - a.t);
+  const done = ords.filter(o => o.st === 'f' || o.st === 'r').sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.t - a.t);
+  const close = closeMap(), v = SC.value(A, close), r = v / SC.START - 1;
+  let mv = 0; for (const [c, h] of Object.entries(A.hold || {})) mv += Math.round((close[c] || 0) * h.q);
+  const res = reservedNow(), b0 = idxBase(A.t0), b1 = idxNow(), br = b0 && b1 ? b1 / b0 - 1 : null;
+  let h = '';
+  if (A.offline) h += `<div class="warn">現在連不上雲端帳戶，畫面上的數字可能不是最新的。</div>`;
+  h += `<section class="hero"><div class="lbl">${esc(A.n)} 的總資產（現金＋股票市值）</div><div class="big">${fmt(v)} <small style="font-size:14px">元</small></div>
+    <div class="ret ${cls(r)}">${arrow(r)} ${sgn(v - SC.START)} 元（${pct(r)}）</div>
+    <div class="vs">${br == null || !done.some(o => o.st === 'f') ? '<span>還沒有成交，下第一張單開始和大盤比賽吧！</span>' : `同期大盤 <b class="num ${cls(br)}" style="color:${br >= 0 ? '#ff8a84' : '#5fe39a'}">${pct(br)}</b> ${r > br ? '<span class="tag gold">贏過大盤</span>' : '<span class="tag gray">還沒贏過大盤</span>'}`}</div>
+    <div class="grid"><div><span>可用現金</span><b>${fmt(available())}</b></div><div><span>股票市值</span><b>${fmt(mv)}</b></div><div><span>預留中</span><b>${fmt(res)}</b></div></div></section>`;
+  h += `<div class="when"><div>⏱</div><div>現在是<b>${t.phaseText}</b>：這時候下單，會用<b>${t.text}</b>成交。<br><span class="tiny">${A.mode === 'local' ? '本機模式：資料更新後，打開這一頁就會自動結算。' : '每個交易日 14:45～18:40 之間，系統會用開盤／收盤價幫大家結算。'}${D.q ? ` 股價資料：${SC.mdw(D.q.d)} 收盤。` : ''}</span></div></div>`;
+  /* 庫存 */
+  const hold = Object.entries(A.hold || {}).sort((a, b) => (close[b[0]] || 0) * b[1].q - (close[a[0]] || 0) * a[1].q);
+  h += `<section class="card"><h2>庫存 ${term('庫存', '？')}<a class="more" href="#/market">去找股票 ›</a></h2>`;
+  if (!hold.length) h += `<div class="empty">還沒有股票。到「找股票」挑一支，先買幾股零股試試看！</div>`;
+  for (const [c, hd] of hold) {
+    const cp = close[c] || 0, m = Math.round(cp * hd.q), pl = m - hd.cost, avg = hd.cost / hd.q, s = SC.sell(cp, hd.q, c, SC.tp(Date.now()).date);
+    h += `<a class="item" href="#/s/${c}"><div class="nm"><b>${esc(nameOf(c))} <span class="num tiny">${c}</span></b><span>${qty(hd.q)} · 成本均價 ${fp(avg)}</span></div><div class="px ${cls(pl)}"><b>${fmt(m)}</b><span>${sgn(pl)}（${pct(pl / hd.cost)}）</span></div></a>
+      <details class="calc"><summary>看 ${esc(nameOf(c))} 的算式</summary>${eqLines([
+        { k: term('成本均價'), f: `總成本 ${fmt(hd.cost)} ÷ ${fmt(hd.q)} 股`, r: `${fp(avg)} 元` },
+        { k: term('市值'), f: `收盤 ${fp(cp)} × ${fmt(hd.q)} 股`, r: `${fmt(m)} 元` },
+        { k: term('未實現損益'), f: `${fmt(m)} − ${fmt(hd.cost)}`, r: `<span class="${cls(pl)}">${sgn(pl)} 元</span>` },
+        { k: term('報酬率'), f: `${sgn(pl)} ÷ ${fmt(hd.cost)} × 100%`, r: `<span class="${cls(pl)}">${pct(pl / hd.cost)}</span>` },
+        { note: `如果用今天收盤價全部賣掉：扣掉手續費 ${fmt(s.fee)} 元和證交稅 ${fmt(s.tax)} 元，實拿 ${fmt(s.total)} 元，真正的損益是 <b class="${cls(s.total - hd.cost)}">${sgn(s.total - hd.cost)} 元</b>。` }
+      ])}</details>`;
+  }
+  h += `</section>`;
+  /* 委託中 */
+  h += `<section class="card"><h2>委託中 ${term('委託', '？')}</h2>`;
+  if (!pend.length) h += `<div class="empty">沒有等待成交的委託單。</div>`;
+  for (const o of pend) {
+    h += `<div class="item" style="cursor:default"><div class="nm"><b><span class="tag ${o.s === 'b' ? 'up' : 'dn'}">${o.s === 'b' ? '買進' : '賣出'}</span> ${esc(nameOf(o.c))} <span class="num tiny">${o.c}</span></b><span>${qty(o.q)} · 預計用<span class="hl">${fillWhen(o)}</span>成交${o.s === 'b' ? ` · 預留 ${fmt(o.rs)} 元` : ''}</span></div>
+      ${canCancel(o) ? `<button class="btn sm ghost" data-act="cancel" data-id="${o.id}">取消</button>` : '<span class="tag gray">撮合中</span>'}</div>`;
+  }
+  h += `</section>`;
+  /* 成交紀錄 */
+  h += `<section class="card"><h2>成交紀錄 ${term('成交', '？')}</h2>`;
+  if (!done.length) h += `<div class="empty">還沒有成交紀錄。</div>`;
+  const known = (D.meta && D.meta.dates) || [];
+  for (const o of done.slice(0, 30)) {
+    if (o.st === 'r') { h += `<div class="item" style="cursor:default"><div class="nm"><b><span class="tag gray">沒成交</span> ${o.s === 'b' ? '買進' : '賣出'} ${esc(nameOf(o.c))} ${qty(o.q)}</b><span>${SC.mdw(o.d)} · ${esc(o.why || '')}</span></div></div>`; continue; }
+    const det = o.s === 'b' ? SC.buy(+o.p, +o.q) : SC.sell(+o.p, +o.q, o.c, o.d), sd = SC.settleDay(o.d, known);
+    const rows = o.s === 'b' ? buyRows(det) : sellRows(det, o.c);
+    if (o.s === 's' && o.cost != null) rows.push({ k: term('已實現損益'), f: `實拿 ${fmt(o.tot)} − 成本 ${fmt(o.cost)}`, r: `<span class="${cls(o.pl)}">${sgn(o.pl)} 元</span>` });
+    rows.push({ note: `${SC.mdw(o.d)} 用${o.k === 'o' ? '開盤價' : '收盤價'} ${fp(o.p)} 元成交。真實世界的${term('交割', '交割日')}是 ${term('T+2', 'T+2')}：<b>${SC.mdw(sd)}</b> ${o.s === 'b' ? '從交割戶扣款' : '錢匯進交割戶'}。` });
+    h += `<div class="item" style="cursor:default;display:block"><div class="row"><div class="nm grow"><b><span class="tag ${o.s === 'b' ? 'up' : 'dn'}">${o.s === 'b' ? '買進' : '賣出'}</span> ${esc(nameOf(o.c))} <span class="num tiny">${o.c}</span></b><span>${SC.mdw(o.d)} · ${qty(o.q)} @ ${fp(o.p)}</span></div><div class="px"><b>${o.s === 'b' ? '−' : '+'}${fmt(o.tot)}</b>${o.pl != null ? `<span class="${cls(o.pl)}">損益 ${sgn(o.pl)}</span>` : ''}</div></div>
+      <details class="calc"><summary>看這筆的算式和交割日</summary>${eqLines(rows)}</details></div>`;
+  }
+  h += `</section>`;
+  /* 資產曲線 */
+  if (A.hist && Object.keys(A.hist).length >= 2) h += `<section class="card"><h2>資產變化</h2><div class="legend"><span><i style="background:var(--navy)"></i>我的報酬率</span><span><i style="background:var(--gold)"></i>大盤</span></div><canvas class="chart" id="cvHist" style="height:170px"></canvas></section>`;
+  h += `<section class="card"><h2>帳戶</h2><div class="kv"><dt>暱稱</dt><dd>${esc(A.n)}</dd><dt>帳戶類型</dt><dd>${A.mode === 'local' ? '本機帳戶（只存在這台裝置，不上排行榜）' : '鳩特證券雲端帳戶'}</dd>${A.code ? `<dt>流水碼</dt><dd><button class="btn sm ghost" data-act="showcode">點我顯示</button></dd>` : ''}</div>
+    <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="logout">登出</button>${A.mode === 'local' ? '<button class="btn sm ghost" data-act="resetlocal">重新開始</button>' : ''}</div></section>`;
+  $('view').innerHTML = h;
+  if ($('cvHist')) drawHist($('cvHist'));
+}
+function viewWelcome() {
+  $('view').innerHTML = `<section class="hero"><div class="lbl">鳩特證券・模擬交易</div><div class="big" style="font-size:24px">用 100 萬虛擬資金<br>挑戰真實台股</div><div class="tiny" style="color:#cfd8ea;position:relative;z-index:1">股價全部來自臺灣證券交易所每天的收盤資料，賺賠都是真的市場算出來的。</div></section>
+    <section class="card"><h2>第一次來？</h2><p class="muted" style="margin:0 0 10px">先跟著情境走一遍「開戶流程」，最後就會幫你開好帳戶、拿到你的流水碼。</p><a class="btn pri wide" href="#/learn/open" style="display:block;text-align:center;text-decoration:none">開始開戶</a></section>
+    <section class="card"><h2>已經有帳戶</h2>${loginForm()}</section>
+    ${cloud === false ? `<section class="card"><h2>雲端帳戶暫時不能用</h2><p class="muted" style="margin:0 0 10px">可以先在這台裝置上試玩（不會上排行榜）。</p><input class="inp" id="rgN" maxlength="10" placeholder="你的暱稱" style="margin-bottom:8px"><button class="btn wide" data-act="local">先用這台裝置體驗</button></section>` : ''}`;
+}
+function loginForm() {
+  return `<form id="fLogin" autocomplete="on"><div class="mini" style="grid-template-columns:1fr"><label>暱稱<input class="inp" name="username" autocomplete="username" id="lgN" maxlength="10" required></label><label>流水碼<input class="inp num" name="password" type="password" autocomplete="current-password" id="lgC" placeholder="JT-XXXX-XXXX" required></label></div>
+    <button class="btn pri wide" style="margin-top:10px">登入</button><div id="lgMsg" class="tiny" style="margin-top:6px"></div></form>`;
+}
+
+/* ================= 畫面：找股票 ================= */
+const STARTERS = ['0050', '006208', '0056', '00878', '2330', '2317', '2454', '2412', '2881', '2603', '1216', '2912'];
+function viewMarket() {
+  if (!D.q) return ($('view').innerHTML = `<div class="warn">${esc(D.err || '資料載入中…')}</div>`);
+  const all = Object.keys(D.q.s);
+  const byAmt = all.filter(c => D.q.s[c][9] === D.q.d).sort((a, b) => D.q.s[b][7] - D.q.s[a][7]).slice(0, 15);
+  const movers = all.filter(c => D.q.s[c][9] === D.q.d && D.q.s[c][7] > 5e7 && D.q.s[c][5]);
+  const ups = movers.filter(c => chgOf(c).p > 0).sort((a, b) => chgOf(b).p - chgOf(a).p).slice(0, 8), dns = movers.filter(c => chgOf(c).p < 0).sort((a, b) => chgOf(a).p - chgOf(b).p).slice(0, 8);
+  $('view').innerHTML = `<section class="card"><input class="inp" id="q" placeholder="輸入股票代號或名稱，例如 2330、台積電" autocomplete="off"><div class="list" id="qRes"></div></section>
+    <section class="card"><h2>新手常看</h2><div class="tiny">${term('ETF')} 一次買到很多公司，很適合第一次練習。</div><div class="list">${STARTERS.map(c => stockItem(c)).join('')}</div></section>
+    <section class="card"><h2>${SC.md(D.q.d)} ${term('成交值', '成交金額')}最大</h2><div class="list">${byAmt.map(c => stockItem(c)).join('')}</div></section>
+    <section class="card"><h2>漲最多 <span class="tiny">（成交值 5 千萬以上）</span></h2><div class="list">${ups.map(c => stockItem(c)).join('')}</div></section>
+    <section class="card"><h2>跌最多 <span class="tiny">（成交值 5 千萬以上）</span></h2><div class="list">${dns.map(c => stockItem(c)).join('')}</div></section>
+    <p class="disc">清單只是方便找股票，不是推薦買賣。</p>`;
+  const inp = $('q');
+  inp.addEventListener('input', () => {
+    const k = inp.value.trim().toLowerCase();
+    if (!k) return ($('qRes').innerHTML = '');
+    const hits = all.filter(c => c.startsWith(k) || D.q.s[c][0].toLowerCase().includes(k)).sort((a, b) => (a.startsWith(k) ? 0 : 1) - (b.startsWith(k) ? 0 : 1) || D.q.s[b][7] - D.q.s[a][7]).slice(0, 20);
+    $('qRes').innerHTML = hits.length ? hits.map(c => stockItem(c)).join('') : '<div class="empty">找不到，換個關鍵字試試（目前只有上市股票和 ETF）。</div>';
+  });
+}
+
+/* ================= 畫面：個股 ================= */
+let stockTab = 'tech', chipWho = 'fi', kN = 60;
+async function viewStock(code) {
+  const q = Q(code);
+  if (!q) return ($('view').innerHTML = `<div class="warn">找不到 ${esc(code)}。</div>`);
+  const ch = chgOf(code), own = A && A.hold && A.hold[code];
+  $('view').innerHTML = `<section class="card"><div class="shead"><div><div class="nm">${esc(q[0])}</div><div class="cd">${code} · ${esc(q[8] || '')}</div></div><div class="grow"></div><div style="text-align:right"><div class="p ${cls(ch.d)}">${fp(q[4])}</div><div class="c ${cls(ch.d)}">${arrow(ch.d)} ${fp(Math.abs(ch.d))}（${pct(ch.p)}）</div></div></div>
+    <div class="ohlc"><div>${term('開盤價', '開盤')}<b>${fp(q[1])}</b></div><div>${term('最高價', '最高')}<b>${fp(q[2])}</b></div><div>${term('最低價', '最低')}<b>${fp(q[3])}</b></div><div>${term('成交量', '量（張）')}<b>${fmt(q[6])}</b></div></div>
+    <div class="tiny" style="margin-top:6px">${SC.mdw(q[9])} 收盤資料${own ? ` · 你有 ${qty(own.q)}` : ''}</div>
+    <div class="row" style="margin-top:10px"><button class="btn buy grow" data-act="order" data-side="b" data-code="${code}">買進</button><button class="btn sell grow" data-act="order" data-side="s" data-code="${code}" ${own ? '' : 'disabled'}>賣出</button></div></section>
+    <div class="tabs"><button data-act="stab" data-t="fund" class="${stockTab === 'fund' ? 'on' : ''}">基本面</button><button data-act="stab" data-t="tech" class="${stockTab === 'tech' ? 'on' : ''}">技術面</button><button data-act="stab" data-t="chip" class="${stockTab === 'chip' ? 'on' : ''}">籌碼面</button></div>
+    <div id="stabBody"><div class="empty"><span class="spin"></span></div></div>`;
+  let s;
+  try { s = await stockData(code); } catch (e) { $('stabBody').innerHTML = '<div class="warn">這支股票的歷史資料還沒準備好。</div>'; return; }
+  if (location.hash !== '#/s/' + code) return;
+  renderStockTab(code, s);
+}
+function renderStockTab(code, s) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === stockTab));
+  const box = $('stabBody'); if (!box) return;
+  if (stockTab === 'tech') techTab(box, s);
+  else if (stockTab === 'fund') fundTab(box, s, code);
+  else chipTab(box, s);
+}
+function series(s) {
+  const out = { d: [], o: [], h: [], l: [], k: [], v: [], fi: [], it: [], dl: [] };
+  for (let i = 0; i < s.d.length; i++) if (s.k[i] > 0 && s.o[i] > 0) for (const key of Object.keys(out)) out[key].push(key === 'd' ? s.d[i] : (s[key][i] == null ? 0 : s[key][i]));
+  return out;
+}
+function techTab(box, s0) {
+  const s = series(s0), n = s.k.length;
+  if (n < 2) return (box.innerHTML = '<div class="warn">資料還不夠畫圖。</div>');
+  const m5 = SC.sma(s.k, 5), m20 = SC.sma(s.k, 20), m60 = SC.sma(s.k, 60), kd = SC.kd(s.h, s.l, s.k, 9), L = n - 1, c = s.k[L];
+  const tips = [];
+  if (m20[L]) tips.push(c >= m20[L] ? `收盤 ${fp(c)} 在${term('均線', '月線')}（${fp(m20[L])}）<b>上面</b>：最近一個月買的人平均是賺錢的，常被說「短期偏強」。` : `收盤 ${fp(c)} 在${term('均線', '月線')}（${fp(m20[L])}）<b>下面</b>：最近一個月買的人平均是賠錢的，常被說「短期偏弱」。`);
+  if (m5[L] && m20[L] && L >= 5) {
+    let cross = '';
+    for (let i = L; i > L - 5; i--) if (m5[i - 1] != null && m20[i - 1] != null) { if (m5[i - 1] < m20[i - 1] && m5[i] >= m20[i]) { cross = 'g'; break; } if (m5[i - 1] > m20[i - 1] && m5[i] <= m20[i]) { cross = 'd'; break; } }
+    if (cross) tips.push(cross === 'g' ? `最近 5 天內，週線由下往上穿過月線，叫做${term('黃金交叉')}。` : `最近 5 天內，週線由上往下穿過月線，叫做死亡交叉（${term('黃金交叉', '說明')}）。`);
+  }
+  const K = kd.K[L];
+  tips.push(`${term('KD指標', 'K 值')}是 <b>${K.toFixed(0)}</b>：${K > 80 ? '高於 80，最近漲得很急，常被說「過熱」。' : K < 20 ? '低於 20，最近跌得很急，常被說「超賣」。' : '在 20～80 之間，沒有特別過熱或超賣。'}`);
+  if (L >= 5) { const av = (s.v[L - 1] + s.v[L - 2] + s.v[L - 3] + s.v[L - 4] + s.v[L - 5]) / 5; if (av > 0) { const r = s.v[L] / av; tips.push(`${term('成交量')} ${fmt(s.v[L])} 張，是前 5 天平均的 <b>${r.toFixed(1)} 倍</b>${r > 2 ? '，今天特別熱鬧。' : r < 0.5 ? '，今天很冷清。' : '。'}`); } }
+  box.innerHTML = `<section class="card"><h2>${term('K線', 'K 線圖')}<span class="grow"></span><span class="seg" style="width:150px"><button data-act="kn" data-n="60" class="${kN === 60 ? 'on' : ''}">3 個月</button><button data-act="kn" data-n="250" class="${kN === 250 ? 'on' : ''}">1 年</button></span></h2>
+    <div class="legend"><span><i style="background:#e69b00"></i>5 日線（週線）</span><span><i style="background:#7a4fd6"></i>20 日線（月線）</span><span><i style="background:#2a7ab8"></i>60 日線（季線）</span></div>
+    <div class="tip" id="kTip">點一下圖，看那一天的價格。</div><canvas class="chart" id="cvK" style="height:280px"></canvas>
+    <div class="legend" style="margin-top:8px"><span><i style="background:#d8312e"></i>K 值</span><span><i style="background:#2a6fdb"></i>D 值</span><span>${term('KD指標', 'KD 是什麼？')}</span></div><canvas class="chart" id="cvKD" style="height:90px"></canvas>
+    <ul class="insight">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
+    <details class="calc"><summary>怎麼看 K 線？</summary><div class="eq-lines" style="padding-top:4px">${candleSvg()}<span class="note">一根 K 棒就是一天：實體的上下邊是開盤和收盤，上下的細線（影線）碰到最高價和最低價。收盤比開盤高畫紅色，收盤比開盤低畫綠色。下面的長條是每天的成交量。</span></div></details>
+    <p class="disc">這是看圖練習，不是買賣建議。</p></section>`;
+  drawK($('cvK'), s, Math.min(kN, n), { m5, m20, m60 });
+  drawKD($('cvKD'), kd, Math.min(kN, n));
+}
+function candleSvg() {
+  return `<svg viewBox="0 0 300 120" style="width:100%;max-width:340px;display:block;margin:6px auto"><g font-size="11" fill="#56607a"><line x1="70" y1="10" x2="70" y2="110" stroke="#d8312e" stroke-width="2"/><rect x="55" y="30" width="30" height="55" fill="#d8312e"/><text x="95" y="14">最高</text><text x="95" y="34">收盤</text><text x="95" y="88">開盤</text><text x="95" y="112">最低</text><text x="44" y="122" fill="#d8312e">紅K 收盤＞開盤</text>
+    <line x1="220" y1="10" x2="220" y2="110" stroke="#0b9346" stroke-width="2"/><rect x="205" y="30" width="30" height="55" fill="#0b9346"/><text x="245" y="14">最高</text><text x="245" y="34">開盤</text><text x="245" y="88">收盤</text><text x="245" y="112">最低</text><text x="194" y="122" fill="#0b9346">綠K 收盤＜開盤</text></g></svg>`;
+}
+function fundTab(box, s, code) {
+  const f = s.f || {}, r = s.r, i = s.i, k = SC.kind(code), c = closeOf(code);
+  let h = '<section class="card"><h2>貴不貴？</h2>';
+  if (k !== 'stock') h += `<div class="okbox">${esc(nameOf(code))} 是 ${term('ETF')}，裡面裝的是一籃子股票，所以沒有本益比、營收這些「單一公司」的數字。ETF 主要看它追蹤什麼指數、規模多大、費用高不高。</div>`;
+  h += `<div class="metric">
+    <div><div class="k">${term('本益比')}</div><div class="v">${f.pe ? fp(f.pe) : '—'}</div><div class="h">${f.pe ? (f.pe < 10 ? '不到 10，以獲利來看算便宜，但要想想為什麼便宜。' : f.pe <= 20 ? '10～20，一般的範圍。' : '超過 20，市場期待它未來賺更多，也比較貴。') : '公司虧損或是 ETF 時沒有本益比。'}</div></div>
+    <div><div class="k">${term('殖利率')}</div><div class="v">${f.dy != null ? fp(f.dy) + '%' : '—'}</div><div class="h">${f.dy != null ? `用 ${f.yr || ''} 年度股利算的。每投入 100 元，一年大約領回 ${fp(f.dy)} 元股利。` : '—'}</div></div>
+    <div><div class="k">${term('股價淨值比')}</div><div class="v">${f.pb ? fp(f.pb) : '—'}</div><div class="h">${f.pb ? (f.pb < 1 ? '小於 1：股價比公司帳面上的家當還便宜。' : `股價是每股淨值的 ${fp(f.pb)} 倍。`) : '—'}</div></div>
+    ${i && i.shares && c ? `<div><div class="k">${term('公司市值')}</div><div class="v">${c * i.shares >= 1e12 ? fmt(c * i.shares / 1e12, 2) + ' 兆' : fmt(c * i.shares / 1e8) + ' 億'}</div><div class="h">收盤 ${fp(c)} × ${fmt(i.shares)} 股</div></div>` : ''}
+  </div>${f.q ? `<div class="tiny" style="margin-top:6px">本益比用的財報：${esc(f.q)}（民國年／季）</div>` : ''}</section>`;
+  if (r && r.cur != null) {
+    const ym = r.ym.length >= 5 ? `${+r.ym.slice(0, -2) + 1911} 年 ${+r.ym.slice(-2)} 月` : r.ym;
+    h += `<section class="card"><h2>${term('營收', '每月營收')}<span class="tiny" style="margin-left:auto">${ym}</span></h2><div class="metric">
+      <div><div class="k">當月營收</div><div class="v">${fmt(r.cur / 1e5, 1)} 億</div><div class="h">單位換算：${fmt(r.cur)} 千元</div></div>
+      <div><div class="k">${term('年增率')}</div><div class="v ${cls(r.yoy)}">${r.yoy != null ? (r.yoy > 0 ? '+' : '') + r.yoy.toFixed(1) + '%' : '—'}</div><div class="h">和去年同月（${fmt(r.ly / 1e5, 1)} 億）比</div></div>
+      <div><div class="k">${term('月增率')}</div><div class="v ${cls(r.mom)}">${r.mom != null ? (r.mom > 0 ? '+' : '') + r.mom.toFixed(1) + '%' : '—'}</div><div class="h">和上個月（${fmt(r.prev / 1e5, 1)} 億）比</div></div>
+      <div><div class="k">今年累計年增</div><div class="v ${cls(r.cumYoy)}">${r.cumYoy != null ? (r.cumYoy > 0 ? '+' : '') + r.cumYoy.toFixed(1) + '%' : '—'}</div><div class="h">今年加起來和去年同期比</div></div>
+    </div>${r.note && r.note !== '-' ? `<div class="insight"><li>公司說明：${esc(r.note)}</li></div>` : ''}</section>`;
+  }
+  if (i) {
+    const dt = x => x && x.length === 8 ? `${x.slice(0, 4)}/${+x.slice(4, 6)}/${+x.slice(6)}` : (x || '—');
+    h += `<section class="card"><h2>公司資料</h2><dl class="kv"><dt>全名</dt><dd>${esc(i.full)}</dd><dt>產業</dt><dd>${esc((r && r.ind) || i.ind || '—')}</dd><dt>董事長</dt><dd>${esc(i.chair || '—')}</dd><dt>成立</dt><dd>${dt(i.est)}</dd><dt>上市</dt><dd>${dt(i.list)}</dd><dt>實收資本額</dt><dd>${i.cap ? fmt(i.cap / 1e8, 1) + ' 億元' : '—'}</dd></dl></section>`;
+  }
+  h += '<p class="disc">資料來源：臺灣證券交易所公開資料。數字只是參考，不是買賣建議。</p>';
+  box.innerHTML = h;
+}
+function chipTab(box, s0) {
+  const s = series(s0), n = s.k.length;
+  const names = { fi: '外資', it: '投信', dl: '自營商', all: '三大法人合計' };
+  const val = (i, w) => w === 'all' ? s.fi[i] + s.it[i] + s.dl[i] : s[w][i];
+  const sum = (w, days) => { let t = 0; for (let i = Math.max(0, n - days); i < n; i++) t += val(i, w); return t; };
+  let streak = 0, dir = 0;
+  for (let i = n - 1; i >= 0; i--) { const v = val(i, chipWho); const d = v > 0 ? 1 : v < 0 ? -1 : 0; if (!dir) dir = d; if (!d || d !== dir) break; streak++; }
+  const tips = [`${names[chipWho]}最近 5 個交易日合計${sum(chipWho, 5) >= 0 ? term('買超') : '賣超'} <b class="${cls(sum(chipWho, 5))}">${fmt(Math.abs(sum(chipWho, 5)))} 張</b>，20 個交易日合計${sum(chipWho, 20) >= 0 ? '買超' : '賣超'} <b class="${cls(sum(chipWho, 20))}">${fmt(Math.abs(sum(chipWho, 20)))} 張</b>。`];
+  if (dir && streak >= 2) tips.push(`${names[chipWho]}已經<b>連續 ${streak} 天${dir > 0 ? '買超' : '賣超'}</b>。`);
+  const last5 = []; for (let i = n - 1; i >= Math.max(0, n - 5); i--) last5.push(i);
+  box.innerHTML = `<section class="card"><h2>${term('三大法人')}買賣超</h2>
+    <div class="seg" style="margin-bottom:8px">${Object.entries(names).map(([k, v]) => `<button data-act="chip" data-w="${k}" class="${chipWho === k ? 'on' : ''}">${k === 'all' ? '合計' : v}</button>`).join('')}</div>
+    <div class="tip" id="cTip">紅色長條是${term('買超')}，綠色是賣超（單位：張）。點一下看數字。</div><canvas class="chart" id="cvC" style="height:180px"></canvas>
+    <ul class="insight">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
+    <table class="t" style="margin-top:8px"><tr><th>日期</th><th>${term('外資')}</th><th>${term('投信')}</th><th>${term('自營商')}</th><th>收盤</th></tr>${last5.map(i => `<tr><td>${SC.md(s.d[i])}</td><td class="${cls(s.fi[i])}">${sgn(s.fi[i])}</td><td class="${cls(s.it[i])}">${sgn(s.it[i])}</td><td class="${cls(s.dl[i])}">${sgn(s.dl[i])}</td><td>${fp(s.k[i])}</td></tr>`).join('')}</table>
+    <p class="disc">法人也會看錯；這些數字只是幫你知道「誰在買賣」。</p></section>`;
+  drawChip($('cvC'), s, chipWho, Math.min(60, n), val);
+}
+
+/* ================= 圖表 ================= */
+function canvasCtx(cv) {
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.font = '11px ' + getComputedStyle(document.body).fontFamily;
+  return { g, W, H };
+}
+function drawK(cv, s, N, ma) {
+  const { g, W, H } = canvasCtx(cv), n = s.k.length, a = n - N, padR = 46, top = 8, ph = H * 0.72, vt = H * 0.78;
+  let hi = -Infinity, lo = Infinity, vmax = 1;
+  for (let i = a; i < n; i++) { hi = Math.max(hi, s.h[i]); lo = Math.min(lo, s.l[i]); vmax = Math.max(vmax, s.v[i]); for (const m of [ma.m5, ma.m20, ma.m60]) if (m[i] != null) { hi = Math.max(hi, m[i]); lo = Math.min(lo, m[i]); } }
+  const pad = (hi - lo) * 0.06 || 1; hi += pad; lo -= pad;
+  const cw = (W - padR) / N, y = v => top + (hi - v) / (hi - lo) * (ph - top), x = i => (i - a + 0.5) * cw;
+  g.strokeStyle = '#eef1f6'; g.fillStyle = '#8a93a8'; g.lineWidth = 1; g.textAlign = 'left';
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, yy = y(v); g.beginPath(); g.moveTo(0, yy); g.lineTo(W - padR, yy); g.stroke(); g.fillText(fp(v), W - padR + 4, yy + 4); }
+  for (let i = a; i < n; i++) {
+    const up = s.k[i] >= s.o[i], col = s.k[i] > s.o[i] ? '#d8312e' : s.k[i] < s.o[i] ? '#0b9346' : '#7a8399';
+    g.strokeStyle = col; g.fillStyle = col;
+    g.beginPath(); g.moveTo(x(i), y(s.h[i])); g.lineTo(x(i), y(s.l[i])); g.stroke();
+    const top = y(up ? s.k[i] : s.o[i]), bot = y(up ? s.o[i] : s.k[i]);
+    g.fillRect(x(i) - cw * 0.35, top, Math.max(1, cw * 0.7), Math.max(1, bot - top));
+    const vh = s.v[i] / vmax * (H - vt);
+    g.globalAlpha = 0.55; g.fillRect(x(i) - cw * 0.35, H - vh, Math.max(1, cw * 0.7), vh); g.globalAlpha = 1;
+  }
+  [[ma.m5, '#e69b00'], [ma.m20, '#7a4fd6'], [ma.m60, '#2a7ab8']].forEach(([m, col]) => {
+    g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); let on = false;
+    for (let i = a; i < n; i++) { if (m[i] == null) continue; if (!on) { g.moveTo(x(i), y(m[i])); on = true; } else g.lineTo(x(i), y(m[i])); }
+    g.stroke();
+  });
+  g.fillStyle = '#8a93a8'; g.fillText(SC.md(s.d[a]), 2, ph + 13); g.textAlign = 'right'; g.fillText(SC.md(s.d[n - 1]), W - padR, ph + 13);
+  const pick = ev => {
+    const r = cv.getBoundingClientRect(), i = Math.min(n - 1, Math.max(a, a + Math.floor((ev.clientX - r.left) / cw)));
+    const ch = i > 0 ? s.k[i] - s.k[i - 1] : 0;
+    $('kTip').innerHTML = `${SC.mdw(s.d[i])}　開 ${fp(s.o[i])}　高 ${fp(s.h[i])}　低 ${fp(s.l[i])}　收 <b class="${cls(ch)}">${fp(s.k[i])}</b>　量 ${fmt(s.v[i])} 張`;
+  };
+  cv.onpointerdown = pick; cv.onpointermove = e => { if (e.buttons || e.pointerType === 'mouse') pick(e); };
+}
+function drawKD(cv, kd, N) {
+  const { g, W, H } = canvasCtx(cv), n = kd.K.length, a = n - N, padR = 46, cw = (W - padR) / N, y = v => (100 - v) / 100 * (H - 4) + 2, x = i => (i - a + 0.5) * cw;
+  g.strokeStyle = '#eef1f6'; g.fillStyle = '#8a93a8';
+  [20, 50, 80].forEach(v => { g.beginPath(); g.setLineDash(v === 50 ? [] : [4, 3]); g.moveTo(0, y(v)); g.lineTo(W - padR, y(v)); g.stroke(); g.fillText(v, W - padR + 4, y(v) + 4); });
+  g.setLineDash([]);
+  [[kd.K, '#d8312e'], [kd.D, '#2a6fdb']].forEach(([arr, col]) => { g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); for (let i = a; i < n; i++) (i === a ? g.moveTo : g.lineTo).call(g, x(i), y(arr[i])); g.stroke(); });
+}
+function drawChip(cv, s, w, N, val) {
+  const { g, W, H } = canvasCtx(cv), n = s.k.length, a = n - N, padR = 50, cw = (W - padR) / N;
+  let m = 1; for (let i = a; i < n; i++) m = Math.max(m, Math.abs(val(i, w)));
+  const mid = H / 2, y = v => mid - v / m * (mid - 6);
+  g.strokeStyle = '#d5dae4'; g.beginPath(); g.moveTo(0, mid); g.lineTo(W - padR, mid); g.stroke();
+  g.fillStyle = '#8a93a8'; g.fillText('+' + fmt(m), W - padR + 4, 12); g.fillText('−' + fmt(m), W - padR + 4, H - 2);
+  for (let i = a; i < n; i++) { const v = val(i, w); g.fillStyle = v >= 0 ? '#d8312e' : '#0b9346'; const yy = y(v); g.fillRect((i - a) * cw + cw * 0.15, Math.min(yy, mid), Math.max(1, cw * 0.7), Math.abs(yy - mid)); }
+  g.fillStyle = '#8a93a8'; g.textAlign = 'left'; g.fillText(SC.md(s.d[a]), 2, H - 2); g.textAlign = 'right'; g.fillText(SC.md(s.d[n - 1]), W - padR, H - 2);
+  cv.onpointerdown = ev => { const r = cv.getBoundingClientRect(), i = Math.min(n - 1, Math.max(a, a + Math.floor((ev.clientX - r.left) / cw))); $('cTip').innerHTML = `${SC.mdw(s.d[i])}　外資 <b class="${cls(s.fi[i])}">${sgn(s.fi[i])}</b>　投信 <b class="${cls(s.it[i])}">${sgn(s.it[i])}</b>　自營商 <b class="${cls(s.dl[i])}">${sgn(s.dl[i])}</b> 張`; };
+}
+function drawHist(cv) {
+  const { g, W, H } = canvasCtx(cv), ds = Object.keys(A.hist).sort(), b0 = idxBase(A.t0);
+  const mine = ds.map(d => A.hist[d] / SC.START - 1);
+  const ix = ds.map(d => { const i = D.idx ? D.idx.d.indexOf(d) : -1; return i >= 0 && b0 ? D.idx.c[i] / b0 - 1 : null; });
+  const all = mine.concat(ix.filter(v => v != null), [0]), hi = Math.max(...all), lo = Math.min(...all), pad = (hi - lo) * 0.1 || 0.01;
+  const y = v => (hi + pad - v) / (hi - lo + 2 * pad) * (H - 18), x = i => ds.length < 2 ? 0 : i / (ds.length - 1) * (W - 50);
+  g.strokeStyle = '#d5dae4'; g.beginPath(); g.moveTo(0, y(0)); g.lineTo(W - 50, y(0)); g.stroke(); g.fillStyle = '#8a93a8'; g.fillText('0%', W - 46, y(0) + 4);
+  [[ix, '#c99a3b'], [mine, '#13294b']].forEach(([arr, col]) => { g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); let on = false; arr.forEach((v, i) => { if (v == null) return; if (!on) { g.moveTo(x(i), y(v)); on = true; } else g.lineTo(x(i), y(v)); }); g.stroke(); });
+  g.fillStyle = '#13294b'; g.fillText(pct(mine[mine.length - 1]), W - 46, y(mine[mine.length - 1]) + 4);
+  g.fillStyle = '#8a93a8'; g.fillText(SC.md(ds[0]), 0, H - 2); g.textAlign = 'right'; g.fillText(SC.md(ds[ds.length - 1]), W - 50, H - 2);
+}
+
+/* ================= 下單抽屜 ================= */
+const OS = { code: '', side: 'b', unit: 'lot', n: 1 };
+function openSheet(html) { $('sheet').innerHTML = '<div class="grab"></div>' + html; $('sheet').classList.add('show'); $('mask').classList.add('show'); $('sheet').scrollTop = 0; }
+function closeSheet() { $('sheet').classList.remove('show'); $('mask').classList.remove('show'); }
+function openOrder(code, side) {
+  if (!A) { toast('先開戶或登入，才能下單喔！'); location.hash = '#/home'; return; }
+  if (A.offline) return toast('現在連不上雲端帳戶，等一下再試。');
+  const c = closeOf(code), own = sellable(code);
+  OS.code = code; OS.side = side;
+  if (side === 's') { OS.unit = own >= 1000 ? 'lot' : 'odd'; OS.n = 1; }
+  else { OS.unit = c * 1000 * 1.002 <= available() ? 'lot' : 'odd'; OS.n = OS.unit === 'lot' ? 1 : Math.max(1, Math.min(999, Math.floor(10000 / c))); }
+  renderOrder();
+}
+function orderShares() { return OS.unit === 'lot' ? OS.n * 1000 : OS.n; }
+function maxN() {
+  const c = closeOf(OS.code) || 1;
+  if (OS.side === 's') { const own = sellable(OS.code); return OS.unit === 'lot' ? Math.floor(own / 1000) : Math.min(999, own); }
+  let lo = 0, hi = OS.unit === 'lot' ? 1000 : 999;
+  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (reserveFor(OS.code, OS.unit === 'lot' ? mid * 1000 : mid) <= available()) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+function renderOrder() {
+  const code = OS.code, q = Q(code), c = q[4], sh = orderShares(), t = SC.timing(Date.now()), mx = maxN();
+  const est = OS.side === 'b' ? SC.buy(c, sh) : SC.sell(c, sh, code, SC.tp(Date.now()).date);
+  const rs = OS.side === 'b' ? reserveFor(code, sh) : 0;
+  const bad = OS.n < 1 || OS.n > mx;
+  const own = sellable(code);
+  openSheet(`<h3>${OS.side === 'b' ? '買進' : '賣出'} ${esc(q[0])} <span class="num tiny">${code}</span></h3>
+    <div class="seg buyseg"><button data-act="oside" data-v="b" class="b ${OS.side === 'b' ? 'on' : ''}">買進</button><button data-act="oside" data-v="s" class="s ${OS.side === 's' ? 'on' : ''}" ${A.hold && A.hold[code] ? '' : 'disabled'}>賣出</button></div>
+    <div style="margin-top:12px" class="muted"><b>1. 要${OS.side === 'b' ? '買' : '賣'}多少？</b></div>
+    <div class="seg" style="margin:6px 0"><button data-act="ounit" data-v="lot" class="${OS.unit === 'lot' ? 'on' : ''}">整股（張）</button><button data-act="ounit" data-v="odd" class="${OS.unit === 'odd' ? 'on' : ''}">零股（股）</button></div><div class="tiny" style="margin-bottom:6px">1 ${term('張')} = 1,000 股；不到 1 張叫${term('零股')}。</div>
+    <div class="stepper"><button data-act="on" data-d="-1">−</button><input class="inp grow" id="oN" type="number" inputmode="numeric" min="1" value="${OS.n}"><button data-act="on" data-d="1">＋</button><span class="muted" style="white-space:nowrap">${OS.unit === 'lot' ? '張' : '股'}</span></div>
+    <div class="tiny" style="margin-top:4px">= ${fmt(sh)} 股 · ${OS.side === 'b' ? `可用現金 ${fmt(available())} 元，最多 ${fmt(mx)} ${OS.unit === 'lot' ? '張' : '股'}` : `可賣 ${qty(own)}`}</div>
+    ${OS.unit === 'odd' && OS.side === 'b' ? `<div class="chips">${[1, 10, 50, 100, 500].filter(v => v <= Math.max(1, mx)).map(v => `<button data-act="oset" data-v="${v}">${v} 股</button>`).join('')}${mx ? `<button data-act="oset" data-v="${mx}">最多</button>` : ''}</div>` : ''}
+    <div style="margin-top:12px" class="muted"><b>2. 什麼時候成交？</b></div>
+    <div class="when" style="margin-top:6px"><div>⏱</div><div>現在是<b>${t.phaseText}</b>，這張單會用<b>${t.text}</b>成交。<br><span class="tiny">參考價：${SC.mdw(D.q.d)} 收盤 ${fp(c)} 元。真正的成交價要等那時候才知道。</span></div></div>
+    <div class="muted"><b>3. 大概要${OS.side === 'b' ? '付' : '拿回'}多少？</b></div>
+    <div class="row" style="margin-top:4px"><span class="sum-big ${OS.side === 'b' ? 'up' : 'dn'}">${fmt(est.total)}</span><span class="muted">元（用參考價估計）</span></div>
+    <details class="calc" open><summary>看算式（${OS.side === 'b' ? '手續費' : '手續費和證交稅'}怎麼算）</summary>${eqLines(OS.side === 'b' ? buyRows(est, true) : sellRows(est, code, true))}</details>
+    ${OS.side === 'b' ? `<details class="calc"><summary>為什麼會先「圈」${fmt(rs)} 元？</summary>${eqLines([{ note: `收盤價最多可能比 ${fp(c)} 漲 10%（${term('漲停')}），所以先用漲停價 ${fp(Math.round(c * 1.1 * 100) / 100)} 元估計，預留 ${fmt(rs)} 元當作${term('預留款')}。成交以後，多的錢會自動放回來。` }])}</details>` : ''}
+    ${bad ? `<div class="warn">${OS.side === 'b' ? (mx ? `最多只能買 ${fmt(mx)} ${OS.unit === 'lot' ? '張' : '股'}。` : '可用現金不夠，改買零股試試看。') : `你只能賣 ${qty(own)}。`}</div>` : ''}
+    <button class="btn ${OS.side === 'b' ? 'buy' : 'sell'} wide" style="margin-top:12px;font-size:17px;padding:14px" data-act="osubmit" ${bad ? 'disabled' : ''}>確認${OS.side === 'b' ? '買進' : '賣出'} ${qty(sh)}</button>
+    <button class="btn ghost wide" style="margin-top:8px" data-act="close">先不要</button>`);
+  const inp = $('oN');
+  inp.addEventListener('change', () => { OS.n = Math.max(1, Math.floor(+inp.value || 1)); renderOrder(); });
+}
+
+/* ================= 名詞卡 ================= */
+function openTerm(t) {
+  const d = LN.GLOSSARY[t];
+  $('popBox').innerHTML = `<h4>${esc(t)}</h4><div style="font-size:16px;line-height:1.85">${d ? esc(d) : '這個名詞還沒有解釋。'}</div>
+    <div class="row" style="margin-top:14px"><a class="tiny grow" href="#/glossary" data-act="pclose">看全部名詞</a><button class="btn sm pri" data-act="pclose">知道了</button></div>`;
+  $('pop').classList.add('show');
+}
+
+/* ================= 畫面：情境教學 ================= */
+const prog = () => LS.get('stk_learn', {});
+function viewLearn() {
+  const p = prog();
+  $('view').innerHTML = `<section class="card"><h2>跟著情境學買股票</h2><p class="muted" style="margin:0">每一章都是一段真實流程。遇到<span class="term">虛線底的字</span>，點一下就會跳出名詞解釋。</p></section>
+    ${LN.LESSONS.map((l, i) => { const done = Math.min(p[l.id] || 0, l.steps.length); return `<a class="lesson ${done >= l.steps.length ? 'done' : ''}" href="#/learn/${l.id}"><span class="no">${done >= l.steps.length ? '✓' : i + 1}</span><span class="grow"><b>${esc(l.t)}</b><span class="tiny">${esc(l.sub)}</span><span class="prog"><i style="width:${done / l.steps.length * 100}%"></i></span></span><span class="muted">›</span></a>`; }).join('')}
+    <a class="lesson" href="#/glossary"><span class="no" style="background:var(--gold);color:#fff">辭</span><span class="grow"><b>名詞小辭典</b><span class="tiny">${Object.keys(LN.GLOSSARY).length} 個股市名詞</span></span><span class="muted">›</span></a>`;
+}
+function viewGlossary() {
+  $('view').innerHTML = `<section class="card"><h2>名詞小辭典</h2><input class="inp" id="gq" placeholder="搜尋名詞"><div id="gl" style="margin-top:8px"></div></section>`;
+  const draw = () => { const k = $('gq').value.trim(); $('gl').innerHTML = Object.entries(LN.GLOSSARY).filter(([t, d]) => !k || t.includes(k) || d.includes(k)).map(([t, d]) => `<div class="item" style="display:block;cursor:default"><b>${esc(t)}</b><div class="muted">${esc(d)}</div></div>`).join('') || '<div class="empty">找不到這個名詞。</div>'; };
+  $('gq').addEventListener('input', draw); draw();
+}
+const LSTATE = { id: '', i: 0, answered: {} };
+function viewLesson(id, i) {
+  const L = LN.LESSONS.find(x => x.id === id);
+  if (!L) return viewLearn();
+  if (LSTATE.id !== id) { LSTATE.id = id; LSTATE.answered = {}; }
+  LSTATE.i = i = Math.max(0, Math.min(L.steps.length - 1, i || 0));
+  const st = L.steps[i], ans = LSTATE.answered[i];
+  const needQuiz = st.q && ans == null, last = i === L.steps.length - 1;
+  let quiz = '';
+  if (st.q) quiz = `<div class="quiz"><div class="ask">小測驗：${esc(st.q.ask)}</div>${st.q.opts.map((o, k) => `<button class="opt ${ans != null ? (k === st.q.ans ? 'right' : k === ans ? 'wrong' : '') : ''}" data-act="qa" data-k="${k}" ${ans != null ? 'disabled' : ''}>${esc(o)}</button>`).join('')}${ans != null ? `<div class="why">${ans === st.q.ans ? '答對了！' : '再看一下：'}${esc(st.q.why)}</div>` : ''}</div>`;
+  $('view').innerHTML = `<div class="row" style="margin-bottom:8px"><a href="#/learn" class="muted" style="text-decoration:none">‹ 情境教學</a><span class="grow"></span><span class="tag gold">${esc(L.t)}</span></div>
+    <section class="card step"><div class="tiny">第 ${i + 1} 步，共 ${L.steps.length} 步</div><h3>${esc(st.h)}</h3><div class="body">${markup(st.b)}</div>${st.act ? `<div id="act" style="margin-top:12px"></div>` : ''}${quiz}</section>
+    <div class="dots">${L.steps.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="row">${i > 0 ? `<button class="btn ghost" data-act="lprev">上一步</button>` : ''}<span class="grow"></span>${last ? `<button class="btn pri" data-act="ldone" ${needQuiz ? 'disabled' : ''}>完成這一章</button>` : `<button class="btn pri" data-act="lnext" ${needQuiz ? 'disabled' : ''}>${needQuiz ? '先回答小測驗' : '下一步'}</button>`}</div>`;
+  const p = prog(); p[id] = Math.max(p[id] || 0, i + (st.q && ans == null ? 0 : 1)); LS.set('stk_learn', p);
+  if (st.act) renderAct(st.act, $('act'));
+}
+function renderAct(act, box) {
+  if (act === 'register') {
+    if (A) { box.innerHTML = `<div class="okbox">你已經有帳戶了：<b>${esc(A.n)}</b>。到「我的帳戶」看看你的 100 萬吧！</div>`; return; }
+    box.innerHTML = cloud === false
+      ? `<div class="warn">雲端帳戶暫時不能用（可能是網路問題，或老師還沒開通）。可以先在這台裝置上開一個本機帳戶試玩。</div><input class="inp" id="rgN" maxlength="10" placeholder="你的暱稱"><button class="btn gold wide" style="margin-top:8px" data-act="local">開本機帳戶</button>`
+      : `<form id="fReg"><label class="tiny">取一個暱稱（1～10 個字，會顯示在排行榜上，不要用真實姓名）</label><input class="inp" id="rgN" name="username" autocomplete="username" maxlength="10" required placeholder="例如：鳩特小股神"><button class="btn gold wide" style="margin-top:8px">送出開戶申請</button><div id="rgMsg" class="tiny" style="margin-top:6px"></div></form>`;
+    return;
+  }
+  if (act === 'timeline') {
+    const t = SC.timing(Date.now()), rows = [
+      ['pre', '00:00～09:00', '開盤前下單', '用<b>今天的開盤價</b>成交', '#2a6fdb'],
+      ['open', '09:00～13:30', '盤中下單', '用<b>今天的收盤價</b>成交', '#d8312e'],
+      ['after', '13:30～24:00', '收盤後下單', '用<b>下一個交易日的開盤價</b>成交', '#56607a']];
+    box.innerHTML = rows.map(([k, tm, a, b, col]) => { const on = t.phase === k || (k === 'after' && t.phase === 'weekend'); return `<div class="row" style="border:2px solid ${on ? col : 'var(--line)'};border-radius:12px;padding:9px 12px;margin-bottom:7px;background:${on ? col + '12' : '#fff'}"><span class="num" style="font-weight:800;color:${col};width:104px;flex:none">${tm}</span><span class="grow">${a}<br><span class="tiny">${b}</span></span>${on ? `<span class="tag" style="background:${col};color:#fff">現在</span>` : ''}</div>`; }).join('') + `<div class="tiny">週末和國定假日下的單，會等到下一個交易日的開盤價。</div>`;
+    return;
+  }
+  if (act === 'calc-buy' || act === 'calc-sell') {
+    const sell = act === 'calc-sell';
+    box.innerHTML = `<div class="mini"><label>成交價（元）<input class="inp num" id="cP" type="number" inputmode="decimal" value="${sell ? 55 : 50}"></label><label>股數<input class="inp num" id="cQ" type="number" inputmode="numeric" value="1000"></label></div>${sell ? `<div class="seg" style="margin-top:8px"><button data-act="ckind" data-v="2330" class="on">股票</button><button data-act="ckind" data-v="0050">ETF</button></div>` : ''}<div id="cOut"></div>`;
+    let code = '2330';
+    const draw = () => { const p = +$('cP').value, q = Math.floor(+$('cQ').value); if (!(p > 0) || !(q > 0)) return ($('cOut').innerHTML = ''); const r = sell ? SC.sell(p, q, code, SC.tp(Date.now()).date) : SC.buy(p, q); $('cOut').innerHTML = `<details class="calc" open><summary>算式</summary>${eqLines(sell ? sellRows(r, code) : buyRows(r))}</details>`; };
+    box.addEventListener('input', draw);
+    box.addEventListener('click', e => { const b = e.target.closest('[data-act="ckind"]'); if (!b) return; code = b.dataset.v; box.querySelectorAll('[data-act="ckind"]').forEach(x => x.classList.toggle('on', x === b)); draw(); });
+    draw(); return;
+  }
+  if (act === 't2') {
+    const base = new Date(Date.UTC(2026, 11, 7)); /* 一個週一 */
+    let pick = 3;
+    const draw = () => {
+      const days = []; for (let k = 0; k < 14; k++) days.push(new Date(base.getTime() + k * 864e5).toISOString().slice(0, 10));
+      const t = days[pick], t2 = SC.settleDay(t, []);
+      box.innerHTML = `<div class="cal">${['一', '二', '三', '四', '五', '六', '日'].map(w => `<div class="hd">${w}</div>`).join('')}${days.map((d, k) => { const w = SC.wdOf(d), off = w === 0 || w === 6; return `<button data-act="t2pick" data-k="${k}" class="${off ? 'off' : ''} ${d === t ? 't' : ''} ${d === t2 ? 't2' : ''}" ${off ? 'disabled' : ''}>${+d.slice(8)}</button>`; }).join('')}</div>
+        <div class="okbox" style="margin-top:8px"><b>${SC.mdw(t)}</b> 成交（T 日）→ <b>${SC.mdw(t2)}</b> 交割（T+2）</div>`;
+    };
+    box.addEventListener('click', e => { const b = e.target.closest('[data-act="t2pick"]'); if (!b) return; pick = +b.dataset.k; draw(); });
+    draw(); return;
+  }
+  if (act === 'pl') {
+    box.innerHTML = `<div class="mini"><label>成本（元）<input class="inp num" id="pC" type="number" value="50071"></label><label>現在市值（元）<input class="inp num" id="pV" type="number" value="53000"></label></div><div id="pOut"></div>`;
+    const draw = () => { const c = +$('pC').value, v = +$('pV').value; if (!(c > 0)) return; const pl = v - c; $('pOut').innerHTML = eqLines([{ k: '未實現損益', f: `${fmt(v)} − ${fmt(c)}`, r: `<span class="${cls(pl)}">${sgn(pl)} 元</span>` }, { k: '報酬率', f: `${sgn(pl)} ÷ ${fmt(c)} × 100%`, r: `<span class="${cls(pl)}">${pct(pl / c)}</span>` }]); };
+    box.addEventListener('input', draw); draw(); return;
+  }
+  if (act === 'try') {
+    box.innerHTML = A ? `<div class="row"><a class="btn pri grow" href="#/s/0050" style="text-align:center;text-decoration:none">看看 0050</a><a class="btn grow" href="#/market" style="text-align:center;text-decoration:none">去找股票</a></div>` : `<div class="warn">要先開戶才能下單。</div><a class="btn gold wide" href="#/learn/open" style="display:block;text-align:center;text-decoration:none">先去開戶</a>`;
+  }
+}
+function showCode(code, isNew) {
+  openSheet(`<h3>${isNew ? '開戶成功！這是你的流水碼' : '你的流水碼'}</h3>
+    <p class="muted" style="margin:0">流水碼就是你的密碼。換手機、換電腦時，要用「暱稱＋流水碼」登入。</p>
+    <div class="codebox" id="codeBox">${esc(code)}</div>
+    <form id="fSave" autocomplete="on"><input type="text" name="username" autocomplete="username" value="${esc(A ? A.n : '')}" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none" tabindex="-1" readonly><input type="password" name="password" autocomplete="new-password" value="${esc(code)}" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none" tabindex="-1" readonly>
+    <div class="warn">請把它抄在聯絡簿或筆記本上。老師也查不到你的流水碼喔！</div>
+    <div class="row"><button type="button" class="btn grow" data-act="copycode">複製</button><button class="btn pri grow">讓瀏覽器記住</button></div></form>
+    <button class="btn ghost wide" style="margin-top:8px" data-act="close">我記好了</button>`);
+}
+
+/* ================= 畫面：排行榜 ================= */
+async function viewRank() {
+  $('view').innerHTML = `<section class="card"><h2>報酬率排行榜</h2><div class="empty"><span class="spin"></span></div></section>`;
+  let b = null;
+  try { b = await fb('GET', 'board'); cloud = true; } catch (e) { cloud = false; }
+  if (!location.hash.startsWith('#/rank')) return;
+  if (!b || !b.list || !b.list.length) { $('view').innerHTML = `<section class="card"><h2>報酬率排行榜</h2><div class="empty">${cloud === false ? '雲端帳戶還沒開通，暫時沒有排行榜。' : '排行榜在第一個交易日收盤結算後出現。'}</div></section>`; return; }
+  const me = A && A.mode === 'cloud' ? A.n : null;
+  $('view').innerHTML = `<section class="card"><h2>報酬率排行榜<span class="tiny" style="margin-left:auto">${SC.mdw(b.d)} 收盤後結算</span></h2>
+    <div class="tiny" style="margin-bottom:6px">${term('報酬率')} =（總資產 − 100 萬）÷ 100 萬。「大盤」是你開戶到現在${term('加權指數')}的漲跌，比你高就代表還沒贏過大盤。</div>
+    ${b.list.map((x, i) => `<div class="rk ${x.n === me ? 'me' : ''}"><span class="no ${i < 3 ? 'm' + (i + 1) : ''}">${i + 1}</span><span class="grow"><b>${esc(x.n)}</b><br><span class="tiny">總資產 ${fmt(x.v)} · 大盤 ${pct(x.b)}${x.r > x.b ? ' · <span class="tag gold">贏大盤</span>' : ''}</span></span><b class="num ${cls(x.r)}" style="font-size:17px">${pct(x.r)}</b></div>`).join('')}</section>
+    ${A && A.mode === 'local' ? '<div class="tiny" style="text-align:center">本機帳戶不會出現在排行榜上。</div>' : ''}`;
+}
+
+/* ================= 路由 ================= */
+function route() {
+  closeSheet(); $('pop').classList.remove('show');
+  const h = location.hash || '#/home', parts = h.slice(2).split('/');
+  const tab = { home: 'home', market: 'market', s: 'market', learn: 'learn', glossary: 'learn', rank: 'rank' }[parts[0]] || 'home';
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  renderTop();
+  window.scrollTo(0, 0);
+  if (parts[0] === 'market') return viewMarket();
+  if (parts[0] === 's' && parts[1]) return viewStock(parts[1]);
+  if (parts[0] === 'learn' && parts[1]) return viewLesson(parts[1], 0);
+  if (parts[0] === 'learn') return viewLearn();
+  if (parts[0] === 'glossary') return viewGlossary();
+  if (parts[0] === 'rank') return viewRank();
+  return viewHome();
+}
+
+/* ================= 事件 ================= */
+document.addEventListener('click', async e => {
+  const tm = e.target.closest('[data-term]');
+  if (tm) { e.preventDefault(); return openTerm(tm.dataset.term); }
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'close') { closeSheet(); return; }
+  if (a === 'pclose') { if (b.id === 'pop' && e.target !== b) return; $('pop').classList.remove('show'); return; }
+  if (a === 'me') { location.hash = '#/home'; return; }
+  if (a === 'order') return openOrder(b.dataset.code, b.dataset.side);
+  if (a === 'oside') { OS.side = b.dataset.v; OS.n = 1; if (OS.side === 's') OS.unit = sellable(OS.code) >= 1000 ? 'lot' : 'odd'; return renderOrder(); }
+  if (a === 'ounit') { OS.unit = b.dataset.v; OS.n = 1; return renderOrder(); }
+  if (a === 'on') { OS.n = Math.max(1, OS.n + (+b.dataset.d)); return renderOrder(); }
+  if (a === 'oset') { OS.n = +b.dataset.v; return renderOrder(); }
+  if (a === 'osubmit') {
+    b.disabled = true; b.textContent = '送出中…';
+    try { await placeOrder(OS.code, OS.side, orderShares()); closeSheet(); toast(`委託已送出！會用${SC.timing(Date.now()).text}成交。`); if (location.hash.startsWith('#/s/')) viewStock(OS.code); else route(); }
+    catch (err) { toast('送出失敗：' + (err.message || err)); renderOrder(); }
+    return;
+  }
+  if (a === 'cancel') { try { await cancelOrder(b.dataset.id); } catch (err) { toast('取消失敗：' + err.message); } return viewHome(); }
+  if (a === 'stab') { stockTab = b.dataset.t; const code = location.hash.split('/')[2]; const s = D.s[code]; if (s) renderStockTab(code, s); return; }
+  if (a === 'kn') { kN = +b.dataset.n; const code = location.hash.split('/')[2]; if (D.s[code]) renderStockTab(code, D.s[code]); return; }
+  if (a === 'chip') { chipWho = b.dataset.w; const code = location.hash.split('/')[2]; if (D.s[code]) renderStockTab(code, D.s[code]); return; }
+  if (a === 'qa') { LSTATE.answered[LSTATE.i] = +b.dataset.k; return viewLesson(LSTATE.id, LSTATE.i); }
+  if (a === 'lnext') return viewLesson(LSTATE.id, LSTATE.i + 1);
+  if (a === 'lprev') return viewLesson(LSTATE.id, LSTATE.i - 1);
+  if (a === 'ldone') { const L = LN.LESSONS, k = L.findIndex(x => x.id === LSTATE.id); toast(`完成「${L[k].t}」！`); location.hash = k < L.length - 1 ? '#/learn/' + L[k + 1].id : '#/learn'; return; }
+  if (a === 'local') { const n = ($('rgN') && $('rgN').value) || ''; startLocal(n); await loadAccount(); toast('本機帳戶開好了，100 萬已入帳！'); location.hash = '#/home'; route(); return; }
+  if (a === 'logout') { if (!confirm('確定要登出嗎？再登入要用暱稱和流水碼。')) return; LS.del(SESS); A = null; route(); return; }
+  if (a === 'resetlocal') { if (!confirm('確定要清空本機帳戶，重新拿 100 萬開始嗎？')) return; startLocal(A.n); await loadAccount(); route(); return; }
+  if (a === 'showcode') return showCode(A.code, false);
+  if (a === 'copycode') { try { await navigator.clipboard.writeText($('codeBox').textContent); toast('複製好了！'); } catch (err) { toast('複製不了，請用手抄下來。'); } return; }
+});
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  e.preventDefault();
+  if (f.id === 'fLogin') {
+    const msg = $('lgMsg'); msg.textContent = '登入中…';
+    try { await login($('lgN').value, $('lgC').value); await loadAccount(); toast(`歡迎回來，${A.n}！`); route(); }
+    catch (err) { msg.textContent = err.status ? '連不上雲端帳戶，等一下再試。' : err.message; }
+  }
+  if (f.id === 'fReg') {
+    const msg = $('rgMsg'), btn = f.querySelector('button'); btn.disabled = true; msg.textContent = '開戶中…';
+    try { const code = await register($('rgN').value); await loadAccount(); renderTop(); showCode(code, true); viewLesson('open', LSTATE.i); }
+    catch (err) { btn.disabled = false; msg.textContent = err.status === 401 ? '雲端帳戶還沒開通，可以先用本機帳戶試玩。' : (err.status ? '連不上雲端帳戶，等一下再試。' : err.message); if (err.status === 401) { cloud = false; renderAct('register', $('act')); } }
+  }
+  if (f.id === 'fSave') {
+    try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: A.n, password: A.code, name: A.n })); } catch (err) { /* 有些瀏覽器不支援 */ }
+    toast('如果瀏覽器問要不要儲存密碼，按「儲存」就好了。'); closeSheet(); location.hash = '#/home';
+  }
+});
+window.addEventListener('hashchange', route);
+window.addEventListener('resize', () => { if (location.hash.startsWith('#/s/')) { const code = location.hash.split('/')[2]; if (D.s[code]) renderStockTab(code, D.s[code]); } });
+setInterval(renderTop, 60000);
+
+(async () => {
+  await Promise.all([loadData(), probeCloud()]);
+  await loadAccount();
+  route();
+})();
+})();
+</script>
+<script src="../page_views.js" defer></script>
+</body>
+</html>

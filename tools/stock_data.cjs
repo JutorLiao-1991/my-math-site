@@ -1,0 +1,310 @@
+#!/usr/bin/env node
+/* 鳩特模擬股市：每天收盤後由 GitHub 排程執行
+   1. 從證交所抓每日收盤行情（開高低收量）、三大法人買賣超、本益比／殖利率、月營收、公司基本資料。
+   2. 整理成小檔案放進 --out 資料夾（排程會推到 stock-data 分支，網頁從 raw.githubusercontent.com 讀）。
+   3. 有 Firebase 金鑰（FIREBASE_SA 或 FIREBASE_DB_SECRET）時，用開盤／收盤價撮合學生的委託單並更新排行榜。
+   用法：node tools/stock_data.cjs --out data [--backfill 200] [--no-settle] */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const SC = require('../games/stock_core.js');
+
+const args = process.argv.slice(2);
+const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
+const OUT = path.resolve(opt('--out') || 'data');
+const BACKFILL = Math.max(0, Math.min(400, parseInt(opt('--backfill') || '0', 10) || 0));
+const NO_SETTLE = args.includes('--no-settle');
+const KEEP = 260, KEEP_DAYS = 60;
+const GAP = process.env.STOCK_THROTTLE_MS ? +process.env.STOCK_THROTTLE_MS : 3500; /* 證交所每 5 秒最多 3 次，保守一點 */
+const DB = 'https://element-uno-default-rtdb.firebaseio.com/stk';
+const UA = { 'User-Agent': 'Mozilla/5.0 (jutor-stock-sim; educational)', Accept: 'application/json' };
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const log = (...a) => console.log(...a);
+const num = s => { if (typeof s === 'number') return s; const t = String(s == null ? '' : s).replace(/,/g, '').trim(); if (!t || t === '--' || t === '-' || t === '---') return null; const v = Number(t); return Number.isFinite(v) ? v : null; };
+const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
+const writeJSON = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o)); };
+const ymd = date => date.replace(/-/g, '');
+
+let lastReq = 0;
+async function getJSON(url, tries) {
+  tries = tries || 3;
+  for (let i = 0; i < tries; i++) {
+    const wait = GAP - (Date.now() - lastReq);
+    if (wait > 0) await sleep(wait);
+    lastReq = Date.now();
+    try {
+      const r = await fetch(url, { headers: UA });
+      if (r.ok) return await r.json();
+      log('  HTTP', r.status, url);
+    } catch (e) { log('  連線失敗', e.message, url); }
+    await sleep(GAP ? 5000 * (i + 1) : 0);
+  }
+  return null;
+}
+
+/* ---------- 證交所資料解析 ---------- */
+function fieldIndex(fields, test) { return fields.findIndex(f => test(String(f))); }
+function parseDaily(j) {
+  if (!j || j.stat !== 'OK' || !Array.isArray(j.tables)) return null;
+  const t = j.tables.find(x => x && Array.isArray(x.fields) && x.fields.includes('證券代號') && x.fields.includes('收盤價'));
+  if (!t || !t.data || !t.data.length) return null;
+  const F = t.fields, ix = n => F.indexOf(n);
+  const iC = ix('證券代號'), iN = ix('證券名稱'), iV = ix('成交股數'), iA = ix('成交金額'), iO = ix('開盤價'), iH = ix('最高價'), iL = ix('最低價'), iK = ix('收盤價');
+  const rows = {};
+  for (const r of t.data) {
+    const code = String(r[iC]).trim();
+    if (!SC.tradable(code)) continue;
+    rows[code] = { n: String(r[iN]).trim(), o: num(r[iO]), h: num(r[iH]), l: num(r[iL]), c: num(r[iK]), v: num(r[iV]) || 0, a: num(r[iA]) || 0 };
+  }
+  let idx = null;
+  for (const x of j.tables) {
+    if (!x || !Array.isArray(x.data)) continue;
+    const row = x.data.find(r => String(r[0]).trim() === '發行量加權股價指數');
+    if (row) { idx = num(row[1]); break; }
+  }
+  return { rows, idx };
+}
+function parseT86(j) {
+  if (!j || j.stat !== 'OK' || !Array.isArray(j.fields) || !Array.isArray(j.data)) return null;
+  const F = j.fields;
+  const iC = F.indexOf('證券代號');
+  const iF = fieldIndex(F, f => f.startsWith('外陸資買賣超股數'));
+  const iFD = fieldIndex(F, f => f === '外資自營商買賣超股數');
+  const iT = fieldIndex(F, f => f === '投信買賣超股數');
+  const iD = fieldIndex(F, f => f === '自營商買賣超股數');
+  if (iC < 0 || iF < 0 || iT < 0 || iD < 0) return null;
+  const out = {};
+  for (const r of j.data) {
+    const code = String(r[iC]).trim();
+    if (!SC.tradable(code)) continue;
+    const lots = v => Math.round((num(v) || 0) / 1000);
+    out[code] = [lots((num(r[iF]) || 0) + (iFD >= 0 ? num(r[iFD]) || 0 : 0)), lots(r[iT]), lots(r[iD])];
+  }
+  return out;
+}
+function parseValuation(j) {
+  if (!j || j.stat !== 'OK' || !Array.isArray(j.fields)) return null;
+  const F = j.fields, ix = n => F.indexOf(n);
+  const iC = ix('證券代號'), iY = ix('殖利率(%)'), iYr = ix('股利年度'), iPE = ix('本益比'), iPB = ix('股價淨值比'), iQ = ix('財報年/季');
+  const out = {};
+  for (const r of j.data || []) out[String(r[iC]).trim()] = { pe: num(r[iPE]), pb: num(r[iPB]), dy: num(r[iY]), yr: num(r[iYr]), q: iQ >= 0 ? String(r[iQ]) : '' };
+  return out;
+}
+const INDUSTRY = { '01': '水泥工業', '02': '食品工業', '03': '塑膠工業', '04': '紡織纖維', '05': '電機機械', '06': '電器電纜', '08': '玻璃陶瓷', '09': '造紙工業', '10': '鋼鐵工業', '11': '橡膠工業', '12': '汽車工業', '14': '建材營造', '15': '航運業', '16': '觀光餐旅', '17': '金融保險', '18': '貿易百貨', '19': '綜合', '20': '其他', '21': '化學工業', '22': '生技醫療業', '23': '油電燃氣業', '24': '半導體業', '25': '電腦及週邊設備業', '26': '光電業', '27': '通信網路業', '28': '電子零組件業', '29': '電子通路業', '30': '資訊服務業', '31': '其他電子業', '32': '文化創意業', '33': '農業科技業', '35': '綠能環保', '36': '數位雲端', '37': '運動休閒', '38': '居家生活' };
+function parseRevenue(arr) {
+  const out = {};
+  for (const r of Array.isArray(arr) ? arr : []) {
+    const code = String(r['公司代號'] || '').trim();
+    if (!code) continue;
+    out[code] = { ym: String(r['資料年月'] || ''), ind: String(r['產業別'] || ''), cur: num(r['營業收入-當月營收']), prev: num(r['營業收入-上月營收']), ly: num(r['營業收入-去年當月營收']), mom: num(r['營業收入-上月比較增減(%)']), yoy: num(r['營業收入-去年同月增減(%)']), cum: num(r['累計營業收入-當月累計營收']), cumYoy: num(r['累計營業收入-前期比較增減(%)']), note: String(r['備註'] || '').trim() };
+  }
+  return out;
+}
+function parseProfile(arr) {
+  const out = {};
+  for (const r of Array.isArray(arr) ? arr : []) {
+    const code = String(r['公司代號'] || '').trim();
+    if (!code) continue;
+    out[code] = { full: String(r['公司名稱'] || '').trim(), ind: INDUSTRY[String(r['產業別'] || '').trim()] || '', chair: String(r['董事長'] || '').trim(), est: String(r['成立日期'] || ''), list: String(r['上市日期'] || ''), cap: num(r['實收資本額']), shares: num(r['已發行普通股數或TDR原股發行股數']), web: String(r['網址'] || '').trim() };
+  }
+  return out;
+}
+
+/* ---------- 每支股票的歷史檔 ---------- */
+const S = {};
+function stockFile(code) {
+  if (!S[code]) S[code] = readJSON(path.join(OUT, 's', code + '.json'), null) || { c: code, n: '', d: [], o: [], h: [], l: [], k: [], v: [], fi: [], it: [], dl: [] };
+  return S[code];
+}
+function putDay(code, date, row, inst) {
+  const s = stockFile(code);
+  if (row.n) s.n = row.n;
+  let i = s.d.indexOf(date);
+  if (i < 0) {
+    i = s.d.findIndex(x => x > date);
+    if (i < 0) i = s.d.length;
+    for (const k of ['d', 'o', 'h', 'l', 'k', 'v', 'fi', 'it', 'dl']) s[k].splice(i, 0, null);
+  }
+  s.d[i] = date; s.o[i] = row.o; s.h[i] = row.h; s.l[i] = row.l; s.k[i] = row.c; s.v[i] = Math.round((row.v || 0) / 1000);
+  if (inst) { s.fi[i] = inst[0]; s.it[i] = inst[1]; s.dl[i] = inst[2]; }
+  if (s.d.length > KEEP) for (const k of ['d', 'o', 'h', 'l', 'k', 'v', 'fi', 'it', 'dl']) s[k].splice(0, s.d.length - KEEP);
+}
+
+/* ---------- Firebase（管理員權限，不受規則限制） ---------- */
+async function firebaseAuth() {
+  const sa = process.env.FIREBASE_SA, secret = process.env.FIREBASE_DB_SECRET;
+  if (sa && sa.trim().startsWith('{')) {
+    const key = JSON.parse(sa), b64 = x => Buffer.from(JSON.stringify(x)).toString('base64url'), now = Math.floor(Date.now() / 1000);
+    const head = b64({ alg: 'RS256', typ: 'JWT' }), body = b64({ iss: key.client_email, scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 });
+    const sig = crypto.createSign('RSA-SHA256').update(head + '.' + body).sign(key.private_key).toString('base64url');
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${body}.${sig}` }) });
+    const j = await r.json();
+    if (!j.access_token) throw new Error('拿不到 Firebase 存取權：' + JSON.stringify(j).slice(0, 200));
+    return 'access_token=' + encodeURIComponent(j.access_token);
+  }
+  if (secret && secret.trim()) return 'auth=' + encodeURIComponent(secret.trim());
+  return null;
+}
+async function fb(method, p, auth, body) {
+  const r = await fetch(`${DB}/${p}.json?${auth}`, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`Firebase ${method} ${p} 失敗：${r.status} ${t.slice(0, 200)}`);
+  return t ? JSON.parse(t) : null;
+}
+
+/* 帳號加入時的大盤基準：加入當下「最近一次已收盤」的加權指數 */
+function baseIndex(t0, dates, closes) {
+  const p = SC.tp(+t0 || 0);
+  let v = null;
+  for (let i = 0; i < dates.length; i++) {
+    const d = dates[i];
+    if (d < p.date || (d === p.date && p.min >= SC.CLOSE)) v = closes[i];
+    else break;
+  }
+  return v == null ? closes[0] : v;
+}
+
+async function settleAll(meta, index, days, lastClose) {
+  if (NO_SETTLE) return log('略過結算（--no-settle）');
+  const auth = await firebaseAuth();
+  if (!auth) return log('沒有 Firebase 金鑰，這次只更新股價資料，不撮合委託單。');
+  const users = (await fb('GET', 'u', auth)) || {};
+  const m = (await fb('GET', 'meta', auth)) || {};
+  const todo = meta.dates.filter(d => (m.settled ? d > m.settled : d === meta.last) && days[d]);
+  log(`結算：${Object.keys(users).length} 個帳號，交易日 ${todo.join('、') || '（沒有新的）'}`);
+  const up = {}, board = [];
+  const idxAt = d => { const i = index.d.indexOf(d); return i >= 0 ? index.c[i] : null; };
+  for (const [uid, u0] of Object.entries(users)) {
+    if (!u0 || typeof u0 !== 'object' || typeof u0.n !== 'string') continue;
+    let u = { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {} };
+    const before = JSON.stringify(u.ord), touched = new Set();
+    for (const d of todo) {
+      const r = SC.settle(u, d, days[d]);
+      u = r.acct; r.changed.forEach(id => touched.add(id));
+      up[`u/${uid}/hist/${d}`] = SC.value(u, Object.assign({}, lastClose.at(d)));
+    }
+    for (const id of touched) up[`u/${uid}/ord/${id}`] = u.ord[id];
+    if (touched.size || JSON.stringify(u.ord) !== before) { up[`u/${uid}/cash`] = u.cash; up[`u/${uid}/hold`] = u.hold; }
+    const v = SC.value(u, lastClose.at(meta.last)), b0 = baseIndex(u0.t0, index.d, index.c), b1 = idxAt(meta.last);
+    const sum = { v, r: v / SC.START - 1, b: b0 && b1 ? b1 / b0 - 1 : 0, d: meta.last, nf: Object.values(u.ord).filter(o => o && o.st === 'f').length };
+    up[`u/${uid}/sum`] = sum;
+    board.push(Object.assign({ n: u0.n, t0: +u0.t0 || 0 }, sum));
+  }
+  board.sort((a, b) => b.r - a.r || a.t0 - b.t0);
+  up.board = { d: meta.last, at: Date.now(), idx: idxAt(meta.last), list: board.slice(0, 300) };
+  up['meta/settled'] = meta.last;
+  up['meta/at'] = Date.now();
+  await fb('PATCH', '', auth, up);
+  log('結算完成，排行榜已更新。');
+}
+
+/* ---------- 主程式 ---------- */
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  const meta = readJSON(path.join(OUT, 'meta.json'), null) || { dates: [], noTrade: [] };
+  meta.noTrade = meta.noTrade || [];
+  const index = readJSON(path.join(OUT, 'index.json'), null) || { d: [], c: [] };
+  const now = SC.tp(Date.now());
+
+  /* 要抓哪幾天：最近 7 天（或回補天數）裡還沒有的平日 */
+  const span = Math.max(7, BACKFILL), want = [];
+  for (let i = span; i >= 0; i--) {
+    const d = SC.tp(Date.now() - i * 864e5).date, w = SC.wdOf(d);
+    if (w === 0 || w === 6) continue;
+    if (meta.dates.includes(d) || meta.noTrade.includes(d)) continue;
+    if (d === now.date && now.min < 13 * 60 + 45) continue;
+    want.push(d);
+  }
+  log('要抓的日子：', want.join('、') || '（沒有）');
+
+  let added = 0;
+  for (const d of want) {
+    const daily = parseDaily(await getJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${ymd(d)}&type=ALLBUT0999&response=json`));
+    if (!daily) {
+      if (d < now.date) { meta.noTrade.push(d); log(d, '沒有交易（休市）'); } else log(d, '今天的收盤資料還沒出來');
+      continue;
+    }
+    const inst = parseT86(await getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${ymd(d)}&selectType=ALLBUT0999&response=json`)) || {};
+    for (const [code, row] of Object.entries(daily.rows)) putDay(code, d, row, inst[code]);
+    const px = {};
+    for (const [code, row] of Object.entries(daily.rows)) if (row.o > 0 && row.c > 0) px[code] = [row.o, row.c];
+    writeJSON(path.join(OUT, 'days', d + '.json'), { d, px });
+    if (daily.idx) {
+      let i = index.d.indexOf(d);
+      if (i < 0) { i = index.d.findIndex(x => x > d); if (i < 0) i = index.d.length; index.d.splice(i, 0, d); index.c.splice(i, 0, daily.idx); } else index.c[i] = daily.idx;
+    }
+    if (!meta.dates.includes(d)) meta.dates.push(d);
+    added++;
+    log(d, `收盤行情 ${Object.keys(daily.rows).length} 檔、法人 ${Object.keys(inst).length} 檔`);
+  }
+  meta.dates.sort();
+  if (meta.dates.length > KEEP) meta.dates = meta.dates.slice(-KEEP);
+  meta.noTrade = meta.noTrade.filter(d => d >= SC.tp(Date.now() - 400 * 864e5).date).sort();
+  if (index.d.length > KEEP) { index.c = index.c.slice(-KEEP); index.d = index.d.slice(-KEEP); }
+  meta.last = meta.dates[meta.dates.length - 1] || null;
+  if (!meta.last) { writeJSON(path.join(OUT, 'meta.json'), meta); return log('還沒有任何交易日資料。'); }
+
+  /* 讀進所有既有股票檔，補上基本面 */
+  for (const f of fs.existsSync(path.join(OUT, 's')) ? fs.readdirSync(path.join(OUT, 's')) : []) if (f.endsWith('.json')) stockFile(f.slice(0, -5));
+  if (added || !meta.fundAt || meta.fundAt < meta.last) {
+    const val = parseValuation(await getJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d?date=${ymd(meta.last)}&selectType=ALL&response=json`));
+    const rev = parseRevenue(await getJSON('https://openapi.twse.com.tw/v1/opendata/t187ap05_L'));
+    const pro = parseProfile(await getJSON('https://openapi.twse.com.tw/v1/opendata/t187ap03_L'));
+    for (const [code, s] of Object.entries(S)) {
+      if (val && val[code]) s.f = val[code];
+      if (rev[code]) s.r = rev[code];
+      if (pro[code]) s.i = pro[code];
+    }
+    if (val) meta.fundAt = meta.last;
+    log(`本益比 ${val ? Object.keys(val).length : 0} 檔、月營收 ${Object.keys(rev).length} 家、公司資料 ${Object.keys(pro).length} 家`);
+  }
+
+  /* 今日行情總表（搜尋、持股市值、預留款都用它） */
+  const quotes = {};
+  for (const [code, s] of Object.entries(S)) {
+    const n = s.d.length;
+    if (!n || s.d[n - 1] < SC.tp(Date.now() - 30 * 864e5).date) continue;
+    let last = n - 1;
+    while (last >= 0 && !(s.k[last] > 0)) last--;
+    if (last < 0) continue;
+    let prev = last - 1;
+    while (prev >= 0 && !(s.k[prev] > 0)) prev--;
+    const today = s.d[n - 1] === meta.last, amt = today ? Math.round((s.k[n - 1] || 0) * (s.v[n - 1] || 0) * 1000) : 0;
+    const ind = (s.r && s.r.ind) || (s.i && s.i.ind) || (SC.kind(code) === 'stock' ? '' : 'ETF');
+    quotes[code] = [s.n, today ? s.o[n - 1] : null, today ? s.h[n - 1] : null, today ? s.l[n - 1] : null, s.k[last], prev >= 0 ? s.k[prev] : null, today ? s.v[n - 1] : 0, amt, ind, s.d[last]];
+  }
+  writeJSON(path.join(OUT, 'quotes.json'), { d: meta.last, f: ['名稱', '開盤', '最高', '最低', '收盤', '前一日收盤', '成交量(張)', '成交值', '產業', '收盤日'], s: quotes });
+  for (const [code, s] of Object.entries(S)) writeJSON(path.join(OUT, 's', code + '.json'), s);
+  writeJSON(path.join(OUT, 'index.json'), index);
+
+  /* 只留最近 60 個交易日的撮合價 */
+  const daysDir = path.join(OUT, 'days'), keepDays = new Set(meta.dates.slice(-KEEP_DAYS));
+  const days = {};
+  for (const f of fs.existsSync(daysDir) ? fs.readdirSync(daysDir) : []) {
+    const d = f.replace('.json', '');
+    if (!keepDays.has(d)) { fs.unlinkSync(path.join(daysDir, f)); continue; }
+    days[d] = readJSON(path.join(daysDir, f), {}).px || {};
+  }
+  meta.updated = new Date().toISOString();
+  meta.days = [...keepDays].filter(d => days[d]).sort();
+  writeJSON(path.join(OUT, 'meta.json'), meta);
+  log(`資料寫好了：${Object.keys(quotes).length} 檔，最新交易日 ${meta.last}`);
+
+  /* 每個交易日的收盤價（停牌就沿用最近一次收盤） */
+  const lastClose = {
+    cache: {},
+    at(d) {
+      if (this.cache[d]) return this.cache[d];
+      const out = {};
+      for (const [code, s] of Object.entries(S)) {
+        let i = s.d.length - 1;
+        while (i >= 0 && (s.d[i] > d || !(s.k[i] > 0))) i--;
+        if (i >= 0) out[code] = s.k[i];
+      }
+      return (this.cache[d] = out);
+    }
+  };
+  try { await settleAll(meta, index, days, lastClose); } catch (e) { console.error('::error::結算失敗：' + e.message); process.exitCode = 1; }
+})().catch(e => { console.error(e); process.exit(1); });
