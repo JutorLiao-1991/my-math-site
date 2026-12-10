@@ -145,6 +145,14 @@ class StockPageTest(unittest.TestCase):
         for src in ["stock_core.js", "stock_learn.js", "../page_views.js"]:
             self.assertIn(f'src="{src}"', HTML)
 
+    def test_new_accounts_are_told_how_trading_differs_from_reality(self):
+        self.assertIn("function showRules(first)", HTML)
+        self.assertIn("stk_rules_seen", HTML)
+        for text in ["真實股市", "鳩特模擬股市", "開盤價", "收盤價", "T+2", "股利"]:
+            self.assertIn(text, HTML[HTML.index("function showRules"):HTML.index("function showCode")])
+        self.assertIn("data-act=\"rules\"", HTML)          # 帳戶頁隨時能再看
+        self.assertIn("if (a === 'codeok') return afterCode();", HTML)
+
     def test_every_term_has_a_glossary_entry(self):
         r = run_node("const L = require('./games/stock_learn.js'); console.log(JSON.stringify({ g: Object.keys(L.GLOSSARY), b: L.LESSONS.map(l => l.steps.map(s => s.b).join(' ')).join(' '), q: L.LESSONS.flatMap(l => l.steps.filter(s => s.q).map(s => [s.q.opts.length, s.q.ans])) }))")
         used = set(re.findall(r"\[\[([^\]]+)\]\]", r["b"])) | set(re.findall(r"term\('([^']+)'", HTML))

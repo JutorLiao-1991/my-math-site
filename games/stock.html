@@ -182,6 +182,11 @@ canvas.chart{width:100%;display:block;touch-action:pan-y}
 .rk .no.m1{color:#c99a3b}.rk .no.m2{color:#8d99ae}.rk .no.m3{color:#b0703c}
 .rk.me{background:var(--gold2);border-radius:10px}
 .hl{font-weight:800;color:var(--navy)}
+table.cmp{width:100%;border-collapse:collapse;font-size:13.5px;margin:6px 0}
+table.cmp th{background:#f1f3f8;font-size:12.5px;color:var(--ink2);padding:7px 6px;text-align:left}
+table.cmp td{border-top:1px solid var(--line);padding:8px 6px;vertical-align:top;line-height:1.5}
+table.cmp td:first-child{font-weight:800;white-space:nowrap;color:var(--navy)}
+table.cmp td.me{background:var(--gold2)}
 .spin{display:inline-block;width:18px;height:18px;border:3px solid #cfd6e4;border-top-color:var(--navy);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media (min-width:700px){.hero .big{font-size:36px}.metric{grid-template-columns:repeat(3,1fr)}}
@@ -444,7 +449,7 @@ function viewHome() {
     <div class="ret ${cls(r)}">${arrow(r)} ${sgn(v - SC.START)} 元（${pct(r)}）</div>
     <div class="vs">${br == null || !done.some(o => o.st === 'f') ? '<span>還沒有成交，下第一張單開始和大盤比賽吧！</span>' : `同期大盤 <b class="num ${cls(br)}" style="color:${br >= 0 ? '#ff8a84' : '#5fe39a'}">${pct(br)}</b> ${r > br ? '<span class="tag gold">贏過大盤</span>' : '<span class="tag gray">還沒贏過大盤</span>'}`}</div>
     <div class="grid"><div><span>可用現金</span><b>${fmt(available())}</b></div><div><span>股票市值</span><b>${fmt(mv)}</b></div><div><span>預留中</span><b>${fmt(res)}</b></div></div></section>`;
-  h += `<div class="when"><div>⏱</div><div>現在是<b>${t.phaseText}</b>：這時候下單，會用<b>${t.text}</b>成交。<br><span class="tiny">${A.mode === 'local' ? '本機模式：資料更新後，打開這一頁就會自動結算。' : '每個交易日 14:45～18:40 之間，系統會用開盤／收盤價幫大家結算。'}${D.q ? ` 股價資料：${SC.mdw(D.q.d)} 收盤。` : ''}</span></div></div>`;
+  h += `<div class="when"><div>⏱</div><div>現在是<b>${t.phaseText}</b>：這時候下單，會用<b>${t.text}</b>成交。<br><span class="tiny">${A.mode === 'local' ? '本機模式：資料更新後，打開這一頁就會自動結算。' : '每個交易日 14:45～18:40 之間，系統會用開盤／收盤價幫大家結算。'}${D.q ? ` 股價資料：${SC.mdw(D.q.d)} 收盤。` : ''}</span><br><button class="term" data-act="rules" style="margin-top:4px">和真實股市的差別</button></div></div>`;
   /* 庫存 */
   const hold = Object.entries(A.hold || {}).sort((a, b) => (close[b[0]] || 0) * b[1].q - (close[a[0]] || 0) * a[1].q);
   h += `<section class="card"><h2>庫存 ${term('庫存', '？')}<a class="more" href="#/market">去找股票 ›</a></h2>`;
@@ -489,6 +494,7 @@ function viewHome() {
     <div class="row" style="margin-top:10px"><button class="btn sm ghost" data-act="logout">登出</button>${A.mode === 'local' ? '<button class="btn sm ghost" data-act="resetlocal">重新開始</button>' : ''}</div></section>`;
   $('view').innerHTML = h;
   if ($('cvHist')) drawHist($('cvHist'));
+  if (!LS.get(RULES_SEEN, false) && !$('sheet').classList.contains('show')) showRules(true);
 }
 function viewWelcome() {
   $('view').innerHTML = `<section class="hero"><div class="lbl">鳩特證券・模擬交易</div><div class="big" style="font-size:24px">用 100 萬虛擬資金<br>挑戰真實台股</div><div class="tiny" style="color:#cfd8ea;position:relative;z-index:1">股價全部來自臺灣證券交易所每天的收盤資料，賺賠都是真的市場算出來的。</div></section>
@@ -823,6 +829,26 @@ function renderAct(act, box) {
     box.innerHTML = A ? `<div class="row"><a class="btn pri grow" href="#/s/0050" style="text-align:center;text-decoration:none">看看 0050</a><a class="btn grow" href="#/market" style="text-align:center;text-decoration:none">去找股票</a></div>` : `<div class="warn">要先開戶才能下單。</div><a class="btn gold wide" href="#/learn/open" style="display:block;text-align:center;text-decoration:none">先去開戶</a>`;
   }
 }
+const RULES_SEEN = 'stk_rules_seen';
+function showRules(first) {
+  const rows = [
+    ['什麼時候成交', '盤中 09:00～13:30 隨時配對，一筆一筆成交', '只看兩個價格：09:00 前下單用<b>開盤價</b>，盤中下單用<b>收盤價</b>，收盤後下單用<b>下一個交易日開盤價</b>'],
+    ['成交價格', '自己出價（限價），價格對了才成交', '不能自己出價，一律用開盤價或收盤價'],
+    ['一定買得到嗎', '漲停鎖死、沒人要賣，就買不到', '只要當天有成交價就一定成交'],
+    ['零股', '盤中零股、盤後零股各有時段，價格可能和整股不同', '和整股一樣，用開盤價或收盤價'],
+    ['看到結果', '成交當下就知道', '收盤後 14:45～18:40 系統統一結算，之後才看得到'],
+    ['錢什麼時候扣', 'T+2：成交後第 2 個營業日扣款', '結算時直接扣；成交紀錄會標出真實的交割日'],
+    ['股利', '除權息會發股利', '目前沒有計算股利'],
+  ];
+  openSheet(`<h3>${first ? '開始交易前，先知道這幾件事' : '和真實股市有什麼不一樣？'}</h3>
+    <p class="muted" style="margin:0 0 6px">股價全部是真的，但為了讓上課時間也能玩，<b>成交方式比真實股市簡化很多</b>。</p>
+    <table class="cmp"><tr><th></th><th>真實股市</th><th class="me">鳩特模擬股市</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="me">${r[2]}</td></tr>`).join('')}</table>
+    <div class="when"><div>💡</div><div>所以你在盤中看到新聞想「馬上買」，在這裡會用<b>今天的收盤價</b>成交，不是你看到新聞那一刻的價格。真的開戶以後，記得用真實的規則重新想一次。</div></div>
+    <button class="btn pri wide" data-act="rulesok">我知道了</button>
+    <div class="tiny" style="text-align:center;margin-top:8px">之後可以在「我的帳戶」點「和真實股市的差別」再看一次。</div>`);
+}
+function afterCode() { if (!LS.get(RULES_SEEN, false)) showRules(true); else { closeSheet(); location.hash = '#/home'; } }
+
 function showCode(code, isNew) {
   openSheet(`<h3>${isNew ? '開戶成功！這是你的流水碼' : '你的流水碼'}</h3>
     <p class="muted" style="margin:0">流水碼就是你的密碼。換手機、換電腦時，要用「暱稱＋流水碼」登入。</p>
@@ -830,7 +856,7 @@ function showCode(code, isNew) {
     <form id="fSave" autocomplete="on"><input type="text" name="username" autocomplete="username" value="${esc(A ? A.n : '')}" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none" tabindex="-1" readonly><input type="password" name="password" autocomplete="new-password" value="${esc(code)}" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none" tabindex="-1" readonly>
     <div class="warn">請把它抄在聯絡簿或筆記本上。老師也查不到你的流水碼喔！</div>
     <div class="row"><button type="button" class="btn grow" data-act="copycode">複製</button><button class="btn pri grow">讓瀏覽器記住</button></div></form>
-    <button class="btn ghost wide" style="margin-top:8px" data-act="close">我記好了</button>`);
+    <button class="btn ghost wide" style="margin-top:8px" data-act="${isNew ? 'codeok' : 'close'}">我記好了</button>`);
 }
 
 /* ================= 畫面：排行榜 ================= */
@@ -897,6 +923,9 @@ document.addEventListener('click', async e => {
   if (a === 'logout') { if (!confirm('確定要登出嗎？再登入要用暱稱和流水碼。')) return; LS.del(SESS); A = null; route(); return; }
   if (a === 'resetlocal') { if (!confirm('確定要清空本機帳戶，重新拿 100 萬開始嗎？')) return; startLocal(A.n); await loadAccount(); route(); return; }
   if (a === 'showcode') return showCode(A.code, false);
+  if (a === 'codeok') return afterCode();
+  if (a === 'rules') return showRules(false);
+  if (a === 'rulesok') { LS.set(RULES_SEEN, true); closeSheet(); if (!location.hash.startsWith('#/home')) location.hash = '#/home'; return; }
   if (a === 'copycode') { try { await navigator.clipboard.writeText($('codeBox').textContent); toast('複製好了！'); } catch (err) { toast('複製不了，請用手抄下來。'); } return; }
 });
 document.addEventListener('submit', async e => {
@@ -914,7 +943,7 @@ document.addEventListener('submit', async e => {
   }
   if (f.id === 'fSave') {
     try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: A.n, password: A.code, name: A.n })); } catch (err) { /* 有些瀏覽器不支援 */ }
-    toast('如果瀏覽器問要不要儲存密碼，按「儲存」就好了。'); closeSheet(); location.hash = '#/home';
+    toast('如果瀏覽器問要不要儲存密碼，按「儲存」就好了。'); afterCode();
   }
 });
 window.addEventListener('hashchange', route);
