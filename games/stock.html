@@ -307,6 +307,7 @@ async function loadAccount() {
 async function register(nick) {
   nick = String(nick || '').trim();
   if (!SC.nickOk(nick)) throw new Error('暱稱要 1～10 個字，只能用中文、英文、數字或底線。');
+  if (SC.badWord(nick)) throw new Error('這個暱稱有不適合的字眼，換一個吧！也不要用同學的名字開玩笑喔。');
   if (await fb('GET', 'names/' + encodeURIComponent(nick))) throw new Error('這個暱稱已經有人用了，換一個吧！');
   const code = SC.makeCode(rnd), uid = rid(20), pw = await hashCode(code, uid);
   await fb('PUT', 'u/' + uid, { n: nick, pw, cash: SC.START, t0: { '.sv': 'timestamp' } });
@@ -445,6 +446,7 @@ function viewHome() {
   const res = reservedNow(), b0 = idxBase(A.t0), b1 = idxNow(), br = b0 && b1 ? b1 / b0 - 1 : null;
   let h = '';
   if (A.offline) h += `<div class="warn">現在連不上雲端帳戶，畫面上的數字可能不是最新的。</div>`;
+  if (A.hide) h += `<div class="warn">你的暱稱被老師從排行榜上隱藏了。請找老師換一個暱稱，交易不受影響。</div>`;
   h += `<section class="hero"><div class="lbl">${esc(A.n)} 的總資產（現金＋股票市值）</div><div class="big">${fmt(v)} <small style="font-size:14px">元</small></div>
     <div class="ret ${cls(r)}">${arrow(r)} ${sgn(v - SC.START)} 元（${pct(r)}）</div>
     <div class="vs">${br == null || !done.some(o => o.st === 'f') ? '<span>還沒有成交，下第一張單開始和大盤比賽吧！</span>' : `同期大盤 <b class="num ${cls(br)}" style="color:${br >= 0 ? '#ff8a84' : '#5fe39a'}">${pct(br)}</b> ${r > br ? '<span class="tag gold">贏過大盤</span>' : '<span class="tag gray">還沒贏過大盤</span>'}`}</div>
@@ -788,7 +790,7 @@ function renderAct(act, box) {
     if (A) { box.innerHTML = `<div class="okbox">你已經有帳戶了：<b>${esc(A.n)}</b>。到「我的帳戶」看看你的 100 萬吧！</div>`; return; }
     box.innerHTML = cloud === false
       ? `<div class="warn">雲端帳戶暫時不能用（可能是網路問題，或老師還沒開通）。可以先在這台裝置上開一個本機帳戶試玩。</div><input class="inp" id="rgN" maxlength="10" placeholder="你的暱稱"><button class="btn gold wide" style="margin-top:8px" data-act="local">開本機帳戶</button>`
-      : `<form id="fReg"><label class="tiny">取一個暱稱（1～10 個字，會顯示在排行榜上，不要用真實姓名）</label><input class="inp" id="rgN" name="username" autocomplete="username" maxlength="10" required placeholder="例如：鳩特小股神"><button class="btn gold wide" style="margin-top:8px">送出開戶申請</button><div id="rgMsg" class="tiny" style="margin-top:6px"></div></form>`;
+      : `<form id="fReg"><label class="tiny">取一個暱稱（1～10 個字，會顯示在排行榜上；不要用真實姓名，也不要拿同學開玩笑）</label><input class="inp" id="rgN" name="username" autocomplete="username" maxlength="10" required placeholder="例如：鳩特小股神"><button class="btn gold wide" style="margin-top:8px">送出開戶申請</button><div id="rgMsg" class="tiny" style="margin-top:6px"></div></form>`;
     return;
   }
   if (act === 'timeline') {
