@@ -217,6 +217,20 @@ async function settleAll(meta, index, days, lastClose) {
     added++;
     log(d, `收盤行情 ${Object.keys(daily.rows).length} 檔、法人 ${Object.keys(inst).length} 檔`);
   }
+  /* 三大法人常在收盤後 1～3 小時才公布：最近 3 個交易日如果還缺，就再抓一次（用台積電判斷有沒有） */
+  for (const d of meta.dates.slice(-3)) {
+    const probe = stockFile('2330'), i = probe.d.indexOf(d);
+    if (i < 0 || probe.fi[i] != null) continue;
+    const inst = parseT86(await getJSON(`https://www.twse.com.tw/rwd/zh/fund/T86?date=${ymd(d)}&selectType=ALLBUT0999&response=json`));
+    if (!inst || !Object.keys(inst).length) { log(d, '三大法人還沒公布'); continue; }
+    for (const [code, v] of Object.entries(inst)) {
+      const sf = S[code] || (fs.existsSync(path.join(OUT, 's', code + '.json')) ? stockFile(code) : null);
+      const j = sf ? sf.d.indexOf(d) : -1;
+      if (j >= 0) { sf.fi[j] = v[0]; sf.it[j] = v[1]; sf.dl[j] = v[2]; }
+    }
+    added++;
+    log(d, `補上三大法人 ${Object.keys(inst).length} 檔`);
+  }
   meta.dates.sort();
   if (meta.dates.length > KEEP) meta.dates = meta.dates.slice(-KEEP);
   meta.noTrade = meta.noTrade.filter(d => d >= SC.tp(Date.now() - 400 * 864e5).date).sort();
