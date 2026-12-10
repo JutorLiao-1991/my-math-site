@@ -197,6 +197,15 @@ class StockAdminTest(unittest.TestCase):
         self.assertEqual(r, ["gay", "智障", "", ""])
         self.assertIn("SC.badWord(nick)", HTML)
 
+    def test_admin_panel_on_page(self):
+        self.assertIn("const ADMIN_NICK = '鳩特本人'", HTML)
+        self.assertIn("if (parts[0] === 'admin') return viewAdmin();", HTML)
+        self.assertIn("'jutor-stock-admin|' + code", HTML)
+        self.assertNotRegex(HTML, r"[0-9a-f]{64}")                   # 管理驗證碼只放在 Firebase 規則，不能出現在公開網頁
+        self.assertNotIn("JT-4N5F", HTML)
+        for act in ("selfrn", "ahide", "aunhide", "arename", "aask"):
+            self.assertIn(f'data-act="{act}"', HTML)
+
     def test_admin_workflow_passes_inputs_through_env(self):
         wf = (ROOT / ".github" / "workflows" / "stock-admin.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch", wf)
