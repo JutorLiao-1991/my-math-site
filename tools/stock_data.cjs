@@ -198,8 +198,11 @@ async function settleAll(meta, index, days, lastClose) {
   log('要抓的日子：', want.join('、') || '（沒有）');
 
   let added = 0;
+  const failed = [];
   for (const d of want) {
-    const daily = parseDaily(await getJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${ymd(d)}&type=ALLBUT0999&response=json`));
+    const rawDaily = await getJSON(`https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date=${ymd(d)}&type=ALLBUT0999&response=json`);
+    if (rawDaily === null) { log(d, '證交所連不上，下次排程再試（不當成休市）'); failed.push(d); continue; }
+    const daily = parseDaily(rawDaily);
     if (!daily) {
       if (d < now.date) { meta.noTrade.push(d); log(d, '沒有交易（休市）'); } else log(d, '今天的收盤資料還沒出來');
       continue;
@@ -299,4 +302,16 @@ async function settleAll(meta, index, days, lastClose) {
     }
   };
   try { await settleAll(meta, index, days, lastClose); } catch (e) { console.error('::error::結算失敗：' + e.message); process.exitCode = 1; }
+
+  /* 落後檢查：最新的平日（今天要等 17:00 之後）還沒有行情就報警。前幾天落後會讓這次執行失敗，GitHub 會寄信給 repo 擁有者。 */
+  for (let i = 0; i < 8; i++) {
+    const d = SC.tp(Date.now() - i * 864e5).date, w = SC.wdOf(d);
+    if (w === 0 || w === 6 || meta.noTrade.includes(d)) continue;
+    if (d === now.date && now.min < 17 * 60) continue;
+    if (d > meta.last) {
+      const msg = `模擬股市行情落後：最新只有 ${meta.last}，應該要有 ${d}。${failed.length ? '證交所連線失敗：' + failed.join('、') : ''}`;
+      if (d < now.date) { console.error('::error::' + msg); process.exitCode = 1; } else console.log('::warning::' + msg + '（若今天休市可忽略）');
+    }
+    break;
+  }
 })().catch(e => { console.error(e); process.exit(1); });
