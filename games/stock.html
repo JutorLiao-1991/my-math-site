@@ -114,6 +114,8 @@ input.inp:focus{border-color:var(--blue)}
 .when{display:flex;gap:10px;align-items:flex-start;background:var(--gold2);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:14px}
 .when b{color:#7a5410}
 .sum-big{font:800 24px var(--num)}
+#stale{display:none;margin:0;border-radius:0;font-weight:600}
+#stale.show{display:block}
 .warn{background:#fff4e5;color:#8a4b00;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:8px 0}
 .okbox{background:var(--dn-soft);color:#075f2e;border-radius:12px;padding:10px 12px;font-size:13.5px;margin:8px 0}
 /* 個股 */
@@ -200,6 +202,7 @@ table.cmp td.me{background:var(--gold2)}
     <button id="me" data-act="me">登入</button>
   </div>
   <div id="strip"><span class="phase" id="phase"><i></i><span>—</span></span><span class="idx" id="idx">資料載入中…</span></div>
+  <div id="stale" class="warn" role="status"></div>
 </header>
 <main id="view"><div class="empty"><span class="spin"></span> 載入中…</div></main>
 <nav id="nav">
@@ -494,7 +497,22 @@ function stockItem(c, extra) {
 }
 
 /* ================= 畫面：頂端 ================= */
+/* 行情有沒有落後：收盤後（16:00 起）最新的平日還沒有資料，就提醒大家委託單暫時不會成交 */
+function staleInfo() {
+  if (!D.meta || !D.meta.last) return null;
+  const now = SC.tp(Date.now()), skip = D.meta.noTrade || [];
+  for (let i = 0; i < 8; i++) {
+    const d = SC.tp(Date.now() - i * 864e5).date, w = SC.wdOf(d);
+    if (w === 0 || w === 6 || skip.includes(d)) continue;
+    if (d === now.date && now.min < 16 * 60) continue;
+    return d > D.meta.last ? { last: D.meta.last, want: d } : null;
+  }
+  return null;
+}
 function renderTop() {
+  const st = staleInfo(), sb = $('stale');
+  sb.classList.toggle('show', !!st);
+  sb.textContent = st ? `⚠️ 行情只更新到 ${SC.md(st.last)}，${SC.md(st.want)} 的收盤資料還沒進來（也可能是當天休市）。這段時間下的單會等資料更新後才成交，不是你操作錯誤，請稍後再看。` : '';
   const t = SC.timing(Date.now());
   $('phase').className = 'phase' + (t.phase === 'open' ? ' open' : '');
   $('phase').lastElementChild.textContent = t.phaseText;
