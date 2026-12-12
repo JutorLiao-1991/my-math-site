@@ -5,7 +5,7 @@
     simplify: '把式子化到最簡：去括號、分配律、通分、合併同類項。加減題先拖曳項卡片，把同類項排在一起。',
     value: '把數字代入算式求值，也有公式代入與「先化簡再代入」。答案填整數、小數或最簡分數都可以。'
   };
-  let mode = 'simplify', level = 1, selected = new Set(Q.typesAt('simplify', 1).map(t => t.id));
+  let mode = 'simplify', level = 2, selected = new Set(['like']);   // 預設：化簡、基礎2、同類項合併（拖曳卡片題）
   let session = null, lastConfig = null, buffer = '', locked = false, transition = null, soundOn = true, audio = null;
   let order = [], pickedCard = null, drag = null;
 
@@ -29,7 +29,7 @@
       const ok = avail.has(t.id), on = selected.has(t.id);
       const b = document.createElement('button'); b.type = 'button'; b.className = `menu-btn${on ? ' active' : ''}`; b.dataset.type = t.id; b.disabled = !ok;
       b.setAttribute('aria-pressed', String(on)); b.append(document.createTextNode(`${on ? '✓' : '○'} ${t.label}`));
-      const s = document.createElement('small'); s.textContent = ok ? t.example : '此難度沒有這個題型'; b.append(s);
+      const s = document.createElement('small'); s.textContent = ok ? t.example + (t.cards && t.cards.includes(level) ? '　🃏可拖曳卡片' : '') : '此難度沒有這個題型'; b.append(s);
       b.addEventListener('click', () => { selected.has(t.id) ? selected.delete(t.id) : selected.add(t.id); renderSettings(); });
       $('type-grid').append(b);
     });
@@ -80,7 +80,8 @@
     order.forEach((idx, pos) => {
       const t = terms[idx], b = document.createElement('div');
       b.className = 'card'; b.dataset.i = idx; b.setAttribute('role', 'listitem'); b.tabIndex = 0;
-      b.textContent = Q.cardLabel(t, q.vn).replace('+', '+');
+      const grip = document.createElement('span'); grip.className = 'grip'; grip.setAttribute('aria-hidden', 'true'); grip.textContent = '⋮⋮';
+      const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = Q.cardLabel(t, q.vn); b.append(grip, lab);
       b.setAttribute('aria-label', `第 ${pos + 1} 張：${Q.cardLabel(t, q.vn)}`);
       if (pickedCard === idx) b.classList.add('selected');
       if (grouped) {
@@ -178,7 +179,7 @@
     $('key-hint').textContent = q.kind === 'value' ? '輸入整數、小數或分數（分數用 ÷）' : '輸入化簡後的式子（分數用 ÷、括號可用）';
     $('answer').placeholder = q.kind === 'value' ? '輸入答案' : `例如 3${q.vn} − 2`;
     pickedCard = null;
-    if (q.cards) { order = q.cards.map((_, i) => i); $('cards-area').hidden = false; renderCards(); } else { order = []; $('cards-area').hidden = true; }
+    if (q.cards) { order = q.cards.map((_, i) => i); $('cards-area').hidden = false; renderCards(); const area = $('cards-area'); area.classList.remove('cards-wiggle'); void area.offsetWidth; if (session.completed === 0) area.classList.add('cards-wiggle'); } else { order = []; $('cards-area').hidden = true; }
     buildKeypad(q.vn); updateStats(); updateKeys(); renderHints();
     $('workspace').parentElement.scrollTop = 0;
   }
@@ -243,6 +244,10 @@
   $('numpad').addEventListener('click', e => { const b = e.target.closest('[data-key]'); if (b) key(b.dataset.key); });
   $('clear-answer').addEventListener('click', () => key('clear')); $('submit-answer').addEventListener('click', submit); $('hint-btn').addEventListener('click', doHint);
   $('end-session').addEventListener('click', () => { if (!session) return; session.finish(); showResults(); });
+  $('back-settings').addEventListener('click', () => {
+    clearTimeout(transition); session = null; locked = false; document.body.classList.remove('playing'); $('workspace').hidden = true; $('keypad-panel').hidden = true; $('results').hidden = true;
+    $('welcome').hidden = false; $('controls-panel').hidden = false; $('settings').hidden = false; renderSettings(); updateKeys(); $('start').focus();
+  });
   $('retry').addEventListener('click', () => start(lastConfig));
   $('change-settings').addEventListener('click', () => {
     clearTimeout(transition); session = null; document.body.classList.remove('results-view'); $('results').hidden = true; $('welcome').hidden = false; $('controls-panel').hidden = false; $('settings').hidden = false; renderSettings(); $('start').focus();
@@ -262,4 +267,7 @@
   window.addEventListener('pagehide', () => clearTimeout(transition));
   window.addEventListener('pageshow', e => { if (e.persisted && session && session.current.solved) { session.next(); loadQuestion(); } });
   renderSettings(); updateKeys();
+  // 進入頁面就直接開始：第一題固定是可拖曳卡片的加減化簡（−5a − 3 + 9a − 7）；想換題型／難度按「⚙」
+  const params = new URLSearchParams(location.search);
+  if (!params.has('setup')) start({ mode: 'simplify', level: 2, types: ['like'], opening: true });
 })();

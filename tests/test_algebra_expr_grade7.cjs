@@ -170,3 +170,20 @@ test('首頁入口：國一數學清單有這個練習', () => {
   assert.ok(fs.existsSync('junior/math/algebra_expr_grade7.html'));
   assert.equal(ctx.lessons.filter(l => l.category === 'junior' && l.grades.includes(7))[0].title, '整數加減闖關（國一）');
 });
+
+test('進入頁面的第一題固定是可拖曳卡片的加減化簡（−5a − 3 + 9a − 7）', () => {
+  const q = A.openingQuestion(seeded(1));
+  assert.equal(q.text, '−5a − 3 + 9a − 7'); assert.equal(q.vn, 'a'); assert.ok(q.cards && q.cards.length === 4);
+  assert.deepEqual(q.cards.map(t => A.cardLabel(t, 'a')), ['−5a', '−3', '+9a', '−7']);
+  assert.equal(A.isGrouped([0, 1, 2, 3], q.cards), false);
+  assert.equal(A.judge(q, '4a-10').kind, 'correct'); assert.equal(A.judge(q, '4a−10').kind, 'correct'); assert.equal(A.judge(q, '-10+4a').kind, 'correct'); assert.equal(A.judge(q, '4a+10').kind, 'wrong');
+  // 頁面預設設定：化簡、基礎2、同類項 → 第一題是開場題，之後每題都是卡片題
+  const s = new A.Session({ mode: 'simplify', level: 2, types: ['like'], opening: true }, seeded(4), () => 0);
+  assert.equal(s.current.q.text, '−5a − 3 + 9a − 7');
+  for (let i = 0; i < 30; i++) { const c = s.current.q; assert.ok(c.cards, c.text); const ord = c.cards.map((_, k) => k).sort((a, b) => Number(c.cards[b].v) - Number(c.cards[a].v)); assert.equal(s.submit(c.answerText, ord).kind, 'correct'); s.next(); }
+  // 不是化簡練習時不出開場題
+  assert.notEqual(new A.Session({ mode: 'value', level: 1, opening: true }, seeded(2), () => 0).current.q.kind, 'simplify');
+  // 預設難度下，「同類項合併」每一題都有卡片；其他題型不一定
+  const g = new A.Generator({ mode: 'simplify', level: 2, types: ['like'] }, seeded(8)); for (let i = 0; i < 100; i++) assert.ok(g.next().cards);
+  assert.ok(A.SIMPLIFY_TYPES.find(t => t.id === 'like').cards.includes(2));
+});

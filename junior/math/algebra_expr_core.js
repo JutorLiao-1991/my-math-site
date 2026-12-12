@@ -401,9 +401,10 @@
     const xp = mergedPoly(xs), cp = mergedPoly(cs);
     return `${html(groupNode(terms), { vn })}　→　${xs.length ? polyHtml(xp, 'int', vn) : ''}${xs.length && cs.length ? ' ' : ''}${cs.length ? (cp.b.n < 0 ? MINUS + ' ' + Math.abs(cp.b.n) : '+ ' + cp.b.n) : ''}`;
   }
-  function genLike(L, c) {
+  function genLike(L, c, fixed) {
     const r = c.rng; let terms;
-    if (L === 1) {
+    if (fixed) terms = fixed;
+    else if (L === 1) {
       const hasVar = r() < .8, n = ri(r, 2, 3);
       do { terms = Array.from({ length: n }, () => ({ c: nz(r, -9, 9), v: hasVar })); } while (mergedPoly(terms).b.n === 0 && !hasVar || mergedPoly(terms).a.n === 0 && hasVar);
     } else {
@@ -569,10 +570,10 @@
 
   const SIMPLIFY_TYPES = [
     { id: 'coef', label: '係數乘除與簡記', example: '(−4)(−2x)', levels: [1, 2], gen: genCoef },
-    { id: 'like', label: '同類項合併', example: '−3x − 6 − 5x − 10', levels: [1, 2], gen: genLike },
+    { id: 'like', label: '同類項合併', example: '−3x − 6 − 5x − 10', levels: [1, 2], cards: [2], gen: genLike },
     { id: 'paren', label: '去括號與負號', example: '(3 − 6x) − (4x + 10)', levels: [1, 2, 3], gen: genParen },
     { id: 'dist', label: '分配律展開後合併', example: '7(x − 2) − 3(−3x + 5)', levels: [2, 3, 4], gen: genDist },
-    { id: 'decimal', label: '小數係數', example: '(9x − 2)(−0.4)', levels: [2, 3], gen: genDecimal },
+    { id: 'decimal', label: '小數係數', example: '(9x − 2)(−0.4)', levels: [2, 3], cards: [2], gen: genDecimal },
     { id: 'fraccoef', label: '分數係數', example: '(1/4)(−4x + 8) − (3/2)(4x − 2)', levels: [2, 3, 4], gen: genFrac },
     { id: 'common', label: '含代數式分子的通分', example: '(3x − 1)/3 + (−x + 3)/4', levels: [3, 4], gen: genCommon },
     { id: 'nested', label: '多層括號', example: '−3[2 − (2x − 1)] − 5x', levels: [4], gen: genNested }
@@ -803,11 +804,18 @@
     const avail = typesAt(cfg.mode, level).map(t => t.id);
     const types = (cfg.types && cfg.types.length ? cfg.types : avail).filter(id => avail.includes(id));
     if (!types.length) throw new Error('這個難度沒有所選的題型，請換一個難度或題型。');
-    return { mode: cfg.mode, level, types: [...new Set(types)] };
+    return { mode: cfg.mode, level, types: [...new Set(types)], opening: !!cfg.opening };
+  }
+  // 進入頁面的第一題：固定是一題可拖曳卡片的加減化簡（−5a − 3 + 9a − 7），讓使用者一眼看到卡片
+  const OPENING_TERMS = [{ c: -5, v: true }, { c: -3, v: false }, { c: 9, v: true }, { c: -7, v: false }];
+  function openingQuestion(rng) {
+    const type = { ...SIMPLIFY_TYPES.find(t => t.id === 'like'), gen: (L, c) => genLike(L, c, OPENING_TERMS.map(t => ({ ...t }))) };
+    return buildSimplify(type, 2, { rng, vn: 'a' });
   }
   class Generator {
-    constructor(cfg, rng = Math.random) { this.cfg = validate(cfg); this.rng = rng; this.deck = []; this.prev = null; }
+    constructor(cfg, rng = Math.random) { this.cfg = validate(cfg); this.rng = rng; this.deck = []; this.prev = null; this.opening = this.cfg.opening && this.cfg.mode === 'simplify'; }
     next() {
+      if (this.opening) { this.opening = false; const q = openingQuestion(this.rng); this.prev = q.text; return q; }
       for (let i = 0; i < 20; i++) {
         if (!this.deck.length) this.deck = shuffle(this.cfg.types, this.rng);
         const id = this.deck.pop(), type = TYPES[this.cfg.mode].find(t => t.id === id);
@@ -862,6 +870,6 @@
 
   return {
     LEVELS, MODES, TYPES, SIMPLIFY_TYPES, SUB_TYPES, typesAt, F, P, ev, text, html, parseInput, simplifiedCheck, normalize, judge, judgeSimplify, judgeValue, makeQuestion, validate,
-    Generator, Session, editBuffer, displayInput, previewHtml, cardLabel, isGrouped, arrangedText, polyText, polyHtml, valText, fstr, decStr, fmul, fadd, feq, pAt, peq, MINUS, parseDec, sg
+    Generator, Session, openingQuestion, editBuffer, displayInput, previewHtml, cardLabel, isGrouped, arrangedText, polyText, polyHtml, valText, fstr, decStr, fmul, fadd, feq, pAt, peq, MINUS, parseDec, sg
   };
 });
