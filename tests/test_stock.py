@@ -197,6 +197,14 @@ class StockAdminTest(unittest.TestCase):
         self.assertEqual(r, ["gay", "智障", "", ""])
         self.assertIn("SC.badWord(nick)", HTML)
 
+    def test_watchlist_is_local_only(self):
+        self.assertIn("const WATCH = 'stk_watch'", HTML)
+        self.assertIn('id="watchBox"', HTML)
+        self.assertIn('data-act="watch"', HTML)
+        block = HTML[HTML.index("/* ================= 追蹤清單"):HTML.index("function renderWatch()")]
+        self.assertNotIn("fb(", block)                                # 追蹤清單不寫雲端
+        self.assertNotRegex(HTML, r'<a class="item"[^>]*>(?:(?!</a>).)*<button', "按鈕不能包在連結裡")
+
     def test_admin_panel_on_page(self):
         self.assertIn("const ADMIN_NICK = '鳩特本人'", HTML)
         self.assertIn("if (parts[0] === 'admin') return viewAdmin();", HTML)
