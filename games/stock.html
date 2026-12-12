@@ -69,6 +69,13 @@ main{max-width:860px;margin:0 auto;padding:12px 12px calc(84px + env(safe-area-i
 .item .px{text-align:right;font-family:var(--num)}
 .item .px b{display:block;font-size:15px}
 .item .px span{font-size:12px}
+div.item{cursor:default}
+.item .ilink{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none}
+.star{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:none;color:#b8bfcc;font-size:20px;line-height:1;cursor:pointer;padding:0}
+.star.on{color:#f2b01e}
+.star:active{background:var(--line)}
+.star.big{width:auto;height:auto;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;color:var(--ink2)}
+.star.big.on{border-color:#f2b01e;color:#a46d00;background:#fff7df}
 details.calc{background:#f7f8fb;border:1px solid var(--line);border-radius:12px;margin-top:8px}
 details.calc>summary{cursor:pointer;padding:9px 12px;font-size:13.5px;font-weight:800;color:var(--navy);list-style:none;display:flex;align-items:center;gap:6px}
 details.calc>summary::-webkit-details-marker{display:none}
@@ -493,7 +500,29 @@ function sellRows(s, code, est) {
 function stockItem(c, extra) {
   const q = Q(c); if (!q) return '';
   const ch = chgOf(c);
-  return `<a class="item" href="#/s/${c}"><div class="nm"><b>${esc(q[0])}</b><span class="num">${c}</span>${q[8] ? ` <span>· ${esc(q[8])}</span>` : ''}${extra || ''}</div><div class="px ${cls(ch.d)}"><b>${fp(q[4])}</b><span>${arrow(ch.d)} ${fp(Math.abs(ch.d))}（${pct(ch.p)}）</span></div></a>`;
+  return `<div class="item"><a class="ilink" href="#/s/${c}"><div class="nm"><b>${esc(q[0])}</b><span class="num">${c}</span>${q[8] ? ` <span>· ${esc(q[8])}</span>` : ''}${extra || ''}</div><div class="px ${cls(ch.d)}"><b>${fp(q[4])}</b><span>${arrow(ch.d)} ${fp(Math.abs(ch.d))}（${pct(ch.p)}）</span></div></a>${starBtn(c)}</div>`;
+}
+
+/* ================= 追蹤清單（只存在這台裝置的 localStorage） ================= */
+const WATCH = 'stk_watch', WATCH_MAX = 60;
+function watchList() { const l = LS.get(WATCH, []); return Array.isArray(l) ? l.filter(c => typeof c === 'string' && /^[0-9A-Z]{4,6}$/.test(c)) : []; }
+const watching = c => watchList().includes(c);
+function toggleWatch(c) {
+  let l = watchList();
+  if (l.includes(c)) l = l.filter(x => x !== c);
+  else { if (l.length >= WATCH_MAX) { toast(`追蹤清單最多 ${WATCH_MAX} 檔，先移除幾檔吧。`); return null; } l.unshift(c); }
+  LS.set(WATCH, l);
+  return l.includes(c);
+}
+const starBtn = (c, big) => { const on = watching(c); return `<button class="star${big ? ' big' : ''}${on ? ' on' : ''}" data-act="watch" data-code="${c}" aria-pressed="${on}" aria-label="${on ? '移除追蹤' : '加入追蹤'}" title="${on ? '移除追蹤' : '加入追蹤'}">${big ? (on ? '★ 已追蹤' : '☆ 追蹤') : (on ? '★' : '☆')}</button>`; };
+function watchHtml() {
+  const l = watchList();
+  if (!l.length) return `<div class="empty">還沒有追蹤的股票。在任何股票旁邊按 <b style="color:#f2b01e">☆</b>，就會出現在這裡。</div>`;
+  return l.map(c => stockItem(c) || `<div class="item"><div class="nm"><b>${c}</b><span>目前沒有這檔的行情資料</span></div>${starBtn(c)}</div>`).join('');
+}
+function renderWatch() {
+  const box = $('watchBox'); if (box) box.innerHTML = watchHtml();
+  const n = $('watchN'); if (n) n.textContent = watchList().length ? `${watchList().length} 檔` : '';
 }
 
 /* ================= 畫面：頂端 ================= */
@@ -611,6 +640,7 @@ function viewMarket() {
   const movers = all.filter(c => D.q.s[c][9] === D.q.d && D.q.s[c][7] > 5e7 && D.q.s[c][5]);
   const ups = movers.filter(c => chgOf(c).p > 0).sort((a, b) => chgOf(b).p - chgOf(a).p).slice(0, 8), dns = movers.filter(c => chgOf(c).p < 0).sort((a, b) => chgOf(a).p - chgOf(b).p).slice(0, 8);
   $('view').innerHTML = `<section class="card"><input class="inp" id="q" placeholder="輸入股票代號或名稱，例如 2330、台積電" autocomplete="off"><div class="list" id="qRes"></div></section>
+    <section class="card" id="watchCard"><h2>⭐ 我的追蹤 <span class="tiny" id="watchN" style="margin-left:6px">${watchList().length ? watchList().length + ' 檔' : ''}</span></h2><div class="list" id="watchBox">${watchHtml()}</div><div class="tiny" style="margin-top:4px">追蹤清單只存在這台裝置，換手機或清除瀏覽資料就會不見。</div></section>
     <section class="card"><h2>新手常看</h2><div class="tiny">${term('ETF')} 一次買到很多公司，很適合第一次練習。</div><div class="list">${STARTERS.map(c => stockItem(c)).join('')}</div></section>
     <section class="card"><h2>${SC.md(D.q.d)} ${term('成交值', '成交金額')}最大</h2><div class="list">${byAmt.map(c => stockItem(c)).join('')}</div></section>
     <section class="card"><h2>漲最多 <span class="tiny">（成交值 5 千萬以上）</span></h2><div class="list">${ups.map(c => stockItem(c)).join('')}</div></section>
@@ -631,7 +661,7 @@ async function viewStock(code) {
   const q = Q(code);
   if (!q) return ($('view').innerHTML = `<div class="warn">找不到 ${esc(code)}。</div>`);
   const ch = chgOf(code), own = A && A.hold && A.hold[code];
-  $('view').innerHTML = `<section class="card"><div class="shead"><div><div class="nm">${esc(q[0])}</div><div class="cd">${code} · ${esc(q[8] || '')}</div></div><div class="grow"></div><div style="text-align:right"><div class="p ${cls(ch.d)}">${fp(q[4])}</div><div class="c ${cls(ch.d)}">${arrow(ch.d)} ${fp(Math.abs(ch.d))}（${pct(ch.p)}）</div></div></div>
+  $('view').innerHTML = `<section class="card"><div class="shead"><div><div class="nm">${esc(q[0])}</div><div class="cd">${code} · ${esc(q[8] || '')}</div><div style="margin-top:6px">${starBtn(code, true)}</div></div><div class="grow"></div><div style="text-align:right"><div class="p ${cls(ch.d)}">${fp(q[4])}</div><div class="c ${cls(ch.d)}">${arrow(ch.d)} ${fp(Math.abs(ch.d))}（${pct(ch.p)}）</div></div></div>
     <div class="ohlc"><div>${term('開盤價', '開盤')}<b>${fp(q[1])}</b></div><div>${term('最高價', '最高')}<b>${fp(q[2])}</b></div><div>${term('最低價', '最低')}<b>${fp(q[3])}</b></div><div>${term('成交量', '量（張）')}<b>${fmt(q[6])}</b></div></div>
     <div class="tiny" style="margin-top:6px">${SC.mdw(q[9])} 收盤資料${own ? ` · 你有 ${qty(own.q)}` : ''}</div>
     <div class="row" style="margin-top:10px"><button class="btn buy grow" data-act="order" data-side="b" data-code="${code}">買進</button><button class="btn sell grow" data-act="order" data-side="s" data-code="${code}" ${own ? '' : 'disabled'}>賣出</button></div></section>
@@ -1038,6 +1068,14 @@ document.addEventListener('click', async e => {
   if (a === 'pclose') { if (b.id === 'pop' && e.target !== b) return; $('pop').classList.remove('show'); return; }
   if (a === 'me') { location.hash = '#/home'; return; }
   if (a === 'order') return openOrder(b.dataset.code, b.dataset.side);
+  if (a === 'watch') {
+    e.preventDefault();
+    const c = b.dataset.code, on = toggleWatch(c); if (on == null) return;
+    document.querySelectorAll(`[data-act="watch"][data-code="${c}"]`).forEach(x => { x.outerHTML = starBtn(c, x.classList.contains('big')); });
+    renderWatch();
+    toast(on ? `已把 ${nameOf(c)} 加入追蹤` : `已把 ${nameOf(c)} 移出追蹤`);
+    return;
+  }
   if (a === 'oside') { OS.side = b.dataset.v; OS.n = 1; if (OS.side === 's') OS.unit = sellable(OS.code) >= 1000 ? 'lot' : 'odd'; return renderOrder(); }
   if (a === 'ounit') { OS.unit = b.dataset.v; OS.n = 1; return renderOrder(); }
   if (a === 'on') { OS.n = Math.max(1, OS.n + (+b.dataset.d)); return renderOrder(); }
