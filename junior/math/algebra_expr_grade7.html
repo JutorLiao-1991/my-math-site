@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="國一上 3-1 以符號列式、運算：化簡練習（拖曳項卡片、同類項合併）與代入練習，四級難度、三層提示、隨機換數字。">
+  <title>鳩特數理｜以符號列式、運算（國一上 3-1）</title>
+  <link rel="stylesheet" href="../../elementary/elementary_theme.css">
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100vh; font-family: "Microsoft JhengHei", "Segoe UI", sans-serif; background-size: 20px 20px; color: #334155; line-height: 1.5; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; touch-action: manipulation; }
+    button:disabled { opacity: .5; cursor: default; }
+    button:focus-visible, input:focus-visible, a:focus-visible, .card:focus-visible { outline: 3px solid #38bdf8; outline-offset: 3px; }
+    .nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 22px; color: white; }
+    .back-btn { padding: 7px 12px; border: 1px solid; border-radius: 24px; text-decoration: none; font-weight: 700; white-space: nowrap; }
+    .page-title { margin: 0; font-size: clamp(.95rem, 2.3vw, 1.25rem); }
+    #sound { border: 1px solid #64748b; background: transparent; color: white; border-radius: 8px; min-height: 40px; padding: 7px 10px; white-space: nowrap; font-size: .85rem; }
+    .main-wrapper { max-width: 1280px; margin: auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr); gap: 16px; align-items: start; }
+    .panel { min-width: 0; background: white; border-radius: 16px; padding: 24px; }
+    .workspace-panel { min-height: 560px; display: flex; flex-direction: column; }
+    .welcome { padding: 50px 12px; text-align: center; }
+    .welcome .symbol { display: block; color: #4a90e2; font-size: 3.4rem; font-weight: 800; letter-spacing: .06em; }
+    h2 { margin: 0 0 12px; color: #2563a8; font-size: 1.35rem; }
+    .welcome p, .muted { color: #64748b; }
+    .welcome p { line-height: 1.8; }
+    .welcome .note { margin: 26px auto 0; max-width: 420px; padding: 16px; border-radius: 12px; background: #eef6fc; text-align: left; }
+    .watermark { margin-top: auto; padding-top: 20px; text-align: right; color: rgba(37,99,168,.18); font-style: italic; }
+    .section-title { font-size: 1rem; margin: 20px 0 10px; color: #334155; }
+    .mode-tabs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+    .level-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+    .level-grid .wide { grid-column: 1 / -1; }
+    .choice, .menu-btn { border: 1px solid #dbe4ee; border-radius: 10px; padding: 10px 8px; font-weight: 700; min-height: 44px; background: white; color: #334155; }
+    .choice.active, .menu-btn.active { background: #4a90e2; border-color: #4a90e2; color: white; }
+    .choice small, .menu-btn small { display: block; font-weight: 400; opacity: .9; font-size: .78rem; margin-top: 2px; }
+    .menu-btn:disabled { background: #f1f5f9; color: #94a3b8; border-style: dashed; }
+    .mode-description { min-height: 3em; margin: 10px 0 6px; font-size: .9rem; color: #64748b; }
+    .shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .secondary-btn { border: 1px solid #b4cde3; border-radius: 8px; padding: 7px 10px; min-height: 40px; color: #2563a8; background: white; }
+    .shortcuts button { font-size: .85rem; }
+    .type-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+    .type-grid button { text-align: left; }
+    .primary-action { width: 100%; min-height: 48px; margin-top: 12px; padding: 11px; color: white; background: #4a90e2; border: 0; border-radius: 10px; font-weight: 800; }
+    .setup-error { color: #b42318; margin: 12px 0 0; }
+    .session-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; color: #2563a8; font-weight: 700; font-size: .9rem; }
+    .live-stats { color: #64748b; font-size: .85rem; margin: 8px 0; }
+    .question-area { padding: 22px 0 12px; text-align: center; }
+    .topic-badge { display: inline-block; border-radius: 20px; background: #eef6fc; color: #2563a8; font-size: .9rem; padding: 5px 12px; }
+    .question { margin: 18px 0 14px; font-size: clamp(1.45rem, 4.2vw, 2.4rem); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; line-height: 1.9; }
+    .question.stmt { font-size: clamp(1.1rem, 3vw, 1.6rem); font-weight: 600; text-align: left; line-height: 2.1; }
+    .fr { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 .14em; line-height: 1.2; font-size: .88em; }
+    .fr > span:first-child { border-bottom: .09em solid currentColor; padding: 0 .25em .06em; }
+    .fr > span:last-child { padding: .06em .25em 0; }
+    /* 項卡片：每項帶著自己的符號，可拖曳或點兩張交換 */
+    .cards-area { margin: 6px auto 14px; max-width: 640px; text-align: center; }
+    .cards-help { margin: 0 0 8px; font-size: .88rem; color: #64748b; }
+    .tray { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; padding: 14px 10px; border: 2px dashed #b4cde3; border-radius: 14px; background: #f8fbff; min-height: 84px; }
+    .card { min-width: 62px; height: 54px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #4a90e2; border-radius: 12px; background: white; color: #2563a8; font-size: 1.35rem; font-weight: 800; box-shadow: 0 3px 0 #b4cde3; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; transition: background .15s, border-color .15s; }
+    .card.selected { background: #fff7d6; border-color: #f5a623; box-shadow: 0 3px 0 #f5a623; }
+    .card.placeholder { opacity: .25; }
+    .card.xcls { background: #dbeafe; border-color: #4a90e2; }
+    .card.ccls { background: #fff1de; border-color: #f5a623; color: #b45309; box-shadow: 0 3px 0 #f2c27a; }
+    .card.gapbefore { margin-left: 22px; }
+    .card-ghost { position: fixed; z-index: 1000; pointer-events: none; transform: translate(-50%, -50%) scale(1.12) rotate(-3deg); box-shadow: 0 10px 22px rgba(15,23,42,.28); opacity: .95; }
+    .arranged { margin: 10px 0 0; min-height: 1.6em; font-size: 1rem; color: #334155; font-weight: 700; word-spacing: .15em; }
+    .card-status { margin: 4px 0 0; font-size: .88rem; font-weight: 700; color: #64748b; }
+    .card-status[data-ok="true"] { color: #236b3c; }
+    .answer-row { display: flex; gap: 10px; align-items: center; justify-content: center; }
+    .answer { width: min(420px, 100%); min-height: 60px; border: 2px solid #38bdf8; border-radius: 12px; background: white; font-size: 1.6rem; text-align: center; color: #2563a8; font-weight: 800; caret-color: transparent; }
+    .answer::placeholder { font-size: 1rem; font-weight: 400; color: #64748b; }
+    .answer[data-status="success"] { background: #e8f5e9; border-color: #4caf50 !important; }
+    .answer[data-status="error"] { background: #fff0f0; border-color: #e74c3c !important; }
+    .preview { min-height: 2.2em; margin: 6px 0 0; color: #64748b; font-size: 1.05rem; }
+    .preview:empty { display: none; }
+    .feedback { min-height: 2.6em; margin: 8px 0 0; font-weight: 700; }
+    .feedback[data-status="error"] { color: #b42318; }
+    .feedback[data-status="success"] { color: #236b3c; }
+    .feedback[data-status="info"] { color: #8a5a00; }
+    .hint-bar { margin: 4px 0 0; }
+    .hint-box { margin: 10px auto 0; max-width: 680px; text-align: left; }
+    .hint-card { margin: 8px 0; padding: 12px 14px; border-radius: 12px; background: #fffbea; border: 1px solid #f2d98a; font-size: 1rem; line-height: 1.8; }
+    .hint-card h4 { margin: 0 0 4px; color: #8a5a00; font-size: .95rem; }
+    .hint-card .step { display: grid; grid-template-columns: 5.2em minmax(0,1fr); gap: 8px; padding: 6px 0; border-top: 1px dashed #f2d98a; }
+    .hint-card .step:first-of-type { border-top: 0; }
+    .hint-card .step b { color: #2563a8; }
+    .key-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: .9rem; color: #64748b; }
+    .numpad { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 8px; }
+    .num-btn { min-height: 52px; border: 1px solid #dbe4ee; border-radius: 10px; color: #334155; background: #f8fafc; font-size: 1.35rem; font-weight: 700; padding: 0; }
+    .num-btn.op { background: #eef6fc; color: #2563a8; }
+    .num-btn.var { background: #fff3e0; color: #b45309; }
+    #submit-answer { margin-top: 10px; }
+    #end-session { margin-top: 10px; width: 100%; }
+    .result-heading { text-align: center; margin-top: 18px; }
+    .result-score { color: #2563a8; font-size: 3rem; font-weight: 800; text-align: center; margin: 12px 0; }
+    .result-note { color: #64748b; text-align: center; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 24px 0; }
+    .result-card { padding: 18px 10px; border-radius: 12px; background: #eef6fc; text-align: center; }
+    .result-card span { color: #64748b; font-size: .85rem; display: block; }
+    .result-card strong { display: block; margin-top: 5px; font-size: 1.35rem; color: #2563a8; }
+    .result-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    .result-actions .primary-action { width: auto; margin: 0; padding: 11px 24px; }
+    .results-view .main-wrapper { grid-template-columns: minmax(0,1fr); max-width: 960px; }
+    .review { margin-top: 28px; border-top: 1px solid #dbe4ee; padding-top: 20px; }
+    .review ul { padding-left: 24px; }
+    .review li { padding: 8px 0; }
+    @media (max-width: 800px) {
+      .nav-bar { padding: 8px 10px; gap: 8px; }
+      .back-btn { padding: 6px 9px; font-size: .8rem; }
+      #sound { padding: 6px; font-size: .75rem; }
+      .main-wrapper { grid-template-columns: minmax(0,1fr); padding: 10px; gap: 10px; }
+      .panel { padding: 16px; }
+      .workspace-panel { min-height: 0; }
+      .welcome { padding: 4px 0; }
+      .welcome .symbol { font-size: 2rem; }
+      .welcome h2 { font-size: 1.1rem; margin: 4px 0; }
+      .welcome p { margin: 4px 0; font-size: .9rem; }
+      .welcome .note, .watermark { display: none; }
+      .playing .live-stats { display: none; }
+      .cards-help { font-size: .8rem; margin-bottom: 6px; }
+      .arranged { margin-top: 6px; font-size: .9rem; }
+      .card-status { font-size: .82rem; }
+      body.playing { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+      .playing .nav-bar { flex: none; }
+      .playing .main-wrapper { flex: 1; min-height: 0; width: 100%; margin: 0; grid-template-rows: minmax(0,1fr) auto; align-items: stretch; padding: 8px; gap: 8px; }
+      .playing .workspace-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px; }
+      .playing .controls-panel { padding: 10px; padding-bottom: max(10px,env(safe-area-inset-bottom)); }
+      .question-area { padding: 6px 0 0; }
+      .question { margin: 8px 0; line-height: 1.8; }
+      .answer { min-height: 48px; font-size: 1.4rem; }
+      .card { min-width: 52px; height: 46px; font-size: 1.15rem; padding: 0 9px; }
+      .tray { gap: 8px; padding: 10px 6px; min-height: 70px; }
+      .feedback { min-height: 2.4em; margin-top: 6px; font-size: .9rem; }
+      .key-heading { margin-bottom: 6px; }
+      .key-heading .secondary-btn { min-height: 32px; padding: 4px 9px; font-size: .8rem; }
+      .numpad { gap: 5px; }
+      .num-btn { min-height: 42px; font-size: 1.2rem; }
+      #submit-answer { margin-top: 6px; min-height: 42px; }
+      #end-session { min-height: 30px; margin-top: 6px; padding: 3px; font-size: .85rem; }
+      .hint-card .step { grid-template-columns: 1fr; gap: 0; }
+      .hint-card { font-size: .95rem; line-height: 1.7; }
+      .result-grid { gap: 8px; }
+    }
+    @media (max-width: 800px) and (max-height: 700px) {
+      .num-btn { min-height: 36px; font-size: 1.1rem; }
+      .playing .controls-panel { padding-top: 6px; }
+      .question { font-size: 1.3rem; }
+      .topic-badge { font-size: .8rem; padding: 3px 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+  <script src="algebra_expr_core.js" defer></script>
+  <script src="algebra_expr_grade7.js" defer></script>
+<script src="../../battle_log.js"></script>
+<script src="../../scratchpad.js" defer></script>
+<script src="../../page_views.js" defer></script>
+<script src="../../answer_sounds.js"></script>
+</head>
+<body>
+<header class="nav-bar"><a href="../../index.html" class="back-btn">⬅ 主選單</a><h1 class="page-title">以符號列式、運算（國一上 3-1）</h1><button id="sound" type="button" aria-pressed="true" aria-label="切換作答音效">音效：開</button></header>
+<main class="main-wrapper">
+  <section class="panel workspace-panel" aria-label="作答區">
+    <div class="welcome" id="welcome"><span class="symbol" aria-hidden="true">3x − 2</span><h2>用符號列式、化簡、代入</h2><p>化簡練習：把項卡片拖曳，同類項排在一起再合併。<br>代入練習：把數字換進去，算出結果。</p><div class="note">每題數字都是隨機換的，練完還有新題。<br>卡關時可以依序看「提醒觀念 → 算式架構 → 完整鳩解」。</div></div>
+    <div id="workspace" hidden>
+      <div class="session-meta"><span id="mode-label"></span><span id="question-number"></span></div>
+      <p class="live-stats" id="live-stats"></p>
+      <div class="question-area">
+        <span class="topic-badge" id="type-label"></span>
+        <div class="question" id="question-text" role="math" aria-live="polite"></div>
+        <div class="cards-area" id="cards-area" hidden>
+          <p class="cards-help">拖曳（或點兩張交換）卡片，把<strong>同類項</strong>排一起，符號跟著走！</p>
+          <div class="tray" id="tray" role="list" aria-label="項卡片"></div>
+          <p class="arranged" id="arranged" aria-live="polite"></p>
+          <p class="card-status" id="card-status" data-ok="false"></p>
+        </div>
+        <div class="answer-block">
+        <label class="answer-row" for="answer"><input id="answer" class="answer active" type="text" readonly inputmode="none" autocomplete="off" aria-label="答案，使用下方鍵盤輸入" placeholder="輸入答案"></label>
+        <p class="preview" id="preview" aria-live="polite"></p>
+        <p id="feedback" class="feedback" aria-live="polite"></p>
+        </div>
+        <div class="hint-bar"><button id="hint-btn" class="secondary-btn" type="button">💡 提示 1：提醒觀念</button></div>
+        <div class="hint-box" id="hint-box"></div>
+      </div>
+    </div>
+    <section id="results" hidden aria-label="作答結果" tabindex="-1">
+      <h2 id="result-heading" class="result-heading"></h2><div id="result-score" class="result-score"></div><p id="result-note" class="result-note"></p>
+      <div class="result-grid"><div class="result-card"><span>總耗時</span><strong id="elapsed"></strong></div><div class="result-card"><span>平均每題耗時（含訂正）</span><strong id="average"></strong></div><div class="result-card"><span>首次作答正確率</span><strong id="accuracy"></strong></div><div class="result-card"><span>完成題數／提示次數</span><strong id="completed"></strong></div></div>
+      <div class="result-actions"><button id="retry" class="primary-action" type="button">再來一次</button><button id="change-settings" class="secondary-btn" type="button">調整設定</button></div>
+      <div class="review" id="review"></div>
+    </section>
+    <div class="watermark">Presented by Jutor</div>
+  </section>
+  <aside class="panel controls-panel" id="controls-panel" aria-label="設定與作答鍵盤">
+    <form id="settings" novalidate>
+      <h2>選擇練習</h2>
+      <div class="mode-tabs" role="group" aria-label="練習內容"><button type="button" class="choice active" data-mode="simplify" aria-pressed="true">化簡練習</button><button type="button" class="choice" data-mode="value" aria-pressed="false">代入練習</button></div>
+      <p id="mode-description" class="mode-description"></p>
+      <h3 class="section-title">難度</h3>
+      <div class="level-grid" id="level-grid" role="group" aria-label="難度"></div>
+      <h3 class="section-title">題型複選</h3>
+      <div class="shortcuts" aria-label="快捷選擇"><button type="button" class="secondary-btn" data-select="all">全選</button><button type="button" class="secondary-btn" data-select="none">清除</button></div>
+      <div class="type-grid" id="type-grid" aria-label="題型"></div>
+      <p id="setup-error" class="setup-error" role="alert" hidden></p><button id="start" class="primary-action" type="submit">開始練習</button>
+    </form>
+    <div id="keypad-panel" hidden>
+      <div class="key-heading"><span id="key-hint">用鍵盤輸入答案（分數用 ÷）</span><button id="clear-answer" type="button" class="secondary-btn">清除</button></div>
+      <div id="numpad" class="numpad" aria-label="答案鍵盤"></div>
+      <button id="submit-answer" class="primary-action" type="button">確定</button><button id="end-session" class="secondary-btn" type="button">結束練習</button>
+    </div>
+  </aside>
+</main>
+</body>
+</html>

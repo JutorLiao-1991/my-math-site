@@ -1,6 +1,6 @@
 // --- 網站設定區 ---
 const siteConfig = {
-    lastUpdated: "2026年12月2日"
+    lastUpdated: "2026年12月12日"
 };
 
 // --- 課程資料區 ---
@@ -262,6 +262,15 @@ const lessonData = [
         tagClass: "math",
         tagName: "國中數學",
         desc: "自由選擇正負整數加減題型，直接心算作答，再挑戰十題考試與連續答對闖關。"
+    },
+    {
+        title: "以符號列式、運算（國一上 3-1）",
+        category: "junior",
+        grades: [7],
+        url: "junior/math/algebra_expr_grade7.html",
+        tagClass: "math",
+        tagName: "國中數學",
+        desc: "化簡練習可拖曳項卡片，把同類項排在一起再合併；另有代入練習。四級難度、隨機換數字、三層提示與常見錯誤提醒。"
     },
     {
         title: "常見次方表（國一）",
