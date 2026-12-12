@@ -32,6 +32,19 @@ class AlgebraExprGrade7Tests(unittest.TestCase):
         self.assertIn('inputmode="none"', html)  # 不叫出手機系統鍵盤，使用頁面鍵盤
         self.assertIn('viewport-fit=cover', html)
 
+    def test_cards_are_discoverable_on_first_screen(self):
+        html = PAGE.read_text(encoding='utf-8')
+        script = (PAGE.parent / 'algebra_expr_grade7.js').read_text(encoding='utf-8')
+        self.assertIn('拖曳卡片，把<strong>同類項</strong>排在一起（符號跟著卡片搬家）', html)  # 操作說明橫幅
+        self.assertIn('👆', html)
+        self.assertIn('cursor: grab', html)
+        self.assertIn('border: 2px dashed', html)  # 虛線托盤
+        self.assertIn("'⋮⋮'", script)  # 抓握圖示
+        self.assertIn("opening: true", script)  # 進頁面就開始：第一題是卡片題
+        self.assertIn("types: ['like']", script)
+        self.assertIn("level: 2", script)
+        self.assertIn('id="back-settings"', html)  # 仍可回到設定
+
 
 if __name__ == '__main__':
     unittest.main()
