@@ -273,6 +273,15 @@ const lessonData = [
         desc: "化簡練習可拖曳項卡片，把同類項排在一起再合併；另有代入練習。四級難度、隨機換數字、三層提示與常見錯誤提醒。"
     },
     {
+        title: "解一元一次方程式（國一上 3-2）",
+        category: "junior",
+        grades: [7],
+        url: "junior/math/algebra_solve_grade7.html",
+        tagClass: "math",
+        tagName: "國中數學",
+        desc: "等量公理、移項拖拉、綜合解題與檢驗解練習，拖曳卡片一步步解方程式。"
+    },
+    {
         title: "常見次方表（國一）",
         category: "junior",
         grades: [7],
