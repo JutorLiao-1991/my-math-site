@@ -1,0 +1,3892 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="國一 3-2 解一元一次方程式：等量公理、移項拖拉、綜合解題與檢驗解練習。">
+<title>鳩特數理｜3-2 解一元一次方程式（國一）</title>
+<style>
+  :root {
+    --navy: #1e3a5f;
+    --navy-dark: #152a45;
+    --navy-light: #2b4f7e;
+    --navy-soft: #eaf1f8;
+    --blue: #4a90e2;
+    --blue-soft: #eff6ff;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --amber-border: #f59e0b;
+    --green: #15803d;
+    --green-soft: #ecfdf5;
+    --green-border: #22c55e;
+    --red: #b91c1c;
+    --red-soft: #fef2f2;
+    --red-border: #ef4444;
+    --slate-50: #f8fafc;
+    --slate-100: #f1f5f9;
+    --slate-200: #e2e8f0;
+    --slate-300: #cbd5e1;
+    --slate-500: #64748b;
+    --slate-700: #334155;
+    --slate-900: #0f172a;
+    --card-shadow: 0 4px 18px rgba(30, 58, 95, 0.08);
+    --radius: 14px;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    background-color:#f4f7f6;background-image:linear-gradient(rgba(74,144,226,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(74,144,226,.07) 1px,transparent 1px);background-size:20px 20px;
+    color: #334155;
+    font-family: "Microsoft JhengHei", "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+
+  .app-shell {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 12px 12px 36px;
+  }
+
+  /* Header */
+  .hero {
+    background:#fff;color:#334155;border:1px solid #dbe4ee;
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    box-shadow:0 6px 20px rgba(30,41,59,.09);
+  }
+
+  .hero-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+
+  .brand-badge {
+    background:#eef6fc;border:1px solid #dbe4ee;color:#2563a8;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 2px 9px;
+    border-radius: 999px;
+    letter-spacing: 0.5px;
+  }
+
+  .hero h1 {
+    margin: 0;
+    font-size: clamp(18px, 4.4vw, 23px);
+    font-weight: 800;
+    letter-spacing: 0.3px;
+  }
+
+  .btn-cheat {
+    background:#4a90e2;color:#fff;border:1px solid #4a90e2;box-shadow:0 4px 0 #2563a8;
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    min-height: 36px;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+
+  .btn-cheat:hover {
+    background:#2563a8;
+  }
+
+  .stats-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+
+  .stat-pill {
+    background:#eef6fc;border:1px solid #dbe4ee;color:#334155;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .stat-pill strong {
+    font-size: 15px;
+    color:#2563a8;
+  }
+
+  .stat-pill.streak-hot {
+    background: rgba(245, 158, 11, 0.28);
+    border-color: rgba(253, 230, 138, 0.65);
+  }
+
+  /* Guide Bar */
+  .guide-bar {
+    margin-top: 10px;
+    background: #fff;
+    border-left: 5px solid var(--navy);
+    border-radius: 10px;
+    padding: 10px 14px;
+    box-shadow: 0 2px 8px rgba(30, 58, 95, 0.06);
+    font-size: 14px;
+    color: var(--slate-700);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .guide-main {
+    font-weight: 700;
+    color: var(--navy);
+  }
+
+  .guide-sub {
+    font-size: 13px;
+    color: var(--slate-500);
+  }
+
+  /* Cheat sheet drawer */
+  .cheatsheet {
+    margin-top: 10px;
+    background: #fff;
+    border: 1.5px solid var(--navy-light);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    box-shadow: var(--card-shadow);
+  }
+
+  .cheatsheet[hidden] {
+    display: none;
+  }
+
+  .cheatsheet-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  .cheat-item {
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+
+  .cheat-item h4 {
+    margin: 0 0 4px;
+    font-size: 14px;
+    color: var(--navy);
+  }
+
+  .cheat-item ul {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--slate-700);
+  }
+
+  .cheat-item li {
+    margin-bottom: 2px;
+  }
+
+  /* Controls */
+  .control-panel {
+    margin-top: 10px;
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 10px;
+    box-shadow: var(--card-shadow);
+    border: 1px solid var(--slate-200);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mode-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .mode-btn {
+    border: 1.5px solid var(--slate-200);
+    background: var(--slate-50);
+    color: var(--slate-700);
+    border-radius: 10px;
+    padding: 10px 6px;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 44px;
+    transition: all 0.15s ease;
+    text-align: center;
+  }
+
+  .mode-btn:hover {
+    border-color: var(--navy-light);
+    color: var(--navy);
+    background: var(--navy-soft);
+  }
+
+  .mode-btn.active {
+    background: var(--navy);
+    color: #fff;
+    border-color: var(--navy);
+    box-shadow: 0 3px 10px rgba(30, 58, 95, 0.25);
+  }
+
+  .diff-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+    border-top: 1px dashed var(--slate-200);
+  }
+
+  .diff-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--slate-500);
+  }
+
+  .diff-group {
+    display: inline-flex;
+    background-color:#f4f7f6;background-image:linear-gradient(rgba(74,144,226,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(74,144,226,.07) 1px,transparent 1px);background-size:20px 20px;
+    padding: 3px;
+    border-radius: 10px;
+    gap: 4px;
+  }
+
+  .diff-btn {
+    border: none;
+    background: transparent;
+    color: var(--slate-700);
+    padding: 6px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 36px;
+    transition: all 0.15s;
+  }
+
+  .diff-btn.active {
+    background: #fff;
+    color: var(--navy);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+  }
+
+  /* Main Practice Card */
+  .practice-card {
+    margin-top: 12px;
+    background: #fff;
+    border-radius: var(--radius);
+    padding: 16px;
+    box-shadow: var(--card-shadow);
+    border: 1px solid var(--slate-200);
+  }
+
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--slate-100);
+  }
+
+  .meta-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .q-num {
+    background: var(--navy);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  .q-tag {
+    background: var(--navy-soft);
+    color: var(--navy);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 999px;
+  }
+
+  .meta-tools {
+    display: flex;
+    gap: 6px;
+  }
+
+  .btn-mini {
+    border: 1px solid var(--slate-300);
+    background: #fff;
+    color: var(--slate-700);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 32px;
+  }
+
+  .btn-mini:hover:not(:disabled) {
+    background-color:#f4f7f6;background-image:linear-gradient(rgba(74,144,226,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(74,144,226,.07) 1px,transparent 1px);background-size:20px 20px;
+    color: var(--navy);
+  }
+
+  .btn-mini:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Math Typography */
+  .math-expr {
+    font-size: clamp(22px, 5vw, 30px);
+    font-weight: 800;
+    color: var(--navy-dark);
+    letter-spacing: 0.5px;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .math-inline {
+    font-weight: 800;
+    color: var(--navy-dark);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .math-var {
+    font-family: 'Cambria Math', 'Times New Roman', Georgia, serif;
+    font-style: italic;
+    font-weight: 700;
+    padding: 0 1px;
+  }
+
+  /* Vertical Fraction */
+  .frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    vertical-align: middle;
+    margin: 0 5px;
+    line-height: 1.15;
+    font-size: 0.86em;
+  }
+
+  .frac .num {
+    padding: 0 8px 4px;
+    border-bottom: 2.5px solid currentColor;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .frac .den {
+    padding: 4px 8px 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  /* Drag Mode Arena */
+  .stage-banner {
+    background: var(--navy-soft);
+    color: var(--navy);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .goal-checks {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+  }
+
+  .goal-pill {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid var(--slate-300);
+    color: var(--slate-500);
+    font-weight: 700;
+  }
+
+  .goal-pill.ok {
+    background: var(--green-soft);
+    border-color: var(--green-border);
+    color: var(--green);
+  }
+
+  .drag-arena {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: stretch;
+    gap: 8px;
+    margin: 10px 0 14px;
+    position: relative;
+  }
+
+  .drop-zone {
+    background: var(--slate-50);
+    border: 2.5px dashed var(--slate-300);
+    border-radius: 14px;
+    padding: 10px 8px 14px;
+    min-height: 118px;
+    display: flex;
+    flex-direction: column;
+    transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+  }
+
+  .drop-zone.zone-ready {
+    border-color: var(--green-border);
+    background: #f4fdf7;
+  }
+
+  .drop-zone.drop-hover-flip {
+    border-style: solid;
+    border-color: var(--blue);
+    background: #dbeafe;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.15);
+  }
+
+  .drop-zone.drop-hover-same {
+    border-style: solid;
+    border-color: var(--slate-500);
+    background-color:#f4f7f6;background-image:linear-gradient(rgba(74,144,226,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(74,144,226,.07) 1px,transparent 1px);background-size:20px 20px;
+  }
+
+  .zone-header {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--slate-500);
+    text-align: center;
+    margin-bottom: 10px;
+    user-select: none;
+  }
+
+  .zone-cards {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    align-content: center;
+  }
+
+  .eq-divider {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 2px;
+    user-select: none;
+  }
+
+  .eq-symbol {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--navy);
+    color: #fff;
+    font-size: 24px;
+    font-weight: 900;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(30, 58, 95, 0.25);
+  }
+
+  .eq-hint {
+    margin-top: 6px;
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--navy);
+    text-align: center;
+    line-height: 1.2;
+    max-width: 44px;
+  }
+
+  /* Term Cards */
+  .term-card {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+    min-width: 62px;
+    min-height: 54px;
+    padding: 8px 13px;
+    border-radius: 12px;
+    font-size: clamp(20px, 4.5vw, 24px);
+    font-weight: 800;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: transform 0.14s, box-shadow 0.14s, opacity 0.14s;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .term-card:active {
+    cursor: grabbing;
+  }
+
+  .term-card.is-x {
+    background: var(--blue-soft);
+    border: 2px solid var(--navy);
+    color: var(--navy-dark);
+    box-shadow: 0 3px 0 rgba(30, 58, 95, 0.2);
+  }
+
+  .term-card.is-c {
+    background: var(--amber-soft);
+    border: 2px solid var(--amber-border);
+    color: #78350f;
+    box-shadow: 0 3px 0 rgba(217, 119, 6, 0.2);
+  }
+
+  .term-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(30, 58, 95, 0.16);
+  }
+
+  .term-card.dragging-source {
+    opacity: 0.28;
+    transform: scale(0.95);
+  }
+
+  .term-card.just-flipped {
+    animation: flipPop 0.42s cubic-bezier(0.22, 1.2, 0.36, 1);
+  }
+
+  @keyframes flipPop {
+    0% { transform: scale(0.75) rotate(-6deg); }
+    55% { transform: scale(1.12) rotate(2deg); box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25); }
+    100% { transform: scale(1) rotate(0); }
+  }
+
+  .term-sign-pos {
+    color: #0369a1;
+  }
+
+  .term-sign-neg {
+    color: #dc2626;
+  }
+
+  .term-kind {
+    font-size: 10px;
+    font-weight: 700;
+    opacity: 0.72;
+    line-height: 1;
+    margin-top: 2px;
+  }
+
+  .zero-placeholder {
+    min-width: 52px;
+    min-height: 50px;
+    border-radius: 12px;
+    border: 2px dashed var(--slate-300);
+    color: var(--slate-500);
+    font-size: 22px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  /* Floating Ghost while Dragging */
+  .drag-ghost {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    transform: scale(1.08) rotate(-2deg);
+    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.28) !important;
+    transition: none !important;
+  }
+
+  .ghost-badge {
+    position: absolute;
+    top: -28px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--navy);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  }
+
+  .ghost-badge.will-flip {
+    background: var(--blue);
+  }
+
+  .ghost-badge.no-flip {
+    background: var(--slate-500);
+  }
+
+  /* Drag action bar */
+  .drag-actions {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+
+  .drag-toast {
+    text-align: center;
+    min-height: 22px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--blue);
+    margin-bottom: 6px;
+  }
+
+  /* Coefficient Step */
+  .coeff-stage {
+    text-align: center;
+    padding: 14px 10px;
+    background: var(--slate-50);
+    border: 1.5px solid var(--slate-200);
+    border-radius: 14px;
+    margin: 10px 0;
+  }
+
+  .coeff-equation {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: clamp(24px, 5.5vw, 34px);
+    font-weight: 800;
+    color: var(--navy-dark);
+    margin: 10px 0 14px;
+    flex-wrap: wrap;
+  }
+
+  .coeff-card-btn {
+    border: 2.5px solid var(--blue);
+    background: var(--blue-soft);
+    color: var(--navy-dark);
+    font-size: inherit;
+    font-weight: 900;
+    font-family: inherit;
+    padding: 4px 14px;
+    border-radius: 12px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(37, 99, 235, 0.22);
+    animation: softPulse 1.8s infinite;
+    position: relative;
+  }
+
+  .coeff-card-btn:hover {
+    background: #dbeafe;
+    transform: translateY(-1px);
+  }
+
+  @keyframes softPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.35); }
+    50% { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+  }
+
+  .coeff-caption {
+    font-size: 13px;
+    color: var(--slate-700);
+    margin-bottom: 12px;
+    font-weight: 600;
+  }
+
+  /* Choice Grid (used in Axiom, Bracket Step, Coeff Options, Verify) */
+  .choice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .choice-grid.single-col {
+    grid-template-columns: 1fr;
+  }
+
+  .choice-btn {
+    border: 2px solid var(--slate-200);
+    background: #fff;
+    color: #334155;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 50px;
+    transition: all 0.15s;
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    line-height: 1.35;
+  }
+
+  .choice-btn:hover:not(:disabled) {
+    border-color: var(--navy);
+    background: var(--navy-soft);
+    color: var(--navy-dark);
+  }
+
+  .choice-btn.is-correct {
+    border-color: var(--green-border);
+    background: var(--green-soft);
+    color: var(--green);
+  }
+
+  .choice-btn.is-wrong {
+    border-color: var(--red-border);
+    background: var(--red-soft);
+    color: var(--red);
+  }
+
+  .choice-btn:disabled {
+    cursor: default;
+  }
+
+  /* Equation Showcase Box */
+  .eq-box {
+    background: var(--slate-50);
+    border: 1.5px solid var(--slate-200);
+    border-radius: 14px;
+    padding: 18px 14px;
+    text-align: center;
+    margin-bottom: 14px;
+  }
+
+  .eq-prompt {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--slate-700);
+    margin-bottom: 10px;
+    text-align: left;
+    line-height: 1.65;
+  }
+
+  .eq-prompt.centered {
+    text-align: center;
+  }
+
+  /* Axiom Step History */
+  .axiom-chain {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .axiom-prev-row {
+    font-size: 16px;
+    color: var(--slate-500);
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .axiom-op-pill {
+    font-size: 12px;
+    font-weight: 800;
+    background: var(--green-soft);
+    color: var(--green);
+    border: 1px solid var(--green-border);
+    border-radius: 999px;
+    padding: 2px 9px;
+  }
+
+  /* Answer Input Row */
+  .answer-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 14px 0 8px;
+  }
+
+  .answer-label {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--navy-dark);
+  }
+
+  .answer-input {
+    width: 140px;
+    min-height: 48px;
+    border: 2px solid var(--navy-light);
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-size: 20px;
+    font-weight: 800;
+    text-align: center;
+    color: var(--navy-dark);
+    font-family: inherit;
+    outline: none;
+    background: #fff;
+  }
+
+  .answer-input:focus {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.16);
+  }
+
+  .answer-tip {
+    text-align: center;
+    font-size: 12px;
+    color: var(--slate-500);
+  }
+
+  /* Substitution Box (Verify Mode) */
+  .subst-box {
+    background: #fff;
+    border: 1.5px solid var(--slate-200);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-top: 12px;
+    text-align: left;
+    font-size: 15px;
+  }
+
+  .subst-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+
+  .subst-line {
+    padding: 4px 0;
+    font-weight: 700;
+    color: var(--slate-700);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .subst-result {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--slate-200);
+    font-weight: 800;
+    font-size: 15px;
+  }
+
+  .subst-result.eq-yes { color: var(--green); }
+  .subst-result.eq-no { color: var(--red); }
+
+  /* Buttons */
+  .btn-primary {
+    background: var(--navy);
+    color: #fff;
+    border: none;
+    border-radius: 11px;
+    padding: 11px 22px;
+    font-size: 15px;
+    font-weight: 800;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 46px;
+    transition: background 0.15s, transform 0.1s;
+    box-shadow: 0 3px 10px rgba(30, 58, 95, 0.22);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--navy-dark);
+  }
+
+  .btn-primary:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+
+  .btn-primary.pulse-go {
+    background: var(--green);
+    box-shadow: 0 4px 14px rgba(21, 128, 61, 0.35);
+    animation: softPulseGreen 1.7s infinite;
+  }
+
+  @keyframes softPulseGreen {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(21, 128, 61, 0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(21, 128, 61, 0); }
+  }
+
+  .btn-secondary {
+    background: var(--navy-soft);
+    color: var(--navy);
+    border: 1.5px solid #c6d7ea;
+    border-radius: 11px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 800;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 46px;
+    transition: background 0.15s;
+  }
+
+  .btn-secondary:hover {
+    background: #dce8f5;
+  }
+
+  /* Feedback Box */
+  .feedback-box {
+    margin-top: 14px;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.6;
+  }
+
+  .feedback-box:empty {
+    display: none;
+  }
+
+  .feedback-box.ok {
+    background: var(--green-soft);
+    border: 1.5px solid var(--green-border);
+    color: var(--green);
+  }
+
+  .feedback-box.err {
+    background: var(--red-soft);
+    border: 1.5px solid var(--red-border);
+    color: var(--red);
+  }
+
+  .feedback-box.warn {
+    background: var(--amber-soft);
+    border: 1.5px solid var(--amber-border);
+    color: #92400e;
+  }
+
+  /* Steps Trace Box */
+  .steps-box {
+    margin-top: 12px;
+    background: var(--slate-50);
+    border: 1px solid var(--slate-200);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+
+  .steps-box:empty {
+    display: none;
+  }
+
+  .steps-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+
+  .steps-list {
+    margin: 0;
+    padding-left: 20px;
+    font-size: 14px;
+    color: var(--slate-700);
+  }
+
+  .steps-list li {
+    margin-bottom: 4px;
+  }
+
+  /* Hint Area */
+  .hint-box {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hint-box:empty {
+    display: none;
+  }
+
+  .hint-card {
+    background: #f5f8fc;
+    border: 1.5px solid #cbd9ea;
+    border-radius: 11px;
+    padding: 10px 13px;
+    font-size: 14px;
+    color: var(--slate-700);
+  }
+
+  .hint-tag {
+    display: inline-block;
+    background: var(--navy);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  .hint-tag.l2 { background: var(--blue); }
+  .hint-tag.l3 { background: var(--green); }
+
+  /* Bottom Toolbar */
+  .bottom-bar {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--slate-200);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .bottom-bar button {
+    flex: 1;
+    min-width: 135px;
+  }
+
+  .footer-note {
+    text-align: center;
+    margin-top: 16px;
+    font-size: 12px;
+    color: var(--slate-500);
+  }
+
+  @media (max-width: 560px) {
+    .app-shell { padding: 8px 8px 28px; }
+    .hero { padding: 14px; }
+    .practice-card { padding: 12px; }
+    .mode-tabs { grid-template-columns: repeat(2, 1fr); }
+    .choice-grid { grid-template-columns: 1fr; }
+    .drag-arena { gap: 5px; }
+    .drop-zone { padding: 8px 5px 10px; min-height: 110px; }
+    .term-card { min-width: 54px; min-height: 48px; padding: 6px 10px; font-size: 19px; }
+    .eq-symbol { width: 32px; height: 32px; font-size: 20px; }
+    .eq-hint { font-size: 9px; max-width: 36px; }
+    .answer-input { width: 125px; }
+  }
+
+
+  .nav-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 22px;color:white;background:rgba(30,41,59,.96);border-bottom:1px solid #334155;box-shadow:0 3px 12px rgba(15,23,42,.16)}
+  .back-btn{padding:7px 12px;border:1px solid #38bdf8;border-radius:24px;text-decoration:none;font-weight:700;white-space:nowrap;color:#38bdf8}
+  .back-btn:hover{color:#0f172a;background:#38bdf8}
+  .page-title{margin:0;font-size:clamp(1rem,2.3vw,1.25rem);text-align:center}
+  #sound{border:1px solid #64748b;background:transparent;color:white;border-radius:8px;min-height:40px;padding:7px 10px;white-space:nowrap;font-size:.85rem;cursor:pointer;font-family:inherit}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}
+  @media(max-width:800px){.nav-bar{padding:8px 10px;gap:8px}.back-btn{padding:6px 9px;font-size:.8rem}.page-title{font-size:.95rem}#sound{padding:6px;font-size:.75rem}}
+</style>
+<script src="../../battle_log.js"></script>
+<script src="../../scratchpad.js" defer></script>
+<script src="../../page_views.js" defer></script>
+<script src="../../answer_sounds.js"></script>
+</head>
+<body>
+<header class="nav-bar"><a href="../../index.html" class="back-btn">⬅ 主選單</a><h1 class="page-title">3-2 解一元一次方程式（國一）</h1><button id="sound" type="button" aria-pressed="true" aria-label="切換作答音效">音效：開</button></header>
+<div class="app-shell">
+  <header class="hero">
+    <div class="hero-top">
+      <div>
+        <div class="brand-row">
+          <span class="brand-badge">鳩特數理 Ch3 講義</span>
+          <span class="brand-badge">國一上 3-2</span>
+        </div>
+        <h2 style="margin:0;font-size:clamp(18px,4.4vw,23px);color:#2563a8">拖拉練習：等量與移項</h2>
+      </div>
+      <button type="button" class="btn-cheat" id="btnToggleCheat">📖 3-2 口訣速查</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-pill">⭐ 得分 <strong id="statScore">0</strong></div>
+      <div class="stat-pill" id="streakPill">🔥 連對 <strong id="statStreak">0</strong></div>
+      <div class="stat-pill">✅ 完成 <strong id="statDone">0</strong> 題</div>
+    </div>
+  </header>
+
+  <div class="guide-bar">
+    <div class="guide-main">💡 拖卡片過等號會自動變號，正負號跟著卡片走</div>
+    <div class="guide-sub" id="modeSubGuide">把 x 項留在左邊、常數移到右邊，合併後處理係數即可解出 x！</div>
+  </div>
+
+  <section class="cheatsheet" id="cheatsheet" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="color:var(--navy);font-size:15px;">📘 鳩特 3-2 核心觀念速查表</strong>
+      <button type="button" class="btn-mini" id="btnCloseCheat">收合</button>
+    </div>
+    <div class="cheatsheet-grid">
+      <div class="cheat-item">
+        <h4>1. 檢驗解與列式</h4>
+        <ul>
+          <li>把候選 <span class="math-var">x</span> 值分別代入等號左、右兩邊。</li>
+          <li><strong>左式 = 右式</strong> 才是方程式的解。</li>
+          <li>文字題列式（翻譯蒟蒻）：找關鍵字「是、為、等於、共」當作 =。</li>
+        </ul>
+      </div>
+      <div class="cheat-item">
+        <h4>2. 等量公理與移項法則</h4>
+        <ul>
+          <li>等號兩邊同加、同減、同乘、同除（除數不為 0），等式仍成立。</li>
+          <li>移項口訣：<strong>+ ↔ −</strong>、<strong>× ↔ ÷</strong>，採「<strong>由遠到近</strong>」原則。</li>
+          <li>正負號跟著後面那一項一起移動。</li>
+        </ul>
+      </div>
+      <div class="cheat-item">
+        <h4>3. 進階解法與常見地雷</h4>
+        <ul>
+          <li><strong>拆括號</strong>：括號前有負號，裡面每一項都要變號！</li>
+          <li><strong>分式型</strong>：先兩邊同乘分母的最小公倍數去分母。</li>
+          <li><strong>偵錯必考</strong>：不可兩邊同除以可能為 0 的 <span class="math-var">x</span>！</li>
+          <li><strong>係數移項</strong>：ax = b 要用除法 x = b ÷ a，不是加減法。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <nav class="control-panel" aria-label="練習模式與難度選單">
+    <div class="mode-tabs" id="modeTabs">
+      <button type="button" class="mode-btn" data-mode="axiom">等量公理</button>
+      <button type="button" class="mode-btn active" data-mode="transpose">移項拖拉</button>
+      <button type="button" class="mode-btn" data-mode="comprehensive">綜合解題</button>
+      <button type="button" class="mode-btn" data-mode="verify">檢驗解</button>
+    </div>
+    <div class="diff-row">
+      <span class="diff-label" id="diffDesc">目前難度：基礎（偏重等量與移項操作加強）</span>
+      <div class="diff-group" id="diffGroup">
+        <button type="button" class="diff-btn active" data-diff="basic">基礎</button>
+        <button type="button" class="diff-btn" data-diff="advanced">進階</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="practice-card">
+    <div class="card-meta">
+      <div class="meta-left">
+        <span class="q-num" id="qNumBadge">第 1 題</span>
+        <span class="q-tag" id="qTagBadge">移項拖拉｜基礎必練</span>
+      </div>
+      <div class="meta-tools" id="metaTools"></div>
+    </div>
+
+    <div id="workspace"></div>
+    <div id="feedbackArea" class="feedback-box" role="status" aria-live="polite"></div>
+    <div id="stepsArea" class="steps-box"></div>
+    <div id="hintArea" class="hint-box"></div>
+
+    <div class="bottom-bar">
+      <button type="button" class="btn-secondary" id="btnHint">💡 提示 (0/3)</button>
+      <button type="button" class="btn-primary" id="btnNext">下一題 →</button>
+    </div>
+  </main>
+
+  <div class="footer-note">鳩特數理 國一上 3-2 解一元一次方程式互動練習｜純離線原生網頁・支援電腦滑鼠與手機觸控</div>
+</div>
+
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. Utilities & Math Formatting Helpers
+     ========================================================= */
+  const MINUS = '−';
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function gcd(a, b) {
+    a = Math.abs(a);
+    b = Math.abs(b);
+    while (b) {
+      const t = a % b;
+      a = b;
+      b = t;
+    }
+    return a || 1;
+  }
+
+  function lcm(a, b) {
+    return Math.abs(a * b) / gcd(a, b);
+  }
+
+  function vSpan(v = 'x') {
+    return `<span class="math-var">${v}</span>`;
+  }
+
+  function fmtNum(n) {
+    return n < 0 ? MINUS + Math.abs(n) : String(n);
+  }
+
+  function fmtParenNum(n) {
+    return n < 0 ? `(${MINUS}${Math.abs(n)})` : String(n);
+  }
+
+  function fmtFracHTML(numHTML, denHTML) {
+    return `<span class="frac"><span class="num">${numHTML}</span><span class="den">${denHTML}</span></span>`;
+  }
+
+  function fmtExactRatioHTML(num, den) {
+    if (den < 0) { num = -num; den = -den; }
+    if (num === 0) return '0';
+    if (num % den === 0) return fmtNum(num / den);
+    const g = gcd(num, den);
+    const n = num / g;
+    const d = den / g;
+    return (n < 0 ? MINUS : '') + fmtFracHTML(Math.abs(n), d);
+  }
+
+  function fmtLinearHTML(a, b, v = 'x') {
+    const parts = [];
+    if (a !== 0) {
+      if (a === 1) parts.push(vSpan(v));
+      else if (a === -1) parts.push(MINUS + vSpan(v));
+      else parts.push(fmtNum(a) + vSpan(v));
+    }
+    if (b !== 0) {
+      if (parts.length === 0) {
+        parts.push(fmtNum(b));
+      } else {
+        parts.push(b > 0 ? ` + ${b}` : ` ${MINUS} ${Math.abs(b)}`);
+      }
+    }
+    return parts.length ? parts.join('') : '0';
+  }
+
+  function fmtTermsHTML(terms) {
+    const nonZero = terms.filter(t => t.val !== 0);
+    if (!nonZero.length) return '0';
+    return nonZero.map((t, idx) => {
+      const abs = Math.abs(t.val);
+      const body = t.type === 'x'
+        ? (abs === 1 ? vSpan('x') : `${abs}${vSpan('x')}`)
+        : String(abs);
+      if (idx === 0) {
+        return t.val < 0 ? `${MINUS}${body}` : body;
+      }
+      return t.val > 0 ? ` + ${body}` : ` ${MINUS} ${body}`;
+    }).join('');
+  }
+
+  function fmtCardHTML(term) {
+    const signChar = term.val >= 0 ? '+' : MINUS;
+    const signCls = term.val >= 0 ? 'term-sign-pos' : 'term-sign-neg';
+    const abs = Math.abs(term.val);
+    const body = term.type === 'x'
+      ? (abs === 1 ? vSpan('x') : `${abs}${vSpan('x')}`)
+      : String(abs);
+    return `<span class="${signCls}">${signChar}</span><span>${body}</span>`;
+  }
+
+  function fmtCardInline(term) {
+    const signChar = term.val >= 0 ? '+' : MINUS;
+    const abs = Math.abs(term.val);
+    const body = term.type === 'x'
+      ? (abs === 1 ? vSpan('x') : `${abs}${vSpan('x')}`)
+      : String(abs);
+    return `${signChar}${body}`;
+  }
+
+  function fmtSubstLinear(a, b, xVal) {
+    const parts = [];
+    if (a !== 0) {
+      if (a === 1) parts.push(fmtParenNum(xVal));
+      else if (a === -1) parts.push(`${MINUS}${fmtParenNum(xVal)}`);
+      else parts.push(`${fmtNum(a)} × ${fmtParenNum(xVal)}`);
+    }
+    if (b !== 0) {
+      if (parts.length === 0) parts.push(fmtNum(b));
+      else parts.push(b > 0 ? ` + ${b}` : ` ${MINUS} ${Math.abs(b)}`);
+    }
+    return parts.length ? parts.join('') : '0';
+  }
+
+  function fmtBracketPart(mult, q, isFirst) {
+    const inner = `(${vSpan('x')} ${q >= 0 ? '+ ' + q : MINUS + ' ' + Math.abs(q)})`;
+    if (isFirst) {
+      if (mult === 1) return inner;
+      if (mult === -1) return `${MINUS}${inner}`;
+      return `${fmtNum(mult)}${inner}`;
+    } else {
+      const sign = mult > 0 ? ' + ' : ` ${MINUS} `;
+      const abs = Math.abs(mult);
+      return abs === 1 ? `${sign}${inner}` : `${sign}${abs}${inner}`;
+    }
+  }
+
+  // Accepts equivalent numeric inputs: "2", "+2", "2.0", "4/2", "-6/-3", "x=2", full-width symbols
+  function parseEquivalentNumber(raw) {
+    if (typeof raw !== 'string') return { ok: false, reason: '請輸入數字答案喔！' };
+    let s = raw.trim();
+    if (!s) return { ok: false, reason: '答案欄還是空的喔，請填入數值！' };
+    // Full-width normalization
+    s = s.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+         .replace(/[－−–—]/g, '-')
+         .replace(/＋/g, '+')
+         .replace(/．/g, '.')
+         .replace(/[／÷]/g, '/')
+         .replace(/＝/g, '=')
+         .replace(/\s+/g, '');
+    // Allow optional leading "x=" or "a="
+    s = s.replace(/^[xaXA]=/, '');
+    if (!s) return { ok: false, reason: '請輸入有效數值！' };
+
+    // Fraction format: e.g. -6/3 or +4/-2
+    if (/^[+-]?\d+\/[+-]?\d+$/.test(s)) {
+      const [nStr, dStr] = s.split('/');
+      const n = Number(nStr);
+      const d = Number(dStr);
+      if (d === 0) return { ok: false, reason: '⚠️ 分母不可為 0 喔！' };
+      return { ok: true, value: n / d };
+    }
+    // Integer or decimal format: e.g. -5, +2, 2.0, .5
+    if (/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(s)) {
+      const v = Number(s);
+      if (Number.isFinite(v)) return { ok: true, value: v };
+    }
+    return { ok: false, reason: '格式無法辨識，請輸入整數、小數或分數（例如：2、-5、4/2）。' };
+  }
+
+  function isNumEqual(a, b) {
+    return Math.abs(a - b) < 1e-9;
+  }
+
+  /* =========================================================
+     2. Global Application State
+     ========================================================= */
+  const app = {
+    mode: 'transpose',       // 'axiom' | 'transpose' | 'comprehensive' | 'verify'
+    difficulty: 'basic',     // 'basic' | 'advanced'
+    score: 0,
+    streak: 0,
+    doneCount: 0,
+    questionNum: 0,
+    solved: false,
+    hadMistake: false,
+    hintLevel: 0,
+    curatedCursor: {
+      'transpose:basic': 0,
+      'transpose:advanced': 0,
+      'axiom:basic': 0,
+      'axiom:advanced': 0,
+      'comprehensive:basic': 0,
+      'comprehensive:advanced': 0,
+      'verify:basic': 0,
+      'verify:advanced': 0
+    },
+    lastSig: '',
+    currentQ: null,
+    // Per-mode interactive state
+    drag: null,
+    axiomState: null,
+    verifyState: null
+  };
+
+  let termUid = 1;
+  function makeTerm(type, val) {
+    return { id: 't' + (termUid++), type, val };
+  }
+
+  /* =========================================================
+     3. Question Generators
+     ========================================================= */
+
+  // --- Mode 1: Transpose (移項拖拉) ---
+  function genTransposeBasic() {
+    const key = 'transpose:basic';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+
+    if (idx === 0) {
+      // Requirement #6: First question fixed to 2x + 1 = 5
+      return {
+        tag: '移項拖拉｜第一題熱身',
+        hasBracketStep: false,
+        initLeft: [makeTerm('x', 2), makeTerm('c', 1)],
+        initRight: [makeTerm('c', 5)],
+        ans: 2,
+        origHTML: `2${vSpan('x')} + 1 = 5`
+      };
+    }
+    if (idx === 1) {
+      return {
+        tag: '移項拖拉｜講義必練',
+        hasBracketStep: false,
+        initLeft: [makeTerm('x', 4), makeTerm('c', -1)],
+        initRight: [makeTerm('x', 1), makeTerm('c', -7)],
+        ans: -2,
+        origHTML: `4${vSpan('x')} ${MINUS} 1 = ${vSpan('x')} ${MINUS} 7`
+      };
+    }
+    if (idx === 2) {
+      return {
+        tag: '移項拖拉｜負係數練習',
+        hasBracketStep: false,
+        initLeft: [makeTerm('x', -2), makeTerm('c', 1)],
+        initRight: [makeTerm('c', -11)],
+        ans: 6,
+        origHTML: `${MINUS}2${vSpan('x')} + 1 = ${MINUS}11`
+      };
+    }
+    if (idx === 3) {
+      return {
+        tag: '移項拖拉｜講義必練',
+        hasBracketStep: false,
+        initLeft: [makeTerm('x', 4), makeTerm('c', 5)],
+        initRight: [makeTerm('x', -2), makeTerm('c', -7)],
+        ans: -2,
+        origHTML: `4${vSpan('x')} + 5 = ${MINUS}2${vSpan('x')} ${MINUS} 7`
+      };
+    }
+
+    for (let tries = 0; tries < 100; tries++) {
+      const ans = randInt(-12, 12);
+      const twoSide = Math.random() < 0.65;
+      let left = [], right = [];
+      if (!twoSide) {
+        const a = pick([-6, -5, -4, -3, -2, 2, 3, 4, 5, 6]);
+        const b = pick([-11, -9, -8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]);
+        const d = a * ans + b;
+        if (Math.abs(d) > 36) continue;
+        left = [makeTerm('x', a), makeTerm('c', b)];
+        right = d === 0 ? [] : [makeTerm('c', d)];
+      } else {
+        const a = pick([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6]);
+        const c = pick([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]);
+        if (a === c || Math.abs(a - c) > 7) continue;
+        const b = randInt(-10, 10);
+        const d = (a - c) * ans + b;
+        if (Math.abs(d) > 35) continue;
+        left = [makeTerm('x', a)];
+        if (b !== 0) left.push(makeTerm('c', b));
+        right = [makeTerm('x', c)];
+        if (d !== 0) right.push(makeTerm('c', d));
+      }
+      const sig = fmtTermsHTML(left) + '=' + fmtTermsHTML(right);
+      if (sig === app.lastSig) continue;
+      app.lastSig = sig;
+      return {
+        tag: twoSide ? '移項拖拉｜兩邊移項' : '移項拖拉｜基礎練習',
+        hasBracketStep: false,
+        initLeft: left,
+        initRight: right,
+        ans,
+        origHTML: `${fmtTermsHTML(left)} = ${fmtTermsHTML(right)}`
+      };
+    }
+    return {
+      tag: '移項拖拉｜基礎練習',
+      hasBracketStep: false,
+      initLeft: [makeTerm('x', 3), makeTerm('c', -4)],
+      initRight: [makeTerm('c', 11)],
+      ans: 5,
+      origHTML: `3${vSpan('x')} ${MINUS} 4 = 11`
+    };
+  }
+
+  function genTransposeAdvanced() {
+    const key = 'transpose:advanced';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+
+    if (idx === 0) {
+      return {
+        tag: '進階拖拉｜拆括號（講義例題）',
+        hasBracketStep: true,
+        bracketHTML: `3(${vSpan('x')} ${MINUS} 4) + (${vSpan('x')} + 5) = ${vSpan('x')} ${MINUS} 13`,
+        bracketPrompt: '步驟 0：先展開拆括號（注意分配律與正負號），展開後會變成卡片讓你拖拉移項！',
+        bracketChoices: shuffle([
+          {
+            html: `3${vSpan('x')} ${MINUS} 12 + ${vSpan('x')} + 5 = ${vSpan('x')} ${MINUS} 13`,
+            correct: true,
+            explain: '正確！3 乘進 (x − 4) 得 3x − 12，括號前是 + 號直接去括號得 + x + 5。'
+          },
+          {
+            html: `3${vSpan('x')} ${MINUS} 4 + ${vSpan('x')} + 5 = ${vSpan('x')} ${MINUS} 13`,
+            correct: false,
+            explain: '⚠️ 拆括號分配律錯誤：括號外的 3 要乘給括號內的「每一項」，3 × (−4) = −12，漏乘給 −4 囉！'
+          },
+          {
+            html: `3${vSpan('x')} ${MINUS} 12 + ${vSpan('x')} ${MINUS} 5 = ${vSpan('x')} ${MINUS} 13`,
+            correct: false,
+            explain: '⚠️ 符號錯誤：第二個括號前面是 + 號，拆括號時裡面正負號不變，+5 還是 +5！'
+          }
+        ]),
+        initLeft: [makeTerm('x', 3), makeTerm('c', -12), makeTerm('x', 1), makeTerm('c', 5)],
+        initRight: [makeTerm('x', 1), makeTerm('c', -13)],
+        ans: -2,
+        origHTML: `3(${vSpan('x')} ${MINUS} 4) + (${vSpan('x')} + 5) = ${vSpan('x')} ${MINUS} 13`
+      };
+    }
+    if (idx === 1) {
+      return {
+        tag: '進階拖拉｜負號拆括號',
+        hasBracketStep: true,
+        bracketHTML: `5 ${MINUS} 2(${vSpan('x')} ${MINUS} 3) = ${vSpan('x')} + 2`,
+        bracketPrompt: '步驟 0：先拆括號！特別小心括號前面是「−2」喔！',
+        bracketChoices: shuffle([
+          {
+            html: `5 ${MINUS} 2${vSpan('x')} + 6 = ${vSpan('x')} + 2`,
+            correct: true,
+            explain: '太棒了！−2 × x = −2x，−2 × (−3) = +6（負負得正）！'
+          },
+          {
+            html: `5 ${MINUS} 2${vSpan('x')} ${MINUS} 6 = ${vSpan('x')} + 2`,
+            correct: false,
+            explain: '⚠️ 常見錯誤【拆括號負號分配】！−2 × (−3) 負負得正，應該變 +6，不是 −6 喔！'
+          },
+          {
+            html: `5 ${MINUS} 2${vSpan('x')} ${MINUS} 3 = ${vSpan('x')} + 2`,
+            correct: false,
+            explain: '⚠️ 拆括號錯誤！括號外的 −2 要分配乘給 −3，不能只乘給 x，−2 × (−3) = +6！'
+          }
+        ]),
+        initLeft: [makeTerm('c', 5), makeTerm('x', -2), makeTerm('c', 6)],
+        initRight: [makeTerm('x', 1), makeTerm('c', 2)],
+        ans: 3,
+        origHTML: `5 ${MINUS} 2(${vSpan('x')} ${MINUS} 3) = ${vSpan('x')} + 2`
+      };
+    }
+    if (idx === 2) {
+      return {
+        tag: '進階拖拉｜多項移項',
+        hasBracketStep: false,
+        initLeft: [makeTerm('x', 4), makeTerm('c', -3), makeTerm('x', -1)],
+        initRight: [makeTerm('x', 5), makeTerm('c', 9)],
+        ans: -6,
+        origHTML: `4${vSpan('x')} ${MINUS} 3 ${MINUS} ${vSpan('x')} = 5${vSpan('x')} + 9`
+      };
+    }
+
+    // Random advanced: 60% bracket-then-drag, 40% multi-term drag
+    if (Math.random() < 0.6) {
+      for (let tries = 0; tries < 100; tries++) {
+        const ans = randInt(-10, 10);
+        const p = pick([2, 3, 4]);
+        const q = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+        const r = pick([-4, -3, -2, -1]); // negative second multiplier to drill sign distribution!
+        const s = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+        const t = pick([-2, -1, 1, 2, 3]);
+        const coeff = p + r - t;
+        if (coeff === 0 || Math.abs(coeff) > 6) continue;
+        const leftConst = p * q + r * s;
+        const u = coeff * ans + leftConst;
+        if (Math.abs(u) > 32) continue;
+
+        const bracketHTML = `${fmtBracketPart(p, q, true)}${fmtBracketPart(r, s, false)} = ${fmtLinearHTML(t, u)}`;
+        const rightTerms = [makeTerm('x', t)];
+        if (u !== 0) rightTerms.push(makeTerm('c', u));
+        const leftTerms = [makeTerm('x', p), makeTerm('c', p * q), makeTerm('x', r), makeTerm('c', r * s)];
+
+        const correctHTML = `${fmtTermsHTML(leftTerms)} = ${fmtTermsHTML(rightTerms)}`;
+        const trapNegTerms = [makeTerm('x', p), makeTerm('c', p * q), makeTerm('x', r), makeTerm('c', -r * s)];
+        const trapNegHTML = `${fmtTermsHTML(trapNegTerms)} = ${fmtTermsHTML(rightTerms)}`;
+        const trapNoMultTerms = [makeTerm('x', p), makeTerm('c', q), makeTerm('x', r), makeTerm('c', r * s)];
+        const trapNoMultHTML = `${fmtTermsHTML(trapNoMultTerms)} = ${fmtTermsHTML(rightTerms)}`;
+
+        if (correctHTML === trapNegHTML || correctHTML === trapNoMultHTML || trapNegHTML === trapNoMultHTML) continue;
+        if (bracketHTML === app.lastSig) continue;
+        app.lastSig = bracketHTML;
+
+        return {
+          tag: '進階拖拉｜拆括號＋移項',
+          hasBracketStep: true,
+          bracketHTML,
+          bracketPrompt: '步驟 0：先拆括號（特別注意負號的分配律！），正確展開後即可拖拉卡片移項。',
+          bracketChoices: shuffle([
+            {
+              html: correctHTML,
+              correct: true,
+              explain: `拆括號正確！${fmtNum(r)} × (${fmtNum(s)}) = ${fmtNum(r * s)}，現在開始拖拉移項吧！`
+            },
+            {
+              html: trapNegHTML,
+              correct: false,
+              explain: `⚠️ 常見錯誤【拆括號負號分配】！括號前是負號（${fmtNum(r)}），乘給 ${fmtNum(s)} 時要變號：${fmtNum(r)} × (${fmtNum(s)}) = ${fmtNum(r * s)}！`
+            },
+            {
+              html: trapNoMultHTML,
+              correct: false,
+              explain: `⚠️ 分配律漏乘！括號外的 ${p} 也要乘給常數 ${fmtNum(q)}，應得 ${fmtNum(p * q)}！`
+            }
+          ]),
+          initLeft: leftTerms,
+          initRight: rightTerms,
+          ans,
+          origHTML: bracketHTML
+        };
+      }
+    }
+
+    // Multi-term drag
+    for (let tries = 0; tries < 100; tries++) {
+      const ans = randInt(-12, 12);
+      const a1 = pick([-4, -3, -2, 2, 3, 4, 5]);
+      const a2 = pick([-3, -2, -1, 1, 2, 3]);
+      const c = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+      const diff = a1 + a2 - c;
+      if (diff === 0 || a1 + a2 === 0 || Math.abs(diff) > 7) continue;
+      const b1 = pick([-8, -7, -6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6, 7, 8]);
+      const d = diff * ans + b1;
+      if (Math.abs(d) > 35) continue;
+      const left = [makeTerm('x', a1), makeTerm('c', b1), makeTerm('x', a2)];
+      const right = [makeTerm('x', c)];
+      if (d !== 0) right.push(makeTerm('c', d));
+      const sig = fmtTermsHTML(left) + '=' + fmtTermsHTML(right);
+      if (sig === app.lastSig) continue;
+      app.lastSig = sig;
+      return {
+        tag: '進階拖拉｜多項移項',
+        hasBracketStep: false,
+        initLeft: left,
+        initRight: right,
+        ans,
+        origHTML: `${fmtTermsHTML(left)} = ${fmtTermsHTML(right)}`
+      };
+    }
+    return genTransposeBasic();
+  }
+
+  // --- Mode 2: Equality Axioms (等量公理) ---
+  function buildUniqueOptions(correctOpt, distractors) {
+    const out = [correctOpt];
+    const seen = new Set([correctOpt.label]);
+    for (const d of distractors) {
+      if (out.length >= 4) break;
+      if (!seen.has(d.label)) {
+        seen.add(d.label);
+        out.push(d);
+      }
+    }
+    return shuffle(out);
+  }
+
+  function makeConstElimStep(eqHTML, b, nextEqHTML, extraPool = []) {
+    const absB = Math.abs(b);
+    const isPlus = b > 0;
+    const correctLabel = isPlus ? `兩邊同減 ${absB}` : `兩邊同加 ${absB}`;
+    const wrongSignLabel = isPlus ? `兩邊同加 ${absB}` : `兩邊同減 ${absB}`;
+    const correctOpt = {
+      label: correctLabel,
+      correct: true,
+      explain: `${correctLabel}，成功消去常數 ${isPlus ? '+' + absB : MINUS + absB}，得到 ${nextEqHTML}。`
+    };
+    const distractors = [
+      {
+        label: wrongSignLabel,
+        correct: false,
+        explain: `⚠️ 方向相反囉！${isPlus ? '+' + absB : MINUS + absB} 要用「${isPlus ? '減' : '加'}」才能抵消（就像移項忘記變號會算錯一樣）！`
+      },
+      {
+        label: `兩邊同除以 ${absB}`,
+        correct: false,
+        explain: `⚠️ 常數項是加減關係，不能用除法單獨消去 ${isPlus ? '+' + absB : MINUS + absB} 喔！`
+      },
+      {
+        label: `兩邊同乘以 ${absB}`,
+        correct: false,
+        explain: `⚠️ 同乘以 ${absB} 會讓整邊放大，無法消去常數項！`
+      },
+      ...extraPool
+    ];
+    return {
+      eqHTML,
+      hintNext: `要消去常數項 ${isPlus ? '+' + absB : MINUS + absB}，應該在等號兩邊同時做什麼相反的加減運算？`,
+      options: buildUniqueOptions(correctOpt, distractors)
+    };
+  }
+
+  function makeCoeffDivStep(eqHTML, a, nextEqHTML) {
+    const absA = Math.abs(a);
+    const correctLabel = `兩邊同除以 ${fmtParenNum(a)}`;
+    const correctOpt = {
+      label: correctLabel,
+      correct: true,
+      explain: `${correctLabel}，係數化為 1，得到 ${nextEqHTML}！`
+    };
+    const distractors = [
+      {
+        label: a > 0 ? `兩邊同減 ${absA}` : `兩邊同加 ${absA}`,
+        correct: false,
+        explain: `⚠️ 常見錯誤【係數移項要用除法】！${fmtNum(a)}x 代表 ${fmtNum(a)} × x，要消去乘號必須用除法，不是加減法！`
+      },
+      {
+        label: `兩邊同乘以 ${fmtParenNum(a)}`,
+        correct: false,
+        explain: `⚠️ 同乘以 ${fmtParenNum(a)} 會讓係數變成 ${a * a}x，要消去係數應該用「除法」！`
+      },
+      {
+        label: `兩邊同除以 x`,
+        correct: false,
+        explain: `⚠️ 偵錯重點【不可除以可能為 0 的 x】！因為不知道 x 是否為 0，等量除法嚴禁除以未知數 x！`
+      },
+      {
+        label: a > 0 ? `兩邊同加 ${absA}` : `兩邊同減 ${absA}`,
+        correct: false,
+        explain: `⚠️ 係數與 x 是相乘關係，不能用加減法消去喔！`
+      }
+    ];
+    return {
+      eqHTML,
+      hintNext: `${fmtLinearHTML(a, 0)} 表示 ${fmtNum(a)} × x，要讓 x 的係數變成 1，兩邊要同除以哪個數？`,
+      options: buildUniqueOptions(correctOpt, distractors)
+    };
+  }
+
+  function makeDivElimStep(eqHTML, d, nextEqHTML) {
+    const correctOpt = {
+      label: `兩邊同乘以 ${d}`,
+      correct: true,
+      explain: `兩邊同乘以 ${d}，消去 ÷ ${d}，得到 ${nextEqHTML}！`
+    };
+    const distractors = [
+      {
+        label: `兩邊同除以 ${d}`,
+        correct: false,
+        explain: `⚠️ 原本已經是除以 ${d}，再同除以 ${d} 會變成分母 ${d * d}，應該用相反運算「同乘以 ${d}」（÷ → ×）！`
+      },
+      {
+        label: `兩邊同加 ${d}`,
+        correct: false,
+        explain: `⚠️ 除法要靠乘法消去，不能用加法消去分母/除數 ${d} 喔！`
+      },
+      {
+        label: `兩邊同減 ${d}`,
+        correct: false,
+        explain: `⚠️ 除法要靠乘法消去，不是用減法喔！`
+      }
+    ];
+    return {
+      eqHTML,
+      hintNext: `要消去「÷ ${d}」（或分母 ${d}），等號兩邊要同時做什麼運算？`,
+      options: buildUniqueOptions(correctOpt, distractors)
+    };
+  }
+
+  function genAxiomBasic() {
+    const key = 'axiom:basic';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+
+    // 4 Textbook Examples First
+    if (idx === 0) {
+      const s1 = makeConstElimStep(`${vSpan('x')} + 8 = ${MINUS}7`, 8, `${vSpan('x')} = ${MINUS}15`);
+      return {
+        tag: '等量公理｜講義例題（加法型）',
+        ans: -15,
+        steps: [s1],
+        finalEqHTML: `${vSpan('x')} = ${MINUS}15`,
+        fullSolution: [`原式：${vSpan('x')} + 8 = ${MINUS}7`, `兩邊同減 8：${vSpan('x')} + 8 ${MINUS} 8 = ${MINUS}7 ${MINUS} 8`, `解得：${vSpan('x')} = ${MINUS}15`]
+      };
+    }
+    if (idx === 1) {
+      const s1 = makeConstElimStep(`6 ${MINUS} ${vSpan('x')} = ${MINUS}8`, 6, `${MINUS}${vSpan('x')} = ${MINUS}14`, [
+        { label: '兩邊同除以 x', correct: false, explain: '⚠️ 不可兩邊同除以可能為 0 的 x！' }
+      ]);
+      const s2 = makeCoeffDivStep(`${MINUS}${vSpan('x')} = ${MINUS}14`, -1, `${vSpan('x')} = 14`);
+      return {
+        tag: '等量公理｜講義例題（減 x 型）',
+        ans: 14,
+        steps: [s1, s2],
+        finalEqHTML: `${vSpan('x')} = 14`,
+        fullSolution: [`原式：6 ${MINUS} ${vSpan('x')} = ${MINUS}8`, `兩邊同減 6：${MINUS}${vSpan('x')} = ${MINUS}14`, `兩邊同除以 (${MINUS}1)：${vSpan('x')} = 14`]
+      };
+    }
+    if (idx === 2) {
+      const s1 = makeCoeffDivStep(`7${vSpan('x')} = ${MINUS}105`, 7, `${vSpan('x')} = ${MINUS}15`);
+      return {
+        tag: '等量公理｜講義例題（乘法型）',
+        ans: -15,
+        steps: [s1],
+        finalEqHTML: `${vSpan('x')} = ${MINUS}15`,
+        fullSolution: [`原式：7${vSpan('x')} = ${MINUS}105`, `兩邊同除以 7：${vSpan('x')} = (${MINUS}105) ÷ 7`, `解得：${vSpan('x')} = ${MINUS}15`]
+      };
+    }
+    if (idx === 3) {
+      const s1 = makeDivElimStep(`${vSpan('x')} ÷ 6 = ${MINUS}12`, 6, `${vSpan('x')} = ${MINUS}72`);
+      return {
+        tag: '等量公理｜講義例題（除法型）',
+        ans: -72,
+        steps: [s1],
+        finalEqHTML: `${vSpan('x')} = ${MINUS}72`,
+        fullSolution: [`原式：${vSpan('x')} ÷ 6 = ${MINUS}12`, `兩邊同乘以 6：${vSpan('x')} = (${MINUS}12) × 6`, `解得：${vSpan('x')} = ${MINUS}72`]
+      };
+    }
+
+    const kind = pick(['add', 'subx', 'mul', 'div', 'twostep']);
+    if (kind === 'add') {
+      const ans = randInt(-15, 15);
+      const b = pick([-12, -10, -9, -8, -7, -6, -5, -4, -3, 3, 4, 5, 6, 7, 8, 9, 10, 12]);
+      const c = ans + b;
+      const eq0 = `${fmtLinearHTML(1, b)} = ${fmtNum(c)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      return {
+        tag: '等量公理｜等量加減法',
+        ans,
+        steps: [makeConstElimStep(eq0, b, fin)],
+        finalEqHTML: fin,
+        fullSolution: [`原式：${eq0}`, `${b > 0 ? '兩邊同減 ' + b : '兩邊同加 ' + Math.abs(b)}：${fin}`]
+      };
+    }
+    if (kind === 'subx') {
+      const ans = randInt(-12, 12);
+      const b = randInt(2, 14);
+      const c = b - ans;
+      const eq0 = `${b} ${MINUS} ${vSpan('x')} = ${fmtNum(c)}`;
+      const eq1 = `${MINUS}${vSpan('x')} = ${fmtNum(c - b)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      return {
+        tag: '等量公理｜負 x 處理',
+        ans,
+        steps: [makeConstElimStep(eq0, b, eq1), makeCoeffDivStep(eq1, -1, fin)],
+        finalEqHTML: fin,
+        fullSolution: [`原式：${eq0}`, `兩邊同減 ${b}：${eq1}`, `兩邊同除以 (${MINUS}1)：${fin}`]
+      };
+    }
+    if (kind === 'mul') {
+      const ans = randInt(-15, 15);
+      const a = pick([-8, -7, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 7, 8, 9]);
+      const c = a * ans;
+      const eq0 = `${fmtLinearHTML(a, 0)} = ${fmtNum(c)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      return {
+        tag: '等量公理｜等量除法',
+        ans,
+        steps: [makeCoeffDivStep(eq0, a, fin)],
+        finalEqHTML: fin,
+        fullSolution: [`原式：${eq0}`, `兩邊同除以 ${fmtParenNum(a)}：${fin}`]
+      };
+    }
+    if (kind === 'div') {
+      const d = pick([2, 3, 4, 5]);
+      const c = pick([-3, -2, -1, 1, 2, 3]);
+      const ans = d * c;
+      const eq0 = `${vSpan('x')} ÷ ${d} = ${fmtNum(c)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      return {
+        tag: '等量公理｜等量乘法',
+        ans,
+        steps: [makeDivElimStep(eq0, d, fin)],
+        finalEqHTML: fin,
+        fullSolution: [`原式：${eq0}`, `兩邊同乘以 ${d}：${fin}`]
+      };
+    }
+    // twostep: ax + b = c
+    const ans = randInt(-10, 10);
+    const a = pick([-4, -3, -2, 2, 3, 4, 5]);
+    const b = pick([-9, -8, -7, -6, -5, -4, -3, 3, 4, 5, 6, 7, 8, 9]);
+    const c = a * ans + b;
+    const eq0 = `${fmtLinearHTML(a, b)} = ${fmtNum(c)}`;
+    const eq1 = `${fmtLinearHTML(a, 0)} = ${fmtNum(c - b)}`;
+    const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+    const absB = Math.abs(b);
+    const s1 = {
+      eqHTML: eq0,
+      hintNext: `由遠到近原則：先消去離 x 較遠的常數 ${b > 0 ? '+' + absB : MINUS + absB}！`,
+      options: buildUniqueOptions(
+        { label: b > 0 ? `兩邊同減 ${absB}` : `兩邊同加 ${absB}`, correct: true, explain: `由遠到近先消去常數，得到 ${eq1}。` },
+        [
+          { label: b > 0 ? `兩邊同加 ${absB}` : `兩邊同減 ${absB}`, correct: false, explain: `⚠️ 符號方向相反囉！${b > 0 ? '+' + absB : MINUS + absB} 要用${b > 0 ? '減法' : '加法'}抵消（不可忘記變號）！` },
+          { label: `兩邊同乘以 ${Math.abs(a)}`, correct: false, explain: `⚠️ 先用加減法消去常數項，同乘以 ${Math.abs(a)} 只會讓數字變大！` },
+          { label: `兩邊同除以 x`, correct: false, explain: `⚠️ 偵錯重點【不可除以可能為 0 的 x】！` }
+        ]
+      )
+    };
+    const s2 = makeCoeffDivStep(eq1, a, fin);
+    return {
+      tag: '等量公理｜兩步驟（由遠到近）',
+      ans,
+      steps: [s1, s2],
+      finalEqHTML: fin,
+      fullSolution: [`原式：${eq0}`, `${b > 0 ? '兩邊同減 ' + absB : '兩邊同加 ' + absB}：${eq1}`, `兩邊同除以 ${fmtParenNum(a)}：${fin}`]
+    };
+  }
+
+  function genAxiomAdvanced() {
+    const kind = pick(['bothx', 'fracOuter', 'fracInner', 'negLinear']);
+
+    if (kind === 'bothx') {
+      let a, c, ans, b, d;
+      do {
+        ans = randInt(-10, 10);
+        a = pick([-4, -3, -2, 2, 3, 4, 5, 6]);
+        c = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+        b = pick([-9, -7, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 7, 9]);
+        d = (a - c) * ans + b;
+      } while (a === c || Math.abs(d) > 35);
+
+      const diff = a - c;
+      const eq0 = `${fmtLinearHTML(a, b)} = ${fmtLinearHTML(c, d)}`;
+      const eq1 = `${fmtLinearHTML(diff, b)} = ${fmtNum(d)}`;
+      const eq2 = `${fmtLinearHTML(diff, 0)} = ${fmtNum(d - b)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      const absC = Math.abs(c);
+      const cTermStr = absC === 1 ? 'x' : `${absC}x`;
+
+      const s1 = {
+        eqHTML: eq0,
+        hintNext: `先消去等號右邊的 x 項（${fmtLinearHTML(c, 0)}），讓 x 集中在左邊！`,
+        options: buildUniqueOptions(
+          { label: c > 0 ? `兩邊同減 ${cTermStr}` : `兩邊同加 ${cTermStr}`, correct: true, explain: `消去右邊的 x 項，得到 ${eq1}！` },
+          [
+            { label: c > 0 ? `兩邊同加 ${cTermStr}` : `兩邊同減 ${cTermStr}`, correct: false, explain: `⚠️ 方向相反囉！右邊會變成 ${fmtLinearHTML(2 * c, 0)} 消不掉（如同移項忘記變號）！` },
+            { label: `兩邊同除以 x`, correct: false, explain: `⚠️ 偵錯重點【不可除以可能為 0 的 x】！用等量加減法才能安全集中 x 項！` },
+            { label: `兩邊同乘以 ${absC === 1 ? 2 : absC}`, correct: false, explain: `⚠️ 同乘無法把右邊的 x 項移到左邊喔！` }
+          ]
+        )
+      };
+      const s2 = makeConstElimStep(eq1, b, eq2);
+      const steps = [s1, s2];
+      const fullSol = [
+        `原式：${eq0}`,
+        `${c > 0 ? '兩邊同減 ' + cTermStr : '兩邊同加 ' + cTermStr}：${eq1}`,
+        `${b > 0 ? '兩邊同減 ' + b : '兩邊同加 ' + Math.abs(b)}：${eq2}`
+      ];
+      if (diff !== 1) {
+        steps.push(makeCoeffDivStep(eq2, diff, fin));
+        fullSol.push(`兩邊同除以 ${fmtParenNum(diff)}：${fin}`);
+      }
+      return {
+        tag: '進階等量公理｜兩側含 x',
+        ans,
+        steps,
+        finalEqHTML: fin,
+        fullSolution: fullSol
+      };
+    }
+
+    if (kind === 'fracOuter') {
+      const d = pick([2, 3, 4, 5]);
+      const rhs = pick([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]);
+      const b = pick([-7, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 7]);
+      const ans = d * rhs - b;
+      const eq0 = `${fmtFracHTML(fmtLinearHTML(1, b), d)} = ${fmtNum(rhs)}`;
+      const eq1 = `${fmtLinearHTML(1, b)} = ${fmtNum(d * rhs)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      return {
+        tag: '進階等量公理｜分式去分母',
+        ans,
+        steps: [makeDivElimStep(eq0, d, eq1), makeConstElimStep(eq1, b, fin)],
+        finalEqHTML: fin,
+        fullSolution: [
+          `原式：${eq0}`,
+          `兩邊同乘以 ${d}（去分母）：${eq1}`,
+          `${b > 0 ? '兩邊同減 ' + b : '兩邊同加 ' + Math.abs(b)}：${fin}`
+        ]
+      };
+    }
+
+    if (kind === 'fracInner') {
+      const d = pick([2, 3, 4]);
+      const q = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+      const ans = d * q;
+      const b = pick([-8, -6, -5, -4, -3, 3, 4, 5, 6, 8]);
+      const c = q + b;
+      const eq0 = `${fmtFracHTML(vSpan('x'), d)} ${b > 0 ? '+ ' + b : MINUS + ' ' + Math.abs(b)} = ${fmtNum(c)}`;
+      const eq1 = `${fmtFracHTML(vSpan('x'), d)} = ${fmtNum(q)}`;
+      const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+      return {
+        tag: '進階等量公理｜由遠到近',
+        ans,
+        steps: [makeConstElimStep(eq0, b, eq1), makeDivElimStep(eq1, d, fin)],
+        finalEqHTML: fin,
+        fullSolution: [
+          `原式：${eq0}`,
+          `由遠到近先消去常數：${eq1}`,
+          `兩邊同乘以 ${d}：${fin}`
+        ]
+      };
+    }
+
+    // negLinear: b - ax = c
+    const ans = randInt(-10, 10);
+    const a = pick([2, 3, 4, 5]);
+    const b = randInt(3, 15);
+    const c = b - a * ans;
+    const eq0 = `${b} ${MINUS} ${a}${vSpan('x')} = ${fmtNum(c)}`;
+    const eq1 = `${MINUS}${a}${vSpan('x')} = ${fmtNum(c - b)}`;
+    const fin = `${vSpan('x')} = ${fmtNum(ans)}`;
+    return {
+      tag: '進階等量公理｜負係數',
+      ans,
+      steps: [makeConstElimStep(eq0, b, eq1), makeCoeffDivStep(eq1, -a, fin)],
+      finalEqHTML: fin,
+      fullSolution: [
+        `原式：${eq0}`,
+        `兩邊同減 ${b}：${eq1}`,
+        `兩邊同除以 (${MINUS}${a})：${fin}`
+      ]
+    };
+  }
+
+  // --- Mode 3: Comprehensive (綜合解題) ---
+  function buildLinearDiagnostic(a, b, c, d, ans) {
+    const map = [];
+    const diff = a - c;
+    const rhs = d - b;
+    if (b !== 0) {
+      map.push({ val: (d + b) / diff, msg: '⚠️ 偵測到常見錯誤【移項忘記變號】！常數項移到等號另一邊時正負號要改變（+ → −、− → +）喔！' });
+    }
+    if (c !== 0 && a + c !== 0) {
+      map.push({ val: rhs / (a + c), msg: '⚠️ 偵測到常見錯誤【移項忘記變號】！右邊的 x 項移到左邊時記得要變號喔！' });
+    }
+    if (diff !== 1) {
+      map.push({ val: rhs - diff, msg: '⚠️ 偵測到常見錯誤【係數移項要用除法】！最後一步係數移項是乘變除，不是用減法喔！' });
+      map.push({ val: rhs + diff, msg: '⚠️ 偵測到常見錯誤【係數移項要用除法】！最後一步係數移項要用除法，不是用加法喔！' });
+    }
+    if (ans !== 0) {
+      map.push({ val: -ans, msg: '⚠️ 正負號相反了！檢查一下移項變號與最後除法的「同號得正、異號得負」規則！' });
+    }
+    return map;
+  }
+
+  function genCompBasic() {
+    const key = 'comprehensive:basic';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+
+    let a, b, c, d, ans;
+    if (idx === 0) { a = 4; b = -1; c = 1; d = -7; ans = -2; }
+    else if (idx === 1) { a = 4; b = 5; c = -2; d = -7; ans = -2; }
+    else if (idx === 2) { a = -2; b = 1; c = 0; d = -11; ans = 6; }
+    else {
+      for (let tries = 0; tries < 100; tries++) {
+        ans = randInt(-15, 15);
+        a = pick([-6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 7]);
+        c = pick([-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]);
+        if (a === c || Math.abs(a - c) > 8) continue;
+        b = randInt(-12, 12);
+        if (b === 0 && c === 0) continue;
+        d = (a - c) * ans + b;
+        if (Math.abs(d) <= 42) break;
+      }
+    }
+
+    const diff = a - c;
+    const rhs = d - b;
+    const eqHTML = `${fmtLinearHTML(a, b)} = ${fmtLinearHTML(c, d)}`;
+    const movedLeft = [makeTerm('x', a)];
+    if (c !== 0) movedLeft.push(makeTerm('x', -c));
+    const movedRight = [];
+    if (d !== 0) movedRight.push(makeTerm('c', d));
+    if (b !== 0) movedRight.push(makeTerm('c', -b));
+
+    const stepMoved = `${fmtTermsHTML(movedLeft)} = ${fmtTermsHTML(movedRight)}`;
+    const stepMerged = `${fmtLinearHTML(diff, 0)} = ${fmtNum(rhs)}`;
+
+    return {
+      tag: '綜合解題｜ax + b = cx + d',
+      prompt: '請運用移項法則解出下方方程式的解：',
+      eqHTML,
+      targetVar: 'x',
+      ans,
+      diagnostics: buildLinearDiagnostic(a, b, c, d, ans),
+      hints: [
+        '移項法則口訣：把含 x 的項集中到等號左邊、常數項集中到等號右邊，跨過等號記得要變號（+ ↔ −）！',
+        `移項後得：${stepMoved}，合併同類項得：${stepMerged}。最後將係數用除法處理即可！`,
+        [
+          `原式：${eqHTML}`,
+          `移項：${stepMoved}`,
+          `合併同類項：${stepMerged}`,
+          diff === 1 ? `解得：${vSpan('x')} = ${fmtNum(ans)}` : `兩邊同除以 ${fmtParenNum(diff)}：${vSpan('x')} = ${fmtNum(rhs)} ÷ ${fmtParenNum(diff)} = ${fmtNum(ans)}`
+        ]
+      ]
+    };
+  }
+
+  function genCompAdvanced() {
+    const key = 'comprehensive:advanced';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+    const subtype = idx % 4; // 0:分式, 1:拆括號, 2:已知解求a, 3:相同解
+
+    // Subtype 0: Fraction Type (垂直分式)
+    if (subtype === 0) {
+      if (idx === 0) {
+        const eqHTML = `${fmtFracHTML(fmtLinearHTML(1, -1), 2)} = ${fmtFracHTML(fmtLinearHTML(2, 1), 3)}`;
+        return {
+          tag: '綜合進階｜分式型（講義例題）',
+          prompt: '先去分母（兩邊同乘最小公倍數），再拆括號與移項求解：',
+          eqHTML,
+          targetVar: 'x',
+          ans: -5,
+          diagnostics: [
+            { val: 5, msg: '⚠️ 符號相反了！最後一步 −x = 5，兩邊同除以 (−1) 得 x = −5！' },
+            { val: -1, msg: '⚠️ 檢查一下去分母後的拆括號分配：3(x − 1) = 3x − 3，2(2x + 1) = 4x + 2！' },
+            { val: 1, msg: '⚠️ 檢查一下移項有沒有變號喔：3x − 4x = 2 + 3 ➔ −x = 5！' }
+          ],
+          hints: [
+            '分式型方程式解法：先找所有分母的最小公倍數，等號兩邊同乘以該公倍數「去分母」，分子記得加上括號！',
+            `分母 2 與 3 的最小公倍數是 6，兩邊同乘 6 得：3(${vSpan('x')} ${MINUS} 1) = 2(2${vSpan('x')} + 1) ➔ 3${vSpan('x')} ${MINUS} 3 = 4${vSpan('x')} + 2。`,
+            [
+              `原式：${eqHTML}`,
+              `兩邊同乘 6 去分母：3(${vSpan('x')} ${MINUS} 1) = 2(2${vSpan('x')} + 1)`,
+              `拆括號：3${vSpan('x')} ${MINUS} 3 = 4${vSpan('x')} + 2`,
+              `移項合併：3${vSpan('x')} ${MINUS} 4${vSpan('x')} = 2 + 3 ➔ ${MINUS}${vSpan('x')} = 5`,
+              `解得：${vSpan('x')} = ${MINUS}5`
+            ]
+          ]
+        };
+      }
+
+      for (let tries = 0; tries < 200; tries++) {
+        const [d1, d2] = pick([[2, 3], [3, 2], [2, 5], [3, 4], [4, 3], [2, 4], [3, 6]]);
+        const L = lcm(d1, d2);
+        const m1 = L / d1;
+        const m2 = L / d2;
+        const ans = randInt(-10, 10);
+        const p1 = pick([1, 2, 3]);
+        const p2 = pick([1, 2, 3]);
+        const coeff = m1 * p1 - m2 * p2;
+        if (coeff === 0 || Math.abs(coeff) > 7) continue;
+        const q1 = pick([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]);
+        const numRhs = coeff * ans + m1 * q1;
+        if (numRhs % m2 !== 0) continue;
+        const q2 = numRhs / m2;
+        if (q2 === 0 || Math.abs(q2) > 10) continue;
+
+        const eqHTML = `${fmtFracHTML(fmtLinearHTML(p1, q1), d1)} = ${fmtFracHTML(fmtLinearHTML(p2, q2), d2)}`;
+        const step1 = `${m1 === 1 ? '' : m1}(${fmtLinearHTML(p1, q1)}) = ${m2 === 1 ? '' : m2}(${fmtLinearHTML(p2, q2)})`;
+        const a = m1 * p1, b = m1 * q1, c = m2 * p2, d = m2 * q2;
+        const step2 = `${fmtLinearHTML(a, b)} = ${fmtLinearHTML(c, d)}`;
+        const step3 = `${fmtLinearHTML(coeff, 0)} = ${fmtNum(d - b)}`;
+
+        return {
+          tag: '綜合進階｜分式型',
+          prompt: '先兩邊同乘最小公倍數去分母，再解出 x：',
+          eqHTML,
+          targetVar: 'x',
+          ans,
+          diagnostics: buildLinearDiagnostic(a, b, c, d, ans),
+          hints: [
+            `分式型解法：兩邊同乘分母 ${d1} 與 ${d2} 的最小公倍數 ${L} 去分母，分子整體要記得加括號！`,
+            `同乘 ${L} 得：${step1}，展開得：${step2}，移項合併得：${step3}。`,
+            [
+              `原式：${eqHTML}`,
+              `兩邊同乘 ${L} 去分母：${step1}`,
+              `拆括號：${step2}`,
+              `移項合併：${step3}`,
+              coeff === 1 ? `解得：${vSpan('x')} = ${fmtNum(ans)}` : `兩邊同除以 ${fmtParenNum(coeff)}：${vSpan('x')} = ${fmtNum(ans)}`
+            ]
+          ]
+        };
+      }
+    }
+
+    // Subtype 1: Brackets (拆括號型)
+    if (subtype === 1) {
+      if (idx === 1) {
+        const eqHTML = `3(${vSpan('x')} ${MINUS} 4) + (${vSpan('x')} + 5) = ${vSpan('x')} ${MINUS} 13`;
+        return {
+          tag: '綜合進階｜拆括號（講義例題）',
+          prompt: '先利用分配律拆括號，再移項合併求解：',
+          eqHTML,
+          targetVar: 'x',
+          ans: -2,
+          diagnostics: [
+            { val: -14 / 3, msg: '⚠️ 檢查拆括號分配律：3(x − 4) 要每項都乘以 3，應得 3x − 12！' },
+            { val: 2, msg: '⚠️ 符號相反囉！3x = −6，兩邊同除以 3 得 x = −2！' }
+          ],
+          hints: [
+            '拆括號口訣：括號外的數字要「每一項」都乘到；括號前是負號時，去括號裡面全部要變號！',
+            `拆括號得：3${vSpan('x')} ${MINUS} 12 + ${vSpan('x')} + 5 = ${vSpan('x')} ${MINUS} 13 ➔ 合併左邊得 4${vSpan('x')} ${MINUS} 7 = ${vSpan('x')} ${MINUS} 13。`,
+            [
+              `原式：${eqHTML}`,
+              `拆括號：3${vSpan('x')} ${MINUS} 12 + ${vSpan('x')} + 5 = ${vSpan('x')} ${MINUS} 13`,
+              `左邊合併：4${vSpan('x')} ${MINUS} 7 = ${vSpan('x')} ${MINUS} 13`,
+              `移項合併：3${vSpan('x')} = ${MINUS}6`,
+              `兩邊同除以 3：${vSpan('x')} = ${MINUS}2`
+            ]
+          ]
+        };
+      }
+
+      for (let tries = 0; tries < 100; tries++) {
+        const ans = randInt(-10, 10);
+        const p = pick([2, 3, 4]);
+        const q = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+        const r = pick([1, 2, 3, 4]); // subtracted: -r(x + s)
+        const s = pick([-4, -3, -2, -1, 1, 2, 3, 4]);
+        const t = pick([-2, -1, 0, 1, 2, 3]);
+        const coeff = p - r - t;
+        if (coeff === 0 || Math.abs(coeff) > 6) continue;
+        const leftC = p * q - r * s;
+        const u = coeff * ans + leftC;
+        if (Math.abs(u) > 32) continue;
+
+        const eqHTML = `${fmtBracketPart(p, q, true)}${fmtBracketPart(-r, s, false)} = ${fmtLinearHTML(t, u)}`;
+        const expLeft = fmtTermsHTML([makeTerm('x', p), makeTerm('c', p * q), makeTerm('x', -r), makeTerm('c', -r * s)]);
+        const combLeft = fmtLinearHTML(p - r, leftC);
+        const stepMerged = `${fmtLinearHTML(coeff, 0)} = ${fmtNum(u - leftC)}`;
+        const diags = buildLinearDiagnostic(p - r, leftC, t, u, ans);
+        // Specific negative bracket distribution trap!
+        const wrongNegDist = (u - (p * q + r * s)) / coeff;
+        if (!isNumEqual(wrongNegDist, ans)) {
+          diags.unshift({
+            val: wrongNegDist,
+            msg: `⚠️ 偵測到常見錯誤【拆括號負號分配】！括號前是 ${MINUS}${r}，乘給 ${fmtNum(s)} 要變號得 ${fmtNum(-r * s)}（不能保持原號）！`
+          });
+        }
+        return {
+          tag: '綜合進階｜負號拆括號',
+          prompt: '先展開括號（小心負號分配！），再移項求解：',
+          eqHTML,
+          targetVar: 'x',
+          ans,
+          diagnostics: diags,
+          hints: [
+            '拆括號口訣：括號前面是減號（負數）時，去括號裡面每一項的正負號都要跟著變號！',
+            `展開得：${expLeft} = ${fmtLinearHTML(t, u)} ➔ 整理左邊：${combLeft} = ${fmtLinearHTML(t, u)} ➔ 移項得：${stepMerged}。`,
+            [
+              `原式：${eqHTML}`,
+              `拆括號：${expLeft} = ${fmtLinearHTML(t, u)}`,
+              `左邊合併：${combLeft} = ${fmtLinearHTML(t, u)}`,
+              `移項合併：${stepMerged}`,
+              coeff === 1 ? `解得：${vSpan('x')} = ${fmtNum(ans)}` : `兩邊同除以 ${fmtParenNum(coeff)}：${vSpan('x')} = ${fmtNum(ans)}`
+            ]
+          ]
+        };
+      }
+    }
+
+    // Subtype 2: Known solution find a (已知解求 a)
+    if (subtype === 2) {
+      let xVal, aAns, p, q, k, r;
+      if (idx === 2) {
+        xVal = 3; aAns = 5; p = 2; q = 5; k = 1; r = -4;
+      } else {
+        xVal = pick([-5, -4, -3, -2, -1, 1, 2, 3, 4, 5]);
+        aAns = randInt(-10, 10);
+        p = pick([-3, -2, 2, 3, 4]);
+        q = pick([-3, -2, 1, 2, 3, 4, 5]);
+        if (p === q) q += 2;
+        k = pick([1, -1, 2, -2]);
+        r = (p - q) * xVal + k * aAns;
+      }
+      const lhsStr = `${fmtLinearHTML(p, 0, 'x')} ${k > 0 ? '+ ' : MINUS + ' '}${Math.abs(k) === 1 ? vSpan('a') : Math.abs(k) + vSpan('a')}`;
+      const rhsStr = fmtLinearHTML(q, r, 'x');
+      const eqHTML = `${lhsStr} = ${rhsStr}`;
+      const pVal = p * xVal;
+      const rhsVal = q * xVal + r;
+      const aRhs = rhsVal - pVal;
+      return {
+        tag: '綜合進階｜已知解求 a',
+        prompt: `若 <span class="math-inline">${vSpan('x')} = ${fmtNum(xVal)}</span> 是下方方程式的解，求 <span class="math-inline">${vSpan('a')}</span> 的值：`,
+        eqHTML,
+        targetVar: 'a',
+        ans: aAns,
+        diagnostics: buildLinearDiagnostic(k, pVal, 0, rhsVal, aAns),
+        hints: [
+          `「已知解求未知數」的方法：既然 x = ${fmtNum(xVal)} 是解，就先直接把 x = ${fmtNum(xVal)} 代入方程式，變成只剩 a 的一元一次方程式！`,
+          `將 x = ${fmtNum(xVal)} 代入得：${fmtNum(pVal)} ${k > 0 ? '+ ' : MINUS + ' '}${Math.abs(k) === 1 ? vSpan('a') : Math.abs(k) + vSpan('a')} = ${fmtNum(rhsVal)} ➔ 移項得 ${fmtLinearHTML(k, 0, 'a')} = ${fmtNum(aRhs)}。`,
+          [
+            `原式：${eqHTML}`,
+            `代入 ${vSpan('x')} = ${fmtNum(xVal)}：${fmtNum(p)} × ${fmtParenNum(xVal)} ${k > 0 ? '+ ' : MINUS + ' '}${Math.abs(k) === 1 ? vSpan('a') : Math.abs(k) + vSpan('a')} = ${fmtNum(q)} × ${fmtParenNum(xVal)} ${r >= 0 ? '+ ' + r : MINUS + ' ' + Math.abs(r)}`,
+            `化簡：${fmtNum(pVal)} ${k > 0 ? '+ ' : MINUS + ' '}${Math.abs(k) === 1 ? vSpan('a') : Math.abs(k) + vSpan('a')} = ${fmtNum(rhsVal)}`,
+            `移項解出：${fmtLinearHTML(k, 0, 'a')} = ${fmtNum(aRhs)} ➔ ${vSpan('a')} = ${fmtNum(aAns)}`
+          ]
+        ]
+      };
+    }
+
+    // Subtype 3: Same solution (相同解)
+    let xVal, aAns, p1, q1, r1, p2, sA, r2;
+    if (idx === 3) {
+      xVal = 4; aAns = -2; p1 = 2; q1 = -3; r1 = 5; p2 = 3; sA = 1; r2 = 10;
+    } else {
+      xVal = pick([-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6]);
+      aAns = randInt(-9, 9);
+      p1 = pick([-3, -2, 2, 3, 4]);
+      q1 = pick([-8, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 8]);
+      r1 = p1 * xVal + q1;
+      p2 = pick([-3, -2, 2, 3, 4]);
+      sA = pick([1, -1]);
+      r2 = p2 * xVal + sA * aAns;
+    }
+    const eq1HTML = `${fmtLinearHTML(p1, q1)} = ${fmtNum(r1)}`;
+    const eq2HTML = `${fmtLinearHTML(p2, 0)} ${sA > 0 ? '+' : MINUS} ${vSpan('a')} = ${fmtNum(r2)}`;
+    const p2Val = p2 * xVal;
+    return {
+      tag: '綜合進階｜相同解求 a',
+      prompt: `若下列兩個方程式有<strong>相同的解</strong>，求 <span class="math-inline">${vSpan('a')}</span> 的值：`,
+      eqHTML: `${eq1HTML}<span style="margin:0 12px;color:var(--slate-500);font-size:0.75em;">與</span>${eq2HTML}`,
+      targetVar: 'a',
+      ans: aAns,
+      diagnostics: buildLinearDiagnostic(sA, p2Val, 0, r2, aAns),
+      hints: [
+        '「相同解」兩步驟：先解沒有 a 的第一個方程式算出 x，再把這個 x 值代入第二個方程式求 a！',
+        `由第一式 ${eq1HTML} 解得 ${vSpan('x')} = ${fmtNum(xVal)}；代入第二式得 ${fmtNum(p2Val)} ${sA > 0 ? '+' : MINUS} ${vSpan('a')} = ${fmtNum(r2)}。`,
+        [
+          `步驟 1：解 ${eq1HTML} ➔ ${fmtLinearHTML(p1, 0)} = ${fmtNum(r1 - q1)} ➔ ${vSpan('x')} = ${fmtNum(xVal)}`,
+          `步驟 2：將 ${vSpan('x')} = ${fmtNum(xVal)} 代入 ${eq2HTML}`,
+          `計算：${fmtNum(p2Val)} ${sA > 0 ? '+' : MINUS} ${vSpan('a')} = ${fmtNum(r2)}`,
+          `移項解出：${vSpan('a')} = ${fmtNum(aAns)}`
+        ]
+      ]
+    };
+  }
+
+  // --- Mode 4: Verify Solution (檢驗解) ---
+  function genVerifyBasic() {
+    const key = 'verify:basic';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+
+    const trueX = idx === 0 ? 4 : randInt(-9, 9);
+    const a = idx === 0 ? 3 : pick([-4, -3, -2, 2, 3, 4, 5]);
+    const c = idx === 0 ? 0 : pick([-3, -2, -1, 0, 1, 2, 3]);
+    const safeC = (a === c) ? 0 : c;
+    const b = idx === 0 ? -2 : pick([-9, -7, -6, -5, -4, -3, -2, 2, 3, 4, 5, 6, 7, 9]);
+    const d = (a - safeC) * trueX + b;
+    const eqHTML = `${fmtLinearHTML(a, b)} = ${fmtLinearHTML(safeC, d)}`;
+
+    if (idx % 2 === 0) {
+      // Subtype: Yes / No with substitution breakdown
+      const isTrue = idx === 0 ? true : Math.random() < 0.5;
+      let cand = trueX;
+      if (!isTrue) {
+        const wrongPool = [trueX + 1, trueX - 1, trueX + 2, -trueX].filter(v => v !== trueX);
+        if (b !== 0 && (d + b) % (a - safeC) === 0 && (d + b) / (a - safeC) !== trueX) {
+          wrongPool.unshift((d + b) / (a - safeC));
+        }
+        cand = pick(wrongPool);
+      }
+      const lhsExpr = fmtSubstLinear(a, b, cand);
+      const rhsExpr = fmtSubstLinear(safeC, d, cand);
+      const lhsVal = a * cand + b;
+      const rhsVal = safeC * cand + d;
+
+      return {
+        subtype: 'yesno',
+        tag: '檢驗解｜代入判斷（是／否）',
+        prompt: `將候選值 <span class="math-inline">${vSpan('x')} = ${fmtNum(cand)}</span> 分別代入等號左右兩邊，判斷它是否為方程式的解：`,
+        eqHTML,
+        cand,
+        isTrue,
+        lhsExpr,
+        rhsExpr,
+        lhsValHTML: fmtNum(lhsVal),
+        rhsValHTML: fmtNum(rhsVal),
+        hints: [
+          '檢驗解的方法：將候選值代入等號左邊與右邊，算出兩邊數值，若「左式 = 右式」就是解！',
+          `計算左式：${lhsExpr} = ${fmtNum(lhsVal)}；再核對右式：${rhsExpr} = ${fmtNum(rhsVal)}，看看兩邊是否相等？`,
+          [
+            `左式代入 ${vSpan('x')} = ${fmtNum(cand)}：${lhsExpr} = ${fmtNum(lhsVal)}`,
+            `右式代入 ${vSpan('x')} = ${fmtNum(cand)}：${rhsExpr} = ${fmtNum(rhsVal)}`,
+            isTrue ? `因為 ${fmtNum(lhsVal)} = ${fmtNum(rhsVal)}（左式 = 右式），所以 ${vSpan('x')} = ${fmtNum(cand)} 是方程式的解！`
+                   : `因為 ${fmtNum(lhsVal)} ≠ ${fmtNum(rhsVal)}（左式 ≠ 右式），所以 ${vSpan('x')} = ${fmtNum(cand)} 不是方程式的解！`
+          ]
+        ]
+      };
+    }
+
+    // Subtype: 4-choice "哪一個是方程式的解？"
+    const distractors = new Set();
+    const candidatesRaw = [-trueX, trueX + 1, trueX - 1, trueX + 2, trueX - 2, trueX + 3];
+    if (b !== 0 && (d + b) % (a - safeC) === 0) candidatesRaw.unshift((d + b) / (a - safeC));
+    for (const v of candidatesRaw) {
+      if (v !== trueX && distractors.size < 3) distractors.add(v);
+    }
+    while (distractors.size < 3) {
+      const r = randInt(-10, 10);
+      if (r !== trueX) distractors.add(r);
+    }
+    const opts = shuffle([trueX, ...distractors]).map(val => ({
+      val,
+      correct: val === trueX,
+      lhsExpr: fmtSubstLinear(a, b, val),
+      rhsExpr: fmtSubstLinear(safeC, d, val),
+      lhsValHTML: fmtNum(a * val + b),
+      rhsValHTML: fmtNum(safeC * val + d)
+    }));
+
+    return {
+      subtype: 'mc4',
+      tag: '檢驗解｜哪一個是方程式的解',
+      prompt: '請問下列哪一個數值是這個方程式的解？（點選選項即可看到左右兩邊的代入計算）',
+      eqHTML,
+      trueX,
+      options: opts,
+      hints: [
+        '把選項中的 x 值逐一代入等號左右兩邊，哪一個能讓「左式 = 右式」就是正確答案！',
+        `試試看代入 ${vSpan('x')} = ${fmtNum(trueX)}：左式 = ${fmtSubstLinear(a, b, trueX)}，右式 = ${fmtSubstLinear(safeC, d, trueX)}！`,
+        [
+          `將 ${vSpan('x')} = ${fmtNum(trueX)} 代入：`,
+          `左式 = ${fmtSubstLinear(a, b, trueX)} = ${fmtNum(a * trueX + b)}`,
+          `右式 = ${fmtSubstLinear(safeC, d, trueX)} = ${fmtNum(safeC * trueX + d)}`,
+          `左式 = 右式，故正確答案為 ${vSpan('x')} = ${fmtNum(trueX)}！`
+        ]
+      ]
+    };
+  }
+
+  function genVerifyAdvanced() {
+    const key = 'verify:advanced';
+    const idx = app.curatedCursor[key];
+    app.curatedCursor[key]++;
+    const kind = idx % 3; // 0: 偵錯, 1: 翻譯蒟蒻(列式), 2: 進階分式/括號代入檢驗
+
+    if (kind === 0) {
+      // Debugging Bank (偵錯達人 - covers all 4 key errors!)
+      const debugBank = [
+        {
+          title: '解題偵錯｜不可除以 x（講義必考）',
+          eqHTML: `5${vSpan('x')} = 3${vSpan('x')}`,
+          prompt: `小特解方程式 <span class="math-inline">5${vSpan('x')} = 3${vSpan('x')}</span> 時，直接將「等號兩邊同除以 ${vSpan('x')}」，得到 <span class="math-inline">5 = 3</span>，於是寫下「此方程式無解」。請問哪裡出錯了？`,
+          choices: shuffle([
+            { label: '不可兩邊同除以 x，因為 x 可能是 0（正確解是 x = 0）', correct: true, explain: '完全正確！等量除法嚴禁除以 0；這題正確解法是移項 5x − 3x = 0 ➔ 2x = 0 ➔ x = 0！' },
+            { label: '5 − 3 算錯了，應該要變成 5 + 3 = 8', correct: false, explain: '⚠️ 問題不是加減算錯，而是「兩邊同除以 x」違反等量除法（不可除以可能為 0 的數）！' },
+            { label: '沒有錯，5x = 3x 確實無解', correct: false, explain: '⚠️ 把 x = 0 代入檢驗：左式 5 × 0 = 0，右式 3 × 0 = 0，左式 = 右式，所以 x = 0 是解喔！' },
+            { label: '應該先兩邊同乘以 x 變成 5x² = 3x²', correct: false, explain: '⚠️ 同乘以 x 會讓次方變高更複雜，這題用移項 5x − 3x = 0 就能立刻解出 x = 0！' }
+          ]),
+          hints: [
+            '等量除法有個超重要的限制：等號兩邊只能同除以「不為 0 的數」！',
+            '把 x = 0 代回 5x = 3x 看看左右兩邊相不相等？既然 x 可以是 0，兩邊能除以 x 嗎？',
+            ['錯誤原因：兩邊同除以了可能為 0 的未知數 x。', '正確解法：移項得 5x − 3x = 0 ➔ 2x = 0 ➔ x = 0。']
+          ]
+        },
+        {
+          title: '解題偵錯｜拆括號負號分配',
+          eqHTML: `5 ${MINUS} 2(${vSpan('x')} ${MINUS} 3) = 7`,
+          prompt: `小鳩解題時把第 1 步寫成：<span class="math-inline">5 ${MINUS} 2${vSpan('x')} ${MINUS} 6 = 7</span>。請問這一步犯了什麼錯？`,
+          choices: shuffle([
+            { label: '拆括號負號分配錯誤：−2 × (−3) 應得 +6，不是 −6', correct: true, explain: '抓到了！括號前是負數 −2，乘進 (−3) 時負負得正，應該是 5 − 2x + 6 = 7！' },
+            { label: '5 − 2 應該先相減變成 3(x − 3) = 7', correct: false, explain: '⚠️ 先乘除後加減！2 緊貼括號是乘法，不能先算 5 − 2 喔！' },
+            { label: '移項忘記變號，7 應該變成 −7', correct: false, explain: '⚠️ 這一步還在左邊展開括號，7 並沒有跨過等號，錯在 −2 乘進 (−3) 忘記變號！' },
+            { label: '完全正確，沒有錯誤', correct: false, explain: '⚠️ 再仔細看 −2 × (−3)：負負得正，應該變成 +6 喔！' }
+          ]),
+          hints: [
+            '檢查括號前面是正號還是負號，分配律要把符號一起乘進去！',
+            '看看 −2(x − 3) 裡面的第二項：−2 × (−3) 是正還是負？',
+            ['錯誤原因：拆括號時負號沒有分配給第二項。', '正確展開：5 − 2x + 6 = 7 ➔ −2x = −4 ➔ x = 2。']
+          ]
+        },
+        {
+          title: '解題偵錯｜係數移項誤用減法',
+          eqHTML: `4${vSpan('x')} = 12`,
+          prompt: `同學解到 <span class="math-inline">4${vSpan('x')} = 12</span> 時，下一步寫成 <span class="math-inline">${vSpan('x')} = 12 ${MINUS} 4 = 8</span>。請問哪裡錯了？`,
+          choices: shuffle([
+            { label: '係數移項要用除法（12 ÷ 4 = 3），不是減法', correct: true, explain: '正確！4x 代表 4 × x，跨過等號移項要「× 變 ÷」，所以 x = 12 ÷ 4 = 3！' },
+            { label: '應該用加法：x = 12 + 4 = 16', correct: false, explain: '⚠️ 4 與 x 之間是乘號不是減號，不能用加法移項喔！' },
+            { label: '應該兩邊同除以 x', correct: false, explain: '⚠️ 絕對不可兩邊同除以未知數 x，應該兩邊同除以係數 4！' },
+            { label: '應該用乘法：x = 12 × 4 = 48', correct: false, explain: '⚠️ 乘法移項變除法（× → ÷），不是再乘一次喔！' }
+          ]),
+          hints: [
+            '移項口訣：加變減、減變加、乘變除、除變乘！',
+            '4x 中間省略的是什麼運算符號？要消去它應該用什麼運算？',
+            ['錯誤原因：把係數 4 當成加法常數，誤用減法移項。', '正確解法：兩邊同除以 4 ➔ x = 12 ÷ 4 = 3。']
+          ]
+        },
+        {
+          title: '解題偵錯｜移項忘記變號',
+          eqHTML: `4${vSpan('x')} ${MINUS} 1 = ${vSpan('x')} ${MINUS} 7`,
+          prompt: `同學移項寫成：<span class="math-inline">4${vSpan('x')} + ${vSpan('x')} = ${MINUS}7 ${MINUS} 1</span>。請問犯了什麼錯誤？`,
+          choices: shuffle([
+            { label: '移項忘記變號：右邊 +x 移到左邊應變 −x，左邊 −1 移到右邊應變 +1', correct: true, explain: '太精準了！兩項過等號都忘記變號，正確應是 4x − x = −7 + 1 ➔ 3x = −6 ➔ x = −2！' },
+            { label: '常數項應該要全部移到左邊', correct: false, explain: '⚠️ 把常數移到右邊沒問題，問題是跨過等號時「忘記變號」！' },
+            { label: '不可把 x 移到左邊', correct: false, explain: '⚠️ x 項本來就應該移到同一邊集中，只是過等號記得要變號（+x → −x）！' },
+            { label: '應該先兩邊同除以 4', correct: false, explain: '⚠️ 移項是正確方向，只是過等號時正負號沒有改變！' }
+          ]),
+          hints: [
+            '核心口訣：跨過等號一定要變號（+ → −、− → +）！',
+            '對照原式 4x − 1 = x − 7，右邊原本是 +x，移到左邊會變什麼？左邊原本是 −1，移到右邊會變什麼？',
+            ['錯誤原因：兩次移項都忘記變號。', '正確寫法：4x − x = −7 + 1 ➔ 3x = −6 ➔ x = −2。']
+          ]
+        },
+        {
+          title: '解題偵錯｜去分母漏乘常數項',
+          eqHTML: `${fmtFracHTML(vSpan('x') + ' ' + MINUS + ' 1', 2)} + 1 = ${fmtFracHTML(vSpan('x'), 3)}`,
+          prompt: `同學兩邊同乘 6 去分母，寫成：<span class="math-inline">3(${vSpan('x')} ${MINUS} 1) + 1 = 2${vSpan('x')}</span>。請問哪裡錯了？`,
+          choices: shuffle([
+            { label: '整數項 +1 漏乘 6 了！每一項都要乘以 6，應為 +6', correct: true, explain: '眼力真好！等量乘法是「等號兩邊每一項都要乘」，+1 × 6 = +6，正確是 3(x − 1) + 6 = 2x！' },
+            { label: '最小公倍數算錯了，2 和 3 的公倍數是 5', correct: false, explain: '⚠️ 2 和 3 的最小公倍數確實是 6，錯誤出在沒有把 +1 也乘上 6！' },
+            { label: '不能對分式方程式使用等量乘法', correct: false, explain: '⚠️ 兩邊同乘最小公倍數正是解分式型的標準方法，只是每一項都要乘到！' },
+            { label: '2x 應該寫成 3x', correct: false, explain: '⚠️ (x/3) × 6 = 2x 沒錯，錯在左邊的 +1 忘記乘以 6！' }
+          ]),
+          hints: [
+            '等量乘法要公平對待「每一項」，連沒有分母的整數項也要一起乘！',
+            '看看左邊的「+ 1」，兩邊同乘 6 時它有沒有被乘到 6？',
+            ['錯誤原因：常數項 +1 漏乘最小公倍數 6。', '正確算式：3(x − 1) + 6 = 2x ➔ 3x + 3 = 2x ➔ x = −3。']
+          ]
+        }
+      ];
+      const item = debugBank[Math.floor(idx / 3) % debugBank.length];
+      return {
+        subtype: 'quiz',
+        tag: item.title,
+        prompt: item.prompt,
+        eqHTML: item.eqHTML,
+        choices: item.choices,
+        hints: item.hints
+      };
+    }
+
+    if (kind === 1) {
+      // 翻譯蒟蒻 (Word Problem to Equation)
+      const templates = [
+        () => {
+          const n = pick([3, 4, 5]);
+          const extra = pick([15, 20, 25]);
+          const xVal = pick([12, 15, 18, 20]);
+          const total = n * xVal + extra;
+          return {
+            tag: '翻譯蒟蒻｜購物列式',
+            prompt: `小鳩買了 <strong>${n} 枝</strong>每枝 <span class="math-inline">${vSpan('x')}</span> 元的原子筆，又買了一塊 <strong>${extra} 元</strong>的橡皮擦，總共付了 <strong>${total} 元</strong>。下列哪一個方程式正確？`,
+            eqHTML: '文字題 ➔ 列出方程式',
+            choices: shuffle([
+              { label: `${n}x + ${extra} = ${total}`, correct: true, explain: `正確！${n} 枝筆共 ${n}x 元，加上 ${extra} 元橡皮擦，總共等於 ${total} 元！` },
+              { label: `${n}(x + ${extra}) = ${total}`, correct: false, explain: `⚠️ 橡皮擦只買了 1 塊，不是 ${n} 塊，所以 ${extra} 不在括號裡面喔！` },
+              { label: `${n}x ${MINUS} ${extra} = ${total}`, correct: false, explain: `⚠️ 「又買了」代表花費增加，應該用加法 + ${extra}，不是減法！` },
+              { label: `x + ${n} + ${extra} = ${total}`, correct: false, explain: `⚠️ ${n} 枝每枝 x 元是「乘法」${n}x，不是 x + ${n} 喔！` }
+            ]),
+            hints: [
+              '翻譯蒟蒻口訣：把中文一句一句翻成數學式，「總共」就是等號 =！',
+              `${n} 枝每枝 x 元記作 ${n}x，又買 ${extra} 元要再加上 ${extra}，合計等於 ${total}。`,
+              [`${n} 枝筆的價錢 = ${n}x 元`, `加上 1 塊橡皮擦 ${extra} 元 ➔ ${n}x + ${extra} = ${total}`]
+            ]
+          };
+        },
+        () => {
+          const mult = pick([2, 3]);
+          const diff = pick([4, 5, 7, 8]);
+          const res = pick([11, 13, 17, 19]);
+          return {
+            tag: '翻譯蒟蒻｜數的關係',
+            prompt: `「某數 <span class="math-inline">${vSpan('x')}</span> 的 <strong>${mult} 倍少 ${diff}</strong>，正好等於 <strong>${res}</strong>。」翻譯成一元一次方程式應為？`,
+            eqHTML: '文字題 ➔ 列出方程式',
+            choices: shuffle([
+              { label: `${mult}x ${MINUS} ${diff} = ${res}`, correct: true, explain: `完全正確！「x 的 ${mult} 倍」是 ${mult}x，「少 ${diff}」就是減 ${diff}！` },
+              { label: `${diff} ${MINUS} ${mult}x = ${res}`, correct: false, explain: `⚠️ 「A 少 B」是 A − B，不是 B − A，順序不能顛倒喔！` },
+              { label: `${mult}(x ${MINUS} ${diff}) = ${res}`, correct: false, explain: `⚠️ 題目是「x 的 ${mult} 倍」再「少 ${diff}」，不是「(x 少 ${diff}) 的 ${mult} 倍」喔！` },
+              { label: `${mult}x + ${diff} = ${res}`, correct: false, explain: `⚠️ 「少 ${diff}」對應減法 − ${diff}，不是加法喔！` }
+            ]),
+            hints: [
+              '注意語句斷句：「x 的幾倍」先寫出來，「多」用加、「少」用減！',
+              `「x 的 ${mult} 倍」寫作 ${mult}x，「少 ${diff}」就是在後面減 ${diff}。`,
+              [`x 的 ${mult} 倍少 ${diff} ➔ ${mult}x − ${diff}`, `等於 ${res} ➔ ${mult}x − ${diff} = ${res}`]
+            ]
+          };
+        },
+        () => {
+          const gap = pick([3, 4, 5]);
+          const sum = pick([29, 31, 35, 37]);
+          return {
+            tag: '翻譯蒟蒻｜年齡問題',
+            prompt: `哥哥比弟弟大 <strong>${gap} 歲</strong>，設弟弟今年 <span class="math-inline">${vSpan('x')}</span> 歲，兩人年齡<strong>總和為 ${sum} 歲</strong>。下列列式何者正確？`,
+            eqHTML: '文字題 ➔ 列出方程式',
+            choices: shuffle([
+              { label: `x + (x + ${gap}) = ${sum}`, correct: true, explain: `正確！弟弟 x 歲，哥哥是 (x + ${gap}) 歲，兩人相加等於 ${sum}！` },
+              { label: `x + ${gap} = ${sum}`, correct: false, explain: `⚠️ x + ${gap} 只是「哥哥一個人的年齡」，忘記加上弟弟的 x 歲囉！` },
+              { label: `x + (x ${MINUS} ${gap}) = ${sum}`, correct: false, explain: `⚠️ 題目設「弟弟」是 x 歲，哥哥比弟弟大，所以哥哥是 x + ${gap} 歲！` },
+              { label: `${gap}x = ${sum}`, correct: false, explain: `⚠️ 大 ${gap} 歲是「多 ${gap}」（加法），不是「${gap} 倍」（乘法）喔！` }
+            ]),
+            hints: [
+              '先用 x 表示出題目中「每個人」的年齡，再把兩人加起來等於總和！',
+              `弟弟今年 x 歲，哥哥比弟弟大 ${gap} 歲，所以哥哥今年 (x + ${gap}) 歲。`,
+              [`弟弟 = x 歲，哥哥 = (x + ${gap}) 歲`, `兩人年齡總和 = ${sum} ➔ x + (x + ${gap}) = ${sum}`]
+            ]
+          };
+        },
+        () => {
+          const add = pick([2, 3, 4]);
+          const perim = pick([28, 32, 36, 40]);
+          return {
+            tag: '翻譯蒟蒻｜長方形周長',
+            prompt: `一個長方形的寬為 <span class="math-inline">${vSpan('x')}</span> 公分，長比寬<strong>多 ${add} 公分</strong>，已知<strong>周長為 ${perim} 公分</strong>。列式應為？`,
+            eqHTML: '文字題 ➔ 列出方程式',
+            choices: shuffle([
+              { label: `2[x + (x + ${add})] = ${perim}`, correct: true, explain: `漂亮！周長 = 2 × (長 + 寬)，寬是 x、長是 (x + ${add})，兩倍就是周長 ${perim}！` },
+              { label: `x + (x + ${add}) = ${perim}`, correct: false, explain: `⚠️ 長 + 寬只是「半周長」，長方形有兩條長與兩條寬，記得要乘以 2！` },
+              { label: `x(x + ${add}) = ${perim}`, correct: false, explain: `⚠️ 長 × 寬算出的是「面積」，題目給的是「周長」喔！` },
+              { label: `2x + ${add} = ${perim}`, correct: false, explain: `⚠️ 這是長 + 寬（2x + ${add}），忘記再乘以 2 變成周長囉！` }
+            ]),
+            hints: [
+              '周長公式：長方形周長 = 2 × (長 + 寬)，別和面積（長 × 寬）搞混！',
+              `寬 = x，長 = x + ${add}，先算 (長 + 寬) 再乘以 2 等於 ${perim}。`,
+              [`寬 = x，長 = x + ${add}`, `周長 = 2[x + (x + ${add})] = ${perim}`]
+            ]
+          };
+        }
+      ];
+      const gen = templates[Math.floor(idx / 3) % templates.length]();
+      return { subtype: 'quiz', ...gen };
+    }
+
+    // Kind 2: Advanced Fraction / Bracket Substitution Verify (shows vertical fractions!)
+    const useFrac = Math.floor(idx / 3) % 2 === 0;
+    if (useFrac) {
+      // (x - 1)/2 = (2x + 1)/3 -> root x = -5
+      const trueX = -5;
+      const isTrue = Math.random() < 0.5;
+      const cand = isTrue ? trueX : pick([-1, 1, 5, 3]);
+      const eqHTML = `${fmtFracHTML(fmtLinearHTML(1, -1), 2)} = ${fmtFracHTML(fmtLinearHTML(2, 1), 3)}`;
+      const lhsExpr = fmtFracHTML(`${fmtParenNum(cand)} ${MINUS} 1`, 2);
+      const rhsExpr = fmtFracHTML(`2 × ${fmtParenNum(cand)} + 1`, 3);
+      const lhsValHTML = fmtExactRatioHTML(cand - 1, 2);
+      const rhsValHTML = fmtExactRatioHTML(2 * cand + 1, 3);
+      return {
+        subtype: 'yesno',
+        tag: '進階檢驗解｜分式代入（講義例題）',
+        prompt: `將 <span class="math-inline">${vSpan('x')} = ${fmtNum(cand)}</span> 代入下方分式方程式的左右兩邊，判斷是否為方程式的解：`,
+        eqHTML,
+        cand,
+        isTrue,
+        lhsExpr,
+        rhsExpr,
+        lhsValHTML,
+        rhsValHTML,
+        hints: [
+          '分式方程式一樣可以用代入檢驗：把 x 值分別代進左邊分子和右邊分子，算出左右兩個分數是否相等！',
+          `代入 x = ${fmtNum(cand)}：左式分子為 ${cand - 1}（除以 2 得 ${lhsValHTML}），右式分子為 ${2 * cand + 1}（除以 3 得 ${rhsValHTML}）。`,
+          [
+            `左式 = ${lhsExpr} = ${fmtFracHTML(fmtNum(cand - 1), 2)} = ${lhsValHTML}`,
+            `右式 = ${rhsExpr} = ${fmtFracHTML(fmtNum(2 * cand + 1), 3)} = ${rhsValHTML}`,
+            isTrue ? `左式 = 右式，故 ${vSpan('x')} = ${fmtNum(cand)} 是方程式的解！`
+                   : `左式 ≠ 右式，故 ${vSpan('x')} = ${fmtNum(cand)} 不是方程式的解！`
+          ]
+        ]
+      };
+    }
+
+    // Bracket substitution verify: 3(x - 4) + (x + 5) = x - 13 (root x = -2)
+    const trueX = -2;
+    const isTrue = Math.random() < 0.5;
+    const cand = isTrue ? trueX : pick([2, -4, 0, 3]);
+    const eqHTML = `3(${vSpan('x')} ${MINUS} 4) + (${vSpan('x')} + 5) = ${vSpan('x')} ${MINUS} 13`;
+    const lhsExpr = `3 × (${fmtNum(cand)} ${MINUS} 4) + (${fmtNum(cand)} + 5)`;
+    const rhsExpr = `${fmtNum(cand)} ${MINUS} 13`;
+    const lhsVal = 3 * (cand - 4) + (cand + 5);
+    const rhsVal = cand - 13;
+    return {
+      subtype: 'yesno',
+      tag: '進階檢驗解｜拆括號代入（講義例題）',
+      prompt: `將 <span class="math-inline">${vSpan('x')} = ${fmtNum(cand)}</span> 代入左右兩邊，判斷是否為方程式的解：`,
+      eqHTML,
+      cand,
+      isTrue,
+      lhsExpr,
+      rhsExpr,
+      lhsValHTML: fmtNum(lhsVal),
+      rhsValHTML: fmtNum(rhsVal),
+      hints: [
+        '代入有括號的算式時，記得「先算括號裡面」，再乘外面的係數！',
+        `左式 = 3 × (${fmtNum(cand - 4)}) + (${fmtNum(cand + 5)}) = ${fmtNum(lhsVal)}；右式 = ${fmtNum(rhsVal)}。`,
+        [
+          `左式 = ${lhsExpr} = 3 × ${fmtParenNum(cand - 4)} + ${fmtParenNum(cand + 5)} = ${fmtNum(lhsVal)}`,
+          `右式 = ${rhsExpr} = ${fmtNum(rhsVal)}`,
+          isTrue ? `左式 = 右式（${fmtNum(lhsVal)} = ${fmtNum(rhsVal)}），所以是方程式的解！`
+                 : `左式 ≠ 右式（${fmtNum(lhsVal)} ≠ ${fmtNum(rhsVal)}），所以不是方程式的解！`
+        ]
+      ]
+    };
+  }
+
+  /* =========================================================
+     4. UI References & Score Helpers
+     ========================================================= */
+  const elWorkspace = document.getElementById('workspace');
+  const elFeedback = document.getElementById('feedbackArea');
+  const elSteps = document.getElementById('stepsArea');
+  const elHints = document.getElementById('hintArea');
+  const elBtnHint = document.getElementById('btnHint');
+  const elBtnNext = document.getElementById('btnNext');
+  const elQNum = document.getElementById('qNumBadge');
+  const elQTag = document.getElementById('qTagBadge');
+  const elMetaTools = document.getElementById('metaTools');
+  const elStatScore = document.getElementById('statScore');
+  const elStatStreak = document.getElementById('statStreak');
+  const elStreakPill = document.getElementById('streakPill');
+  const elStatDone = document.getElementById('statDone');
+  const elModeSubGuide = document.getElementById('modeSubGuide');
+  const elDiffDesc = document.getElementById('diffDesc');
+
+  function updateStatsUI() {
+    elStatScore.textContent = app.score;
+    elStatStreak.textContent = app.streak;
+    elStatDone.textContent = app.doneCount;
+    elStreakPill.classList.toggle('streak-hot', app.streak >= 2);
+  }
+
+  function setFeedback(type, html) {
+    if (type === 'ok' && window.JutorSound && window.__jutorSoundOn !== false) window.JutorSound.correct();
+    else if (type === 'err' && window.JutorSound && window.__jutorSoundOn !== false) window.JutorSound.wrong();
+    elFeedback.className = 'feedback-box' + (type ? ' ' + type : '');
+    elFeedback.innerHTML = html || '';
+  }
+
+  function setSteps(title, items) {
+    if (!items || !items.length) {
+      elSteps.innerHTML = '';
+      return;
+    }
+    elSteps.innerHTML = `
+      <div class="steps-title">${title}</div>
+      <ol class="steps-list">${items.map(s => `<li>${s}</li>`).join('')}</ol>
+    `;
+  }
+
+  function markQuestionSolved(customMsg) {
+    if (app.solved) return;
+    app.solved = true;
+    app.doneCount++;
+    const basePts = app.difficulty === 'advanced' ? 15 : 10;
+    const earned = (app.hadMistake || app.hintLevel >= 3) ? 5 : basePts;
+    app.score += earned;
+    if (!app.hadMistake) {
+      app.streak++;
+    }
+    updateStatsUI();
+    elBtnNext.classList.add('pulse-go');
+
+    const bonusText = !app.hadMistake
+      ? `🎉 答對了！+${earned} 分${app.streak >= 2 ? `（🔥 連對 ${app.streak} 題！）` : ''}`
+      : `✅ 修正成功！+${earned} 分（記住這個細節，下次一次過關！）`;
+    setFeedback('ok', customMsg ? `${bonusText}<br>${customMsg}` : bonusText);
+  }
+
+  function recordMistake(msg) {
+    app.hadMistake = true;
+    app.streak = 0;
+    updateStatsUI();
+    setFeedback('err', msg);
+  }
+
+  /* =========================================================
+     5. Dynamic 3-Layer Hints
+     ========================================================= */
+  function getDynamicHints() {
+    const q = app.currentQ;
+    if (!q) return ['', '', ''];
+
+    if (app.mode === 'transpose') {
+      const d = app.drag;
+      const concept = q.hasBracketStep
+        ? '移項法則＋拆括號：有括號先利用分配律去括號（小心負號變號！）；再拖拉卡片過等號自動變號，把 x 集中在左邊、常數集中在右邊，合併後兩邊同除以係數！'
+        : '移項法則口訣：正負號跟著後面的卡片一起走，跨過等號會自動變號（+ ↔ −）；目標是左邊只剩 x 項、右邊只剩常數，合併後係數移項用除法（× → ÷）！';
+
+      let nextStep = '';
+      if (d.stage === 'bracket') {
+        nextStep = '請先選擇正確的「拆括號展開式」：括號外的係數與正負號要分配乘給括號裡的每一項！';
+      } else if (d.stage === 'drag') {
+        const leftConst = d.left.find(t => t.type === 'c');
+        const rightX = d.right.find(t => t.type === 'x');
+        if (leftConst) {
+          const flipped = fmtCardInline({ type: leftConst.type, val: -leftConst.val });
+          nextStep = `左邊還有常數卡 <strong>${fmtCardInline(leftConst)}</strong>，按住它拖到等號右邊，放下後會自動變成 <strong>${flipped}</strong>！`;
+        } else if (rightX) {
+          const flipped = fmtCardInline({ type: rightX.type, val: -rightX.val });
+          nextStep = `右邊還有 x 項卡 <strong>${fmtCardInline(rightX)}</strong>，按住它拖到等號左邊，放下後會自動變成 <strong>${flipped}</strong>！`;
+        } else {
+          nextStep = '太棒了！左邊只剩 x 項、右邊只剩常數了，現在點擊「合併同類項」按鈕！';
+        }
+      } else if (d.stage === 'coeff') {
+        nextStep = `現在已經合併為 <strong>${fmtLinearHTML(d.mergedX, 0)} = ${fmtNum(d.mergedC)}</strong>。點擊係數卡 <strong>${fmtNum(d.mergedX)}</strong> 或按下「兩邊同除以 ${fmtParenNum(d.mergedX)}」！`;
+      } else {
+        nextStep = d.mergedX === 1
+          ? `係數已經是 1，請在框中填入 ${fmtNum(q.ans)} 並按「檢查答案」！`
+          : `計算 ${fmtNum(d.mergedC)} ÷ ${fmtParenNum(d.mergedX)}，把結果填入答案欄再按「檢查答案」！`;
+      }
+
+      // Full solution
+      const sumX = q.initLeft.filter(t => t.type === 'x').reduce((s, t) => s + t.val, 0)
+                 - q.initRight.filter(t => t.type === 'x').reduce((s, t) => s + t.val, 0);
+      const sumC = q.initRight.filter(t => t.type === 'c').reduce((s, t) => s + t.val, 0)
+                 - q.initLeft.filter(t => t.type === 'c').reduce((s, t) => s + t.val, 0);
+      const fullLines = [`原式：${q.origHTML}`];
+      if (q.hasBracketStep) {
+        fullLines.push(`拆括號：${fmtTermsHTML(q.initLeft)} = ${fmtTermsHTML(q.initRight)}`);
+      }
+      const sepLeft = [...q.initLeft.filter(t => t.type === 'x'), ...q.initRight.filter(t => t.type === 'x').map(t => ({ type: 'x', val: -t.val }))];
+      const sepRight = [...q.initRight.filter(t => t.type === 'c'), ...q.initLeft.filter(t => t.type === 'c').map(t => ({ type: 'c', val: -t.val }))];
+      fullLines.push(`移項整理：${fmtTermsHTML(sepLeft)} = ${fmtTermsHTML(sepRight)}`);
+      fullLines.push(`合併同類項：${fmtLinearHTML(sumX, 0)} = ${fmtNum(sumC)}`);
+      if (sumX !== 1) {
+        fullLines.push(`兩邊同除以 ${fmtParenNum(sumX)}：${vSpan('x')} = ${fmtNum(sumC)} ÷ ${fmtParenNum(sumX)} = ${fmtNum(q.ans)}`);
+      } else {
+        fullLines.push(`解得：${vSpan('x')} = ${fmtNum(q.ans)}`);
+      }
+      return [concept, nextStep, fullLines];
+    }
+
+    if (app.mode === 'axiom') {
+      const st = app.axiomState;
+      const curStep = q.steps[Math.min(st.stepIdx, q.steps.length - 1)];
+      const concept = '等量公理：等號就像天平，兩邊同時加上、減去、乘以或除以同一個「不為 0」的數，等式仍然成立！多步驟題目採「由遠到近」原則。';
+      const nextStep = st.stepIdx < q.steps.length
+        ? curStep.hintNext
+        : `已完成全部步驟，答案為 ${q.finalEqHTML}！`;
+      return [concept, nextStep, q.fullSolution];
+    }
+
+    return q.hints;
+  }
+
+  function renderHints() {
+    elBtnHint.textContent = app.hintLevel === 0
+      ? '💡 提示 (0/3)'
+      : app.hintLevel === 1
+        ? '💡 下一步提示 (1/3)'
+        : app.hintLevel === 2
+          ? '💡 完整解答 (2/3)'
+          : '💡 已開全部提示 (3/3)';
+
+    if (app.hintLevel === 0) {
+      elHints.innerHTML = '';
+      return;
+    }
+    const [h1, h2, h3] = getDynamicHints();
+    let html = '';
+    if (app.hintLevel >= 1) {
+      html += `<div class="hint-card"><span class="hint-tag">1. 觀念</span>${h1}</div>`;
+    }
+    if (app.hintLevel >= 2) {
+      html += `<div class="hint-card"><span class="hint-tag l2">2. 下一步</span>${h2}</div>`;
+    }
+    if (app.hintLevel >= 3) {
+      const body = Array.isArray(h3)
+        ? `<ol class="steps-list" style="margin-top:6px;">${h3.map(l => `<li>${l}</li>`).join('')}</ol>`
+        : h3;
+      html += `<div class="hint-card"><span class="hint-tag l3">3. 完整解</span>${body}</div>`;
+    }
+    elHints.innerHTML = html;
+  }
+
+  /* =========================================================
+     6. Mode 1 Renderer & Pointer Drag Engine (移項拖拉)
+     ========================================================= */
+  let activeDrag = null;
+
+  function cleanupActiveDrag() {
+    if (activeDrag) {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      if (activeDrag.sourceEl) activeDrag.sourceEl.classList.remove('dragging-source');
+      activeDrag = null;
+    }
+    document.querySelectorAll('.drag-ghost').forEach(g => g.remove());
+    const zl = document.getElementById('dropLeft');
+    const zr = document.getElementById('dropRight');
+    if (zl) zl.classList.remove('drop-hover-flip', 'drop-hover-same');
+    if (zr) zr.classList.remove('drop-hover-flip', 'drop-hover-same');
+  }
+
+  function initTransposeState(q) {
+    app.drag = {
+      stage: q.hasBracketStep ? 'bracket' : 'drag', // 'bracket' | 'drag' | 'coeff' | 'check' | 'done'
+      left: q.initLeft.map(t => ({ ...t })),
+      right: q.initRight.map(t => ({ ...t })),
+      history: [],
+      stepLog: [`原式：${q.origHTML}`],
+      lastFlippedId: null,
+      toast: '',
+      mergedX: 0,
+      mergedC: 0,
+      coeffChoices: []
+    };
+  }
+
+  function isDragSeparated() {
+    const d = app.drag;
+    const leftOnlyX = d.left.length > 0 && d.left.every(t => t.type === 'x');
+    const rightOnlyC = d.right.every(t => t.type === 'c');
+    return leftOnlyX && rightOnlyC;
+  }
+
+  function renderTranspose() {
+    cleanupActiveDrag();
+    const q = app.currentQ;
+    const d = app.drag;
+
+    // Meta tools (Undo / Reset)
+    if (d.stage === 'drag') {
+      elMetaTools.innerHTML = `
+        <button type="button" class="btn-mini" id="btnDragUndo" ${d.history.length === 0 ? 'disabled' : ''}>↩ 復原</button>
+        <button type="button" class="btn-mini" id="btnDragReset">⟳ 重設</button>
+      `;
+      document.getElementById('btnDragUndo').addEventListener('click', () => {
+        if (!d.history.length) return;
+        const prev = d.history.pop();
+        d.left = prev.left;
+        d.right = prev.right;
+        d.stepLog = prev.stepLog;
+        d.lastFlippedId = null;
+        d.toast = '已復原上一步拖拉。';
+        setFeedback('', '');
+        renderTranspose();
+        if (app.hintLevel > 0) renderHints();
+      });
+      document.getElementById('btnDragReset').addEventListener('click', () => {
+        d.left = q.initLeft.map(t => ({ ...t }));
+        d.right = q.initRight.map(t => ({ ...t }));
+        d.history = [];
+        d.stepLog = q.hasBracketStep
+          ? [`原式：${q.origHTML}`, `拆括號：${fmtTermsHTML(q.initLeft)} = ${fmtTermsHTML(q.initRight)}`]
+          : [`原式：${q.origHTML}`];
+        d.lastFlippedId = null;
+        d.toast = '已重設卡片位置。';
+        setFeedback('', '');
+        renderTranspose();
+        if (app.hintLevel > 0) renderHints();
+      });
+    } else {
+      elMetaTools.innerHTML = '';
+    }
+
+    // Stage 0: Bracket expansion step (Advanced only)
+    if (d.stage === 'bracket') {
+      elWorkspace.innerHTML = `
+        <div class="stage-banner">
+          <span>🧩 ${q.bracketPrompt}</span>
+        </div>
+        <div class="eq-box">
+          <div class="math-expr">${q.bracketHTML}</div>
+        </div>
+        <div class="choice-grid single-col" id="bracketChoices">
+          ${q.bracketChoices.map((c, i) => `
+            <button type="button" class="choice-btn" data-idx="${i}">
+              <span class="math-inline" style="font-size:18px;">${c.html}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+      document.querySelectorAll('#bracketChoices .choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const opt = q.bracketChoices[Number(btn.dataset.idx)];
+          if (opt.correct) {
+            d.stage = 'drag';
+            d.stepLog.push(`拆括號：${fmtTermsHTML(q.initLeft)} = ${fmtTermsHTML(q.initRight)}`);
+            d.toast = '拆括號完成！現在拖拉卡片過等號移項吧！';
+            setFeedback('ok', `✅ ${opt.explain}`);
+            renderTranspose();
+            if (app.hintLevel > 0) renderHints();
+          } else {
+            btn.classList.add('is-wrong');
+            btn.disabled = true;
+            recordMistake(opt.explain);
+          }
+        });
+      });
+      setSteps('目前解題紀錄', d.stepLog);
+      return;
+    }
+
+    // Stage 1: Drag Cards Across =
+    if (d.stage === 'drag') {
+      const leftOk = d.left.length > 0 && d.left.every(t => t.type === 'x');
+      const rightOk = d.right.every(t => t.type === 'c');
+      const readyToMerge = leftOk && rightOk;
+
+      const renderCards = (arr, side) => {
+        if (!arr.length) {
+          return `<div class="zero-placeholder" title="此側目前為 0">0</div>`;
+        }
+        return arr.map(t => `
+          <div class="term-card ${t.type === 'x' ? 'is-x' : 'is-c'} ${d.lastFlippedId === t.id ? 'just-flipped' : ''}"
+               data-id="${t.id}" data-side="${side}" tabindex="0"
+               aria-label="${t.type === 'x' ? 'x項卡片' : '常數卡片'} ${t.val >= 0 ? '正' : '負'}${Math.abs(t.val)}${t.type === 'x' ? 'x' : ''}">
+            <div>${fmtCardHTML(t)}</div>
+            <div class="term-kind">${t.type === 'x' ? 'x 項' : '常數'}</div>
+          </div>
+        `).join('');
+      };
+
+      elWorkspace.innerHTML = `
+        <div class="stage-banner">
+          <span>步驟 1：按住卡片拖過「=」移項</span>
+          <div class="goal-checks">
+            <span class="goal-pill ${leftOk ? 'ok' : ''}">${leftOk ? '✓' : '○'} 左邊只剩 x 項</span>
+            <span class="goal-pill ${rightOk ? 'ok' : ''}">${rightOk ? '✓' : '○'} 右邊只剩常數</span>
+          </div>
+        </div>
+
+        <div class="drag-arena" id="dragArena">
+          <div class="drop-zone ${leftOk ? 'zone-ready' : ''}" id="dropLeft">
+            <div class="zone-header">等號左邊（放 x 項）</div>
+            <div class="zone-cards">${renderCards(d.left, 'left')}</div>
+          </div>
+
+          <div class="eq-divider" aria-hidden="true">
+            <div class="eq-symbol">=</div>
+            <div class="eq-hint">過等號自動變號</div>
+          </div>
+
+          <div class="drop-zone ${rightOk ? 'zone-ready' : ''}" id="dropRight">
+            <div class="zone-header">等號右邊（放常數）</div>
+            <div class="zone-cards">${renderCards(d.right, 'right')}</div>
+          </div>
+        </div>
+
+        <div class="drag-toast" id="dragToast">${d.toast}</div>
+
+        <div class="drag-actions">
+          <button type="button" class="btn-primary ${readyToMerge ? 'pulse-go' : ''}" id="btnMerge">
+            ${readyToMerge ? '✨ 合併同類項' : '合併同類項'}
+          </button>
+        </div>
+      `;
+
+      // Bind pointer drag & keyboard navigation on each term card
+      elWorkspace.querySelectorAll('.term-card').forEach(cardEl => {
+        cardEl.addEventListener('pointerdown', onCardPointerDown);
+        cardEl.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowRight' && cardEl.dataset.side === 'left') {
+            e.preventDefault();
+            performTransposeMove(cardEl.dataset.id, 'left', 'right');
+          } else if (e.key === 'ArrowLeft' && cardEl.dataset.side === 'right') {
+            e.preventDefault();
+            performTransposeMove(cardEl.dataset.id, 'right', 'left');
+          }
+        });
+      });
+
+      document.getElementById('btnMerge').addEventListener('click', handleMergeClick);
+      setSteps('目前解題紀錄', d.stepLog);
+      return;
+    }
+
+    // Stage 2: Coefficient Processing (係數處理)
+    if (d.stage === 'coeff') {
+      const a = d.mergedX;
+      const rhs = d.mergedC;
+      elWorkspace.innerHTML = `
+        <div class="stage-banner">
+          <span>步驟 2：係數處理（點係數卡或選下方正確運算）</span>
+          <span class="goal-pill ok">✓ 已合併同類項</span>
+        </div>
+
+        <div class="coeff-stage">
+          <div class="coeff-caption">
+            ${a === -1
+              ? `注意！${MINUS}${vSpan('x')} 代表 (${MINUS}1) × ${vSpan('x')}，點擊藍色係數卡或按下方按鈕處理係數：`
+              : `係數與 ${vSpan('x')} 是相乘關係（× → ÷），點擊藍色係數卡或按下「兩邊同除以係數」：`
+            }
+          </div>
+          <div class="coeff-equation">
+            <button type="button" class="coeff-card-btn" id="btnCoeffCard" title="點我移項變除法！">${fmtNum(a)}</button>
+            <span>· ${vSpan('x')} = ${fmtNum(rhs)}</span>
+          </div>
+          <div style="font-size:12px;color:var(--blue);font-weight:700;margin-bottom:8px;">👆 點擊係數卡「${fmtNum(a)}」直接移項變除法，或在下方選出正確操作</div>
+          <div class="choice-grid" id="coeffChoices">
+            ${d.coeffChoices.map((opt, i) => `
+              <button type="button" class="choice-btn" data-idx="${i}">${opt.label}</button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      const proceedCoeff = () => {
+        d.stage = 'check';
+        d.stepLog.push(`兩邊同除以係數 ${fmtParenNum(a)}：${vSpan('x')} = ${fmtNum(rhs)} ÷ ${fmtParenNum(a)}`);
+        setFeedback('', '');
+        renderTranspose();
+        if (app.hintLevel > 0) renderHints();
+      };
+
+      document.getElementById('btnCoeffCard').addEventListener('click', proceedCoeff);
+      document.querySelectorAll('#coeffChoices .choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const opt = d.coeffChoices[Number(btn.dataset.idx)];
+          if (opt.correct) {
+            proceedCoeff();
+          } else {
+            btn.classList.add('is-wrong');
+            btn.disabled = true;
+            recordMistake(opt.explain);
+          }
+        });
+      });
+      setSteps('目前解題紀錄', d.stepLog);
+      return;
+    }
+
+    // Stage 3 & 4: Answer Check / Done
+    const a = d.mergedX;
+    const rhs = d.mergedC;
+    const divDisplay = a === 1
+      ? `${vSpan('x')} = ${fmtNum(rhs)}`
+      : `${vSpan('x')} = ${fmtFracHTML(fmtNum(rhs), fmtNum(a))} <span style="font-size:0.65em;color:var(--slate-500);margin-left:4px;">(${fmtNum(rhs)} ÷ ${fmtParenNum(a)})</span>`;
+
+    elWorkspace.innerHTML = `
+      <div class="stage-banner">
+        <span>${d.stage === 'done' ? '🎉 解答完成！' : '步驟 3：算出最終數值並按「檢查答案」'}</span>
+        <span class="goal-pill ok">✓ 係數已化為 1</span>
+      </div>
+
+      <div class="eq-box">
+        <div class="math-expr">${divDisplay}</div>
+      </div>
+
+      <div class="answer-row">
+        <span class="answer-label">${vSpan('x')} =</span>
+        <input type="text" inputmode="text" class="answer-input" id="dragAnsInput"
+               placeholder="輸入答案" autocomplete="off"
+               ${d.stage === 'done' ? `value="${q.ans}" disabled` : ''}>
+        <button type="button" class="btn-primary" id="btnDragCheck" ${d.stage === 'done' ? 'disabled' : ''}>檢查答案</button>
+      </div>
+      <div class="answer-tip">支援等價數值（例如：2、+2、${rhs}/${a}）</div>
+    `;
+
+    if (d.stage !== 'done') {
+      const inp = document.getElementById('dragAnsInput');
+      const btnCheck = document.getElementById('btnDragCheck');
+      const checkDragAnswer = () => {
+        const parsed = parseEquivalentNumber(inp.value);
+        if (!parsed.ok) {
+          setFeedback('warn', parsed.reason);
+          inp.focus();
+          return;
+        }
+        if (isNumEqual(parsed.value, q.ans)) {
+          d.stage = 'done';
+          d.stepLog.push(`最終解：<strong>${vSpan('x')} = ${fmtNum(q.ans)}</strong>`);
+          markQuestionSolved(`完整解出 <strong>${vSpan('x')} = ${fmtNum(q.ans)}</strong>！`);
+          renderTranspose();
+        } else {
+          const val = parsed.value;
+          let msg = `❌ 答案不對喔！請再算一次 ${fmtNum(rhs)} ÷ ${fmtParenNum(a)}。`;
+          if (q.ans !== 0 && isNumEqual(val, -q.ans)) {
+            msg = `⚠️ 正負號算反了！除法規則「同號得正、異號得負」，再檢查一次 ${fmtNum(rhs)} ÷ ${fmtParenNum(a)} 的符號！`;
+          } else if (a !== 1 && (isNumEqual(val, rhs - a) || isNumEqual(val, rhs + a))) {
+            msg = `⚠️ 常見錯誤【係數移項要用除法】！這裡要算除法 ${fmtNum(rhs)} ÷ ${fmtParenNum(a)}，不是加減法喔！`;
+          } else if (a !== 1 && isNumEqual(val, rhs * a)) {
+            msg = `⚠️ 係數移項要用除法（${fmtNum(rhs)} ÷ ${fmtParenNum(a)}），不是乘法喔！`;
+          }
+          recordMistake(msg);
+          inp.focus();
+          inp.select();
+        }
+      };
+      btnCheck.addEventListener('click', checkDragAnswer);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') checkDragAnswer();
+      });
+      setTimeout(() => inp.focus(), 40);
+    }
+
+    setSteps(d.stage === 'done' ? '📋 完整逐步解題過程' : '目前解題紀錄', d.stepLog);
+  }
+
+  function onCardPointerDown(e) {
+    if (app.mode !== 'transpose' || !app.drag || app.drag.stage !== 'drag') return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+
+    const cardEl = e.currentTarget;
+    const id = cardEl.dataset.id;
+    const side = cardEl.dataset.side;
+    const term = (side === 'left' ? app.drag.left : app.drag.right).find(t => t.id === id);
+    if (!term) return;
+
+    cleanupActiveDrag();
+
+    const rect = cardEl.getBoundingClientRect();
+    const ghost = cardEl.cloneNode(true);
+    ghost.classList.remove('just-flipped', 'dragging-source');
+    ghost.classList.add('drag-ghost');
+    ghost.style.width = rect.width + 'px';
+    ghost.style.left = rect.left + 'px';
+    ghost.style.top = rect.top + 'px';
+
+    const badge = document.createElement('div');
+    badge.className = 'ghost-badge no-flip';
+    badge.textContent = '拖過等號變號';
+    ghost.appendChild(badge);
+    document.body.appendChild(ghost);
+
+    cardEl.classList.add('dragging-source');
+    try { cardEl.setPointerCapture(e.pointerId); } catch (_) {}
+
+    activeDrag = {
+      pointerId: e.pointerId,
+      id,
+      origSide: side,
+      term,
+      sourceEl: cardEl,
+      ghostEl: ghost,
+      badgeEl: badge,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      hoverSide: side
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+  }
+
+  function detectDropSide(clientX, clientY) {
+    const arena = document.getElementById('dragArena');
+    const zl = document.getElementById('dropLeft');
+    const zr = document.getElementById('dropRight');
+    if (!arena || !zl || !zr) return null;
+
+    const aRect = arena.getBoundingClientRect();
+    const padX = 22;
+    const padY = 34;
+    if (
+      clientX < aRect.left - padX ||
+      clientX > aRect.right + padX ||
+      clientY < aRect.top - padY ||
+      clientY > aRect.bottom + padY
+    ) {
+      return null;
+    }
+    const rL = zl.getBoundingClientRect();
+    const rR = zr.getBoundingClientRect();
+    const midX = (rL.right + rR.left) / 2;
+    return clientX < midX ? 'left' : 'right';
+  }
+
+  function onPointerMove(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    e.preventDefault();
+
+    const dx = e.clientX - activeDrag.startX;
+    const dy = e.clientY - activeDrag.startY;
+    if (Math.hypot(dx, dy) > 6) activeDrag.moved = true;
+
+    activeDrag.ghostEl.style.left = (e.clientX - activeDrag.offsetX) + 'px';
+    activeDrag.ghostEl.style.top = (e.clientY - activeDrag.offsetY) + 'px';
+
+    const targetSide = detectDropSide(e.clientX, e.clientY);
+    activeDrag.hoverSide = targetSide;
+
+    const zl = document.getElementById('dropLeft');
+    const zr = document.getElementById('dropRight');
+    if (zl) zl.classList.remove('drop-hover-flip', 'drop-hover-same');
+    if (zr) zr.classList.remove('drop-hover-flip', 'drop-hover-same');
+
+    if (targetSide && targetSide !== activeDrag.origSide) {
+      const targetEl = targetSide === 'left' ? zl : zr;
+      if (targetEl) targetEl.classList.add('drop-hover-flip');
+      const flippedText = fmtCardInline({ type: activeDrag.term.type, val: -activeDrag.term.val }).replace(/<[^>]+>/g, '');
+      activeDrag.badgeEl.className = 'ghost-badge will-flip';
+      activeDrag.badgeEl.textContent = `放開變號 ➔ ${flippedText}`;
+    } else if (targetSide === activeDrag.origSide) {
+      const targetEl = targetSide === 'left' ? zl : zr;
+      if (targetEl) targetEl.classList.add('drop-hover-same');
+      activeDrag.badgeEl.className = 'ghost-badge no-flip';
+      activeDrag.badgeEl.textContent = '同側原位（不變號）';
+    } else {
+      activeDrag.badgeEl.className = 'ghost-badge no-flip';
+      activeDrag.badgeEl.textContent = '拖回等號另側（放開回原位）';
+    }
+  }
+
+  function onPointerUp(e) {
+    if (!activeDrag || e.pointerId !== activeDrag.pointerId) return;
+    const { id, origSide, moved } = activeDrag;
+    const targetSide = detectDropSide(e.clientX, e.clientY);
+    cleanupActiveDrag();
+
+    if (!moved) {
+      app.drag.toast = '💡 請按住卡片並拖拉跨過等號「=」到另一側！';
+      const el = document.getElementById('dragToast');
+      if (el) el.textContent = app.drag.toast;
+      return;
+    }
+
+    if (targetSide && targetSide !== origSide) {
+      performTransposeMove(id, origSide, targetSide);
+    } else {
+      app.drag.toast = targetSide === origSide
+        ? '留在同一側，卡片回到原位且正負號不變。'
+        : '未放到等號另一側，卡片回到原位且正負號不變。';
+      const el = document.getElementById('dragToast');
+      if (el) el.textContent = app.drag.toast;
+    }
+  }
+
+  function onPointerCancel() {
+    cleanupActiveDrag();
+  }
+
+  function performTransposeMove(id, fromSide, toSide) {
+    const d = app.drag;
+    const srcArr = fromSide === 'left' ? d.left : d.right;
+    const dstArr = toSide === 'left' ? d.left : d.right;
+    const idx = srcArr.findIndex(t => t.id === id);
+    if (idx === -1) return;
+
+    // Save undo snapshot
+    d.history.push({
+      left: d.left.map(t => ({ ...t })),
+      right: d.right.map(t => ({ ...t })),
+      stepLog: d.stepLog.slice()
+    });
+
+    const [card] = srcArr.splice(idx, 1);
+    const beforeInline = fmtCardInline(card);
+    card.val = -card.val;
+    const afterInline = fmtCardInline(card);
+    dstArr.push(card);
+
+    d.lastFlippedId = card.id;
+    const dirLabel = toSide === 'right' ? '等號右邊' : '等號左邊';
+    d.stepLog.push(`移項：${beforeInline} 移到${dirLabel}變號為 ${afterInline} ➔ ${fmtTermsHTML(d.left)} = ${fmtTermsHTML(d.right)}`);
+
+    // Helpful nudge if student dragged a term away from target side
+    if (card.type === 'x' && toSide === 'right') {
+      d.toast = `跨過等號變號為 ${afterInline.replace(/<[^>]+>/g, '')}！（小提醒：目標是把 x 項留在左邊喔，可再拖回去）`;
+      setFeedback('warn', `提醒：${beforeInline} 過等號確實會變成 ${afterInline}，但目標是「左邊留 x 項、右邊留常數」，可以把 x 項再拖回左邊！`);
+    } else if (card.type === 'c' && toSide === 'left') {
+      d.toast = `跨過等號變號為 ${afterInline.replace(/<[^>]+>/g, '')}！（小提醒：目標是把常數移到右邊喔）`;
+      setFeedback('warn', `提醒：${beforeInline} 過等號確實會變成 ${afterInline}，但目標是「右邊留常數」，可以把常數再拖回右邊！`);
+    } else {
+      d.toast = `✨ 移項成功！${beforeInline.replace(/<[^>]+>/g, '')} 跨過等號 ➔ ${afterInline.replace(/<[^>]+>/g, '')}`;
+      setFeedback('', '');
+    }
+
+    renderTranspose();
+    if (app.hintLevel > 0) renderHints();
+  }
+
+  function handleMergeClick() {
+    const d = app.drag;
+    if (!isDragSeparated()) {
+      const leftConst = d.left.find(t => t.type === 'c');
+      const rightX = d.right.find(t => t.type === 'x');
+      if (leftConst) {
+        setFeedback('warn', `還沒移項完喔！等號左邊還有常數 <strong>${fmtCardInline(leftConst)}</strong>，請先拖到右邊！`);
+      } else if (rightX) {
+        setFeedback('warn', `還沒移項完喔！等號右邊還有 x 項 <strong>${fmtCardInline(rightX)}</strong>，請先拖到左邊！`);
+      } else {
+        setFeedback('warn', '請確認左邊放所有 x 項、右邊放所有常數，再按下「合併同類項」！');
+      }
+      return;
+    }
+
+    const sumX = d.left.reduce((s, t) => s + t.val, 0);
+    const sumC = d.right.reduce((s, t) => s + t.val, 0);
+    d.mergedX = sumX;
+    d.mergedC = sumC;
+    d.stepLog.push(`合併同類項：${fmtLinearHTML(sumX, 0)} = ${fmtNum(sumC)}`);
+    setFeedback('', '');
+
+    if (sumX === 1) {
+      d.stage = 'check';
+    } else {
+      const absA = Math.abs(sumX);
+      d.coeffChoices = buildUniqueOptions(
+        { label: `兩邊同除以 ${fmtParenNum(sumX)}`, correct: true, explain: '' },
+        [
+          {
+            label: sumX > 0 ? `兩邊同減去 ${absA}` : `兩邊同加上 ${absA}`,
+            correct: false,
+            explain: `⚠️ 常見錯誤【係數移項要用除法】！${fmtLinearHTML(sumX, 0)} 表示 ${fmtNum(sumX)} × x，係數與 x 是相乘關係，移項要「× 變 ÷」不能用加減法！`
+          },
+          {
+            label: `兩邊同乘以 ${fmtParenNum(sumX)}`,
+            correct: false,
+            explain: `⚠️ 係數與 x 相乘，要消去係數要用「除法」，乘以 ${fmtParenNum(sumX)} 會變 ${sumX * sumX}x 喔！`
+          },
+          {
+            label: '兩邊同除以 x',
+            correct: false,
+            explain: '⚠️ 偵錯提醒【不可除以可能為 0 的 x】！除法只能除以已知不為 0 的係數，不能除以未知數 x！'
+          }
+        ]
+      );
+      d.stage = 'coeff';
+    }
+
+    renderTranspose();
+    if (app.hintLevel > 0) renderHints();
+  }
+
+  /* =========================================================
+     7. Mode 2 Renderer (等量公理)
+     ========================================================= */
+  function initAxiomState(q) {
+    app.axiomState = {
+      stepIdx: 0,
+      history: [] // { eqHTML, opLabel }
+    };
+  }
+
+  function renderAxiom() {
+    elMetaTools.innerHTML = '';
+    const q = app.currentQ;
+    const st = app.axiomState;
+    const finished = st.stepIdx >= q.steps.length;
+
+    const chainHTML = st.history.map(h => `
+      <div class="axiom-prev-row">
+        <span>${h.eqHTML}</span>
+        <span class="axiom-op-pill">➔ ${h.opLabel}</span>
+      </div>
+    `).join('');
+
+    if (finished) {
+      elWorkspace.innerHTML = `
+        <div class="stage-banner">
+          <span>⚖️ 天平平衡解題完成！</span>
+          <span class="goal-pill ok">✓ 共 ${q.steps.length} 步完成</span>
+        </div>
+        <div class="eq-box">
+          <div class="axiom-chain">${chainHTML}</div>
+          <div class="math-expr" style="color:var(--green);">${q.finalEqHTML}</div>
+        </div>
+      `;
+      setSteps('📋 等量公理完整過程', q.fullSolution);
+      return;
+    }
+
+    const cur = q.steps[st.stepIdx];
+    elWorkspace.innerHTML = `
+      <div class="stage-banner">
+        <span>⚖️ 步驟 ${st.stepIdx + 1} / ${q.steps.length}：選擇正確的等量公理操作</span>
+        <span class="goal-pill">兩邊同加減乘除（不除以 0）</span>
+      </div>
+
+      <div class="eq-box">
+        ${chainHTML ? `<div class="axiom-chain">${chainHTML}</div>` : ''}
+        <div class="math-expr">${cur.eqHTML}</div>
+      </div>
+
+      <div class="choice-grid" id="axiomChoices">
+        ${cur.options.map((opt, i) => `
+          <button type="button" class="choice-btn" data-idx="${i}">${opt.label}</button>
+        `).join('')}
+      </div>
+    `;
+
+    document.querySelectorAll('#axiomChoices .choice-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const opt = cur.options[Number(btn.dataset.idx)];
+        if (opt.correct) {
+          st.history.push({ eqHTML: cur.eqHTML, opLabel: opt.label });
+          st.stepIdx++;
+          if (st.stepIdx >= q.steps.length) {
+            markQuestionSolved(`${opt.explain}`);
+          } else {
+            setFeedback('ok', `✅ 正確！${opt.explain} 繼續下一步！`);
+          }
+          renderAxiom();
+          if (app.hintLevel > 0) renderHints();
+        } else {
+          btn.classList.add('is-wrong');
+          btn.disabled = true;
+          recordMistake(opt.explain);
+        }
+      });
+    });
+
+    const stepTrace = st.history.map((h, i) => `步驟 ${i + 1}：${h.eqHTML}（${h.opLabel}）`);
+    if (stepTrace.length) setSteps('已完成步驟', stepTrace);
+    else setSteps('', []);
+  }
+
+  /* =========================================================
+     8. Mode 3 Renderer (綜合解題)
+     ========================================================= */
+  function renderComprehensive() {
+    elMetaTools.innerHTML = '';
+    const q = app.currentQ;
+
+    elWorkspace.innerHTML = `
+      <div class="eq-box">
+        <div class="eq-prompt centered">${q.prompt}</div>
+        <div class="math-expr">${q.eqHTML}</div>
+      </div>
+
+      <div class="answer-row">
+        <span class="answer-label">${vSpan(q.targetVar)} =</span>
+        <input type="text" inputmode="text" class="answer-input" id="compAnsInput"
+               placeholder="輸入答案" autocomplete="off"
+               ${app.solved ? `value="${q.ans}" disabled` : ''}>
+        <button type="button" class="btn-primary" id="btnCompCheck" ${app.solved ? 'disabled' : ''}>檢查答案</button>
+      </div>
+      <div class="answer-tip">答案為整數，接受等價數值（如 +2、2.0、4/2）；卡住時可點左下「提示」看移項步驟</div>
+    `;
+
+    if (!app.solved) {
+      const inp = document.getElementById('compAnsInput');
+      const btn = document.getElementById('btnCompCheck');
+      const checkComp = () => {
+        const parsed = parseEquivalentNumber(inp.value);
+        if (!parsed.ok) {
+          setFeedback('warn', parsed.reason);
+          inp.focus();
+          return;
+        }
+        if (isNumEqual(parsed.value, q.ans)) {
+          markQuestionSolved(`正確解出 <strong>${vSpan(q.targetVar)} = ${fmtNum(q.ans)}</strong>！`);
+          setSteps('📋 完整解題步驟', q.hints[2]);
+          renderComprehensive();
+        } else {
+          let diagMsg = '';
+          for (const d of (q.diagnostics || [])) {
+            if (isNumEqual(parsed.value, d.val)) {
+              diagMsg = d.msg;
+              break;
+            }
+          }
+          if (!diagMsg) {
+            diagMsg = '❌ 算錯囉！檢查看看有沒有「移項忘記變號」、「拆括號負號忘記分配」或「係數忘記用除法」，也可以點「提示」對照移項步驟！';
+          }
+          recordMistake(diagMsg);
+          inp.focus();
+          inp.select();
+        }
+      };
+      btn.addEventListener('click', checkComp);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') checkComp();
+      });
+      setTimeout(() => inp.focus(), 40);
+    } else {
+      setSteps('📋 完整解題步驟', q.hints[2]);
+    }
+  }
+
+  /* =========================================================
+     9. Mode 4 Renderer (檢驗解)
+     ========================================================= */
+  function initVerifyState() {
+    app.verifyState = {
+      revealedSubst: null, // { cand, lhsExpr, rhsExpr, lhsValHTML, rhsValHTML, isEqual }
+      wrongIndices: new Set(),
+      selectedCorrectIdx: null
+    };
+  }
+
+  function renderVerify() {
+    elMetaTools.innerHTML = '';
+    const q = app.currentQ;
+    const vs = app.verifyState;
+
+    // Subtype A: Yes / No Substitution Verification
+    if (q.subtype === 'yesno') {
+      const showComputed = vs.revealedSubst !== null;
+      const substBoxHTML = `
+        <div class="subst-box">
+          <div class="subst-title">🔍 代入左右兩邊算算看（${vSpan('x')} = ${fmtNum(q.cand)}）：</div>
+          <div class="subst-line">左式 = ${q.lhsExpr}${showComputed ? ` = <strong>${q.lhsValHTML}</strong>` : ' = ？'}</div>
+          <div class="subst-line">右式 = ${q.rhsExpr}${showComputed ? ` = <strong>${q.rhsValHTML}</strong>` : ' = ？'}</div>
+          ${showComputed ? `
+            <div class="subst-result ${q.isTrue ? 'eq-yes' : 'eq-no'}">
+              ${q.isTrue
+                ? `✓ 左式 = 右式（${q.lhsValHTML} = ${q.rhsValHTML}），所以 ${vSpan('x')} = ${fmtNum(q.cand)} 是方程式的解！`
+                : `✗ 左式 ≠ 右式（${q.lhsValHTML} ≠ ${q.rhsValHTML}），所以 ${vSpan('x')} = ${fmtNum(q.cand)} 不是方程式的解！`}
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      elWorkspace.innerHTML = `
+        <div class="eq-box">
+          <div class="eq-prompt">${q.prompt}</div>
+          <div class="math-expr">${q.eqHTML}</div>
+          ${substBoxHTML}
+        </div>
+        <div class="choice-grid" id="verifyYesNo">
+          <button type="button" class="choice-btn ${app.solved && q.isTrue ? 'is-correct' : ''} ${vs.wrongIndices.has(1) ? 'is-wrong' : ''}"
+                  data-val="true" ${app.solved || vs.wrongIndices.has(1) ? 'disabled' : ''}>
+            ✓ 是，${vSpan('x')} = ${fmtNum(q.cand)} 是方程式的解
+          </button>
+          <button type="button" class="choice-btn ${app.solved && !q.isTrue ? 'is-correct' : ''} ${vs.wrongIndices.has(0) ? 'is-wrong' : ''}"
+                  data-val="false" ${app.solved || vs.wrongIndices.has(0) ? 'disabled' : ''}>
+            ✗ 不是，${vSpan('x')} = ${fmtNum(q.cand)} 不是解
+          </button>
+        </div>
+      `;
+
+      document.querySelectorAll('#verifyYesNo .choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pickedYes = btn.dataset.val === 'true';
+          vs.revealedSubst = true;
+          if (pickedYes === q.isTrue) {
+            markQuestionSolved(q.isTrue
+              ? `左式與右式代入後都等於 ${q.lhsValHTML}，確認是解！`
+              : `左式得 ${q.lhsValHTML}、右式得 ${q.rhsValHTML}，兩邊不相等，確實不是解！`);
+            setSteps('📋 檢驗過程', q.hints[2]);
+            renderVerify();
+          } else {
+            vs.wrongIndices.add(pickedYes ? 1 : 0);
+            recordMistake(`❌ 再看一次代入計算：左式 = ${q.lhsValHTML}，右式 = ${q.rhsValHTML}，兩邊${q.isTrue ? '相等，所以是解' : '不相等，所以不是解'}喔！`);
+            renderVerify();
+          }
+        });
+      });
+      return;
+    }
+
+    // Subtype B: 4-Choice "哪一個是方程式的解？" with live LHS/RHS substitution box
+    if (q.subtype === 'mc4') {
+      const sub = vs.revealedSubst;
+      const substBoxHTML = sub ? `
+        <div class="subst-box">
+          <div class="subst-title">🔍 將 ${vSpan('x')} = ${fmtNum(sub.val)} 代入左右兩邊檢驗：</div>
+          <div class="subst-line">左式 = ${sub.lhsExpr} = <strong>${sub.lhsValHTML}</strong></div>
+          <div class="subst-line">右式 = ${sub.rhsExpr} = <strong>${sub.rhsValHTML}</strong></div>
+          <div class="subst-result ${sub.correct ? 'eq-yes' : 'eq-no'}">
+            ${sub.correct
+              ? `✓ 左式 = 右式（${sub.lhsValHTML} = ${sub.rhsValHTML}），${vSpan('x')} = ${fmtNum(sub.val)} 正是方程式的解！`
+              : `✗ 左式 ≠ 右式（${sub.lhsValHTML} ≠ ${sub.rhsValHTML}），${vSpan('x')} = ${fmtNum(sub.val)} 不是解，換一個試試！`}
+          </div>
+        </div>
+      ` : '';
+
+      const labels = ['(A)', '(B)', '(C)', '(D)'];
+      elWorkspace.innerHTML = `
+        <div class="eq-box">
+          <div class="eq-prompt">${q.prompt}</div>
+          <div class="math-expr">${q.eqHTML}</div>
+          ${substBoxHTML}
+        </div>
+        <div class="choice-grid" id="verifyMc4">
+          ${q.options.map((opt, i) => `
+            <button type="button"
+                    class="choice-btn ${vs.selectedCorrectIdx === i ? 'is-correct' : ''} ${vs.wrongIndices.has(i) ? 'is-wrong' : ''}"
+                    data-idx="${i}" ${app.solved || vs.wrongIndices.has(i) ? 'disabled' : ''}>
+              <span>${labels[i]} ${vSpan('x')} = ${fmtNum(opt.val)}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+
+      document.querySelectorAll('#verifyMc4 .choice-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.idx);
+          const opt = q.options[i];
+          vs.revealedSubst = opt;
+          if (opt.correct) {
+            vs.selectedCorrectIdx = i;
+            markQuestionSolved(`代入檢驗左右兩邊皆等於 ${opt.lhsValHTML}，正確解是 ${vSpan('x')} = ${fmtNum(opt.val)}！`);
+            setSteps('📋 檢驗過程', q.hints[2]);
+            renderVerify();
+          } else {
+            vs.wrongIndices.add(i);
+            recordMistake(`❌ 代入 ${vSpan('x')} = ${fmtNum(opt.val)} 後，左式 = ${opt.lhsValHTML}、右式 = ${opt.rhsValHTML}，左右不相等喔！`);
+            renderVerify();
+          }
+        });
+      });
+      return;
+    }
+
+    // Subtype C: Advanced Quiz (翻譯蒟蒻列式 / 偵錯抓蟲)
+    const labels = ['(A)', '(B)', '(C)', '(D)'];
+    elWorkspace.innerHTML = `
+      <div class="eq-box">
+        <div class="eq-prompt">${q.prompt}</div>
+        ${q.eqHTML ? `<div class="math-expr" style="font-size:clamp(19px,4.5vw,25px);">${q.eqHTML}</div>` : ''}
+      </div>
+      <div class="choice-grid single-col" id="verifyQuiz">
+        ${q.choices.map((c, i) => `
+          <button type="button"
+                  class="choice-btn ${vs.selectedCorrectIdx === i ? 'is-correct' : ''} ${vs.wrongIndices.has(i) ? 'is-wrong' : ''}"
+                  data-idx="${i}" style="justify-content:flex-start;text-align:left;"
+                  ${app.solved || vs.wrongIndices.has(i) ? 'disabled' : ''}>
+            <span><strong>${labels[i]}</strong> ${c.label}</span>
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    document.querySelectorAll('#verifyQuiz .choice-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.idx);
+        const c = q.choices[i];
+        if (c.correct) {
+          vs.selectedCorrectIdx = i;
+          markQuestionSolved(c.explain);
+          setSteps('📋 重點解析', q.hints[2]);
+          renderVerify();
+        } else {
+          vs.wrongIndices.add(i);
+          recordMistake(c.explain);
+          renderVerify();
+        }
+      });
+    });
+  }
+
+  /* =========================================================
+     10. Question Lifecycle & Mode Switching
+     ========================================================= */
+  const MODE_GUIDES = {
+    transpose: '按住卡片拖過等號自動變號：把 x 項留在左邊、常數移到右邊，合併後處理係數即可！',
+    axiom: '等量公理模式：選出讓等號兩邊同時執行的正確運算（由遠到近，不可除以可能為 0 的 x）。',
+    comprehensive: '綜合解題模式：在紙上或心中移項求解後輸入答案（進階含拆括號、分式型、已知解求 a、相同解）。',
+    verify: '檢驗解模式：將候選 x 代入左右兩邊算算看是否相等（進階另含翻譯蒟蒻列式與解題偵錯）。'
+  };
+
+  function loadNewQuestion() {
+    cleanupActiveDrag();
+    app.questionNum++;
+    app.solved = false;
+    app.hadMistake = false;
+    app.hintLevel = 0;
+
+    elBtnNext.classList.remove('pulse-go');
+    setFeedback('', '');
+    setSteps('', []);
+    elHints.innerHTML = '';
+
+    const isAdv = app.difficulty === 'advanced';
+    if (app.mode === 'transpose') {
+      app.currentQ = isAdv ? genTransposeAdvanced() : genTransposeBasic();
+      initTransposeState(app.currentQ);
+      renderTranspose();
+    } else if (app.mode === 'axiom') {
+      app.currentQ = isAdv ? genAxiomAdvanced() : genAxiomBasic();
+      initAxiomState(app.currentQ);
+      renderAxiom();
+    } else if (app.mode === 'comprehensive') {
+      app.currentQ = isAdv ? genCompAdvanced() : genCompBasic();
+      renderComprehensive();
+    } else {
+      app.currentQ = isAdv ? genVerifyAdvanced() : genVerifyBasic();
+      initVerifyState();
+      renderVerify();
+    }
+
+    elQNum.textContent = `第 ${app.questionNum} 題`;
+    elQTag.textContent = app.currentQ.tag;
+    elModeSubGuide.textContent = MODE_GUIDES[app.mode];
+    elDiffDesc.textContent = isAdv
+      ? '目前難度：進階（拆括號、分式型、偵錯、已知解與相同解）'
+      : '目前難度：基礎（偏重等量公理與移項操作加強）';
+
+    renderHints();
+  }
+
+  /* =========================================================
+     11. Event Wiring & Initial Boot
+     ========================================================= */
+  document.getElementById('modeTabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.mode-btn');
+    if (!btn) return;
+    const nextMode = btn.dataset.mode;
+    if (nextMode === app.mode) return;
+    app.mode = nextMode;
+    document.querySelectorAll('#modeTabs .mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === nextMode);
+    });
+    loadNewQuestion();
+  });
+
+  document.getElementById('diffGroup').addEventListener('click', (e) => {
+    const btn = e.target.closest('.diff-btn');
+    if (!btn) return;
+    const nextDiff = btn.dataset.diff;
+    if (nextDiff === app.difficulty) return;
+    app.difficulty = nextDiff;
+    document.querySelectorAll('#diffGroup .diff-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.diff === nextDiff);
+    });
+    loadNewQuestion();
+  });
+
+  elBtnHint.addEventListener('click', () => {
+    if (app.hintLevel < 3) {
+      app.hintLevel++;
+    }
+    renderHints();
+  });
+
+  elBtnNext.addEventListener('click', () => {
+    loadNewQuestion();
+  });
+
+  const elCheat = document.getElementById('cheatsheet');
+  document.getElementById('btnToggleCheat').addEventListener('click', () => {
+    elCheat.hidden = !elCheat.hidden;
+  });
+  document.getElementById('btnCloseCheat').addEventListener('click', () => {
+    elCheat.hidden = true;
+  });
+
+  // Boot directly into 移項拖拉 基礎 with fixed Question 1: 2x + 1 = 5
+  updateStatsUI();
+  loadNewQuestion();
+})();
+</script>
+
+<script>
+(function(){var b=document.getElementById('sound');var on=localStorage.getItem('math_sound_enabled')!=='false';function sync(){window.__jutorSoundOn=on;b.textContent='音效：'+(on?'開':'關');b.setAttribute('aria-pressed',String(on));}b.addEventListener('click',function(){on=!on;localStorage.setItem('math_sound_enabled',String(on));sync();});sync();})();
+</script>
+</body>
+</html>
