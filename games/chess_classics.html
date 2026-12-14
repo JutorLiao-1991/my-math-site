@@ -304,7 +304,7 @@ $('spd').addEventListener('change',()=>{if(auto)startAuto()});
 $('pz').addEventListener('change',e=>{PAUSE=e.target.checked;LS.set('cc_pause',PAUSE)});
 
 /* ---------- 選局與說明 ---------- */
-function gameList(land){const all=prog();modal(`<h2>${land?'著名棋譜':'選局'}</h2>${land?'<p class="note">從十九世紀的浪漫派到人機大戰，12 局西洋棋史上的名局。可以逐步觀看、自動播放並看講解，也可以「自己解題」：替勝方找出每一步。</p>':''}
+function gameList(land){const all=prog();modal(`<h2>${land?'著名棋譜':'選局'}</h2>${land?'<p class="note">從十九世紀的浪漫派到人機大戰，${GAMES.length} 局西洋棋史上的名局。可以逐步觀看、自動播放並看講解，也可以「自己解題」：替勝方找出每一步。</p>':''}
   <div class="gl">${GAMES.map(g=>{const pr=all[g.id]||{},n=g.moves.trim().split(/\s+/).length;return `<button data-act="pick" data-id="${g.id}"${G&&g.id===G.id?' class="on"':''}><span class="yr">${yrOf(g)}</span><span class="gn">${esc(g.name)}${tagH(g)}</span><span class="gp">${esc(g.white)} – ${esc(g.black)}・${g.result}</span><span class="st${pr.done?' done':''}">${pr.done?'✓ 解完':Math.ceil(n/2)+' 回合'}</span></button>`}).join('')}</div>
   <div class="btns">${land?'<a class="note" style="padding:8px 12px" href="chess.html">回鳩特西洋棋</a>':'<button data-act="close">關閉</button>'}</div>`)}
 function info(){const n=Math.ceil(P.len/2);modal(`<h2>${esc(G.name)}</h2><p><b>${esc(G.en)}</b></p>
