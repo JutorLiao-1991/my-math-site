@@ -149,6 +149,141 @@ class StockDataScriptTest(unittest.TestCase):
             self.assertTrue((Path(tmp) / "quotes.json").exists())
 
 
+class TwoStageSettleTest(unittest.TestCase):
+    """開盤結算（盤中報價的今天開盤價）＋收盤結算（正式日行情），兩階段都只能成交一次。"""
+    MIS = {"20261211": {"t00": 38550, "0050": 96, "2330": 2160},          # 00679B 這天開盤後一直沒成交
+           "20261215": {"t00": 38650, "0050": 97, "2330": 2175, "00679B": 31}}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.out, self.db, self.mislog = t / "data", t / "db.json", t / "mis.json"
+        ms = utc
+        self.db.write_text(json.dumps({"meta": {"settled": "2026-12-07"}, "u": {
+            "u1": {"n": "小明", "pw": "x" * 64, "cash": 1000000, "t0": ms("2026-12-07T20:00:00"),
+                   "hold": {"0050": {"q": 1000, "cost": 90128}},
+                   "ord": {
+                       "p1": {"c": "2330", "s": "b", "q": 10, "t": ms("2026-12-10T14:00:00"), "st": "p"},   # 前一天收盤後 → 12/11 開盤價
+                       "p2": {"c": "0050", "s": "b", "q": 1000, "t": ms("2026-12-11T08:30:00"), "st": "p"}, # 當天開盤前 → 12/11 開盤價
+                       "p3": {"c": "2330", "s": "b", "q": 5, "t": ms("2026-12-11T10:00:00"), "st": "p"},    # 盤中 → 12/11 收盤價
+                       "p4": {"c": "0050", "s": "s", "q": 500, "t": ms("2026-12-11T14:00:00"), "st": "p"},  # 收盤後 → 下一個交易日（12/14 休市 → 12/15）開盤價
+                       "p5": {"c": "00679B", "s": "b", "q": 1000, "t": ms("2026-12-11T08:00:00"), "st": "p"}}},  # 開盤前，但盤中報價沒有開盤價
+            "u2": {"n": "阿華", "pw": "y" * 64, "cash": 1000000, "t0": ms("2026-12-07T20:00:00")}}}), encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_at(self, when, mis=None):
+        env = dict(os.environ, FAKE_NOW=str(utc(when)), MOCK_DB=str(self.db), STOCK_THROTTLE_MS="0", FIREBASE_DB_SECRET="test", FIREBASE_SA="",
+                   MOCK_MIS=mis if mis is not None else json.dumps(self.MIS), MOCK_MIS_LOG=str(self.mislog))
+        p = subprocess.run(["node", "-r", "./tests/stock_mock.cjs", "tools/stock_data.cjs", "--out", str(self.out)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p.stdout, json.loads(self.db.read_text(encoding="utf-8"))
+
+    def snap(self, st):
+        u = st["u"]["u1"]
+        return {k: (v["st"], v.get("k"), v.get("p"), v.get("d")) for k, v in u["ord"].items()}
+
+    def test_full_day_and_holiday(self):
+        out, st = self.run_at("2026-12-10T15:00:00")
+        self.assertEqual(st["meta"]["settled"], "2026-12-10")
+        self.assertTrue(all(v[0] == "p" for v in self.snap(st).values()))
+
+        out, st = self.run_at("2026-12-11T08:50:00")
+        self.assertIn("還沒開盤", out)
+        self.assertNotEqual(st["meta"].get("open"), "2026-12-11")
+
+        out, st = self.run_at("2026-12-11T09:10:00")
+        self.assertIn("00679B 還沒有開盤價", out)                   # 09:40 前等一下
+        self.assertTrue(all(v[0] == "p" for v in self.snap(st).values()))
+
+        out, st = self.run_at("2026-12-11T09:45:00")                # 開盤結算
+        s = self.snap(st)
+        self.assertEqual(s["p1"], ("f", "o", 2160, "2026-12-11"))
+        self.assertEqual(s["p2"], ("f", "o", 96, "2026-12-11"))
+        self.assertEqual(s["p3"][0], "p")                            # 盤中的單等收盤
+        self.assertEqual(s["p4"][0], "p")
+        self.assertEqual(s["p5"][0], "p")                            # 沒有開盤價：不判失敗，留給收盤結算
+        self.assertEqual(st["meta"]["open"], "2026-12-11")
+        self.assertEqual(st["meta"]["settled"], "2026-12-10")
+        u = st["u"]["u1"]
+        cash_after_open = 1000000 - (21600 + 30) - (96000 + 136)    # 手續費 0.1425% 無條件捨去
+        self.assertEqual(u["cash"], cash_after_open)
+        self.assertEqual(u["hold"]["0050"]["q"], 2000)
+        b = st["board"]
+        self.assertEqual((b["d"], b["k"]), ("2026-12-11", "o"))
+        me = next(x for x in b["list"] if x["n"] == "小明")
+        self.assertEqual(me["v"], cash_after_open + 2000 * 96 + 10 * 2160)   # 開盤結算後：用今天開盤價估值
+        self.assertAlmostEqual(me["b"], 38550 / 38000 - 1)
+        self.assertNotIn("2026-12-11", u.get("hist", {}))            # 每日歷史只在收盤寫
+        opn = json.loads((self.out / "open.json").read_text(encoding="utf-8"))
+        self.assertEqual((opn["d"], opn["px"]["2330"]), ("2026-12-11", 2160))
+
+        before = json.loads(self.db.read_text(encoding="utf-8"))
+        out, st = self.run_at("2026-12-11T10:05:00")                 # 同一階段再跑一次：不能重複成交或扣款
+        self.assertIn("今天的開盤結算已經做過了", out)
+        self.assertEqual(st["u"], before["u"])
+        self.assertEqual(st["board"], before["board"])               # 也不會被昨天收盤價蓋回去
+
+        out, st = self.run_at("2026-12-11T15:00:00")                 # 收盤結算
+        s = self.snap(st)
+        self.assertEqual(s["p1"], ("f", "o", 2160, "2026-12-11"))    # 開盤成交的不動
+        self.assertEqual(s["p3"], ("f", "c", 2170, "2026-12-11"))
+        self.assertEqual(s["p5"], ("f", "o", 32, "2026-12-11"))      # 用正式開盤價補成交
+        self.assertEqual(s["p4"][0], "p")
+        u = st["u"]["u1"]
+        cash_after_close = cash_after_open - (10850 + 15) - (32000 + 45)   # 零股手續費最低 1 元
+        self.assertEqual(u["cash"], cash_after_close)
+        self.assertEqual(st["meta"]["settled"], "2026-12-11")
+        b = st["board"]
+        self.assertEqual((b["d"], b["k"]), ("2026-12-11", "c"))
+        me = next(x for x in b["list"] if x["n"] == "小明")
+        self.assertEqual(me["v"], cash_after_close + 2000 * 96.5 + 15 * 2170 + 1000 * 31.5)   # 收盤結算後：用收盤價估值
+        self.assertEqual(u["hist"]["2026-12-11"], me["v"])
+
+        before = json.loads(self.db.read_text(encoding="utf-8"))
+        out, st = self.run_at("2026-12-11T16:30:00")                 # 收盤階段重跑
+        self.assertEqual(st["u"]["u1"]["ord"], before["u"]["u1"]["ord"])
+        self.assertEqual(st["u"]["u1"]["cash"], before["u"]["u1"]["cash"])
+
+        out, st = self.run_at("2026-12-14T09:30:00")                 # 週一國定假日：盤中報價日期不是今天
+        self.assertIn("今天還沒有開盤資料", out)
+        self.assertEqual(self.snap(st)["p4"][0], "p")
+
+        out, st = self.run_at("2026-12-15T09:20:00")                 # 順延到下一個交易日開盤
+        meta = json.loads((self.out / "meta.json").read_text(encoding="utf-8"))
+        self.assertIn("2026-12-14", meta["noTrade"])
+        self.assertEqual(self.snap(st)["p4"], ("f", "o", 97, "2026-12-15"))
+        self.assertEqual((st["board"]["d"], st["board"]["k"]), ("2026-12-15", "o"))
+
+        out, st = self.run_at("2026-12-15T15:00:00")
+        self.assertEqual(self.snap(st)["p4"], ("f", "o", 97, "2026-12-15"))   # 收盤結算不會再成交一次
+        self.assertEqual((st["meta"]["settled"], st["board"]["k"]), ("2026-12-15", "c"))
+
+    def test_quote_site_down_falls_back_to_close_stage(self):
+        self.run_at("2026-12-10T15:00:00")
+        out, st = self.run_at("2026-12-11T09:45:00", mis="off")
+        self.assertIn("盤中報價連不上", out)
+        self.assertTrue(all(v[0] == "p" for v in self.snap(st).values()))
+        out, st = self.run_at("2026-12-11T15:00:00", mis="off")     # 收盤結算一次做完兩個階段，價格一樣正確
+        s = self.snap(st)
+        self.assertEqual(s["p1"], ("f", "o", 2160, "2026-12-11"))
+        self.assertEqual(s["p2"], ("f", "o", 96, "2026-12-11"))
+        self.assertEqual(s["p3"], ("f", "c", 2170, "2026-12-11"))
+        self.assertEqual(s["p4"][0], "p")
+        self.assertEqual((st["meta"]["settled"], st["meta"]["open"], st["board"]["k"]), ("2026-12-11", "2026-12-11", "c"))
+
+    def test_open_stage_waits_for_missing_trading_day(self):
+        self.run_at("2026-12-09T15:00:00")                            # 12/10 的資料還沒抓
+        db = json.loads(self.db.read_text(encoding="utf-8"))
+        self.assertEqual(db["meta"]["settled"], "2026-12-09")
+        # 假裝 12/10 證交所整天連不上：直接跳到 12/11 早上，但 12/10 資料會在這次被補抓並先收盤結算
+        out, st = self.run_at("2026-12-11T09:45:00")
+        self.assertEqual(st["meta"]["settled"], "2026-12-10")
+        self.assertEqual(st["meta"]["open"], "2026-12-11")
+        self.assertEqual(self.snap(st)["p1"], ("f", "o", 2160, "2026-12-11"))
+
+
 class StockAdminTest(unittest.TestCase):
     def run_admin(self, db, **env):
         e = dict(os.environ, MOCK_DB=str(db), FIREBASE_DB_SECRET="test", FIREBASE_SA="", STOCK_NAME="", STOCK_NEW="")
@@ -196,6 +331,14 @@ class StockAdminTest(unittest.TestCase):
         r = core("[SC.badWord('徐翊宸GAY'), SC.badWord('超級 智 障'), SC.badWord('豬皮濃湯'), SC.badWord('巴菲特重生歸來')]")
         self.assertEqual(r, ["gay", "智障", "", ""])
         self.assertIn("SC.badWord(nick)", HTML)
+
+    def test_two_stage_schedule_and_labels(self):
+        wf = (ROOT / ".github" / "workflows" / "stock-data.yml").read_text(encoding="utf-8")
+        self.assertIn("cron: '7,27,47 1-4 * * 1-5'", wf)            # 開盤結算：台灣 09:07～12:47
+        self.assertIn("cron: '23 6-13 * * 1-5'", wf)                 # 收盤結算：台灣 14:23 起
+        self.assertIn("raw('open.json')", HTML)
+        self.assertIn("b.k === 'o' ? '開盤後結算", HTML)
+        self.assertNotIn("14:45～18:40", HTML)
 
     def test_watchlist_is_local_only(self):
         self.assertIn("const WATCH = 'stk_watch'", HTML)

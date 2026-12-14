@@ -2,7 +2,8 @@
 /* 鳩特模擬股市：每天收盤後由 GitHub 排程執行
    1. 從證交所抓每日收盤行情（開高低收量）、三大法人買賣超、本益比／殖利率、月營收、公司基本資料。
    2. 整理成小檔案放進 --out 資料夾（排程會推到 stock-data 分支，網頁從 raw.githubusercontent.com 讀）。
-   3. 有 Firebase 金鑰（FIREBASE_SA 或 FIREBASE_DB_SECRET）時，用開盤／收盤價撮合學生的委託單並更新排行榜。
+   3. 有 Firebase 金鑰（FIREBASE_SA 或 FIREBASE_DB_SECRET）時撮合學生的委託單並更新排行榜，分兩個階段：
+      開盤結算（開盤後，用盤中報價的今天開盤價）與收盤結算（收盤後，用證交所正式日行情）。
    用法：node tools/stock_data.cjs --out data [--backfill 200] [--no-settle] */
 'use strict';
 const fs = require('fs');
@@ -144,38 +145,138 @@ function baseIndex(t0, dates, closes) {
   return v == null ? closes[0] : v;
 }
 
-async function settleAll(meta, index, days, lastClose) {
+/* ---------- 盤中報價（證交所基本市況報導網站）：只用來拿「今天的開盤價」 ---------- */
+async function misOpen(codes, date) {
+  const out = { ok: false, px: {}, idx: null };
+  const list = ['t00'].concat(codes);
+  for (let i = 0; i < list.length; i += 50) {
+    const ex = list.slice(i, i + 50).map(c => `tse_${c}.tw`).join('|');
+    const j = await getJSON(`https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch=${ex}&json=1&delay=0&_=${Date.now()}`, 2);
+    if (!j || !Array.isArray(j.msgArray)) return out;
+    for (const r of j.msgArray) {
+      if (!r || String(r.d) !== ymd(date)) continue;        /* 日期不是今天：休市或還沒開盤 */
+      const o = num(r.o);
+      if (!(o > 0)) continue;                                /* 還沒有第一筆成交 */
+      if (r.c === 't00') out.idx = o; else if (r.c) out.px[String(r.c)] = o;
+    }
+  }
+  out.ok = true;
+  return out;
+}
+
+/* 結算分兩個階段，狀態存在 Firebase stk/meta：
+   open    = 已經做過「開盤結算」的交易日（用開盤價撮合 09:00 前和更早下的單）
+   settled = 已經做過「收盤結算」的交易日（用證交所正式日行情：剩下的開盤單＋盤中的單用收盤價）
+   每張單成交後狀態變成 f，加上同一個 PATCH 一起寫入階段紀錄，所以同一階段重跑不會重複成交或重複扣款。 */
+function openBlocked(meta, m, now) {
+  const D = now.date, w = SC.wdOf(D);
+  if (w === 0 || w === 6) return '今天是週末';
+  if (now.min < SC.OPEN + 3) return '還沒開盤';
+  if (!m.settled) return '還沒有任何收盤結算紀錄';
+  if (m.settled >= D) return '今天已經收盤結算過了';
+  if (m.open === D) return '今天的開盤結算已經做過了';
+  if (meta.noTrade.includes(D)) return '今天休市';
+  if (meta.last !== m.settled) return `前面的交易日（${meta.last}）還沒收盤結算`;
+  for (let t = new Date(m.settled + 'T12:00:00Z').getTime() + 864e5; ; t += 864e5) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    if (d >= D) break;
+    const wd = SC.wdOf(d);
+    if (wd !== 0 && wd !== 6 && !meta.noTrade.includes(d)) return `${d} 的收盤資料還沒進來，不能先做今天的開盤結算`;
+  }
+  return '';
+}
+
+async function settleAll(meta, index, days, lastClose, now) {
   if (NO_SETTLE) return log('略過結算（--no-settle）');
   const auth = await firebaseAuth();
   if (!auth) return log('沒有 Firebase 金鑰，這次只更新股價資料，不撮合委託單。');
   const users = (await fb('GET', 'u', auth)) || {};
   const m = (await fb('GET', 'meta', auth)) || {};
-  const todo = meta.dates.filter(d => (m.settled ? d > m.settled : d === meta.last) && days[d]);
-  log(`結算：${Object.keys(users).length} 個帳號，交易日 ${todo.join('、') || '（沒有新的）'}`);
-  const up = {}, board = [];
   const idxAt = d => { const i = index.d.indexOf(d); return i >= 0 ? index.c[i] : null; };
+  const accts = {};
   for (const [uid, u0] of Object.entries(users)) {
     if (!u0 || typeof u0 !== 'object' || typeof u0.n !== 'string') continue;
-    let u = { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {} };
-    const before = JSON.stringify(u.ord), touched = new Set();
-    for (const d of todo) {
-      const r = SC.settle(u, d, days[d]);
-      u = r.acct; r.changed.forEach(id => touched.add(id));
-      up[`u/${uid}/hist/${d}`] = SC.value(u, Object.assign({}, lastClose.at(d)));
-    }
-    for (const id of touched) up[`u/${uid}/ord/${id}`] = u.ord[id];
-    if (touched.size || JSON.stringify(u.ord) !== before) { up[`u/${uid}/cash`] = u.cash; up[`u/${uid}/hold`] = u.hold; }
-    const v = SC.value(u, lastClose.at(meta.last)), b0 = baseIndex(u0.t0, index.d, index.c), b1 = idxAt(meta.last);
-    const sum = { v, r: v / SC.START - 1, b: b0 && b1 ? b1 / b0 - 1 : 0, d: meta.last, nf: Object.values(u.ord).filter(o => o && o.st === 'f').length };
-    up[`u/${uid}/sum`] = sum;
-    if (!u0.hide) board.push(Object.assign({ n: u0.n, t0: +u0.t0 || 0 }, sum));
+    accts[uid] = { u0, u: { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {} } };
   }
-  board.sort((a, b) => b.r - a.r || a.t0 - b.t0);
-  up.board = { d: meta.last, at: Date.now(), idx: idxAt(meta.last), list: board.slice(0, 300) };
-  up['meta/settled'] = meta.last;
-  up['meta/at'] = Date.now();
-  await fb('PATCH', '', auth, up);
-  log('結算完成，排行榜已更新。');
+  const sumOf = (a, px, idx, d, k) => {
+    const v = SC.value(a.u, px), b0 = baseIndex(a.u0.t0, index.d, index.c);
+    return { v, r: v / SC.START - 1, b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
+  };
+  /* 依這次的估值價格重算每個人的資產並寫排行榜 */
+  const boardUp = (up, px, idx, d, k) => {
+    const board = [];
+    for (const [uid, a] of Object.entries(accts)) {
+      const sum = sumOf(a, px, idx, d, k);
+      up[`u/${uid}/sum`] = sum;
+      if (!a.u0.hide) board.push(Object.assign({ n: a.u0.n, t0: +a.u0.t0 || 0 }, sum));
+    }
+    board.sort((a, b) => b.r - a.r || a.t0 - b.t0);
+    up.board = { d, k, at: Date.now(), idx, list: board.slice(0, 300) };
+  };
+  const apply = (up, uid, a, r) => {
+    a.u = r.acct;
+    for (const id of r.changed) up[`u/${uid}/ord/${id}`] = a.u.ord[id];
+    if (r.changed.length) { up[`u/${uid}/cash`] = a.u.cash; up[`u/${uid}/hold`] = a.u.hold; }
+    return r.changed.length;
+  };
+
+  /* ① 收盤結算：證交所正式日行情進來的交易日（可能一次補好幾天，依日期先後） */
+  const todo = meta.dates.filter(d => (m.settled ? d > m.settled : d === meta.last) && days[d]);
+  log(`收盤結算：${Object.keys(accts).length} 個帳號，交易日 ${todo.join('、') || '（沒有新的）'}`);
+  let did = false;
+  if (todo.length) {
+    const up = {};
+    let n = 0;
+    for (const [uid, a] of Object.entries(accts)) for (const d of todo) {
+      n += apply(up, uid, a, SC.settle(a.u, d, days[d]));
+      up[`u/${uid}/hist/${d}`] = SC.value(a.u, Object.assign({}, lastClose.at(d)));
+    }
+    boardUp(up, lastClose.at(meta.last), idxAt(meta.last), meta.last, 'c');
+    up['meta/settled'] = meta.last;
+    if (!m.open || m.open < meta.last) up['meta/open'] = meta.last;
+    up['meta/at'] = Date.now();
+    await fb('PATCH', '', auth, up);
+    m.settled = meta.last; m.open = up['meta/open'] || m.open; did = true;
+    log(`收盤結算完成：成交／退回 ${n} 筆，排行榜已用 ${meta.last} 收盤價更新。`);
+  }
+
+  /* ② 開盤結算：今天開盤後，用今天的開盤價撮合「開盤價成交」的單 */
+  const why = openBlocked(meta, m, now);
+  if (why) log('開盤結算：略過（' + why + '）');
+  else {
+    const D = now.date, need = new Set(), held = new Set();
+    for (const a of Object.values(accts)) {
+      for (const o of Object.values(a.u.ord)) if (o && o.st === 'p' && SC.whenFill(+o.t, D) === 'o') need.add(o.c);
+      for (const c of Object.keys(a.u.hold || {})) held.add(c);
+    }
+    const mis = await misOpen([...new Set([...need, ...held])], D);
+    const missing = [...need].filter(c => !(mis.px[c] > 0));
+    if (!mis.ok) log('開盤結算：盤中報價連不上，下次排程再試（收盤結算時也會用正式開盤價補上）');
+    else if (!mis.idx) log('開盤結算：今天還沒有開盤資料（可能休市），下次排程再試');
+    else if (missing.length && now.min < SC.OPEN + 40) log(`開盤結算：${missing.join('、')} 還沒有開盤價，09:40 前先等下一次排程`);
+    else {
+      const up = {}, pxO = {};
+      for (const [c, o] of Object.entries(mis.px)) pxO[c] = [o, 0];
+      let n = 0;
+      for (const [uid, a] of Object.entries(accts)) n += apply(up, uid, a, SC.settle(a.u, D, pxO, { only: 'o', wait: true }));
+      const val = Object.assign({}, lastClose.at(meta.last), mis.px);
+      boardUp(up, val, mis.idx, D, 'o');
+      up['meta/open'] = D;
+      up['meta/at'] = Date.now();
+      await fb('PATCH', '', auth, up);
+      writeJSON(path.join(OUT, 'open.json'), { d: D, at: Date.now(), idx: mis.idx, px: mis.px });
+      did = true;
+      log(`開盤結算完成：${D} 開盤價成交／退回 ${n} 筆，排行榜已用開盤價更新。${missing.length ? `還沒開盤價的 ${missing.join('、')} 留到收盤結算用正式開盤價成交。` : ''}`);
+    }
+  }
+
+  /* ③ 兩個階段都沒事：只刷新排行榜（讓新開戶的人出現）；今天做過開盤結算就不動，避免把開盤估值蓋回昨天收盤 */
+  if (!did && m.settled && !(m.open > m.settled)) {
+    const up = {};
+    boardUp(up, lastClose.at(m.settled), idxAt(m.settled), m.settled, 'c');
+    await fb('PATCH', '', auth, up);
+    log(`排行榜已刷新（${m.settled} 收盤價）。`);
+  }
 }
 
 /* ---------- 主程式 ---------- */
@@ -301,7 +402,7 @@ async function settleAll(meta, index, days, lastClose) {
       return (this.cache[d] = out);
     }
   };
-  try { await settleAll(meta, index, days, lastClose); } catch (e) { console.error('::error::結算失敗：' + e.message); process.exitCode = 1; }
+  try { await settleAll(meta, index, days, lastClose, now); } catch (e) { console.error('::error::結算失敗：' + e.message); process.exitCode = 1; }
 
   /* 落後檢查：最新的平日（今天要等 17:00 之後）還沒有行情就報警。前幾天落後會讓這次執行失敗，GitHub 會寄信給 repo 擁有者。 */
   for (let i = 0; i < 8; i++) {
