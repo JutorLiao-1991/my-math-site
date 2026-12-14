@@ -26,5 +26,6 @@ for(const s of ['chess_engine.js','chess_pieces.js','chess_audio.js','chess_clas
 assert.ok(js.includes("data-act=\"classics\"")&&js.includes("chess_classics.html")&&!js.includes('data-act="soon"'));
 assert.ok(js.includes(`/ ${G.length} 局`)&&js.includes(`等 ${G.length} 局名局`),'選單卡片的局數要與資料筆數一致');
 assert.ok(!/\d+ 局西洋棋史上/.test(page),'選局說明的局數不可寫死');
+assert.ok(/`<p class="note">[^`]*\$\{GAMES\.length\} 局西洋棋史上/.test(page),'選局說明要用 template literal 動態帶入局數');
 assert.ok(sync.includes('^cc_prog$')&&sync.includes('^cc_last$'));n++;
 console.log(n+' Chess classics checks passed');
