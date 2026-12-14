@@ -230,6 +230,8 @@ class TwoStageSettleTest(unittest.TestCase):
         self.assertEqual(s["p1"], ("f", "o", 2160, "2026-12-11"))    # 開盤成交的不動
         self.assertEqual(s["p3"], ("f", "c", 2170, "2026-12-11"))
         self.assertEqual(s["p5"], ("f", "o", 32, "2026-12-11"))      # 用正式開盤價補成交
+        self.assertIn("收盤階段：成交 2 筆（其中開盤價 1 筆、收盤價 1 筆）", out)
+        self.assertEqual(st["meta"]["log"]["2026-12-11"]["o"]["src"], "mis")
         self.assertEqual(s["p4"][0], "p")
         u = st["u"]["u1"]
         cash_after_close = cash_after_open - (10850 + 15) - (32000 + 45)   # 零股手續費最低 1 元
@@ -272,6 +274,10 @@ class TwoStageSettleTest(unittest.TestCase):
         self.assertEqual(s["p3"], ("f", "c", 2170, "2026-12-11"))
         self.assertEqual(s["p4"][0], "p")
         self.assertEqual((st["meta"]["settled"], st["meta"]["open"], st["board"]["k"]), ("2026-12-11", "2026-12-11", "c"))
+        lg = st["meta"]["log"]["2026-12-11"]
+        self.assertEqual((lg["o"]["src"], lg["o"]["f"], lg["o"]["acc"]), ("official", 3, 1))   # 先開盤階段：p1、p2、p5
+        self.assertEqual((lg["c"]["f"], lg["c"]["ko"]), (1, 0))                                 # 再收盤階段：只有 p3
+        self.assertLess(out.index("開盤階段（正式開盤價）：成交 3 筆"), out.index("收盤階段：成交 1 筆"))
 
     def test_open_stage_waits_for_missing_trading_day(self):
         self.run_at("2026-12-09T15:00:00")                            # 12/10 的資料還沒抓
