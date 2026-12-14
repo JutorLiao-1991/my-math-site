@@ -261,12 +261,15 @@ async function loadData() {
   try {
     D.meta = await raw('meta.json', true);
     [D.q, D.idx] = await Promise.all([raw('quotes.json'), raw('index.json')]);
+    D.open = await raw('open.json').catch(() => null);  /* 開盤結算後才有：今天的開盤價 */
   } catch (e) { D.err = '股價資料還沒準備好（每個交易日下午會自動更新）。'; }
 }
 const Q = c => D.q && D.q.s[c];
 const nameOf = c => (Q(c) || [])[0] || c;
 const closeOf = c => { const q = Q(c); return q ? q[4] : null; };
-const closeMap = () => { const o = {}; if (D.q) for (const [c, q] of Object.entries(D.q.s)) o[c] = q[4]; return o; };
+/* 估值價格：最新收盤價；今天開盤結算過、收盤還沒結算時，改用今天的開盤價（和排行榜一致） */
+const openLive = () => !!(D.open && D.q && D.open.d > D.q.d && D.open.px);
+const closeMap = () => { const o = {}; if (D.q) for (const [c, q] of Object.entries(D.q.s)) o[c] = q[4]; if (openLive()) Object.assign(o, D.open.px); return o; };
 const chgOf = c => { const q = Q(c); return q && q[5] ? { d: q[4] - q[5], p: q[4] / q[5] - 1 } : { d: 0, p: 0 }; };
 async function stockData(c) { if (!D.s[c]) D.s[c] = await raw('s/' + c + '.json'); return D.s[c]; }
 async function dayPx(d) { if (!D.days[d]) D.days[d] = (await raw('days/' + d + '.json')).px || {}; return D.days[d]; }
@@ -573,7 +576,7 @@ function viewHome() {
     <div class="ret ${cls(r)}">${arrow(r)} ${sgn(v - SC.START)} 元（${pct(r)}）</div>
     <div class="vs">${br == null || !done.some(o => o.st === 'f') ? '<span>還沒有成交，下第一張單開始和大盤比賽吧！</span>' : `同期大盤 <b class="num ${cls(br)}" style="color:${br >= 0 ? '#ff8a84' : '#5fe39a'}">${pct(br)}</b> ${r > br ? '<span class="tag gold">贏過大盤</span>' : '<span class="tag gray">還沒贏過大盤</span>'}`}</div>
     <div class="grid"><div><span>可用現金</span><b>${fmt(available())}</b></div><div><span>股票市值</span><b>${fmt(mv)}</b></div><div><span>預留中</span><b>${fmt(res)}</b></div></div></section>`;
-  h += `<div class="when"><div>⏱</div><div>現在是<b>${t.phaseText}</b>：這時候下單，會用<b>${t.text}</b>成交。<br><span class="tiny">${A.mode === 'local' ? '本機模式：資料更新後，打開這一頁就會自動結算。' : '每個交易日 14:45～18:40 之間，系統會用開盤／收盤價幫大家結算。'}${D.q ? ` 股價資料：${SC.mdw(D.q.d)} 收盤。` : ''}</span><br><button class="term" data-act="rules" style="margin-top:4px">和真實股市的差別</button></div></div>`;
+  h += `<div class="when"><div>⏱</div><div>現在是<b>${t.phaseText}</b>：這時候下單，會用<b>${t.text}</b>成交。<br><span class="tiny">${A.mode === 'local' ? '本機模式：資料更新後，打開這一頁就會自動結算。' : '每個交易日結算兩次：開盤後（約 09:10 起）用開盤價、收盤後（約 14:30 起）用收盤價，排行榜也跟著更新。'}${D.q ? ` 股價資料：${SC.mdw(D.q.d)} 收盤${openLive() ? `；資產用 ${SC.md(D.open.d)} 開盤價估算` : ''}。` : ''}</span><br><button class="term" data-act="rules" style="margin-top:4px">和真實股市的差別</button></div></div>`;
   /* 庫存 */
   const hold = Object.entries(A.hold || {}).sort((a, b) => (close[b[0]] || 0) * b[1].q - (close[a[0]] || 0) * a[1].q);
   h += `<section class="card"><h2>庫存 ${term('庫存', '？')}<a class="more" href="#/market">去找股票 ›</a></h2>`;
@@ -962,7 +965,7 @@ function showRules(first) {
     ['成交價格', '自己出價（限價），價格對了才成交', '不能自己出價，一律用開盤價或收盤價'],
     ['一定買得到嗎', '漲停鎖死、沒人要賣，就買不到', '只要當天有成交價就一定成交'],
     ['零股', '盤中零股、盤後零股各有時段，價格可能和整股不同', '和整股一樣，用開盤價或收盤價'],
-    ['看到結果', '成交當下就知道', '收盤後 14:45～18:40 系統統一結算，之後才看得到'],
+    ['看到結果', '成交當下就知道', '開盤價的單在開盤後（約 09:10 起）、收盤價的單在收盤後（約 14:30 起）統一結算，之後才看得到'],
     ['錢什麼時候扣', 'T+2：成交後第 2 個營業日扣款', '結算時直接扣；成交紀錄會標出真實的交割日'],
     ['股利', '除權息會發股利', '目前沒有計算股利'],
   ];
@@ -993,7 +996,7 @@ async function viewRank() {
   if (!location.hash.startsWith('#/rank')) return;
   if (!b || !b.list || !b.list.length) { $('view').innerHTML = `<section class="card"><h2>報酬率排行榜</h2><div class="empty">${cloud === false ? '雲端帳戶還沒開通，暫時沒有排行榜。' : '排行榜在第一個交易日收盤結算後出現。'}</div></section>`; return; }
   const me = A && A.mode === 'cloud' ? A.n : null;
-  $('view').innerHTML = `<section class="card"><h2>報酬率排行榜<span class="tiny" style="margin-left:auto">${SC.mdw(b.d)} 收盤後結算</span></h2>
+  $('view').innerHTML = `<section class="card"><h2>報酬率排行榜<span class="tiny" style="margin-left:auto">${SC.mdw(b.d)} ${b.k === 'o' ? '開盤後結算（用開盤價估值）' : '收盤後結算'}</span></h2>
     <div class="tiny" style="margin-bottom:6px">${term('報酬率')} =（總資產 − 100 萬）÷ 100 萬。「大盤」是你開戶到現在${term('加權指數')}的漲跌，比你高就代表還沒贏過大盤。</div>
     ${b.list.map((x, i) => `<div class="rk ${x.n === me ? 'me' : ''}"><span class="no ${i < 3 ? 'm' + (i + 1) : ''}">${i + 1}</span><span class="grow"><b>${esc(x.n)}</b><br><span class="tiny">總資產 ${fmt(x.v)} · 大盤 ${pct(x.b)}${x.r > x.b ? ' · <span class="tag gold">贏大盤</span>' : ''}</span></span><b class="num ${cls(x.r)}" style="font-size:17px">${pct(x.r)}</b></div>`).join('')}</section>
     ${A && A.mode === 'local' ? '<div class="tiny" style="text-align:center">本機帳戶不會出現在排行榜上。</div>' : ''}`;

@@ -97,16 +97,19 @@
 
   /* ---------- 結算 ---------- */
   const clone = o => JSON.parse(JSON.stringify(o || {}));
-  /* acct: { cash, hold:{代號:{q,cost}}, ord:{id:{c,s,q,t,st}} }；px: {代號:[開盤,收盤]} */
-  function settle(acct, date, px) {
+  /* acct: { cash, hold:{代號:{q,cost}}, ord:{id:{c,s,q,t,st}} }；px: {代號:[開盤,收盤]}
+     opt.only = 'o'：只撮合「用開盤價成交」的單（開盤階段）；opt.wait = true：沒有價格的單先留著，不判失敗 */
+  function settle(acct, date, px, opt) {
+    opt = opt || {};
     const a = clone(acct);
     a.cash = +a.cash || 0; a.hold = a.hold || {}; a.ord = a.ord || {};
     const ids = Object.keys(a.ord).filter(id => a.ord[id] && a.ord[id].st === 'p').sort((x, y) => (a.ord[x].t - a.ord[y].t) || (x < y ? -1 : 1));
     const changed = [];
     for (const id of ids) {
       const o = a.ord[id], k = whenFill(+o.t, date);
-      if (!k) continue;
+      if (!k || (opt.only && k !== opt.only)) continue;
       const row = px[o.c], price = row ? +(k === 'o' ? row[0] : row[1]) : 0;
+      if (opt.wait && !(price > 0)) continue;
       const q = Math.floor(+o.q);
       let r;
       if (!(price > 0)) r = { st: 'r', d: date, why: '這天沒有成交價（可能暫停交易）' };

@@ -9,10 +9,13 @@ if (NOW) Date.now = () => NOW;
 const PRICES = {
   '20261208': { '0050': [90, 92, 89, 91], '2330': [2100, 2120, 2090, 2110], '00679B': [30, 30, 30, 30] },
   '20261209': { '0050': [92, 94, 91, 93], '2330': [2120, 2140, 2110, 2130], '00679B': [30, 31, 30, 31] },
-  '20261210': { '0050': [94, 96, 93, 95], '2330': [2140, 2160, 2130, 2150], '00679B': [31, 31, 31, 31] }
+  '20261210': { '0050': [94, 96, 93, 95], '2330': [2140, 2160, 2130, 2150], '00679B': [31, 31, 31, 31] },
+  '20261211': { '0050': [96, 97, 95, 96.5], '2330': [2160, 2180, 2150, 2170], '00679B': [32, 32, 31, 31.5] },
+  /* 20261214（一）當作國定假日：沒有資料 */
+  '20261215': { '0050': [97, 98, 96, 97], '2330': [2175, 2190, 2160, 2180], '00679B': [31, 31, 31, 31] }
 };
 const NAMES = { '0050': '元大台灣50', '2330': '台積電', '00679B': '元大美債20年' };
-const IDX = { '20261208': 38000, '20261209': 38100, '20261210': 38500 };
+const IDX = { '20261208': 38000, '20261209': 38100, '20261210': 38500, '20261211': 38600, '20261215': 38700 };
 const n = v => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function daily(date) {
@@ -41,6 +44,7 @@ function setPath(p, v) {
 }
 const reply = (obj, status) => ({ ok: (status || 200) < 400, status: status || 200, json: async () => obj, text: async () => JSON.stringify(obj) });
 
+const MIS_CALLS = [];
 global.fetch = async (url, opt) => {
   url = String(url); opt = opt || {};
   const u = new URL(url);
@@ -54,6 +58,14 @@ global.fetch = async (url, opt) => {
     if (u.pathname.endsWith('t187ap05_L')) return reply([{ '資料年月': '11511', '公司代號': '2330', '公司名稱': '台積電', '產業別': '半導體業', '營業收入-當月營收': '586890319', '營業收入-上月營收': '511857399', '營業收入-去年當月營收': '367473051', '營業收入-上月比較增減(%)': '14.6', '營業收入-去年同月增減(%)': '59.7', '累計營業收入-當月累計營收': '4485617293', '累計營業收入-前期比較增減(%)': '43.2', '備註': '-' }]);
     if (u.pathname.endsWith('t187ap03_L')) return reply([{ '公司代號': '2330', '公司名稱': '台灣積體電路製造股份有限公司', '產業別': '24', '董事長': '魏哲家', '成立日期': '19870221', '上市日期': '19940905', '實收資本額': '259327332420', '已發行普通股數或TDR原股發行股數': '25932733242' }]);
   }
+  /* 盤中報價：MOCK_MIS = 'off'（連不上）或 JSON {"YYYYMMDD": {"t00": 指數開盤, "2330": 開盤價, ...}}；查不到當天就回前一天的日期（像休市） */
+  if (u.hostname === 'mis.twse.com.tw') {
+    MIS_CALLS.push(url);
+    if (process.env.MOCK_MIS === 'off') return reply({ error: 'down' }, 503);
+    const all = JSON.parse(process.env.MOCK_MIS || '{}'), today = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10).replace(/-/g, '');
+    const day = all[today], codes = (u.searchParams.get('ex_ch') || '').split('|').map(x => x.replace(/^tse_/, '').replace(/\.tw$/, ''));
+    return reply({ rtcode: '0000', msgArray: codes.map(c => day ? { c, d: today, o: day[c] != null ? String(day[c]) : '-' } : { c, d: '20261211', o: '100.0000' }) });
+  }
   if (u.hostname === 'element-uno-default-rtdb.firebaseio.com') {
     if (!u.searchParams.get('auth') && !u.searchParams.get('access_token')) return reply({ error: 'Permission denied' }, 401);
     const p = decodeURIComponent(u.pathname).replace(/^\/stk\/?/, '').replace(/\.json$/, '');
@@ -63,4 +75,4 @@ global.fetch = async (url, opt) => {
   }
   return reply({ error: 'unexpected ' + url }, 404);
 };
-process.on('exit', () => { if (process.env.MOCK_DB) fs.writeFileSync(process.env.MOCK_DB, JSON.stringify(DB)); });
+process.on('exit', () => { if (process.env.MOCK_DB) fs.writeFileSync(process.env.MOCK_DB, JSON.stringify(DB)); if (process.env.MOCK_MIS_LOG) fs.writeFileSync(process.env.MOCK_MIS_LOG, JSON.stringify(MIS_CALLS)); });
