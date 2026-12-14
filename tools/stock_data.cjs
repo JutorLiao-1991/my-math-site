@@ -217,27 +217,47 @@ async function settleAll(meta, index, days, lastClose, now) {
     a.u = r.acct;
     for (const id of r.changed) up[`u/${uid}/ord/${id}`] = a.u.ord[id];
     if (r.changed.length) { up[`u/${uid}/cash`] = a.u.cash; up[`u/${uid}/hold`] = a.u.hold; }
-    return r.changed.length;
+    return r.changed;
   };
+  /* 每個階段的成交統計（寫進 log 和 stk/meta/log，方便事後核對） */
+  const tally = () => ({ f: 0, r: 0, ko: 0, acc: new Set(), add(uid, a, ids) {
+    for (const id of ids) { const o = a.u.ord[id]; if (o.st === 'f') { this.f++; if (o.k === 'o') this.ko++; } else this.r++; this.acc.add(uid); }
+  } });
 
-  /* ① 收盤結算：證交所正式日行情進來的交易日（可能一次補好幾天，依日期先後） */
+  /* ① 補結算：證交所正式日行情進來的交易日（可能一次補好幾天，依日期先後）。
+     每個交易日都分兩步寫入：先「開盤階段」（還沒做過才做，用正式開盤價）→ 排行榜用開盤價估值；
+     再「收盤階段」（剩下的開盤單＋盤中的單）→ 排行榜用收盤價估值。 */
   const todo = meta.dates.filter(d => (m.settled ? d > m.settled : d === meta.last) && days[d]);
-  log(`收盤結算：${Object.keys(accts).length} 個帳號，交易日 ${todo.join('、') || '（沒有新的）'}`);
+  log(`補結算：${Object.keys(accts).length} 個帳號，交易日 ${todo.join('、') || '（沒有新的）'}`);
   let did = false;
-  if (todo.length) {
-    const up = {};
-    let n = 0;
-    for (const [uid, a] of Object.entries(accts)) for (const d of todo) {
-      n += apply(up, uid, a, SC.settle(a.u, d, days[d]));
+  for (const d of todo) {
+    const prev = meta.dates.filter(x => x < d).pop();
+    if (!(m.open >= d)) {
+      const up = {}, st = tally();
+      for (const [uid, a] of Object.entries(accts)) st.add(uid, a, apply(up, uid, a, SC.settle(a.u, d, days[d], { only: 'o', wait: true })));
+      const val = Object.assign({}, prev ? lastClose.at(prev) : {});
+      for (const [c, r] of Object.entries(days[d])) if (r[0] > 0) val[c] = r[0];
+      const live = d === now.date ? await misOpen([], d) : null;
+      boardUp(up, val, (live && live.idx) || (prev ? idxAt(prev) : null), d, 'o');
+      up['meta/open'] = d;
+      up[`meta/log/${d}/o`] = { at: Date.now(), src: 'official', f: st.f, r: st.r, acc: st.acc.size };
+      up['meta/at'] = Date.now();
+      await fb('PATCH', '', auth, up);
+      m.open = d; did = true;
+      log(`${d} 開盤階段（正式開盤價）：成交 ${st.f} 筆、退回 ${st.r} 筆、${st.acc.size} 個帳號；排行榜已用開盤價更新。`);
+    }
+    const up = {}, st = tally();
+    for (const [uid, a] of Object.entries(accts)) {
+      st.add(uid, a, apply(up, uid, a, SC.settle(a.u, d, days[d])));
       up[`u/${uid}/hist/${d}`] = SC.value(a.u, Object.assign({}, lastClose.at(d)));
     }
-    boardUp(up, lastClose.at(meta.last), idxAt(meta.last), meta.last, 'c');
-    up['meta/settled'] = meta.last;
-    if (!m.open || m.open < meta.last) up['meta/open'] = meta.last;
+    boardUp(up, lastClose.at(d), idxAt(d), d, 'c');
+    up['meta/settled'] = d;
+    up[`meta/log/${d}/c`] = { at: Date.now(), f: st.f, r: st.r, acc: st.acc.size, ko: st.ko };
     up['meta/at'] = Date.now();
     await fb('PATCH', '', auth, up);
-    m.settled = meta.last; m.open = up['meta/open'] || m.open; did = true;
-    log(`收盤結算完成：成交／退回 ${n} 筆，排行榜已用 ${meta.last} 收盤價更新。`);
+    m.settled = d; did = true;
+    log(`${d} 收盤階段：成交 ${st.f} 筆（其中開盤價 ${st.ko} 筆、收盤價 ${st.f - st.ko} 筆）、退回 ${st.r} 筆、${st.acc.size} 個帳號；排行榜已用收盤價更新。`);
   }
 
   /* ② 開盤結算：今天開盤後，用今天的開盤價撮合「開盤價成交」的單 */
@@ -257,8 +277,10 @@ async function settleAll(meta, index, days, lastClose, now) {
     else {
       const up = {}, pxO = {};
       for (const [c, o] of Object.entries(mis.px)) pxO[c] = [o, 0];
-      let n = 0;
-      for (const [uid, a] of Object.entries(accts)) n += apply(up, uid, a, SC.settle(a.u, D, pxO, { only: 'o', wait: true }));
+      const st = tally();
+      for (const [uid, a] of Object.entries(accts)) st.add(uid, a, apply(up, uid, a, SC.settle(a.u, D, pxO, { only: 'o', wait: true })));
+      const n = st.f + st.r;
+      up[`meta/log/${D}/o`] = { at: Date.now(), src: 'mis', f: st.f, r: st.r, acc: st.acc.size };
       const val = Object.assign({}, lastClose.at(meta.last), mis.px);
       boardUp(up, val, mis.idx, D, 'o');
       up['meta/open'] = D;
@@ -266,7 +288,7 @@ async function settleAll(meta, index, days, lastClose, now) {
       await fb('PATCH', '', auth, up);
       writeJSON(path.join(OUT, 'open.json'), { d: D, at: Date.now(), idx: mis.idx, px: mis.px });
       did = true;
-      log(`開盤結算完成：${D} 開盤價成交／退回 ${n} 筆，排行榜已用開盤價更新。${missing.length ? `還沒開盤價的 ${missing.join('、')} 留到收盤結算用正式開盤價成交。` : ''}`);
+      log(`${D} 開盤階段（盤中報價開盤價）：成交 ${st.f} 筆、退回 ${st.r} 筆、${st.acc.size} 個帳號（共 ${n} 筆）；排行榜已用開盤價更新。${missing.length ? `還沒開盤價的 ${missing.join('、')} 留到收盤結算用正式開盤價成交。` : ''}`);
     }
   }
 
