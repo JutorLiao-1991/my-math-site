@@ -24,5 +24,7 @@ for(const g of G){const p=C.fromFEN(C.START),ms=g.moves.trim().split(/\s+/);
 const page=fs.readFileSync(path.join(__dirname,'../games/chess_classics.html'),'utf8'),js=fs.readFileSync(path.join(__dirname,'../games/chess.js'),'utf8'),sync=fs.readFileSync(path.join(__dirname,'../sync.js'),'utf8');
 for(const s of ['chess_engine.js','chess_pieces.js','chess_audio.js','chess_classics_data.js','自己解題','沙盤推演','重點導覽','自動播放','講解時暫停','data-act="hint"','data-act="sbundo"','data-act="sborig"','href="chess.html"','type="range"'])assert.ok(page.includes(s),s);
 assert.ok(js.includes("data-act=\"classics\"")&&js.includes("chess_classics.html")&&!js.includes('data-act="soon"'));
+assert.ok(js.includes(`/ ${G.length} 局`)&&js.includes(`等 ${G.length} 局名局`),'選單卡片的局數要與資料筆數一致');
+assert.ok(!/\d+ 局西洋棋史上/.test(page),'選局說明的局數不可寫死');
 assert.ok(sync.includes('^cc_prog$')&&sync.includes('^cc_last$'));n++;
 console.log(n+' Chess classics checks passed');
