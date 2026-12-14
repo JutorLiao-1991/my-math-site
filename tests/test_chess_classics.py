@@ -12,7 +12,7 @@ class ChessClassicsTests(unittest.TestCase):
             capture_output=True, text=True, timeout=120,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("14 Chess classics checks passed", result.stdout)
+        self.assertIn("20 Chess classics checks passed", result.stdout)
 
 
 if __name__ == "__main__":

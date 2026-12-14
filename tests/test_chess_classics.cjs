@@ -2,7 +2,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const C=require('../games/chess_engine.js'),G=require('../games/chess_classics_data.js');
 const strip=s=>s.replace(/[+#!?]/g,'');let n=0;
-assert.equal(G.length,12);assert.equal(new Set(G.map(g=>g.id)).size,12);
+assert.equal(G.length,18);assert.equal(new Set(G.map(g=>g.id)).size,18);
+assert.deepEqual(G.filter(g=>g.tag==='后翼棄兵').map(g=>g.id),['scholars','greco','nezhmetdinov','larsen','borgov','kramnik']);
+assert.ok(G.every(g=>!/待核對/.test(JSON.stringify(g))),'不可殘留待核對字樣');
 for(const g of G){const p=C.fromFEN(C.START),ms=g.moves.trim().split(/\s+/);
   for(const [i,t] of ms.entries()){const c=C.legal(p).filter(m=>strip(C.san(p,m))===strip(t));assert.equal(c.length,1,`${g.id} 第 ${i+1} 個半步 ${t}`);assert.equal(C.san(p,c[0]),t,`${g.id} 記法 ${t}`);C.make(p,c[0])}
   const st=C.status(p),last=ms[ms.length-1];
