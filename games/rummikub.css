@@ -127,8 +127,8 @@ header button#bSnd{min-width:36px;padding:4px 6px;font-size:16px}
 .orow.cur{border-color:var(--gold)}.orow.lock{opacity:.55}
 .orow .oh{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:6px}
 .orow .on{font-weight:700;color:var(--ink)}.orow .pick{color:var(--mut)}
-.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-.sheet button.chip{min-height:44px;padding:4px;border-radius:10px;background:#0e1f18;border:2px solid var(--line);font-size:15px}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.sheet button.chip{min-height:44px;padding:4px 2px;border-radius:10px;background:#0e1f18;border:2px solid var(--line);font-size:15px;white-space:nowrap}
 .sheet button.chip.on{border-color:var(--gold);background:#24402f}
 .sheet button:disabled{opacity:.45}
 .sheet .roster{font-size:13px;color:var(--mut);margin:8px 0 0;text-align:center}

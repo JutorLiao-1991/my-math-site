@@ -175,16 +175,26 @@ test('brokenOriginals / planTable：接牌不算拆；拆開與新牌組分步',
   assert.ok(pl.steps.every((st) => st.bases.length === 0));
   assert.equal(pl.steps.flatMap((st) => st.moving).length, 10);
 });
-test('對手命名：不重名不加編號；重名依座位加編號；未選的為 null', () => {
-  assert.deepEqual(C.botNames(['easy', 'mid', 'hard']), ['幼年小鳩', '青年小特', '成年小廖']);
-  assert.deepEqual(C.botNames(['easy', 'easy', 'hard']), ['幼年小鳩 1', '幼年小鳩 2', '成年小廖']);
-  assert.deepEqual(C.botNames(['hard', 'mid', 'hard']), ['成年小廖 1', '青年小特', '成年小廖 2']);
-  assert.deepEqual(C.botNames(['mid', 'mid', 'mid']), ['青年小特 1', '青年小特 2', '青年小特 3']);
-  assert.deepEqual(C.botNames(['easy', null, null]), ['幼年小鳩', null, null]);
-  assert.deepEqual(C.botNames(['easy', 'easy', null]), ['幼年小鳩 1', '幼年小鳩 2', null]);
+test('對手命名：座位固定（小廖／小鳩／小特）× 四種難度前綴；同難度不編號', () => {
+  assert.deepEqual(C.BOT_SEATS, ['小廖', '小鳩', '小特']);
+  assert.deepEqual(C.BOT_STAGES.map((b) => b.stage), ['幼年', '青年', '成年', '大師']);
+  const pre = { easy: '幼年', mid: '青年', hard: '成年', master: '大師' };
+  C.BOT_SEATS.forEach((seat, i) => {
+    for (const lv of Object.keys(pre)) {
+      const lvs = [null, null, null]; lvs[i] = lv;
+      assert.equal(C.botNames(lvs)[i], pre[lv] + seat);
+    }
+  });
+  assert.deepEqual(C.botNames(['easy', 'hard', 'master']), ['幼年小廖', '成年小鳩', '大師小特']);
+  for (const lv of ['easy', 'mid', 'hard', 'master']) {
+    const n = C.botNames([lv, lv, lv]);
+    assert.equal(new Set(n).size, 3); assert.ok(n.every((x) => !/\d/.test(x)), '同難度不加編號');
+  }
+  assert.deepEqual(C.botNames(['easy', null, null]), ['幼年小廖', null, null]);
 });
 test('botsComplete：三位都選且合法才算完成', () => {
   assert.equal(C.botsComplete(['easy', 'mid', 'hard']), true);
+  assert.equal(C.botsComplete(['master', 'master', 'master']), true);
   assert.equal(C.botsComplete(['easy', null, 'hard']), false);
   assert.equal(C.botsComplete(['easy', 'mid']), false);
   assert.equal(C.botsComplete(['easy', 'mid', 'god']), false);

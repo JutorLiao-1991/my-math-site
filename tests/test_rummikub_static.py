@@ -86,6 +86,7 @@ class RummikubStaticTest(unittest.TestCase):
         css = (ROOT / "games/rummikub.css").read_text(encoding="utf-8")
         self.assertIn("maxDissolve: 3", UI)                # 青年最多拆 3 組
         self.assertIn("maxDissolve: 5", UI)                # 成年最多拆 5 組
+        self.assertIn("maxDissolve: 7", UI)                # 大師最多拆 7 組
         for token in ("C.planTable", "animatePlay", "showT", "order: moving", "'brk'", "'tgt'", "jglow"):
             self.assertIn(token, UI)
         for sel in (".meld.brk", ".meld.tgt", ".meld.new", ".tile.jglow"):
@@ -100,8 +101,10 @@ class RummikubStaticTest(unittest.TestCase):
         self.assertIn("C.botsComplete(levels)", UI)        # start 守門：未選完不能開始
         self.assertIn("done === 3 ? '' : 'disabled'", UI)  # 開始鈕未選完停用
         self.assertIn("C.botNames", UI)                    # 名稱單一來源
-        for k in ("easy:", "mid:", "hard:"):
+        for k in ("easy:", "mid:", "hard:", "master:"):
             self.assertIn(k, UI)
+        self.assertEqual(UI.count("C.BOT_STAGES.map"), 1)  # 每位的難度選項來自同一份四種難度
+        self.assertIn("C.BOT_SEATS[k]", UI)                # 座位固定名顯示在選擇列
         self.assertIn("bots[p - 1]", UI)                   # 每位對手用自己的設定
         self.assertIn("bots: bots.map", UI)                # 存檔記錄混搭
 

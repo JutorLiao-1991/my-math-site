@@ -6,14 +6,16 @@
   const C = window.RummikubCore, A = window.RummikubAudio, Hd = window.RummikubHard;
   const $ = (s) => document.querySelector(s);
   /* 三種難度的實際 AI 設定與頭像色；開局時三位對手各自選一種（可混搭），bots[] 存每位的 {id,name,...}，之後所有顯示與運算都只看 bots[]。
-     幼年：找手牌牌組＋接牌，不用 Joker、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組。重組搜尋在 Web Worker */
+     幼年：找手牌牌組＋接牌，不用 Joker、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組；大師：最多拆 7 組。重組搜尋在 Web Worker */
   const LEVEL_CFG = {
-    easy: { level: 'easy', rc: '#4a9a5b' },
-    mid: { level: 'hard', maxDissolve: 3, opts: { timeLimitMs: 900, maxK: 3, candCap: 8, maxRounds: 3, maxDissolve: 3 }, rc: '#3b78c4' },
-    hard: { level: 'hard', maxDissolve: 5, opts: { timeLimitMs: 1800, maxK: 5, candCap: 10, maxRounds: 4, maxDissolve: 5 }, rc: '#b8892b' },
+    easy: { level: 'easy' },
+    mid: { level: 'hard', maxDissolve: 3, opts: { timeLimitMs: 900, maxK: 3, candCap: 8, maxRounds: 3, maxDissolve: 3 } },
+    hard: { level: 'hard', maxDissolve: 5, opts: { timeLimitMs: 1800, maxK: 5, candCap: 10, maxRounds: 4, maxDissolve: 5 } },
+    master: { level: 'hard', maxDissolve: 7, opts: { timeLimitMs: 2600, maxK: 6, candCap: 12, maxRounds: 5, maxDissolve: 7 } },
   };
+  const SEAT_RC = ['#b8892b', '#4a9a5b', '#3b78c4'];            /* 頭像色跟座位走（小廖／小鳩／小特） */
   let bots = [];
-  function setBots(levels) { const names = C.botNames(levels); bots = levels.map((id, i) => ({ id, name: names[i], ...LEVEL_CFG[id] })); }
+  function setBots(levels) { const names = C.botNames(levels); bots = levels.map((id, i) => ({ id, name: names[i], rc: SEAT_RC[i], ...LEVEL_CFG[id] })); }
   const SHAPES = ['◆', '▲', '●', '■'];                 /* 顏色輔助記號：黑◆ 藍▲ 紅● 橘■ */
   const PAD = 12;                                      /* meld 內縮：padding4 + border2，雙邊 */
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -524,7 +526,7 @@
     const rows = su.lv.map((lv, k) => {
       const locked = k > 0 && !su.lv[k - 1];                         /* 逐一選：前一位選完才開放下一位 */
       const chips = C.BOT_STAGES.map((b) => `<button type="button" class="chip ${lv === b.id ? 'on' : ''}" data-lv="${k}:${b.id}" ${locked ? 'disabled' : ''}><b>${b.stage}</b></button>`).join('');
-      return `<div class="orow ${k === cur ? 'cur' : ''} ${locked ? 'lock' : ''}" data-k="${k}"><div class="oh"><span class="on">對手 ${k + 1}</span><span class="pick">${names[k] ? names[k] : (k === cur ? '請選擇難度' : '尚未選擇')}</span></div><div class="chips">${chips}</div></div>`;
+      return `<div class="orow ${k === cur ? 'cur' : ''} ${locked ? 'lock' : ''}" data-k="${k}"><div class="oh"><span class="on">對手 ${k + 1}・${C.BOT_SEATS[k]}</span><span class="pick">${names[k] ? names[k] : (k === cur ? '請選擇難度' : '尚未選擇')}</span></div><div class="chips">${chips}</div></div>`;
     }).join('');
     modal(`<h2>鳩特拉密</h2>
       <p class="stp"><b>第 2 步 / 共 2 步</b>　選三位對手的難度（可混搭）</p>

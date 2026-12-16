@@ -410,26 +410,23 @@
     return { broken, steps };
   }
 
-  /* ───────── 對手難度與命名（開局三位可自由混搭；所有顯示處都用 botRoster 的名字） ───────── */
+  /* ───────── 對手難度與命名：座位固定（小廖／小鳩／小特），顯示名＝難度前綴＋座位名；同難度也不編號 ───────── */
   const BOT_STAGES = [
-    { id: 'easy', stage: '幼年', name: '幼年小鳩' },
-    { id: 'mid', stage: '青年', name: '青年小特' },
-    { id: 'hard', stage: '成年', name: '成年小廖' },
+    { id: 'easy', stage: '幼年' },
+    { id: 'mid', stage: '青年' },
+    { id: 'hard', stage: '成年' },
+    { id: 'master', stage: '大師' },
   ];
+  const BOT_SEATS = ['小廖', '小鳩', '小特'];
   const isBotLevel = (x) => BOT_STAGES.some((b) => b.id === x);
   const botsComplete = (levels) => Array.isArray(levels) && levels.length === 3 && levels.every(isBotLevel);
-  /** levels：三個難度 id（可含 null＝尚未選）。同名者依座位順序加編號（幼年小鳩 1、幼年小鳩 2）；不重名就不加。 */
-  function botNames(levels) {
-    const base = levels.map((l) => { const b = BOT_STAGES.find((x) => x.id === l); return b ? b.name : null; });
-    const total = {}, seen = {};
-    base.forEach((n) => { if (n) total[n] = (total[n] || 0) + 1; });
-    return base.map((n) => { if (!n) return null; if (total[n] < 2) return n; seen[n] = (seen[n] || 0) + 1; return `${n} ${seen[n]}`; });
-  }
+  /** levels：三個難度 id（可含 null＝尚未選）。回傳每個座位的顯示名；未選者回傳 null */
+  const botNames = (levels) => BOT_SEATS.map((seat, i) => { const b = BOT_STAGES.find((x) => x.id === levels[i]); return b ? b.stage + seat : null; });
 
   const RK = {
     RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
-    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, BOT_STAGES, isBotLevel, botsComplete, botNames,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;
   else root.RummikubCore = RK;

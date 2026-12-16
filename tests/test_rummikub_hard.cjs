@@ -75,7 +75,7 @@ test('maxDissolve 0：不拆桌面（幼年同等的接牌）', () => {
   assert.equal(nextOf(hard(v, { maxDissolve: 0 })), null);
 });
 test('任何上限下，隨機對局拆組數都不超過上限', () => {
-  for (const cap of [3, 5]) {
+  for (const cap of [3, 5, 7]) {
     let s = newGame({ players: 2, seed: 31 + cap }); const rng = mulberry32(cap);
     for (let i = 0; i < 400 && s.status === 'playing'; i++) {
       const view = viewOf(s, s.turn);
@@ -94,5 +94,25 @@ test('Joker：手牌 Joker 自己組牌；桌上 Joker 取出重用（配拆組�
   const m2 = nextOf(hard(v2, { maxDissolve: 3 })); assert.ok(m2); assert.equal(m2.hand.length, 0); expectOk(v2, m2);
   const v3 = mk([[T(R, 5), JK, T(R, 7)]], [T(R, 6), T(B, 9), T(Y, 9)]);
   assert.equal(nextOf(hard(v3, { maxDissolve: 0 })) && nextOf(hard(v3, { maxDissolve: 0 })).hand.length === 0, false);
+});
+test('大師：拆組上限 7（成年 5、青年 3 不變）——拆 4～7 組清空手牌，上限不超過', () => {
+  const grp = (n) => [T(R, n), T(B, n), T(Y, n)];
+  const v = mk([4, 5, 6, 7, 8, 9].map(grp), [T(R, 3), T(R, 10), ...[4, 5, 6, 7, 8, 9].map((n) => T(K, n))]);
+  const master = { timeLimitMs: 6000, maxK: 6, candCap: 12, maxRounds: 5, maxDissolve: 7 };
+  const m7 = nextOf(hard(v, master)); assert.ok(m7, '大師應有方案'); expectOk(v, m7);
+  assert.equal(m7.hand.length, 0, '大師拆多組清空手牌');
+  const b7 = C.brokenOriginals(v.table, m7.table).length; assert.ok(b7 >= 4 && b7 <= 7, '拆組數 ' + b7);
+    for (const [cap, k] of [[5, 5], [3, 3]]) {
+    const n = nextOf(hard(v, { timeLimitMs: 3000, maxK: k, candCap: 10, maxDissolve: cap }));
+    assert.ok(!n || C.brokenOriginals(v.table, n.table).length <= cap, '上限 ' + cap);
+    if (cap === 3) assert.ok(!n || n.hand.length > 0, '青年 3 組清不掉');
+  }
+});
+test('大師：會用 Joker（手牌 Joker 組牌、取桌上 Joker 重用）且守住上限 7', () => {
+  const o = { maxK: 6, candCap: 12, maxDissolve: 7 };
+  const v1 = mk([], [T(R, 4), T(R, 6), JK, T(B, 9)]);
+  const m1 = nextOf(hard(v1, o)); assert.ok(m1 && m1.table.flat().includes(JK)); expectOk(v1, m1);
+  const v2 = mk([[T(R, 5), JK, T(R, 7)]], [T(R, 6), T(B, 9), T(Y, 9)]);
+  const m2 = nextOf(hard(v2, o)); assert.ok(m2); assert.equal(m2.hand.length, 0); expectOk(v2, m2);
 });
 console.log(`${tests} Rummikub hard-AI checks passed`);
