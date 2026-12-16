@@ -571,7 +571,6 @@
   }
 
   window.addEventListener('resize', () => { if (G) render({ noAnim: true }); });
-  window.JutorRummikub = { start, showSetup, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
-    debugSetHand(ids) { G.hands[0] = ids.slice(); order = ids.slice(); beginHuman(); render({ noAnim: true }); } };
+  window.JutorRummikub = { start, showSetup, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render };
   showSetup(false);
 })();
