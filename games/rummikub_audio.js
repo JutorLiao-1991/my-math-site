@@ -47,6 +47,14 @@
     lose: (c, o, t) => { [67, 63, 60].forEach((m, i) => tone(c, o, t + i * 0.2, hz(m), { d: 0.35, v: 0.17, h2: 0.2 })); return 1.0; },
     win: (c, o, t) => { IDENT.play(c, o, t); [72, 76, 79, 84].forEach((m, i) => bell(c, o, t + 1.2 + i * 0.1, m, 0.7, 0.16)); return 2.2; },
     ident: (c, o, t) => IDENT.play(c, o, t),
+    /* 蓋章：印章「砰」一聲落定——低頻悶響＋短促木頭撞擊＋一點紙面沙沙；t 就是落定的那一刻 */
+    stamp: (c, o, t) => {
+      tone(c, o, t, 118, { type: 'triangle', a: 0.003, d: 0.22, v: 0.55, glide: 0.45 });
+      tone(c, o, t, 58, { type: 'sine', a: 0.003, d: 0.28, v: 0.45 });
+      noise(c, o, t, { d: 0.07, f: 900, q: 1.2, v: 0.35 });
+      wood(c, o, t + 0.012, 0.22);
+      return 0.35;
+    },
   };
 
   const GAIN = 2;                                                       /* 總音量：合成音原本偏小，統一放大（仍留足餘裕不爆音） */
@@ -67,8 +75,24 @@
     const dur = SOUNDS[name](oc, master(oc), 0.02);
     const buf = await oc.startRendering(); return { buf, dur };
   }
+  /* 勝利蓋章音效排程：印章動畫（CSS sealin .5s，60% 時縮到最小＝落下蓋定）開始後 STAMP_LAND_MS 響一次。
+     token（例如這一局的 G）保證同一場勝利只響一次，重繪／重複呼叫都不會再響；減少動態時沒有動畫，直接響。失敗一律吞掉，不影響結算。 */
+  const STAMP_LAND_MS = 300, stamped = new WeakSet();
+  function stampOnLand(el, token, o = {}) {
+    try {
+      const { reduce = false, setT = setTimeout, playFn = play } = o;
+      if (token && typeof token === 'object') { if (stamped.has(token)) return false; stamped.add(token); }
+      const fire = () => { try { playFn('stamp'); } catch (_) { /* */ } };
+      if (reduce || !el || !el.addEventListener) { fire(); return true; }
+      let started = false;
+      const go = () => { if (started) return; started = true; setT(fire, STAMP_LAND_MS); };
+      el.addEventListener('animationstart', go, { once: true });
+      setT(go, 900);                                  /* 保險：animationstart 沒來（動畫被停用）也不會漏掉 */
+      return true;
+    } catch (_) { return false; }
+  }
   const A = {
-    play, render, IDENT, SOUNDS,
+    play, render, stampOnLand, STAMP_LAND_MS, IDENT, SOUNDS,
     get muted() { return muted; }, setMuted(m) { muted = !!m; try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch (_) { /* */ } },
     unlock: ctx,
   };

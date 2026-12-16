@@ -108,6 +108,19 @@ class RummikubStaticTest(unittest.TestCase):
         self.assertIn("bots[p - 1]", UI)                   # 每位對手用自己的設定
         self.assertIn("bots: bots.map", UI)                # 存檔記錄混搭
 
+    def test_win_stamp_sound_wiring(self):
+        css = (ROOT / "games/rummikub.css").read_text(encoding="utf-8")
+        audio = (ROOT / "games/rummikub_audio.js").read_text(encoding="utf-8")
+        self.assertIn("A.stampOnLand(", UI)
+        self.assertIn("if (mine && A)", UI)                 # 只在勝利蓋章時
+        self.assertIn("{ reduce }", UI)
+        self.assertIn("stamp:", audio)                      # WebAudio 合成，無外部音檔
+        self.assertNotIn(".mp3", audio); self.assertNotIn(".wav'", audio)
+        # 落下時機：CSS 動畫 .5s、60% 處落定 = 300ms，與 STAMP_LAND_MS 一致
+        self.assertIn("sealin .5s", css); self.assertIn("60%{opacity:1;transform:scale(.92)", css)
+        self.assertIn("STAMP_LAND_MS = 300", audio)
+        self.assertIn("pointerdown", UI); self.assertIn("A.unlock()", UI)   # 互動後解鎖 AudioContext
+
     def test_hard_ai_worker_wiring_and_fallbacks(self):
         worker = (ROOT / "games/rummikub_worker.js").read_text(encoding="utf-8")
         self.assertIn("importScripts('rummikub_core.js', 'rummikub_hard.js')", worker)

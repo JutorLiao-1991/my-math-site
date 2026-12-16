@@ -557,7 +557,7 @@
     const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${n}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
     const mine = G.winner === 0;
     snd(mine ? 'win' : 'lose');
-    setTimeout(() => modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table><div class="row"><button class="pri" data-do="again">再來一局</button><a href="../index.html"><button type="button">回首頁</button></a></div>`), 500);
+    setTimeout(() => { modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table><div class="row"><button class="pri" data-do="again">再來一局</button><a href="../index.html"><button type="button">回首頁</button></a></div>`); if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); } }, 500);
   }
   function showRules() {
     modal(`<h2>🦔 鳩特拉密規則</h2><ul>

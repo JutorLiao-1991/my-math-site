@@ -263,8 +263,9 @@
 
   /* ───────── AI（簡單／普通；困難版桌面重組由下一階段補） ───────── */
   const AI_PRESETS = {
-    /* 幼年：只用一般牌，找手牌可成的牌組＋把單張接到桌面既有牌組；不碰 Joker、不動桌面 */
-    easy: { allowJoker: false, extend: true, maxMelds: Infinity, timeMs: 80, nodeLimit: 8000, jokerBonus: 0 },
+    /* 幼年：找手牌可成的牌組＋把單張一般牌接到桌面既有牌組；會用「手牌中的」Joker 直接組新牌組（符合成組與破冰計分即可），
+       但不取場上 Joker、也不把 Joker 接到既有牌組（attachToTable 不接 Joker）、不動桌面 */
+    easy: { allowJoker: true, extend: true, maxMelds: Infinity, timeMs: 80, nodeLimit: 8000, jokerBonus: 0 },
     /* 青年以上基底：會用 Joker（手牌 Joker 自己組牌，積極打出） */
     normal: { allowJoker: true, extend: true, maxMelds: Infinity, timeMs: 300, nodeLimit: 60000, jokerBonus: 12 },
   };

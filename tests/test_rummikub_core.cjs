@@ -149,12 +149,77 @@ test('開局規則「免破冰點數」：首次出牌只要全用自己的牌�
   assert.equal(aiChooseMove(weak, 'normal').action, 'play');            /* 標準規則下同一手牌只能抽牌 */
 });
 
-test('幼年：不用 Joker、可出多組並把單張接到桌面牌組', () => {
+test('幼年：可出多組、把單張一般牌接到桌面牌組（接牌行為不變）', () => {
   const view = mk([[T(B, 4), T(B, 5), T(B, 6)]], [T(B, 7), T(R, 9), T(B, 9), T(O, 9), T(R, 1), T(R, 2), T(R, 3), J1]);
   const mv = aiChooseMove(view, 'easy'); assert.equal(mv.action, 'play'); assert.ok(validateTurn(view, mv).ok);
-  assert.ok(!mv.table.flat().includes(J1), '幼年不碰 Joker');
   assert.ok(mv.table.some((m) => m.includes(T(B, 7)) && m.includes(T(B, 4))), '接到既有順子');
-  assert.equal(mv.hand.length, 1);
+  assert.ok(mv.table.some((m) => [T(R, 9), T(B, 9), T(O, 9)].every((x) => m.includes(x))), '手牌自成同號組');
+});
+test('幼年：會用手牌 Joker 直接組新牌組', () => {
+  const view = mk([], [T(R, 4), T(R, 6), J1, T(B, 9), T(K, 2)]);
+  const mv = aiChooseMove(view, 'easy'); assert.equal(mv.action, 'play'); assert.ok(validateTurn(view, mv).ok);
+  assert.ok(mv.table.some((m) => m.includes(J1) && m.includes(T(R, 4)) && m.includes(T(R, 6))), 'R4-Joker-R6');
+  const v2 = mk([], [T(R, 7), T(B, 7), J2, T(K, 1)]);
+  const m2 = aiChooseMove(v2, 'easy'); assert.equal(m2.action, 'play'); assert.ok(m2.table.flat().includes(J2));
+  assert.ok(validateTurn(v2, m2).ok);
+  /* 破冰計分照舊：Joker 計其代替的點數，不夠 30 就抽牌 */
+  const v3 = mk([], [T(R, 1), T(R, 2), J1, T(B, 9)], false);
+  assert.equal(aiChooseMove(v3, 'easy').action, 'draw');
+  const v4 = mk([], [T(R, 10), T(R, 12), J1, T(B, 9)], false);       /* 10+11+12=33 */
+  const m4 = aiChooseMove(v4, 'easy'); assert.equal(m4.action, 'play'); assert.ok(validateTurn(v4, m4).ok);
+});
+test('幼年：不取場上 Joker、不把 Joker 接到既有牌組', () => {
+  const t1 = [[T(R, 5), J1, T(R, 7)]];
+  const v1 = mk(t1, [T(R, 6), T(B, 9), T(O, 9)]);
+  const m1 = aiChooseMove(v1, 'easy');
+  const tbl = m1.action === 'play' ? m1.table : t1;
+  assert.ok(t1[0].every((x) => tbl.find((m) => m.includes(J1)).includes(x)), '場上 Joker 仍留在原組（只可能被接牌，不會被取走）');
+  assert.equal(tbl.filter((m) => m.includes(J1)).length, 1);
+  const orig = [T(R, 4), T(R, 5), T(R, 6)];
+  const v2 = mk([orig], [J2, T(K, 1)]);                              /* 手上 Joker 只能接到既有順子才打得出去 */
+  const m2 = aiChooseMove(v2, 'easy');
+  if (m2.action === 'play') assert.ok(!m2.table.some((m) => m.includes(J2) && m.some((x) => orig.includes(x))));
+  assert.ok(m2.action === 'draw');
+  /* 其他難度的 Joker 能力不變：青年基底會把手牌 Joker 打出 */
+  const m3 = aiChooseMove(mk([], [T(R, 4), T(R, 6), J1, T(B, 9)]), 'normal');
+  assert.ok(m3.action === 'play' && m3.table.flat().includes(J1));
+});
+test('牌組：106 張＝104 張數字牌＋恰好 2 張 Joker，編號不衝突', () => {
+  const d = C.createDeck();
+  assert.equal(d.length, 106); assert.equal(new Set(d).size, 106);
+  assert.deepEqual(d.filter(C.isJoker), [104, 105]); assert.deepEqual(C.JOKER_IDS, [104, 105]);
+  const nums = d.filter((x) => !C.isJoker(x));
+  assert.equal(nums.length, 104);
+  for (let c = 0; c < 4; c++) for (let n = 1; n <= 13; n++) assert.equal(nums.filter((x) => C.colorOf(x) === c && C.numOf(x) === n).length, 2, `${c}/${n} 各兩張`);
+  assert.ok(d.every(C.isTileId)); assert.equal(C.layoutMeld([T(R, 4), J1, T(R, 6)]).length, 3);
+});
+test('Joker 全流程：洗牌發牌／抽牌／存檔還原／AI 整局都不遺失、不複製', () => {
+  const total = (s) => [...s.pool, ...s.table.flat(), ...s.hands.flat()];
+  const ok = (s) => { const a = total(s); assert.equal(a.length, 106); assert.equal(new Set(a).size, 106); assert.ok(a.includes(104) && a.includes(105)); };
+  let withJoker = 0;
+  for (let seed = 1; seed <= 400; seed++) { const g = newGame({ players: 4, seed }); ok(g); if (g.hands[0].some(C.isJoker)) withJoker++; }
+  assert.ok(withJoker > 60 && withJoker < 140, '約 25% 的開局手牌有 Joker：' + withJoker);   /* 理論 24.8%，整局沒看到是機率 */
+  /* 固定種子：Joker 一定進手牌，可打出 */
+  let seed = 1; while (!newGame({ players: 4, seed }).hands[0].some(C.isJoker)) seed++;
+  let g = newGame({ players: 4, seed });
+  assert.ok(g.hands[0].includes(104) || g.hands[0].includes(105));
+  /* 抽牌：牌堆頂是 Joker 時，抽到手牌 */
+  const g2 = newGame({ players: 4, seed: 5 }); g2.pool = g2.pool.filter((x) => x !== 104); g2.hands = g2.hands.map((h) => h.filter((x) => x !== 104)); g2.pool.push(104);
+  const dr = applyDraw(g2); assert.ok(dr.hands[0].includes(104)); ok(dr);
+  /* 存檔還原：JSON 往返相同 */
+  const back = JSON.parse(JSON.stringify(dr)); assert.deepEqual(back, dr); ok(back);
+  /* 強制發牌：手牌含 Joker，能組牌打出，場上保留 */
+  const f = newGame({ players: 4, seed: 9 }); const view = { table: [], hand: [T(R, 4), T(R, 6), 104, T(B, 9)], iceBroken: true };
+  const mv = aiChooseMove(view, 'easy'); assert.ok(mv.action === 'play' && mv.table.flat().includes(104));
+  /* AI 整局（四種難度組合）：每回合張數與 2 張 Joker 守恆 */
+  for (const seedX of [3, 8, 21, 77]) {
+    let st = newGame({ players: 4, seed: seedX }); const lv = ['easy', 'normal', 'easy', 'normal'];
+    for (let i = 0; i < 800 && st.status === 'playing'; i++) {
+      const mvx = aiChooseMove(viewOf(st, st.turn), lv[st.turn]);
+      if (mvx.action === 'play') { const r = applyPlay(st, mvx); assert.ok(r.ok, r.code); st = r.state; } else st = applyDraw(st);
+      ok(st);
+    }
+  }
 });
 test('青年基底：手牌 Joker 自己組牌（兩張 Joker 配一張真牌也行）', () => {
   const view = mk([], [T(R, 4), T(R, 6), J1, T(B, 9), T(O, 9), T(K, 2)]);
