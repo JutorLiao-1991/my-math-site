@@ -1,6 +1,8 @@
+@font-face{font-family:"Iansui";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/iansui-rummikub.woff2") format("woff2")}
+/* 芫荽（Iansui，SIL OFL 1.1）子集：只含標題與結算用到的 22 字，約 9 KB；其餘文字一律系統字體。重新產生：tools/rummikub_font.py */
 /* 鳩特拉密：手機一屏（頂列／對手／桌面／破冰條／手牌／按鈕）。牌面一律米白底，品牌元素只放在底紋與落款。 */
 :root{color-scheme:dark;--bg:#14211b;--felt:#1d3a2e;--felt2:#142a21;--line:#35574a;--ink:#f1ede2;--mut:#a9b8ae;--gold:#e6bf5c;--paper:#fbf6ea;
- --c0:#1b1b1b;--c1:#1f5fbf;--c2:#c62828;--c3:#b25a00;--warn:#ff8a00;--mark:#39ff14}
+ --fh:"Iansui","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--c0:#1b1b1b;--c1:#1f5fbf;--c2:#c62828;--c3:#b25a00;--warn:#ff8a00;--mark:#39ff14}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 body{font:15px/1.4 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden;
@@ -8,7 +10,7 @@ body{font:15px/1.4 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHe
 #app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line)}
 header .home{color:var(--ink);text-decoration:none;font-size:20px;min-width:32px;min-height:34px;display:inline-flex;align-items:center;justify-content:center}
-header b{font-size:17px;letter-spacing:.08em;font-family:"Iansui",inherit}
+header b{font-size:17px;letter-spacing:.08em;font-family:var(--fh)}
 .hlogo{width:26px;height:26px;color:var(--gold);--sw:44px}
 .sp{flex:1}.pill{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
 button{font:inherit;font-size:13px;border:0;border-radius:8px;min-height:34px;padding:4px 10px;background:#2c4a3d;color:var(--ink);cursor:pointer;touch-action:manipulation}
@@ -30,7 +32,7 @@ button.on{background:var(--mark);color:#06300a;font-weight:700}
 
 #table{position:relative;overflow:hidden;margin:0 6px;border-radius:12px;background:radial-gradient(ellipse at 50% 45%,var(--felt),var(--felt2) 75%);border:1px solid var(--line);padding:8px;--tw:40px}
 #table .wm{position:absolute;left:50%;top:50%;width:min(62%,300px);aspect-ratio:956/936;transform:translate(-50%,-50%);color:#fff;opacity:.06;pointer-events:none;--sw:20px}
-#table .sig{position:absolute;right:10px;bottom:6px;font:700 13px/1 "Iansui","Hiragino Mincho ProN","Noto Serif TC",serif;letter-spacing:.4em;color:#f1ede2;opacity:.14;pointer-events:none}
+#table .sig{position:absolute;right:10px;bottom:6px;font:700 13px/1 var(--fh);letter-spacing:.4em;color:#f1ede2;opacity:.14;pointer-events:none}
 #melds{position:relative;display:flex;flex-wrap:wrap;align-content:flex-start;gap:12px 10px;padding-top:8px}
 .meld{position:relative;display:flex;gap:2px;padding:4px;border-radius:8px;border:2px solid #ffffff22;background:#ffffff0d}
 .meld.valid{border-color:#7fd69a66}
@@ -50,12 +52,16 @@ body.hasSel .plus{display:block}
 .tile.jk svg{width:100%;height:auto;--sw:44px;pointer-events:none}
 .tile.jr{color:var(--c2)}.tile.jb{color:var(--c0)}
 .tile .jn{position:absolute;right:calc(var(--tw)*.06);bottom:calc(var(--tw)*.03);font-size:calc(var(--tw)*.26);line-height:1;font-weight:800;opacity:.85}
-.tile.sel{outline:3px solid var(--gold);outline-offset:1px;z-index:2}
+.tile{transition:translate .14s cubic-bezier(.2,.9,.3,1.2)}
+.tile.sel{outline:3px solid var(--gold);outline-offset:1px;z-index:2;translate:0 -9px}
+.tile.newt{outline:3px solid #5be37d;outline-offset:1px;z-index:1}
 .tile.mark{outline:3px solid var(--mark);outline-offset:1px;box-shadow:0 0 10px 3px var(--mark),0 2px 0 #0006;z-index:2}
 .tile.sel.mark{outline-color:var(--gold)}
 .tile.fresh{animation:fresh 1.4s ease-out}
 @keyframes fresh{0%,60%{box-shadow:0 0 0 4px #fff,0 0 14px 6px #ffe08a}100%{box-shadow:0 2px 0 #0006,inset 0 0 0 1px #0002}}
-.tile.drag{opacity:.3}
+.tile.drag{opacity:.22;translate:0 0}
+body.dragging #table{outline:2px dashed var(--gold);outline-offset:-5px}
+.meld.over{border-color:var(--gold);background:#ffffff2b}
 .shake{animation:shake .3s}
 @keyframes shake{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
 
@@ -63,19 +69,19 @@ body.hasSel .plus{display:block}
 #ice .bar{flex:1;height:8px;border-radius:4px;background:#2a4a3c;overflow:hidden}
 #ice .bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
 #ice.off{visibility:hidden}
-#hand{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px 4px;padding:6px 8px;margin:0 6px;border-radius:12px;background:#0d1a14;border:2px solid var(--line);--tw:46px;overflow:hidden}
+#hand{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px 4px;padding:14px 8px 6px;margin:0 6px;border-radius:12px;background:#0d1a14;border:2px solid var(--line);--tw:46px;overflow:hidden}
 #hand.mine{border-color:var(--gold)}
 #bar{display:grid;grid-template-columns:1fr 1.25fr 1fr 1fr 1.1fr 1fr 1.1fr;gap:4px;padding:6px 6px 8px}
 #bar button{padding:4px 1px;font-size:11.5px;min-height:40px;line-height:1.15;white-space:nowrap}
 
-#ghost{position:fixed;z-index:50;pointer-events:none;left:0;top:0;opacity:.95;filter:drop-shadow(0 6px 8px #0008)}
-#ghost .tile{position:absolute;left:0;top:0}
+#ghost{position:fixed;z-index:50;pointer-events:none;left:0;top:0;will-change:transform;transform-origin:50% 50%}
+#ghost .tile{position:absolute;left:0;top:0;transition:none;box-shadow:0 10px 16px #0007,0 2px 0 #0006;touch-action:none}
 #ghost em{position:absolute;right:-8px;top:-10px;min-width:20px;height:20px;border-radius:10px;background:var(--gold);color:#241a10;font:700 12px/20px sans-serif;text-align:center;font-style:normal;padding:0 4px}
 
 #modal{position:fixed;inset:0;z-index:60;background:#000b;display:flex;align-items:center;justify-content:center;padding:14px}
 #modal[hidden]{display:none}
 .sheet{background:#1b2f26;border:1px solid var(--line);border-radius:16px;padding:16px;width:min(420px,100%);max-height:88dvh;overflow:auto;position:relative}
-.sheet h2{margin:0 0 8px;font:700 22px/1.2 "Iansui",inherit;letter-spacing:.06em}
+.sheet h2{margin:0 0 8px;font:700 22px/1.2 var(--fh);letter-spacing:.06em}
 .sheet p,.sheet li{font-size:14px;color:#dfe8e1}
 .sheet ul{margin:6px 0;padding-left:20px}
 .sheet .row{display:flex;gap:8px;justify-content:center;margin-top:12px}
@@ -86,7 +92,14 @@ body.hasSel .plus{display:block}
 .pos{color:#8be29b}.neg{color:#ff9d9d}
 .stamp{display:flex;flex-direction:column;align-items:center;margin:4px 0 0}
 .stamp svg{width:92px;height:90px;color:#d93a2e;--sw:38px;transform:rotate(-8deg);animation:sealin .5s cubic-bezier(.2,1.5,.4,1) both}
-.stamp b{font:700 30px/1 "Iansui","Noto Serif TC",serif;color:#ff6b5b;letter-spacing:.2em;margin-top:4px}
+.stamp b{font:700 30px/1 var(--fh);color:#ff6b5b;letter-spacing:.2em;margin-top:4px}
 @keyframes sealin{0%{opacity:0;transform:scale(2.4) rotate(-20deg)}60%{opacity:1;transform:scale(.92) rotate(-10deg)}100%{opacity:1;transform:scale(1) rotate(-8deg)}}
 @media (prefers-reduced-motion:reduce){.tile.fresh,.shake,.stamp svg{animation:none}}
 @media (orientation:landscape) and (max-height:520px){#opps{padding:2px 8px}.opp{min-height:34px}#bar button{min-height:32px}header{padding:2px 8px}}
+
+.opts{display:grid;gap:8px;margin:8px 0}
+.opt{display:block;text-align:left;border-radius:12px;padding:10px 12px;background:#12261e;border:2px solid var(--line);min-height:0;font-size:14px}
+.opt b{display:block;font-size:15px;color:var(--ink)}
+.opt span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.35}
+.opt.on{border-color:var(--gold);background:#24402f}
+header button#bSnd{min-width:36px;padding:4px 6px;font-size:16px}

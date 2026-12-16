@@ -135,4 +135,19 @@ test('四個 AI 自動對戰：牌數守恆 106、出牌皆合法、必定收尾
   }
 });
 
+test('開局規則「免破冰點數」：首次出牌只要全用自己的牌，點數不拘；仍不可動／借桌牌', () => {
+  const table = [[T(R, 10), T(R, 11), T(R, 12), T(R, 13)]];
+  const v = { ...mk(table, [T(B, 2), T(O, 2), T(K, 2)], false), iceBreakPoints: 0 };
+  const ok = validateTurn(v, { table: [...table, [T(B, 2), T(O, 2), T(K, 2)]], hand: [] });
+  assert.ok(ok.ok); assert.equal(ok.iceBreakNow, true);
+  assert.equal(validateTurn({ ...v, iceBreakPoints: 30 }, { table: [...table, [T(B, 2), T(O, 2), T(K, 2)]], hand: [] }).code, 'ICE_POINTS');
+  const v2 = { ...mk(table, [T(B, 10), T(O, 10)], false), iceBreakPoints: 0 };
+  fails(v2, { table: [[T(R, 11), T(R, 12), T(R, 13)], [T(R, 10), T(B, 10), T(O, 10)]], hand: [] }, 'ICE_TOUCHED_TABLE');
+  assert.equal(checkDraft(v, { table: [...table, [T(B, 2), T(O, 2), T(K, 2)]], hand: [] }).ice.required, 0);
+  const g = newGame({ seed: 5, iceBreakPoints: 0 });
+  assert.equal(viewOf(g, 0).iceBreakPoints, 0);
+  const weak = { table: [], iceBroken: false, iceBreakPoints: 0, hand: [T(R, 1), T(R, 2), T(R, 3), T(B, 9)] };
+  assert.equal(aiChooseMove(weak, 'normal').action, 'play');            /* 標準規則下同一手牌只能抽牌 */
+});
+
 console.log(`${tests} Rummikub core checks passed`);

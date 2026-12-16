@@ -114,14 +114,18 @@
   const sigOf = (m) => m.slice().sort((a, b) => a - b).join(',');
   const countMap = (arr) => { const m = new Map(); for (const k of arr) m.set(k, (m.get(k) || 0) + 1); return m; };
 
+  /** 破冰門檻：view.iceBreakPoints（開局規則）優先；0 = 「免破冰點數」：首次出牌只要全用自己的牌、不動桌牌，不論點數 */
+  const iceNeed = (view) => (view && Number.isFinite(view.iceBreakPoints) ? view.iceBreakPoints : RULES.iceBreakPoints);
+
   /**
-   * view = { table, hand, iceBroken } 回合開始狀態；next = { table, hand } 玩家提交的結果
+   * view = { table, hand, iceBroken, iceBreakPoints? } 回合開始狀態；next = { table, hand } 玩家提交的結果
    * 成功 {ok:true, played, points, iceBreakNow}；失敗 {ok:false, code, detail?, meldIndex?}
    * 錯誤碼：BAD_SHAPE EMPTY_MELD UNKNOWN_TILE DUPLICATE_TILE MISSING_TILE TABLE_TO_HAND
    *         INVALID_MELD NO_TILE_PLAYED ICE_TOUCHED_TABLE ICE_BORROW ICE_POINTS
    */
   function validateTurn(view, next) {
     const fail = (code, detail, extra = {}) => ({ ok: false, code, detail, ...extra });
+    const need = iceNeed(view);
     if (!view || !next || ![view.table, view.hand, next.table, next.hand].every(Array.isArray)) return fail('BAD_SHAPE');
     for (let i = 0; i < next.table.length; i++) {
       const m = next.table[i];
@@ -163,7 +167,7 @@
         if (!next.table[i].every((id) => handSet.has(id))) return fail('ICE_BORROW', i, { meldIndex: i });
         points += infos[i].points;
       }
-      if (points < RULES.iceBreakPoints) return fail('ICE_POINTS', points, { points });
+      if (points < need) return fail('ICE_POINTS', points, { points });
       return { ok: true, played, points, iceBreakNow: true };
     }
     return { ok: true, played, points: played.reduce((s, id) => s + (isJoker(id) ? 0 : numOf(id)), 0), iceBreakNow: false };
@@ -201,7 +205,7 @@
       });
       let touched = 0;
       for (const c of left.values()) touched += c;
-      ice = { required: RULES.iceBreakPoints, points, touched, borrowed };
+      ice = { required: iceNeed(view), points, touched, borrowed };
     }
     const strict = validateTurn(view, { table: draft.table.filter((m) => m.length), hand: draft.hand });
     return {
@@ -218,12 +222,12 @@
     table: s.table.map((m) => m.slice()), iceBroken: s.iceBroken.slice(),
   });
 
-  function newGame({ players = 4, seed = Date.now() } = {}) {
+  function newGame({ players = 4, seed = Date.now(), iceBreakPoints = RULES.iceBreakPoints } = {}) {
     const deck = shuffle(createDeck(), mulberry32(seed));
     const hands = Array.from({ length: players }, () => deck.splice(0, RULES.tilesPerHand).sort((a, b) => a - b));
-    return { players, hands, pool: deck, table: [], iceBroken: Array(players).fill(false), turn: 0, passes: 0, status: 'playing', winner: null, stalemate: false };
+    return { players, hands, pool: deck, table: [], iceBroken: Array(players).fill(false), turn: 0, passes: 0, status: 'playing', winner: null, stalemate: false, iceBreakPoints };
   }
-  const viewOf = (s, p) => ({ table: s.table, hand: s.hands[p], iceBroken: s.iceBroken[p] });
+  const viewOf = (s, p) => ({ table: s.table, hand: s.hands[p], iceBroken: s.iceBroken[p], iceBreakPoints: s.iceBreakPoints });
 
   function applyPlay(state, next) {
     if (state.status !== 'playing') return { ok: false, code: 'GAME_OVER' };
@@ -361,7 +365,7 @@
     const o = AI_PRESETS[level] || AI_PRESETS.normal;
     const { table, hand, iceBroken } = view;
     if (o.skipChance && rng() < o.skipChance) return { action: 'draw' };
-    const minPts = iceBroken ? 0 : RULES.iceBreakPoints;
+    const minPts = iceBroken ? 0 : iceNeed(view);
     const { cnt, jokers } = handToCounts(hand);
     const J = o.allowJoker ? jokers : 0;
     const shapes = genShapes(cnt, J).sort((a, b) => b.value - a.value);

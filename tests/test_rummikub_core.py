@@ -14,6 +14,14 @@ class RummikubCoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Rummikub core checks passed", result.stdout)
 
+    def test_audio_schedules_every_sound(self):
+        result = subprocess.run(
+            ["node", "tests/test_rummikub_audio.cjs"], cwd=ROOT,
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Rummikub audio checks passed", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

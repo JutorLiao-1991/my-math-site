@@ -51,6 +51,36 @@ class RummikubStaticTest(unittest.TestCase):
             self.assertIn(ev, UI)
         self.assertIn("finally { endDrag(); }", UI)
 
+    def test_hand_feel_guards(self):
+        # 拖曳跟手：不用 filter 陰影、用 translate3d；放下從手指位置 FLIP 吸附；失敗飛回原位
+        self.assertNotIn("drop-shadow", CSS)
+        self.assertIn("translate3d", UI)
+        self.assertIn("fromMap", UI)
+        self.assertIn("getCoalescedEvents", UI)
+        self.assertIn("wave: true", UI)                    # 理牌 FLIP 波浪
+        self.assertIn("translate:0 -9px", CSS)             # 選牌上浮
+        self.assertIn("body.dragging #table", CSS)         # 拖曳時桌面虛線落點
+
+    def test_sort_any_time_and_setup_rules_option(self):
+        self.assertNotIn("$('#bSort').disabled", UI)       # 理牌不綁回合
+        self.assertIn("else if (G) order = sortHand(order, sortMode)", UI)
+        self.assertIn('data-ice="0"', UI)
+        self.assertIn("免破冰點數", UI)
+
+    def test_audio_and_font(self):
+        audio = (ROOT / "games/rummikub_audio.js").read_text(encoding="utf-8")
+        self.assertIn('src="rummikub_audio.js"', PAGE)
+        self.assertIn("rk_mute", audio)
+        for v in ("1: {", "2: {", "3: {"):
+            self.assertIn(v, audio)
+        self.assertTrue((ROOT / "games/rummikub_sound_demo.html").exists())
+        font = ROOT / "games/fonts/iansui-rummikub.woff2"
+        self.assertTrue(font.exists())
+        self.assertLess(font.stat().st_size, 30_000)
+        self.assertTrue((ROOT / "games/fonts/iansui_LICENSE.txt").exists())
+        self.assertIn('font-family:"Iansui"', CSS)
+        self.assertNotIn('"Iansui",inherit', CSS)          # inherit 不能放在 font-family 清單裡
+
 
 if __name__ == "__main__":
     unittest.main()
