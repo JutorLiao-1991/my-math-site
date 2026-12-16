@@ -119,3 +119,16 @@ header button#bSnd{min-width:36px;padding:4px 6px;font-size:16px}
 .sheet button.wide{display:block;width:100%;margin:6px 0;min-height:52px}
 .sheet button.wide small{display:block;font-weight:400;font-size:12px;opacity:.8}
 .sheet .or{text-align:center;color:var(--mut);margin:10px 0 4px;font-size:13px}
+
+.sheet .stp{margin:2px 0 6px;color:var(--mut)}.sheet .stp b{color:var(--ink)}
+.sheet .sum{margin:2px 0 8px}.sheet .lnk{min-height:0;padding:0 4px;background:none;border:0;color:var(--gold);text-decoration:underline;font-size:14px}
+.orows{display:grid;gap:8px}
+.orow{border:2px solid var(--line);border-radius:12px;padding:8px 10px;background:#12261e}
+.orow.cur{border-color:var(--gold)}.orow.lock{opacity:.55}
+.orow .oh{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:6px}
+.orow .on{font-weight:700;color:var(--ink)}.orow .pick{color:var(--mut)}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.sheet button.chip{min-height:44px;padding:4px;border-radius:10px;background:#0e1f18;border:2px solid var(--line);font-size:15px}
+.sheet button.chip.on{border-color:var(--gold);background:#24402f}
+.sheet button:disabled{opacity:.45}
+.sheet .roster{font-size:13px;color:var(--mut);margin:8px 0 0;text-align:center}

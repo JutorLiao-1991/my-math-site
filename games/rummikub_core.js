@@ -410,10 +410,26 @@
     return { broken, steps };
   }
 
+  /* ───────── 對手難度與命名（開局三位可自由混搭；所有顯示處都用 botRoster 的名字） ───────── */
+  const BOT_STAGES = [
+    { id: 'easy', stage: '幼年', name: '幼年小鳩' },
+    { id: 'mid', stage: '青年', name: '青年小特' },
+    { id: 'hard', stage: '成年', name: '成年小廖' },
+  ];
+  const isBotLevel = (x) => BOT_STAGES.some((b) => b.id === x);
+  const botsComplete = (levels) => Array.isArray(levels) && levels.length === 3 && levels.every(isBotLevel);
+  /** levels：三個難度 id（可含 null＝尚未選）。同名者依座位順序加編號（幼年小鳩 1、幼年小鳩 2）；不重名就不加。 */
+  function botNames(levels) {
+    const base = levels.map((l) => { const b = BOT_STAGES.find((x) => x.id === l); return b ? b.name : null; });
+    const total = {}, seen = {};
+    base.forEach((n) => { if (n) total[n] = (total[n] || 0) + 1; });
+    return base.map((n) => { if (!n) return null; if (total[n] < 2) return n; seen[n] = (seen[n] || 0) + 1; return `${n} ${seen[n]}`; });
+  }
+
   const RK = {
     RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
-    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, BOT_STAGES, isBotLevel, botsComplete, botNames,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;
   else root.RummikubCore = RK;

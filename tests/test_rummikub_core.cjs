@@ -175,4 +175,19 @@ test('brokenOriginals / planTable：接牌不算拆；拆開與新牌組分步',
   assert.ok(pl.steps.every((st) => st.bases.length === 0));
   assert.equal(pl.steps.flatMap((st) => st.moving).length, 10);
 });
+test('對手命名：不重名不加編號；重名依座位加編號；未選的為 null', () => {
+  assert.deepEqual(C.botNames(['easy', 'mid', 'hard']), ['幼年小鳩', '青年小特', '成年小廖']);
+  assert.deepEqual(C.botNames(['easy', 'easy', 'hard']), ['幼年小鳩 1', '幼年小鳩 2', '成年小廖']);
+  assert.deepEqual(C.botNames(['hard', 'mid', 'hard']), ['成年小廖 1', '青年小特', '成年小廖 2']);
+  assert.deepEqual(C.botNames(['mid', 'mid', 'mid']), ['青年小特 1', '青年小特 2', '青年小特 3']);
+  assert.deepEqual(C.botNames(['easy', null, null]), ['幼年小鳩', null, null]);
+  assert.deepEqual(C.botNames(['easy', 'easy', null]), ['幼年小鳩 1', '幼年小鳩 2', null]);
+});
+test('botsComplete：三位都選且合法才算完成', () => {
+  assert.equal(C.botsComplete(['easy', 'mid', 'hard']), true);
+  assert.equal(C.botsComplete(['easy', null, 'hard']), false);
+  assert.equal(C.botsComplete(['easy', 'mid']), false);
+  assert.equal(C.botsComplete(['easy', 'mid', 'god']), false);
+  assert.equal(C.botsComplete(null), false);
+});
 console.log(`${tests} Rummikub core checks passed`);

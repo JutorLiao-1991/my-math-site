@@ -91,6 +91,20 @@ class RummikubStaticTest(unittest.TestCase):
         for sel in (".meld.brk", ".meld.tgt", ".meld.new", ".tile.jglow"):
             self.assertIn(sel, css)
 
+    def test_setup_flow_ice_then_each_bot_level(self):
+        self.assertNotIn("BOTS", UI)                       # 不再有全域固定對手表
+        i_ice, i_bots = UI.index("第 1 步"), UI.index("第 2 步")
+        self.assertLess(i_ice, i_bots)                     # 破冰選擇先於對手難度
+        self.assertIn("data-do=\"next\"", UI)
+        self.assertIn("data-do=\"back\"", UI)              # 可返回修改
+        self.assertIn("C.botsComplete(levels)", UI)        # start 守門：未選完不能開始
+        self.assertIn("done === 3 ? '' : 'disabled'", UI)  # 開始鈕未選完停用
+        self.assertIn("C.botNames", UI)                    # 名稱單一來源
+        for k in ("easy:", "mid:", "hard:"):
+            self.assertIn(k, UI)
+        self.assertIn("bots[p - 1]", UI)                   # 每位對手用自己的設定
+        self.assertIn("bots: bots.map", UI)                # 存檔記錄混搭
+
     def test_hard_ai_worker_wiring_and_fallbacks(self):
         worker = (ROOT / "games/rummikub_worker.js").read_text(encoding="utf-8")
         self.assertIn("importScripts('rummikub_core.js', 'rummikub_hard.js')", worker)

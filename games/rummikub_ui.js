@@ -5,12 +5,15 @@
   'use strict';
   const C = window.RummikubCore, A = window.RummikubAudio, Hd = window.RummikubHard;
   const $ = (s) => document.querySelector(s);
-  const BOTS = [
-    /* 幼年：找手牌牌組＋接牌，不用 Joker、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組。重組搜尋在 Web Worker */
-    { name: '幼年小鳩', stage: '幼年', level: 'easy', rc: '#4a9a5b' },
-    { name: '青年小特', stage: '青年', level: 'hard', maxDissolve: 3, opts: { timeLimitMs: 900, maxK: 3, candCap: 8, maxRounds: 3, maxDissolve: 3 }, rc: '#3b78c4' },
-    { name: '成年小廖', stage: '成年', level: 'hard', maxDissolve: 5, opts: { timeLimitMs: 1800, maxK: 5, candCap: 10, maxRounds: 4, maxDissolve: 5 }, rc: '#b8892b' },
-  ];
+  /* 三種難度的實際 AI 設定與頭像色；開局時三位對手各自選一種（可混搭），bots[] 存每位的 {id,name,...}，之後所有顯示與運算都只看 bots[]。
+     幼年：找手牌牌組＋接牌，不用 Joker、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組。重組搜尋在 Web Worker */
+  const LEVEL_CFG = {
+    easy: { level: 'easy', rc: '#4a9a5b' },
+    mid: { level: 'hard', maxDissolve: 3, opts: { timeLimitMs: 900, maxK: 3, candCap: 8, maxRounds: 3, maxDissolve: 3 }, rc: '#3b78c4' },
+    hard: { level: 'hard', maxDissolve: 5, opts: { timeLimitMs: 1800, maxK: 5, candCap: 10, maxRounds: 4, maxDissolve: 5 }, rc: '#b8892b' },
+  };
+  let bots = [];
+  function setBots(levels) { const names = C.botNames(levels); bots = levels.map((id, i) => ({ id, name: names[i], ...LEVEL_CFG[id] })); }
   const SHAPES = ['◆', '▲', '●', '■'];                 /* 顏色輔助記號：黑◆ 藍▲ 紅● 橘■ */
   const PAD = 12;                                      /* meld 內縮：padding4 + border2，雙邊 */
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -42,7 +45,7 @@
   function save() {
     try {
       if (!G || G.status !== 'playing') { localStorage.removeItem(SAVE); return; }
-      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, lastAct }));
+      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, lastAct, bots: bots.map((b) => b.id) }));
     } catch (_) { /* 存不了（無痕模式等）就算了 */ }
   }
   function loadSave() {                                   /* 讀出並檢查；壞掉或被改過的存檔一律丟棄 */
@@ -54,11 +57,12 @@
       const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
       if (all.length !== C.RULES.tileCount || new Set(all).size !== all.length || !all.every(C.isTileId)) return null;
       if (!g.table.every((m) => Array.isArray(m) && C.isValidMeld(m))) return null;
+      if (s.bots !== undefined && !C.botsComplete(s.bots)) return null;
       return s;
     } catch (_) { return null; }
   }
   function resume(s) {
-    run++; G = s.G; rules = { ice: G.iceBreakPoints };
+    run++; G = s.G; rules = { ice: G.iceBreakPoints }; setBots(s.bots || ['easy', 'mid', 'hard']);
     sortMode = s.sortMode === '777' ? '777' : '789';
     order = (s.order || []).filter((id) => G.hands[0].includes(id));
     marks = new Set((s.marks || []).filter(C.isTileId)); lastAct = Array.isArray(s.lastAct) ? s.lastAct.slice(0, 4) : ['', '', '', ''];
@@ -99,7 +103,9 @@
   }
 
   /* ───────── 開局與回合 ───────── */
-  function start(r) {
+  function start(r, levels) {
+    if (!C.botsComplete(levels)) return false;               /* 三位對手都選好才能開局 */
+    setBots(levels);
     if (r) rules = r;
     try { localStorage.setItem('rk_rules', JSON.stringify(rules)); } catch (_) { /* */ }
     run++; killWorker();
@@ -173,7 +179,7 @@
     const an = human ? C.checkDraft(view, draft) : null;
 
     $('#poolN').textContent = G.pool.length;
-    $('#opps').innerHTML = BOTS.map((b, k) => {
+    $('#opps').innerHTML = bots.map((b, k) => {
       const p = k + 1, turn = G.status === 'playing' && G.turn === p;
       return `<div class="opp ${turn ? 'turn' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${b.name}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small></span>${G.iceBroken[p] ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
     }).join('');
@@ -429,7 +435,7 @@
     beginHuman(); render({ noAnim: true });
   }
   async function botTurn() {
-    const my = run, p = G.turn, b = BOTS[p - 1];
+    const my = run, p = G.turn, b = bots[p - 1];
     thinking = p; render({ noAnim: true });
     const [mv] = await Promise.all([chooseMove(p, b), sleep(700 + Math.random() * 600)]);      /* 運算與「思考延遲」並行 */
     if (my !== run) return;
@@ -494,27 +500,58 @@
   function modal(html, lock) { const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.dataset.lock = lock ? '1' : ''; m.hidden = false; }
   function closeModal() { $('#modal').hidden = true; }
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !e.target.dataset.lock) closeModal(); });
+  /* 開局流程：① 選破冰規則 → ② 依序替三位對手各選難度（可混搭）→ 開始。可返回上一步修改，選擇會保留。 */
+  let su = { step: 'ice', lv: [null, null, null], inGame: false };
   function showSetup(inGame) {
-    const sv = !inGame ? loadSave() : null;
-    const resumeBtn = sv ? `<button type="button" class="pri wide" data-do="resume">繼續上一局<small>你 ${sv.G.hands[0].length} 張・牌堆 ${sv.G.pool.length} 張・${sv.G.iceBreakPoints ? '標準破冰' : '免破冰點數'}</small></button><p class="or">或開新的一局</p>` : '';
-    modal(`<h2>鳩特拉密</h2>
-      ${resumeBtn}<p>和三位鳩特對戰。開局選一個規則：</p>
+    su = { step: 'ice', lv: [null, null, null], inGame: !!inGame };
+    drawSetup();
+  }
+  function drawSetup() {
+    const inGame = su.inGame, sv = !inGame && su.step === 'ice' ? loadSave() : null;
+    const iceName = rules.ice === 0 ? '免破冰點數' : '標準破冰';
+    if (su.step === 'ice') {
+      const resumeBtn = sv ? `<button type="button" class="pri wide" data-do="resume">繼續上一局<small>你 ${sv.G.hands[0].length} 張・牌堆 ${sv.G.pool.length} 張・${sv.G.iceBreakPoints ? '標準破冰' : '免破冰點數'}</small></button><p class="or">或開新的一局</p>` : '';
+      modal(`<h2>鳩特拉密</h2>
+      ${resumeBtn}<p class="stp"><b>第 1 步 / 共 2 步</b>　選擇規則</p>
       <div class="opts" id="opts">
         <button type="button" class="opt ${rules.ice === 30 ? 'on' : ''}" data-ice="30"><b>標準破冰</b><span>第一次出牌，自己的牌要組成合計 30 點以上</span></button>
         <button type="button" class="opt ${rules.ice === 0 ? 'on' : ''}" data-ice="0"><b>免破冰點數</b><span>第一次出牌只要全靠自己的牌、不借桌牌，點數不限；之後就能動桌上的牌</span></button>
       </div>
-      <div class="row"><button class="pri" data-do="go">${inGame ? '重新開始' : '開始'}</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>`, !inGame);
+      <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>`, !inGame);
+      return;
+    }
+    const names = C.botNames(su.lv), done = su.lv.filter(Boolean).length, cur = su.lv.findIndex((x) => !x);
+    const rows = su.lv.map((lv, k) => {
+      const locked = k > 0 && !su.lv[k - 1];                         /* 逐一選：前一位選完才開放下一位 */
+      const chips = C.BOT_STAGES.map((b) => `<button type="button" class="chip ${lv === b.id ? 'on' : ''}" data-lv="${k}:${b.id}" ${locked ? 'disabled' : ''}><b>${b.stage}</b></button>`).join('');
+      return `<div class="orow ${k === cur ? 'cur' : ''} ${locked ? 'lock' : ''}" data-k="${k}"><div class="oh"><span class="on">對手 ${k + 1}</span><span class="pick">${names[k] ? names[k] : (k === cur ? '請選擇難度' : '尚未選擇')}</span></div><div class="chips">${chips}</div></div>`;
+    }).join('');
+    modal(`<h2>鳩特拉密</h2>
+      <p class="stp"><b>第 2 步 / 共 2 步</b>　選三位對手的難度（可混搭）</p>
+      <p class="sum">規則：<b>${iceName}</b>　<button type="button" class="lnk" data-do="back">修改</button></p>
+      <div class="orows">${rows}</div>
+      <p class="roster">已選 ${done} / 3${done ? '：' + names.filter(Boolean).join('、') : ''}</p>
+      <div class="row"><button type="button" data-do="back">上一步</button><button class="pri" data-do="go" ${done === 3 ? '' : 'disabled'}>${inGame ? '重新開始' : '開始對局'}</button></div>${inGame ? '<div class="row"><button type="button" data-do="cancel">繼續目前這局</button></div>' : ''}`, !inGame);
   }
   document.addEventListener('click', (e) => {
     const o = e.target.closest('.opt'); if (o) { rules = { ice: +o.dataset.ice }; document.querySelectorAll('.opt').forEach((x) => x.classList.toggle('on', x === o)); return; }
+    const ch = e.target.closest('.chip'); if (ch) {
+      const [k, id] = ch.dataset.lv.split(':'); su.lv[+k] = id;
+      for (let i = +k + 1; i < 3; i++) if (!su.lv[i - 1]) su.lv[i] = null;
+      drawSetup(); return;
+    }
     const b = e.target.closest('[data-do]'); if (!b) return;
-    if (b.dataset.do === 'resume') { const sv = loadSave(); if (sv) resume(sv); else start(rules); return; }
-    if (b.dataset.do === 'go') start(rules); if (b.dataset.do === 'cancel') closeModal();
-    if (b.dataset.do === 'again') showSetup(false);
+    const d = b.dataset.do;
+    if (d === 'resume') { const sv = loadSave(); if (sv) resume(sv); else showSetup(false); return; }
+    if (d === 'next') { su.step = 'bots'; drawSetup(); return; }
+    if (d === 'back') { su.step = 'ice'; drawSetup(); return; }
+    if (d === 'go') { if (C.botsComplete(su.lv)) start(rules, su.lv.slice()); return; }
+    if (d === 'cancel') closeModal();
+    if (d === 'again') showSetup(false);
   });
   function over() {
     phase = 'over'; render({ noAnim: true }); save();
-    const d = C.scoreRound(G.hands, G.winner), names = ['你', ...BOTS.map((b) => b.name)];
+    const d = C.scoreRound(G.hands, G.winner), names = ['你', ...bots.map((b) => b.name)];
     const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${n}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
     const mine = G.winner === 0;
     snd(mine ? 'win' : 'lose');
@@ -532,7 +569,7 @@
   }
 
   window.addEventListener('resize', () => { if (G) render({ noAnim: true }); });
-  window.JutorRummikub = { start, showSetup, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
+  window.JutorRummikub = { start, showSetup, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
     debugSetHand(ids) { G.hands[0] = ids.slice(); order = ids.slice(); beginHuman(); render({ noAnim: true }); } };
   showSetup(false);
 })();
