@@ -290,6 +290,102 @@ class TwoStageSettleTest(unittest.TestCase):
         self.assertEqual(self.snap(st)["p1"], ("f", "o", 2160, "2026-12-11"))
 
 
+class SettleLockAndDailyPLTest(TwoStageSettleTest):
+    """外部觸發和 GitHub 排程同時跑時只會結算一次；排行榜多一個今日損益金額（dv）。"""
+
+    def test_daily_pl_amount(self):
+        self.run_at("2026-12-10T15:00:00")
+        st = json.loads(self.db.read_text(encoding="utf-8"))
+        u1 = st["u"]["u1"]
+        me = next(x for x in st["board"]["list"] if x["n"] == "小明")
+        self.assertEqual(me["dv"], round(me["v"] - u1["hist"]["2026-12-09"]))        # 收盤：今天收盤後 − 前一交易日收盤後
+        out, st = self.run_at("2026-12-11T09:45:00")
+        me = next(x for x in st["board"]["list"] if x["n"] == "小明")
+        self.assertEqual(st["board"]["k"], "o")
+        self.assertEqual(me["dv"], round(me["v"] - st["u"]["u1"]["hist"]["2026-12-10"]))  # 開盤：開盤估值 − 前一交易日收盤後
+        out, st = self.run_at("2026-12-11T15:00:00")
+        me = next(x for x in st["board"]["list"] if x["n"] == "小明")
+        self.assertEqual(me["dv"], round(st["u"]["u1"]["hist"]["2026-12-11"] - st["u"]["u1"]["hist"]["2026-12-10"]))
+        new = next(x for x in st["board"]["list"] if x["n"] == "阿華")
+        self.assertEqual(new["dv"], round(new["v"] - 1000000))   # 沒有前一天紀錄：從 100 萬算
+
+    def test_concurrent_trigger_does_not_settle_twice(self):
+        self.run_at("2026-12-10T15:00:00")
+        db = json.loads(self.db.read_text(encoding="utf-8"))
+        db["meta"]["lock"] = {"id": "github-schedule", "at": utc("2026-12-11T09:44:00"), "until": utc("2026-12-11T09:59:00")}
+        self.db.write_text(json.dumps(db), encoding="utf-8")
+        out, st = self.run_at("2026-12-11T09:45:00")                 # 另一個執行還拿著鎖
+        self.assertIn("另一個結算正在進行（github-schedule）", out)
+        self.assertTrue(all(v[0] == "p" for v in self.snap(st).values()))
+        self.assertNotEqual(st["meta"].get("open"), "2026-12-11")
+        out, st = self.run_at("2026-12-11T10:05:00")                 # 鎖過期（當掉的執行）→ 下一次接手
+        self.assertEqual(self.snap(st)["p1"], ("f", "o", 2160, "2026-12-11"))
+        self.assertNotIn("lock", st["meta"])                          # 做完會釋放
+
+    def test_lock_race_lost_exits_quietly(self):
+        self.run_at("2026-12-10T15:00:00")
+        env_race = dict(os.environ, MOCK_LOCK_RACE="1")
+        old = os.environ.copy(); os.environ.update(env_race)
+        try:
+            out, st = self.run_at("2026-12-11T09:45:00")             # 讀鎖時沒人，寫入時被別人搶先（ETag 不符）
+        finally:
+            os.environ.clear(); os.environ.update(old)
+        self.assertIn("另一個結算正在進行（other）", out)
+        self.assertTrue(all(v[0] == "p" for v in self.snap(st).values()))
+
+    test_full_day_and_holiday = None
+    test_quote_site_down_falls_back_to_close_stage = None
+    test_open_stage_waits_for_missing_trading_day = None
+
+
+class StockTriggerWorkerTest(unittest.TestCase):
+    def test_worker_dispatches_with_secret_and_never_from_http(self):
+        js = r"""
+        const calls = [];
+        globalThis.fetch = async (url, opt) => { calls.push({ url, opt }); return { status: 204, text: async () => '' }; };
+        const w = await import(process.argv[1]);
+        let waited;
+        await w.default.scheduled({ cron: '7,27,47 1-4 * * MON-FRI' }, { GH_TOKEN: 'tkn' }, { waitUntil: p => { waited = p; } });
+        await waited;
+        const res = await w.default.fetch(new Request('https://x.workers.dev/'), { GH_TOKEN: 'tkn' });
+        let noTok = '';
+        try { await w.dispatch({}, 't'); } catch (e) { noTok = e.message; }
+        globalThis.fetch = async () => ({ status: 403, text: async () => 'Resource not accessible' });
+        let bad = '';
+        try { await w.dispatch({ GH_TOKEN: 'x' }, 't'); } catch (e) { bad = e.message; }
+        console.log(JSON.stringify({ calls, status: res.status, noTok, bad }));
+        """
+        p = subprocess.run(["node", "--input-type=module", "-e", js, str(ROOT / "cloudflare" / "stock-trigger" / "worker.js")], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        r = json.loads(p.stdout.strip().splitlines()[-1])
+        self.assertEqual(len(r["calls"]), 1)                                     # 網址打開不會觸發
+        c = r["calls"][0]
+        self.assertEqual(c["url"], "https://api.github.com/repos/JutorLiao-1991/my-math-site/actions/workflows/stock-data.yml/dispatches")
+        self.assertEqual(c["opt"]["method"], "POST")
+        self.assertEqual(c["opt"]["headers"]["Authorization"], "Bearer tkn")
+        self.assertEqual(json.loads(c["opt"]["body"]), {"ref": "main"})
+        self.assertEqual(r["status"], 200)
+        self.assertIn("GH_TOKEN", r["noTok"])
+        self.assertIn("HTTP 403", r["bad"])
+
+    def test_worker_crons_match_github_schedule(self):
+        toml = (ROOT / "cloudflare" / "stock-trigger" / "wrangler.toml").read_text(encoding="utf-8")
+        wf = (ROOT / ".github" / "workflows" / "stock-data.yml").read_text(encoding="utf-8")
+        self.assertIn('"7,27,47 1-4 * * MON-FRI"', toml)
+        self.assertIn('"23,53 6-13 * * MON-FRI"', toml)
+        self.assertIn("cron: '7,27,47 1-4 * * 1-5'", wf)
+        self.assertIn("cron: '23 6-13 * * 1-5'", wf)
+        self.assertIn("cron: '53 6-13 * * 1-5'", wf)
+        src = (ROOT / "cloudflare" / "stock-trigger" / "worker.js").read_text(encoding="utf-8")
+        self.assertNotRegex(src, r"(ghp_|github_pat_)[A-Za-z0-9_]{10,}")       # 程式碼裡不能有 token
+
+    def test_rank_shows_daily_amount_left_of_percent(self):
+        i_amt, i_pct = HTML.index("${rankAmt(x)}"), HTML.index('<b class="num ${cls(x.r)}" style="font-size:17px">${pct(x.r)}</b>')
+        self.assertLess(i_amt, i_pct)
+        self.assertIn("cls(v)", HTML[HTML.index("function rankAmt"):HTML.index("async function viewRank")])
+        self.assertIn("sgn(v)", HTML[HTML.index("function rankAmt"):HTML.index("async function viewRank")])
+
+
 class StockAdminTest(unittest.TestCase):
     def run_admin(self, db, **env):
         e = dict(os.environ, MOCK_DB=str(db), FIREBASE_DB_SECRET="test", FIREBASE_SA="", STOCK_NAME="", STOCK_NEW="")

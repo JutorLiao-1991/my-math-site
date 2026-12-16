@@ -25,4 +25,27 @@ async function fb(method, p, auth, body) {
   return t ? JSON.parse(t) : null;
 }
 
-module.exports = { DB, firebaseAuth, fb };
+/* 結算鎖：用 Firebase 的 ETag 條件寫入搶 stk/meta/lock，同一時間只有一個結算能進行。
+   拿到鎖才結算；鎖 15 分鐘後自動失效（避免程式中途當掉後永遠卡住）。 */
+async function lockOp(method, auth, body, etag) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (etag) headers['if-match'] = etag; else headers['X-Firebase-ETag'] = 'true';
+  const r = await fetch(`${DB}/meta/lock.json?${auth}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const t = await r.text();
+  return { status: r.status, etag: r.headers.get('etag') || r.headers.get('ETag'), val: t ? JSON.parse(t) : null };
+}
+async function acquireLock(auth, id, ttlMs) {
+  const cur = await lockOp('GET', auth);
+  if (cur.status !== 200 || !cur.etag) throw new Error('讀不到結算鎖：' + cur.status);
+  if (cur.val && cur.val.id !== id && +cur.val.until > Date.now()) return { ok: false, holder: cur.val };
+  const w = await lockOp('PUT', auth, { id, at: Date.now(), until: Date.now() + (ttlMs || 15 * 60e3) }, cur.etag);
+  if (w.status === 412) return { ok: false, holder: (await lockOp('GET', auth)).val };
+  if (w.status !== 200) throw new Error('寫不進結算鎖：' + w.status);
+  return { ok: true };
+}
+async function releaseLock(auth, id) {
+  const cur = await lockOp('GET', auth);
+  if (cur.val && cur.val.id === id && cur.etag) await lockOp('DELETE', auth, undefined, cur.etag);
+}
+
+module.exports = { DB, firebaseAuth, fb, acquireLock, releaseLock };

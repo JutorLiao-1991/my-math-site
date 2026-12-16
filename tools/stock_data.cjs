@@ -131,7 +131,7 @@ function putDay(code, date, row, inst) {
   if (s.d.length > KEEP) for (const k of ['d', 'o', 'h', 'l', 'k', 'v', 'fi', 'it', 'dl']) s[k].splice(0, s.d.length - KEEP);
 }
 
-const { firebaseAuth, fb } = require('./stock_fb.cjs');
+const { firebaseAuth, fb, acquireLock, releaseLock } = require('./stock_fb.cjs');
 
 /* 帳號加入時的大盤基準：加入當下「最近一次已收盤」的加權指數 */
 function baseIndex(t0, dates, closes) {
@@ -190,17 +190,28 @@ async function settleAll(meta, index, days, lastClose, now) {
   if (NO_SETTLE) return log('略過結算（--no-settle）');
   const auth = await firebaseAuth();
   if (!auth) return log('沒有 Firebase 金鑰，這次只更新股價資料，不撮合委託單。');
+  /* 同時被觸發好幾次（GitHub 排程、外部觸發、手動）時，只讓拿到鎖的那一次結算，其他的直接結束 */
+  const lockId = `${process.env.GITHUB_RUN_ID || 'local'}-${process.pid}-${Date.now()}`;
+  const lk = await acquireLock(auth, lockId);
+  if (!lk.ok) return log(`另一個結算正在進行（${lk.holder && lk.holder.id}），這次不結算，交給它處理。`);
+  try { await settleLocked(meta, index, days, lastClose, now, auth); }
+  finally { await releaseLock(auth, lockId).catch(e => log('釋放結算鎖失敗（15 分鐘後自動失效）：' + e.message)); }
+}
+
+async function settleLocked(meta, index, days, lastClose, now, auth) {
   const users = (await fb('GET', 'u', auth)) || {};
   const m = (await fb('GET', 'meta', auth)) || {};
   const idxAt = d => { const i = index.d.indexOf(d); return i >= 0 ? index.c[i] : null; };
   const accts = {};
   for (const [uid, u0] of Object.entries(users)) {
     if (!u0 || typeof u0 !== 'object' || typeof u0.n !== 'string') continue;
-    accts[uid] = { u0, u: { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {} } };
+    accts[uid] = { u0, hist: Object.assign({}, u0.hist || {}), u: { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {} } };
   }
+  /* 今日損益金額 dv = 這次估值 − 前一個交易日收盤後的總資產（沒有就用開戶時的 100 萬） */
+  const prevValue = (a, d) => { const ks = Object.keys(a.hist).filter(x => x < d).sort(); return ks.length ? +a.hist[ks[ks.length - 1]] : SC.START; };
   const sumOf = (a, px, idx, d, k) => {
     const v = SC.value(a.u, px), b0 = baseIndex(a.u0.t0, index.d, index.c);
-    return { v, r: v / SC.START - 1, b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
+    return { v, r: v / SC.START - 1, dv: Math.round(v - prevValue(a, d)), b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
   };
   /* 依這次的估值價格重算每個人的資產並寫排行榜 */
   const boardUp = (up, px, idx, d, k) => {
@@ -252,6 +263,7 @@ async function settleAll(meta, index, days, lastClose, now) {
       up[`u/${uid}/hist/${d}`] = SC.value(a.u, Object.assign({}, lastClose.at(d)));
     }
     boardUp(up, lastClose.at(d), idxAt(d), d, 'c');
+    for (const a of Object.values(accts)) a.hist[d] = SC.value(a.u, Object.assign({}, lastClose.at(d)));
     up['meta/settled'] = d;
     up[`meta/log/${d}/c`] = { at: Date.now(), f: st.f, r: st.r, acc: st.acc.size, ko: st.ko };
     up['meta/at'] = Date.now();

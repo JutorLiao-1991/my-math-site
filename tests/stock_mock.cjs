@@ -42,7 +42,8 @@ function setPath(p, v) {
   let o = DB; for (const k of ks) { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }
   if (v === null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)) delete o[last]; else o[last] = JSON.parse(JSON.stringify(v));
 }
-const reply = (obj, status) => ({ ok: (status || 200) < 400, status: status || 200, json: async () => obj, text: async () => JSON.stringify(obj) });
+const reply = (obj, status, hdr) => ({ ok: (status || 200) < 400, status: status || 200, headers: { get: k => (hdr || {})[k.toLowerCase()] || null }, json: async () => obj, text: async () => JSON.stringify(obj) });
+const etagOf = v => require('crypto').createHash('md5').update(JSON.stringify(v == null ? null : v)).digest('hex');
 
 const MIS_CALLS = [];
 global.fetch = async (url, opt) => {
@@ -70,7 +71,12 @@ global.fetch = async (url, opt) => {
     if (!u.searchParams.get('auth') && !u.searchParams.get('access_token')) return reply({ error: 'Permission denied' }, 401);
     const p = decodeURIComponent(u.pathname).replace(/^\/stk\/?/, '').replace(/\.json$/, '');
     const m = (opt.method || 'GET').toUpperCase();
-    if (m === 'GET') return reply(at(p) == null ? null : at(p));
+    const h = Object.fromEntries(Object.entries((opt && opt.headers) || {}).map(([k, v]) => [k.toLowerCase(), v]));
+    if (h['if-match'] && h['if-match'] !== etagOf(at(p))) return reply({ error: 'ETag mismatch' }, 412, { etag: etagOf(at(p)) });
+    if (process.env.MOCK_LOCK_RACE && p === 'meta/lock' && m === 'PUT') { setPath(p, { id: 'other', until: Date.now() + 6e5 }); return reply({ error: 'ETag mismatch' }, 412); }
+    if (m === 'GET') return reply(at(p) == null ? null : at(p), 200, h['x-firebase-etag'] ? { etag: etagOf(at(p)) } : {});
+    if (m === 'PUT') { setPath(p, JSON.parse(opt.body)); return reply(JSON.parse(opt.body), 200, { etag: etagOf(at(p)) }); }
+    if (m === 'DELETE') { setPath(p, null); return reply(null); }
     if (m === 'PATCH') { const body = JSON.parse(opt.body); for (const [k, v] of Object.entries(body)) setPath((p ? p + '/' : '') + k, v); return reply(body); }
   }
   return reply({ error: 'unexpected ' + url }, 404);
