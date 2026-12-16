@@ -71,15 +71,57 @@ class RummikubStaticTest(unittest.TestCase):
         audio = (ROOT / "games/rummikub_audio.js").read_text(encoding="utf-8")
         self.assertIn('src="rummikub_audio.js"', PAGE)
         self.assertIn("rk_mute", audio)
-        for v in ("1: {", "2: {", "3: {"):
-            self.assertIn(v, audio)
-        self.assertTrue((ROOT / "games/rummikub_sound_demo.html").exists())
+        self.assertIn("name: '靈光'", audio)               # 識別音定版：靈光
+        self.assertNotIn("鳩鳴", audio)
+        self.assertNotIn("落牌定音", audio)
+        self.assertFalse((ROOT / "games/rummikub_sound_demo.html").exists())
         font = ROOT / "games/fonts/iansui-rummikub.woff2"
         self.assertTrue(font.exists())
         self.assertLess(font.stat().st_size, 30_000)
         self.assertTrue((ROOT / "games/fonts/iansui_LICENSE.txt").exists())
         self.assertIn('font-family:"Iansui"', CSS)
         self.assertNotIn('"Iansui",inherit', CSS)          # inherit 不能放在 font-family 清單裡
+
+    def test_hard_ai_worker_wiring_and_fallbacks(self):
+        worker = (ROOT / "games/rummikub_worker.js").read_text(encoding="utf-8")
+        self.assertIn("importScripts('rummikub_core.js', 'rummikub_hard.js')", worker)
+        self.assertIn("level: 'hard'", UI)
+        self.assertIn("new Worker('rummikub_worker.js')", UI)
+        self.assertIn("2600", UI)                          # 逾時退路
+        self.assertIn("workerBad = true", UI)              # 不支援／出錯 → 主執行緒退路
+        self.assertIn("src=\"rummikub_hard.js\"", PAGE)
+
+    def test_resume_save_is_validated(self):
+        for key in ("rk_save", "function loadSave", "function resume", "new Set(all).size !== all.length", "C.isValidMeld"):
+            self.assertIn(key, UI)
+        self.assertIn("localStorage.removeItem(SAVE)", UI)  # 打完就清掉存檔
+
+    def test_landscape_layout_and_no_horizontal_overflow(self):
+        self.assertIn("(orientation:landscape) and (max-height:520px)", CSS)
+        self.assertIn("grid-template-areas", CSS)
+        self.assertIn("overflow:hidden", CSS)
+
+    def test_contrast_meets_wcag_aa(self):
+        def lum(h):
+            h = h.lstrip("#")
+            r, g, b = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+            return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+
+        def ratio(a, b):
+            la, lb = sorted((lum(a), lum(b)), reverse=True)
+            return (la + 0.05) / (lb + 0.05)
+
+        var = lambda n: re.search(r"--%s:(#[0-9a-fA-F]{6})" % n, CSS).group(1)
+        for n in ("c0", "c1", "c2", "c3"):                  # 牌面數字對米白底
+            self.assertGreaterEqual(ratio(var(n), var("paper")), 4.5, n)
+        self.assertGreaterEqual(ratio(var("ink"), var("bg")), 4.5)
+        self.assertGreaterEqual(ratio(var("mut"), "#0f1f18"), 4.5)      # 對手卡、破冰條上的次要文字
+        self.assertGreaterEqual(ratio(var("mut"), "#24402f"), 4.5)      # 規則選項（選中底）
+        self.assertGreaterEqual(ratio("#2b1700", var("warn")), 4.5)     # 橘底「!」
+        self.assertIn("color:#2b1700", CSS)
+        self.assertGreaterEqual(ratio("#3a2b00", "#f4c430"), 4.5)       # 黃色「+」
+        self.assertGreaterEqual(ratio("#241a10", var("gold")), 4.5)     # 金色主按鈕
 
 
 if __name__ == "__main__":

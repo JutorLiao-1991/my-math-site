@@ -3,12 +3,12 @@
    手感重點：拖曳牌跟手（無延遲、不用 filter）、放下時從手指位置吸附進位（FLIP）、理牌／抽牌／出牌全部是 FLIP 位移。 */
 (function () {
   'use strict';
-  const C = window.RummikubCore, A = window.RummikubAudio;
+  const C = window.RummikubCore, A = window.RummikubAudio, Hd = window.RummikubHard;
   const $ = (s) => document.querySelector(s);
   const BOTS = [
     { name: '幼年小鳩', stage: '幼年', level: 'easy', rc: '#4a9a5b' },
     { name: '青年小特', stage: '青年', level: 'normal', rc: '#3b78c4' },
-    { name: '成年小廖', stage: '成年', level: 'normal', rc: '#b8892b' },   /* 成年 = 困難，桌面重組 AI 在第 5 段接上 */
+    { name: '成年小廖', stage: '成年', level: 'hard', rc: '#b8892b' },     /* 成年 = 困難：會重組桌面（Web Worker） */
   ];
   const SHAPES = ['◆', '▲', '●', '■'];                 /* 顏色輔助記號：黑◆ 藍▲ 紅● 橘■ */
   const PAD = 12;                                      /* meld 內縮：padding4 + border2，雙邊 */
@@ -36,15 +36,75 @@
     for (const id of G.hands[0]) if (!have.has(id)) order.push(id);
   }
 
+  /* ───────── 存檔（單局中途續玩）：每次牌局狀態改變就存一份，離開後可接續 ───────── */
+  const SAVE = 'rk_save';
+  function save() {
+    try {
+      if (!G || G.status !== 'playing') { localStorage.removeItem(SAVE); return; }
+      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, lastAct }));
+    } catch (_) { /* 存不了（無痕模式等）就算了 */ }
+  }
+  function loadSave() {                                   /* 讀出並檢查；壞掉或被改過的存檔一律丟棄 */
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE)); if (!s || s.v !== 1 || !s.G) return null;
+      const g = s.G;
+      if (g.players !== 4 || g.status !== 'playing' || !(g.turn >= 0 && g.turn < 4) || ![0, 30].includes(g.iceBreakPoints)) return null;
+      if (![g.hands, g.pool, g.table, g.iceBroken].every(Array.isArray) || g.hands.length !== 4 || g.iceBroken.length !== 4) return null;
+      const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
+      if (all.length !== C.RULES.tileCount || new Set(all).size !== all.length || !all.every(C.isTileId)) return null;
+      if (!g.table.every((m) => Array.isArray(m) && C.isValidMeld(m))) return null;
+      return s;
+    } catch (_) { return null; }
+  }
+  function resume(s) {
+    run++; G = s.G; rules = { ice: G.iceBreakPoints };
+    sortMode = s.sortMode === '777' ? '777' : '789';
+    order = (s.order || []).filter((id) => G.hands[0].includes(id));
+    marks = new Set((s.marks || []).filter(C.isTileId)); lastAct = Array.isArray(s.lastAct) ? s.lastAct.slice(0, 4) : ['', '', '', ''];
+    sel.clear(); fresh = new Set(); drawn = new Set(); thinking = -1; closeModal(); syncOrder();
+    if (G.turn === 0) { beginHuman(); render({ noAnim: true }); } else runBots();
+  }
+
+  /* ───────── 困難 AI：運算放 Web Worker；逾時、出錯、不支援（例如 file://）一律退路 ───────── */
+  let worker = null, workerBad = false, wseq = 0, wpend = null;
+  function killWorker() { if (worker) { worker.terminate(); worker = null; } if (wpend) { clearTimeout(wpend.timer); wpend.resolve(null); wpend = null; } }
+  function getWorker() {
+    if (workerBad) return null;
+    if (worker) return worker;
+    try {
+      worker = new Worker('rummikub_worker.js');
+      worker.onmessage = (e) => { if (wpend && e.data.id === wpend.id) { clearTimeout(wpend.timer); const r = wpend.resolve; wpend = null; r(e.data.mv || null); } };
+      worker.onerror = () => { workerBad = true; killWorker(); };
+    } catch (_) { workerBad = true; worker = null; }
+    return worker;
+  }
+  function hardMove(v) {
+    return new Promise((resolve) => {
+      const w = getWorker();
+      if (!w) { try { resolve(Hd.aiChooseMoveHard(v, { timeLimitMs: 700 })); } catch (_) { resolve(null); } return; }
+      const id = ++wseq;
+      const timer = setTimeout(() => { if (wpend && wpend.id === id) { killWorker(); } }, 2600);      /* 逾時：砍掉 worker，改用普通 AI */
+      wpend = { id, resolve, timer };
+      w.postMessage({ id, view: v, opts: { timeLimitMs: 1500 } });
+    });
+  }
+  async function chooseMove(p, level) {
+    const v = C.viewOf(G, p);
+    let mv = null;
+    try { mv = level === 'hard' ? await hardMove(v) : C.aiChooseMove(v, level); } catch (_) { mv = null; }
+    if (!mv || (mv.action === 'play' && !C.validateTurn(v, mv).ok)) { try { mv = C.aiChooseMove(v, level === 'hard' ? 'normal' : level); } catch (_) { mv = { action: 'draw' }; } }
+    return mv;
+  }
+
   /* ───────── 開局與回合 ───────── */
   function start(r) {
     if (r) rules = r;
     try { localStorage.setItem('rk_rules', JSON.stringify(rules)); } catch (_) { /* */ }
-    run++;
+    run++; killWorker();
     G = C.newGame({ players: 4, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, iceBreakPoints: rules.ice });
     order = sortHand(G.hands[0], sortMode); marks.clear(); sel.clear(); fresh.clear(); drawn.clear(); lastAct = ['', '', '', ''];
     closeModal(); beginHuman(); render({ from: $('#pool').getBoundingClientRect(), stagger: true, dur: 420 });
-    snd('ident');
+    save(); snd('ident');
   }
   function beginHuman() {
     syncOrder();
@@ -142,16 +202,29 @@
     $('#bSnd').textContent = A && A.muted ? '🔇' : '🔊';
   }
 
-  /* 手牌固定大尺寸；桌面依牌數自動縮放 */
+  /* 手牌固定大尺寸；桌面依牌數自動縮放。直放：手牌區高度由牌數決定；橫放（左右並排）：手牌區吃滿右側高度 */
+  const SIDE = matchMedia('(orientation:landscape) and (max-height:520px)');
   function fit(n, melds) {
     const hand = $('#hand'), tbl = $('#table');
     const W = hand.clientWidth - 16, g = 4, rg = 6;
-    let tw = 30, rows = 3;
-    for (let t = 54; t >= 30; t--) { const per = Math.max(1, Math.floor((W + g) / (t + g))); const r = Math.ceil(n / per); if (r <= 2) { tw = t; rows = Math.max(2, r); break; } tw = t; rows = r; }
-    const maxH = innerHeight * 0.36;
+    const rowsAt = (t) => Math.ceil(n / Math.max(1, Math.floor((W + g) / (t + g))));
+    const hOf = (t, r) => r * (t * 1.32 + rg) + 20;
+    let tw = 30, overflow = false;
+    if (SIDE.matches) {
+      hand.style.height = '';
+      const H = hand.clientHeight;
+      tw = 0; for (let t = 54; t >= 30; t--) if (hOf(t, rowsAt(t)) <= H) { tw = t; break; }
+      if (!tw) { tw = 30; overflow = true; }
+    } else {
+      const maxH = innerHeight * 0.36;
+      let t2 = 0; for (let t = 54; t >= 30; t--) if (rowsAt(t) <= 2) { t2 = t; break; }
+      let t3 = 0; for (let t = 54; t >= 30; t--) if (rowsAt(t) <= 3 && hOf(t, 3) <= maxH) { t3 = t; break; }
+      if (t2 >= 38) tw = t2; else if (t3) tw = t3; else { tw = 30; overflow = hOf(30, rowsAt(30)) > maxH; }
+      const rows = Math.max(2, Math.min(rowsAt(tw), 6));
+      hand.style.height = Math.min(maxH, hOf(tw, rows)) + 'px';
+    }
     hand.style.setProperty('--tw', tw + 'px');
-    hand.style.height = Math.min(maxH, rows * (tw * 1.32 + rg) + 20) + 'px';
-    hand.style.overflowY = rows * (tw * 1.32 + rg) > maxH ? 'auto' : 'hidden';
+    hand.style.overflowY = overflow ? 'auto' : 'hidden';
     const TW = tbl.clientWidth - 16, TH = tbl.clientHeight - 16 - 8;
     const gapX = 10, gapY = 12;
     const fits = (t) => {
@@ -329,7 +402,7 @@
     G = r.state; draft = null; sel.clear(); drawn.clear(); fresh = new Set(an.played); syncOrder(); lastAct[0] = '';
     snd(view.iceBroken === false ? 'ice' : 'place');
     render({ dur: 280 }); setTimeout(() => { fresh.clear(); }, 1500);
-    await afterHuman();
+    save(); await afterHuman();
   }
   async function humanDraw() {
     if (!C.checkDraft(view, draft).canDraw) return;
@@ -337,12 +410,15 @@
     G = C.applyDraw(G); draft = null; sel.clear(); drawn.clear(); if (t !== null) drawn.add(t); syncOrder();
     snd('draw');
     render({ from: rect, dur: 560, ease: 'cubic-bezier(.15,.9,.25,1)' });     /* 抽牌立刻進手牌，飛入動畫播完才換電腦 */
-    await sleep(reduce ? 50 : 620); if (my !== run) return;
+    save(); await sleep(reduce ? 50 : 620); if (my !== run) return;
     await afterHuman();
   }
   async function afterHuman() {
-    const my = run;
     if (G.status === 'finished') return over();
+    await runBots();
+  }
+  async function runBots() {
+    const my = run;
     phase = 'bots'; render({ noAnim: true });
     while (G.status === 'playing' && G.turn !== 0) { await botTurn(); if (my !== run) return; }
     if (G.status === 'finished') return over();
@@ -351,15 +427,16 @@
   async function botTurn() {
     const my = run, p = G.turn, b = BOTS[p - 1];
     thinking = p; render({ noAnim: true });
-    await sleep(700 + Math.random() * 600); if (my !== run) return;
-    let mv; try { mv = C.aiChooseMove(C.viewOf(G, p), b.level); } catch (_) { mv = { action: 'draw' }; }
+    const [mv] = await Promise.all([chooseMove(p, b.level), sleep(700 + Math.random() * 600)]);      /* 運算與「思考延遲」並行 */
+    if (my !== run) return;
     thinking = -1;
     const rect = document.querySelector(`.opp[data-p="${p}"]`).getBoundingClientRect();
     const old = new Set(G.table.flat());
-    let r = mv.action === 'play' ? C.applyPlay(G, mv) : { ok: false };
+    const r = mv.action === 'play' ? C.applyPlay(G, mv) : { ok: false };
     if (r.ok) { G = r.state; fresh = new Set(G.table.flat().filter((id) => !old.has(id))); lastAct[p] = `出${fresh.size}`; snd('bot'); }
     else { G = C.applyDraw(G); fresh = new Set(); lastAct[p] = '抽牌'; snd('draw'); }
     render({ from: rect, dur: 420 });
+    save();
     await sleep(reduce ? 50 : 900); if (my !== run) return;
     const f = fresh; setTimeout(() => { if (fresh === f) { fresh = new Set(); document.querySelectorAll('.tile.fresh').forEach((e) => e.classList.remove('fresh')); } }, 600);
   }
@@ -369,8 +446,10 @@
   function closeModal() { $('#modal').hidden = true; }
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !e.target.dataset.lock) closeModal(); });
   function showSetup(inGame) {
+    const sv = !inGame ? loadSave() : null;
+    const resumeBtn = sv ? `<button type="button" class="pri wide" data-do="resume">繼續上一局<small>你 ${sv.G.hands[0].length} 張・牌堆 ${sv.G.pool.length} 張・${sv.G.iceBreakPoints ? '標準破冰' : '免破冰點數'}</small></button><p class="or">或開新的一局</p>` : '';
     modal(`<h2>鳩特拉密</h2>
-      <p>和三位鳩特對戰。開局選一個規則：</p>
+      ${resumeBtn}<p>和三位鳩特對戰。開局選一個規則：</p>
       <div class="opts" id="opts">
         <button type="button" class="opt ${rules.ice === 30 ? 'on' : ''}" data-ice="30"><b>標準破冰</b><span>第一次出牌，自己的牌要組成合計 30 點以上</span></button>
         <button type="button" class="opt ${rules.ice === 0 ? 'on' : ''}" data-ice="0"><b>免破冰點數</b><span>第一次出牌只要全靠自己的牌、不借桌牌，點數不限；之後就能動桌上的牌</span></button>
@@ -380,11 +459,12 @@
   document.addEventListener('click', (e) => {
     const o = e.target.closest('.opt'); if (o) { rules = { ice: +o.dataset.ice }; document.querySelectorAll('.opt').forEach((x) => x.classList.toggle('on', x === o)); return; }
     const b = e.target.closest('[data-do]'); if (!b) return;
+    if (b.dataset.do === 'resume') { const sv = loadSave(); if (sv) resume(sv); else start(rules); return; }
     if (b.dataset.do === 'go') start(rules); if (b.dataset.do === 'cancel') closeModal();
     if (b.dataset.do === 'again') showSetup(false);
   });
   function over() {
-    phase = 'over'; render({ noAnim: true });
+    phase = 'over'; render({ noAnim: true }); save();
     const d = C.scoreRound(G.hands, G.winner), names = ['你', ...BOTS.map((b) => b.name)];
     const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${n}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
     const mine = G.winner === 0;
@@ -403,7 +483,7 @@
   }
 
   window.addEventListener('resize', () => { if (G) render({ noAnim: true }); });
-  window.JutorRummikub = { start, showSetup, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
+  window.JutorRummikub = { start, showSetup, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
     debugSetHand(ids) { G.hands[0] = ids.slice(); order = ids.slice(); beginHuman(); render({ noAnim: true }); } };
   showSetup(false);
 })();

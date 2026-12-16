@@ -17,7 +17,8 @@ for (const name of Object.keys(A.SOUNDS)) {
   assert.ok(c.made.osc + c.made.src > 0, name);
   n++;
 }
-for (const v of [1, 2, 3]) { assert.ok(A.IDENT[v].name && A.IDENT[v].note); const c = fakeCtx(); assert.ok(A.IDENT[v].play(c, c.destination, 0) > 0); n++; }
-A.setIdent(2); assert.equal(A.ident, 2); A.setIdent(9); assert.equal(A.ident, 2);
+assert.equal(A.IDENT.name, '靈光');                       /* 識別音定版：靈光，沒有其他版本可選 */
+assert.equal(typeof A.setIdent, 'undefined'); assert.equal(typeof A.previewIdent, 'undefined');
+{ const c = fakeCtx(); assert.ok(A.IDENT.play(c, c.destination, 0) > 0); assert.equal(c.made.osc > 10, true); n++; }
 A.setMuted(true); assert.equal(A.muted, true); A.play('tap');       /* 靜音時完全不碰 AudioContext */
 console.log(`${n} Rummikub audio checks passed`);

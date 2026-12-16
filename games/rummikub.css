@@ -2,17 +2,19 @@
 /* 芫荽（Iansui，SIL OFL 1.1）子集：只含標題與結算用到的 22 字，約 9 KB；其餘文字一律系統字體。重新產生：tools/rummikub_font.py */
 /* 鳩特拉密：手機一屏（頂列／對手／桌面／破冰條／手牌／按鈕）。牌面一律米白底，品牌元素只放在底紋與落款。 */
 :root{color-scheme:dark;--bg:#14211b;--felt:#1d3a2e;--felt2:#142a21;--line:#35574a;--ink:#f1ede2;--mut:#a9b8ae;--gold:#e6bf5c;--paper:#fbf6ea;
- --fh:"Iansui","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--c0:#1b1b1b;--c1:#1f5fbf;--c2:#c62828;--c3:#b25a00;--warn:#ff8a00;--mark:#39ff14}
+ --fh:"Iansui","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--c0:#1b1b1b;--c1:#1f5fbf;--c2:#c62828;--c3:#a35100;--warn:#ff8a00;--mark:#39ff14}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 body{font:15px/1.4 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden;
- -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 #app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 header{display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--line)}
 header .home{color:var(--ink);text-decoration:none;font-size:20px;min-width:32px;min-height:34px;display:inline-flex;align-items:center;justify-content:center}
-header b{font-size:17px;letter-spacing:.08em;font-family:var(--fh)}
+header b{white-space:nowrap;font-size:17px;letter-spacing:.08em;font-family:var(--fh)}
 .hlogo{width:26px;height:26px;color:var(--gold);--sw:44px}
-.sp{flex:1}.pill{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+.sp{flex:1}.pill{font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+header button{white-space:nowrap;padding:4px 9px}
+@media (max-width:380px){.hlogo{display:none}header{gap:4px}header b{font-size:16px}}
 button{font:inherit;font-size:13px;border:0;border-radius:8px;min-height:34px;padding:4px 10px;background:#2c4a3d;color:var(--ink);cursor:pointer;touch-action:manipulation}
 button:disabled{opacity:.4;cursor:default}
 button:focus-visible{outline:2px solid var(--gold)}
@@ -37,11 +39,12 @@ button.on{background:var(--mark);color:#06300a;font-weight:700}
 .meld{position:relative;display:flex;gap:2px;padding:4px;border-radius:8px;border:2px solid #ffffff22;background:#ffffff0d}
 .meld.valid{border-color:#7fd69a66}
 .meld.bad{border-color:var(--warn)}
-.bang{position:absolute;left:-7px;top:-9px;width:20px;height:20px;border-radius:50%;background:var(--warn);color:#fff;font:700 14px/20px sans-serif;text-align:center;box-shadow:0 1px 3px #0008;z-index:3;pointer-events:none}
+.bang{position:absolute;left:-7px;top:-9px;width:20px;height:20px;border-radius:50%;background:var(--warn);color:#2b1700;font:800 14px/20px sans-serif;text-align:center;box-shadow:0 1px 3px #0008;z-index:3;pointer-events:none}
 .plus{position:absolute;right:-8px;top:-10px;width:22px;height:22px;min-height:0;padding:0;border-radius:50%;background:#f4c430;color:#3a2b00;font:700 17px/22px sans-serif;display:none;z-index:4;box-shadow:0 1px 3px #0008}
 body.hasSel .plus{display:block}
 .meld.locked .plus{display:none!important}
 
+.tile,#ghost,.meld,#hand,#table{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .tile{position:relative;flex:none;width:var(--tw);height:calc(var(--tw)*1.32);border-radius:calc(var(--tw)*.14);background:var(--paper);color:var(--c0);
  display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 2px 0 #0006,inset 0 0 0 1px #0002;touch-action:none;cursor:grab;
  font-weight:800;font-variant-numeric:tabular-nums}
@@ -51,7 +54,7 @@ body.hasSel .plus{display:block}
 .tile.jk{padding:calc(var(--tw)*.05)}
 .tile.jk svg{width:100%;height:auto;--sw:44px;pointer-events:none}
 .tile.jr{color:var(--c2)}.tile.jb{color:var(--c0)}
-.tile .jn{position:absolute;right:calc(var(--tw)*.06);bottom:calc(var(--tw)*.03);font-size:calc(var(--tw)*.26);line-height:1;font-weight:800;opacity:.85}
+.tile .jn{position:absolute;right:calc(var(--tw)*.06);bottom:calc(var(--tw)*.03);font-size:calc(var(--tw)*.26);line-height:1;font-weight:800}
 .tile{transition:translate .14s cubic-bezier(.2,.9,.3,1.2)}
 .tile.sel{outline:3px solid var(--gold);outline-offset:1px;z-index:2;translate:0 -9px}
 .tile.newt{outline:3px solid #5be37d;outline-offset:1px;z-index:1}
@@ -72,7 +75,7 @@ body.dragging #table{outline:2px dashed var(--gold);outline-offset:-5px}
 #hand{display:flex;flex-wrap:wrap;align-content:flex-start;gap:6px 4px;padding:14px 8px 6px;margin:0 6px;border-radius:12px;background:#0d1a14;border:2px solid var(--line);--tw:46px;overflow:hidden}
 #hand.mine{border-color:var(--gold)}
 #bar{display:grid;grid-template-columns:1fr 1.25fr 1fr 1fr 1.1fr 1fr 1.1fr;gap:4px;padding:6px 6px 8px}
-#bar button{padding:4px 1px;font-size:11.5px;min-height:40px;line-height:1.15;white-space:nowrap}
+#bar button{padding:4px 1px;font-size:11.5px;min-height:40px;line-height:1.15;white-space:nowrap;overflow:hidden}
 
 #ghost{position:fixed;z-index:50;pointer-events:none;left:0;top:0;will-change:transform;transform-origin:50% 50%}
 #ghost .tile{position:absolute;left:0;top:0;transition:none;box-shadow:0 10px 16px #0007,0 2px 0 #0006;touch-action:none}
@@ -95,7 +98,12 @@ body.dragging #table{outline:2px dashed var(--gold);outline-offset:-5px}
 .stamp b{font:700 30px/1 var(--fh);color:#ff6b5b;letter-spacing:.2em;margin-top:4px}
 @keyframes sealin{0%{opacity:0;transform:scale(2.4) rotate(-20deg)}60%{opacity:1;transform:scale(.92) rotate(-10deg)}100%{opacity:1;transform:scale(1) rotate(-8deg)}}
 @media (prefers-reduced-motion:reduce){.tile.fresh,.shake,.stamp svg{animation:none}}
-@media (orientation:landscape) and (max-height:520px){#opps{padding:2px 8px}.opp{min-height:34px}#bar button{min-height:32px}header{padding:2px 8px}}
+@media (orientation:landscape) and (max-height:520px){
+ #app{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "op ic" "tb hn" "tb br"}
+ header{grid-area:hd;padding:2px 8px}#opps{grid-area:op;padding:3px 6px}#ice{grid-area:ic;padding:2px 10px;height:auto;min-height:22px}
+ #table{grid-area:tb;margin:0 0 6px 6px}#hand{grid-area:hn;min-height:0}#bar{grid-area:br;padding:4px 6px 6px;grid-template-columns:repeat(4,1fr)}
+ .opp{min-height:34px;padding:2px 5px}.opp .nm{font-size:11px}#bar button{min-height:34px}
+}
 
 .opts{display:grid;gap:8px;margin:8px 0}
 .opt{display:block;text-align:left;border-radius:12px;padding:10px 12px;background:#12261e;border:2px solid var(--line);min-height:0;font-size:14px}
@@ -103,3 +111,7 @@ body.dragging #table{outline:2px dashed var(--gold);outline-offset:-5px}
 .opt span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;line-height:1.35}
 .opt.on{border-color:var(--gold);background:#24402f}
 header button#bSnd{min-width:36px;padding:4px 6px;font-size:16px}
+
+.sheet button.wide{display:block;width:100%;margin:6px 0;min-height:52px}
+.sheet button.wide small{display:block;font-weight:400;font-size:12px;opacity:.8}
+.sheet .or{text-align:center;color:var(--mut);margin:10px 0 4px;font-size:13px}
