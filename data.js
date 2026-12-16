@@ -39,6 +39,15 @@ const lessonData = [
         desc: "和四位鳩特對戰日本花札「こいこい」，附機率小幫手與日語唸役。"
     },
     {
+        title: "鳩特拉密",
+        category: "games",
+        url: "games/rummikub.html",
+        thumb: "games/thumbs/rummikub.svg",
+        tagClass: "game",
+        tagName: "益智遊戲",
+        desc: "和三位鳩特對戰拉密牌：排順子與同號組、破冰、拆牌重組，手機一屏就能玩。"
+    },
+    {
         title: "鳩特將棋",
         category: "games",
         url: "games/shogi.html",

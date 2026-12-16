@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>鳩特拉密</title>
+<link rel="icon" href="../logo.png">
+<link rel="stylesheet" href="rummikub.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="jt" viewBox="0 0 956 936">
+<g fill="none" stroke="currentColor" style="stroke-width:var(--sw,26px)" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="478" cy="468" r="440" />
+<path d="M62 492L180 538M80 358L196 428M156 240L256 335M240 160L300 238"/>
+<path d="M765 188L710 270M855 283L745 350M880 400L765 430M885 522L780 522"/>
+<path d="M432 190L485 105L535 190"/>
+<path d="M330 230H672M330 230V325"/>
+<path d="M500 255V355Q500 392 535 397L640 400V470Q640 487 665 487H718L822 700"/>
+<path d="M500 318H610M440 395H498M545 430H625"/>
+<path d="M345 340L140 695H248M505 705H825"/>
+<path d="M222 432H320M320 432V570Q320 625 372 630"/>
+<path d="M335 395L372 375M390 410L425 380M340 478L380 452M410 478L450 452M355 550L388 520M425 540L478 512M378 610L435 580M568 575L570 645M630 570L645 632M700 565L735 625"/>
+<circle cx="250" cy="610" r="12" fill="currentColor" stroke="none"/>
+<path d="M298 690V732Q298 750 280 750Q264 750 260 738M322 708V732Q322 748 338 748Q352 748 352 732V708M352 708V750M378 692V735Q378 748 392 748M366 708H394M424 728A19 19 0 1 0 462 728A19 19 0 1 0 424 728M486 708V748M486 726Q486 708 506 710" style="stroke-width:calc(var(--sw,26px)*.5)"/>
+</g>
+
+</symbol></svg>
+<div id="app">
+  <header>
+    <a class="home" href="../index.html" aria-label="回首頁">←</a>
+    <svg class="hlogo" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>
+    <b>鳩特拉密</b>
+    <span class="sp"></span>
+    <span id="pool" class="pill">牌堆 <span id="poolN">0</span></span>
+    <button type="button" data-act="snd" id="bSnd" aria-label="音效開關">🔊</button>
+    <button type="button" data-act="rules">規則</button>
+    <button type="button" data-act="restart">重開</button>
+  </header>
+  <section id="opps" aria-label="對手"></section>
+  <section id="table"><svg class="wm" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><span class="sig">鳩特數理</span><div id="melds"></div></section>
+  <div id="ice"><div class="bar"><i></i></div><span id="iceTxt"></span></div>
+  <section id="hand" aria-label="我的手牌"></section>
+  <nav id="bar">
+    <button type="button" data-act="draw" id="bDraw">抽牌</button>
+    <button type="button" data-act="submit" id="bSubmit" class="pri">出牌</button>
+    <button type="button" data-act="undo" id="bUndo">復原</button>
+    <button type="button" data-act="reset" id="bReset">還原</button>
+    <button type="button" data-act="sort" id="bSort">理牌789</button>
+    <button type="button" data-act="mark" id="bMark">標註</button>
+    <button type="button" data-act="unmark" id="bUnmark">取消標註</button>
+  </nav>
+</div>
+<div id="modal" hidden></div>
+<script src="../page_views.js" defer></script>
+<script src="rummikub_core.js"></script>
+<script src="rummikub_audio.js"></script>
+<script src="rummikub_hard.js"></script>
+<script src="rummikub_ui.js"></script>
+</body>
+</html>
