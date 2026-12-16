@@ -1,0 +1,138 @@
+const assert = require('node:assert/strict');
+const C = require('../games/rummikub_core.js');
+const { makeTileId: T, analyzeMeld, isValidMeld, validateTurn, scoreRound, newGame, applyPlay, applyDraw, viewOf, aiChooseMove, mulberry32, checkDraft, layoutMeld, stalemateWinner } = C;
+const J1 = 104, J2 = 105, R = 2, B = 1, K = 0, O = 3;
+let tests = 0;
+function test(name, fn) { fn(); tests++; console.log('ok ' + name); }
+const mk = (table, hand, iceBroken = true) => ({ table, hand, iceBroken });
+const fails = (v, next, code) => { const r = validateTurn(v, next); assert.equal(r.ok, false); assert.equal(r.code, code); };
+
+test('順子與同號組判定', () => {
+  assert.ok(isValidMeld([T(R, 3), T(R, 4), T(R, 5)]));
+  assert.ok(isValidMeld([T(R, 5), T(B, 5), T(K, 5), T(O, 5)]));
+  assert.equal(isValidMeld([T(R, 5), T(R, 5, 1), T(R, 6)]), false);
+  assert.equal(isValidMeld([T(R, 13), T(R, 1), T(R, 2)]), false);
+  assert.equal(isValidMeld([T(R, 3), T(B, 4), T(R, 5)]), false);
+  assert.equal(isValidMeld([]), false);
+  assert.equal(isValidMeld(['5', 1, 2]), false);
+});
+
+test('Joker 替代與點數；analyzeMeld 不改動入參', () => {
+  assert.equal(analyzeMeld([T(R, 3), J1, T(R, 5)]).points, 12);
+  assert.equal(analyzeMeld([T(R, 10), J1, T(R, 12)]).points, 33);
+  assert.equal(analyzeMeld([J1, T(R, 12), T(R, 13)]).points, 36);
+  assert.equal(analyzeMeld([T(R, 5), T(B, 5), J1]).points, 15);
+  assert.equal(isValidMeld([J1, J2, T(R, 7)]), true);
+  assert.equal(isValidMeld([J1, J2, J1]), false);
+  const m = [T(R, 5), T(R, 3), T(R, 4)], c = m.slice(); analyzeMeld(m); assert.deepEqual(m, c);
+});
+
+test('layoutMeld：順子由小到大，Joker 標出代表數字', () => {
+  const l = layoutMeld([T(R, 7), J1, T(R, 5)]);
+  assert.deepEqual(l.map((x) => x.num), [5, 6, 7]);
+  assert.equal(l[1].id, J1);
+});
+
+test('破冰：不足被拒、達 30 通過、Joker 依替代值計', () => {
+  const low = mk([], [T(R, 5), T(R, 6), T(R, 7), T(K, 1)], false);
+  fails(low, { table: [[T(R, 5), T(R, 6), T(R, 7)]], hand: [T(K, 1)] }, 'ICE_POINTS');
+  const v2 = mk([], [T(R, 10), J1, T(R, 12), T(K, 1)], false);
+  assert.ok(validateTurn(v2, { table: [[T(R, 10), J1, T(R, 12)]], hand: [T(K, 1)] }).ok);
+});
+
+test('破冰：不可動桌牌、不可借桌牌湊點', () => {
+  const table = [[T(R, 10), T(R, 11), T(R, 12), T(R, 13)]];
+  fails(mk(table, [T(B, 10), T(O, 10)], false), { table: [[T(R, 11), T(R, 12), T(R, 13)], [T(R, 10), T(B, 10), T(O, 10)]], hand: [] }, 'ICE_TOUCHED_TABLE');
+  const v = mk(table, [T(B, 10), T(O, 10), T(K, 10)], false);
+  const ok = validateTurn(v, { table: [...table, [T(B, 10), T(O, 10), T(K, 10)]], hand: [] });
+  assert.ok(ok.ok); assert.equal(ok.points, 30); assert.equal(ok.iceBreakNow, true);
+  fails(mk(table, [T(B, 9), T(O, 9), T(K, 9)], false), { table: [...table, [T(B, 9), T(O, 9), T(K, 9)]], hand: [] }, 'ICE_POINTS');
+});
+
+test('桌面重組：拆順子借牌、拆同號組接順子', () => {
+  const v = mk([[T(R, 4), T(R, 5), T(R, 6), T(R, 7)]], [T(B, 7), T(K, 7), T(O, 1)]);
+  assert.ok(validateTurn(v, { table: [[T(R, 4), T(R, 5), T(R, 6)], [T(R, 7), T(B, 7), T(K, 7)]], hand: [T(O, 1)] }).ok);
+  const v2 = mk([[T(R, 5), T(B, 5), T(O, 5), T(K, 5)], [T(R, 6), T(R, 7), T(R, 8)]], [T(R, 4)]);
+  assert.ok(validateTurn(v2, { table: [[T(B, 5), T(O, 5), T(K, 5)], [T(R, 4), T(R, 5), T(R, 6), T(R, 7), T(R, 8)]], hand: [] }).ok);
+});
+
+test('作弊與錯誤：牌消失、重複、桌牌回手、空組、未知牌、沒出牌', () => {
+  const v = mk([[T(R, 4), T(R, 5), T(R, 6), T(R, 7)]], [T(B, 7), T(K, 7), T(O, 1)]);
+  const base = [[T(R, 4), T(R, 5), T(R, 6)], [T(R, 7), T(B, 7), T(K, 7)]];
+  fails(v, { table: base, hand: [] }, 'MISSING_TILE');
+  fails(v, { table: base, hand: [T(O, 1), T(B, 7)] }, 'DUPLICATE_TILE');
+  fails(v, { table: [[T(R, 4), T(R, 5), T(R, 6)]], hand: [T(R, 7), T(B, 7), T(K, 7), T(O, 1)] }, 'TABLE_TO_HAND');
+  fails(v, { table: [[], ...base], hand: [T(O, 1)] }, 'EMPTY_MELD');
+  fails(v, { table: [[T(R, 4), T(R, 5), T(R, 6), T(R, 7), T(R, 8)]], hand: [T(B, 7), T(K, 7), T(O, 1)] }, 'UNKNOWN_TILE');
+  fails(v, { table: [[T(R, 4), T(R, 5), T(R, 6)], [T(R, 7), T(B, 7)]], hand: [T(K, 7), T(O, 1)] }, 'INVALID_MELD');
+  const v2 = mk([[T(R, 4), T(R, 5), T(R, 6), T(R, 7), T(R, 8), T(R, 9)]], [T(K, 1)]);
+  fails(v2, { table: [[T(R, 4), T(R, 5), T(R, 6)], [T(R, 7), T(R, 8), T(R, 9)]], hand: [T(K, 1)] }, 'NO_TILE_PLAYED');
+  assert.equal(validateTurn(v, null).code, 'BAD_SHAPE');
+  assert.equal(validateTurn(v, { table: [['x']], hand: [] }).code, 'UNKNOWN_TILE');
+});
+
+test('Joker 拆組：重用通過；留在不合法組、回手牌被拒', () => {
+  const v = mk([[T(R, 5), J1, T(R, 7)]], [T(R, 6), T(B, 9), T(O, 9)]);
+  assert.ok(validateTurn(v, { table: [[T(R, 5), T(R, 6), T(R, 7)], [T(B, 9), T(O, 9), J1]], hand: [] }).ok);
+  const v2 = mk([[T(R, 5), J1, T(R, 7)]], [T(R, 6), T(B, 9)]);
+  fails(v2, { table: [[T(R, 5), T(R, 6), T(R, 7)], [T(B, 9), J1]], hand: [] }, 'INVALID_MELD');
+  fails(v2, { table: [[T(R, 5), T(R, 6), T(R, 7)]], hand: [T(B, 9), J1] }, 'TABLE_TO_HAND');
+});
+
+test('checkDraft：只回旗標；破冰進度；canDraw', () => {
+  const table = [[T(R, 10), T(R, 11), T(R, 12), T(R, 13)]];
+  const v = mk(table, [T(B, 10), T(O, 10), T(K, 10)], false);
+  const r1 = checkDraft(v, { table: [...table, [T(B, 10), T(O, 10)]], hand: [T(K, 10)] });
+  assert.equal(r1.canSubmit, false);
+  assert.equal(r1.melds[1].status, 'bad');
+  assert.equal(r1.ice.points, 0);
+  assert.equal(r1.canDraw, false);
+  const r0 = checkDraft(v, { table: table.map((m) => m.slice()), hand: v.hand.slice() });
+  assert.equal(r0.canDraw, true);
+  const r2 = checkDraft(v, { table: [...table, [T(B, 10), T(O, 10), T(K, 10)], []], hand: [] });
+  assert.equal(r2.canSubmit, true); assert.equal(r2.melds[2].status, 'empty'); assert.equal(r2.ice.points, 30);
+  assert.ok(!JSON.stringify(r1).includes('還差'));
+});
+
+test('計分：Joker 計 30，零和', () => {
+  assert.deepEqual(scoreRound([[], [T(R, 5), J1], [T(B, 10)]], 0), [45, -35, -10]);
+});
+
+test('僵局：點數最低勝，平手取張數少，再平手取座位在前', () => {
+  assert.equal(stalemateWinner([[T(R, 5)], [T(R, 2)], [T(R, 9)]]), 1);
+  assert.equal(stalemateWinner([[T(R, 5), T(R, 1)], [T(R, 6)]]), 1);
+  assert.equal(stalemateWinner([[T(R, 6)], [T(B, 6)]]), 0);
+  let s = newGame({ players: 2, seed: 1 }); s.pool = [];
+  s = applyDraw(s); assert.equal(s.status, 'playing'); s = applyDraw(s);
+  assert.equal(s.status, 'finished'); assert.equal(s.stalemate, true);
+});
+
+test('抽牌立刻進手牌；牌堆空視為 pass', () => {
+  const s = newGame({ players: 4, seed: 3 }), n = s.hands[0].length;
+  const s2 = applyDraw(s);
+  assert.equal(s2.hands[0].length, n + 1); assert.equal(s2.turn, 1); assert.equal(s.hands[0].length, n);
+});
+
+test('AI：有解就出且通過驗證；破冰不足則抽牌', () => {
+  const view = mk([], [T(R, 10), T(R, 11), T(R, 12), T(B, 3)], false);
+  const mv = aiChooseMove(view, 'normal');
+  assert.equal(mv.action, 'play'); assert.ok(validateTurn(view, mv).ok);
+  assert.equal(aiChooseMove(mk([], [T(R, 1), T(R, 2), T(R, 3), T(B, 9)], false), 'normal').action, 'draw');
+  assert.equal(aiChooseMove(view, 'easy', () => 0.1).action, 'draw');      /* 簡單 AI 25% 裝傻 */
+  assert.equal(aiChooseMove(view, 'easy', () => 0.9).action, 'play');
+});
+
+test('四個 AI 自動對戰：牌數守恆 106、出牌皆合法、必定收尾', () => {
+  for (const seed of [42, 7, 2026]) {
+    let s = newGame({ players: 4, seed });
+    const rng = mulberry32(seed + 1), lv = ['normal', 'easy', 'normal', 'easy'];
+    for (let i = 0; i < 1500 && s.status === 'playing'; i++) {
+      const mv = aiChooseMove(viewOf(s, s.turn), lv[s.turn], rng);
+      if (mv.action === 'play') { const r = applyPlay(s, mv); assert.ok(r.ok, r.code); s = r.state; } else s = applyDraw(s);
+      assert.equal(s.pool.length + s.table.flat().length + s.hands.reduce((a, h) => a + h.length, 0), 106);
+    }
+    assert.ok(s.table.every((m) => isValidMeld(m)));
+  }
+});
+
+console.log(`${tests} Rummikub core checks passed`);

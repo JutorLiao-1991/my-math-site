@@ -1,0 +1,385 @@
+/* 鳩特拉密：核心規則引擎（純函式，無 UI／網路依賴；單人、多人與 Cloud Functions 權威端共用同一份）
+   牌 id：0..103 = color*26 + copy*13 + (num-1)；104、105 = Joker。顏色索引 0..3 對應哪種顏色由 UI 決定。
+   牌組 Meld = id[]（順序無意義）；桌面 Table = Meld[]。
+   規格依據：拉密牌正式版派工包（破冰 30 點、破冰前不可動桌牌、桌牌不可回手牌、零和計分且 Joker 計 30）。 */
+(function (root) {
+  'use strict';
+
+  const RULES = Object.freeze({ tilesPerHand: 14, iceBreakPoints: 30, jokerValue: 30, maxPlayers: 4, tileCount: 106 });
+
+  /* ───────── 牌基礎 ───────── */
+  const JOKER_IDS = [104, 105];
+  const isJoker = (id) => id >= 104;
+  const colorOf = (id) => (id >= 104 ? -1 : Math.floor(id / 26));
+  const numOf = (id) => (id >= 104 ? 0 : (id % 13) + 1);
+  const tileValue = (id) => (isJoker(id) ? RULES.jokerValue : numOf(id));
+  const makeTileId = (color, num, copy = 0) => color * 26 + copy * 13 + (num - 1);
+  const createDeck = () => Array.from({ length: RULES.tileCount }, (_, i) => i);
+  const isTileId = (x) => Number.isInteger(x) && x >= 0 && x < RULES.tileCount;
+
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function shuffle(arr, rng = Math.random) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  /* ───────── 牌組判定（Joker 用封閉式計算，不需回溯） ───────── */
+  function analyzeGroup(ids) {
+    const L = ids.length;
+    if (L < 3 || L > 4) return null;
+    let num = 0, mask = 0;
+    for (const id of ids) {
+      if (isJoker(id)) continue;
+      const n = numOf(id), c = colorOf(id);
+      if (num && n !== num) return null;
+      num = n;
+      if (mask & (1 << c)) return null;
+      mask |= 1 << c;
+    }
+    if (!num) return null;
+    return { kind: 'group', points: num * L, num };
+  }
+
+  function analyzeRun(ids) {
+    const L = ids.length;
+    if (L < 3 || L > 13) return null;
+    let color = -1, jokers = 0;
+    const nums = [];
+    for (const id of ids) {
+      if (isJoker(id)) { jokers++; continue; }
+      const c = colorOf(id);
+      if (color >= 0 && c !== color) return null;
+      color = c;
+      nums.push(numOf(id));
+    }
+    if (nums.length === 0) return null;
+    nums.sort((a, b) => a - b);
+    let gaps = 0;
+    for (let i = 1; i < nums.length; i++) {
+      const d = nums[i] - nums[i - 1];
+      if (d === 0) return null;
+      gaps += d - 1;
+    }
+    if (gaps > jokers) return null;
+    const start = Math.min(nums[0], 14 - L);          /* Joker 在端點時取對玩家最有利（點數最大） */
+    return { kind: 'run', points: L * start + (L * (L - 1)) / 2, start };
+  }
+
+  /** 回傳 {kind, points, ...} 或 null。同時合法（如 5,J,J）時取點數較高者。 */
+  function analyzeMeld(ids) {
+    if (!Array.isArray(ids) || !ids.every(isTileId)) return null;
+    const g = analyzeGroup(ids), r = analyzeRun(ids);
+    if (g && r) return g.points >= r.points ? g : r;
+    return g || r;
+  }
+  const isValidMeld = (ids) => analyzeMeld(ids) !== null;
+
+  /** 給 UI：標準排列 [{id, num}]，Joker 會標出它代表的數字 */
+  function layoutMeld(ids) {
+    const info = analyzeMeld(ids);
+    if (!info) return null;
+    if (info.kind === 'run') {
+      const byNum = new Map(), jokers = [];
+      for (const id of ids) (isJoker(id) ? jokers.push(id) : byNum.set(numOf(id), id));
+      return Array.from({ length: ids.length }, (_, k) => {
+        const n = info.start + k;
+        return { id: byNum.get(n) ?? jokers.pop(), num: n };
+      });
+    }
+    const real = ids.filter((i) => !isJoker(i)).sort((a, b) => colorOf(a) - colorOf(b));
+    return [...real, ...ids.filter(isJoker)].map((id) => ({ id, num: info.num }));
+  }
+
+  /* ───────── 計分（零和） ───────── */
+  const handPoints = (hand) => hand.reduce((s, id) => s + tileValue(id), 0);
+  function scoreRound(hands, winner) {
+    const pen = hands.map(handPoints);
+    const deltas = pen.map((p) => -p);
+    deltas[winner] = pen.reduce((s, p, i) => (i === winner ? s : s + p), 0);
+    return deltas;
+  }
+
+  /* ───────── 回合驗證（含桌面重組與破冰；已把重組文件的嚴格版併進來） ───────── */
+  const sigOf = (m) => m.slice().sort((a, b) => a - b).join(',');
+  const countMap = (arr) => { const m = new Map(); for (const k of arr) m.set(k, (m.get(k) || 0) + 1); return m; };
+
+  /**
+   * view = { table, hand, iceBroken } 回合開始狀態；next = { table, hand } 玩家提交的結果
+   * 成功 {ok:true, played, points, iceBreakNow}；失敗 {ok:false, code, detail?, meldIndex?}
+   * 錯誤碼：BAD_SHAPE EMPTY_MELD UNKNOWN_TILE DUPLICATE_TILE MISSING_TILE TABLE_TO_HAND
+   *         INVALID_MELD NO_TILE_PLAYED ICE_TOUCHED_TABLE ICE_BORROW ICE_POINTS
+   */
+  function validateTurn(view, next) {
+    const fail = (code, detail, extra = {}) => ({ ok: false, code, detail, ...extra });
+    if (!view || !next || ![view.table, view.hand, next.table, next.hand].every(Array.isArray)) return fail('BAD_SHAPE');
+    for (let i = 0; i < next.table.length; i++) {
+      const m = next.table[i];
+      if (!Array.isArray(m)) return fail('BAD_SHAPE', i, { meldIndex: i });
+      if (m.length === 0) return fail('EMPTY_MELD', i, { meldIndex: i });
+    }
+    const seen = new Set();
+    for (const id of [...next.table.flat(), ...next.hand]) {
+      if (!isTileId(id)) return fail('UNKNOWN_TILE', id);
+      if (seen.has(id)) return fail('DUPLICATE_TILE', id, { id });
+      seen.add(id);
+    }
+    const handSet = new Set(view.hand), tableSet = new Set(view.table.flat());
+    for (const id of seen) if (!handSet.has(id) && !tableSet.has(id)) return fail('UNKNOWN_TILE', id, { id });
+    for (const id of handSet) if (!seen.has(id)) return fail('MISSING_TILE', id, { id });
+    for (const id of tableSet) if (!seen.has(id)) return fail('MISSING_TILE', id, { id });
+
+    for (const id of next.hand) if (tableSet.has(id)) return fail('TABLE_TO_HAND', id, { id });   /* 含桌上的 Joker */
+
+    const infos = [];
+    for (let i = 0; i < next.table.length; i++) {
+      const a = analyzeMeld(next.table[i]);
+      if (!a) return fail('INVALID_MELD', i, { meldIndex: i });
+      infos.push(a);
+    }
+    const played = next.table.flat().filter((id) => handSet.has(id));
+    if (played.length === 0) return fail('NO_TILE_PLAYED');
+
+    if (!view.iceBroken) {
+      const left = countMap(view.table.map(sigOf));
+      const fresh = [];
+      for (let i = 0; i < next.table.length; i++) {
+        const s = sigOf(next.table[i]), c = left.get(s) || 0;
+        if (c > 0) left.set(s, c - 1); else fresh.push(i);
+      }
+      for (const c of left.values()) if (c > 0) return fail('ICE_TOUCHED_TABLE');
+      let points = 0;
+      for (const i of fresh) {
+        if (!next.table[i].every((id) => handSet.has(id))) return fail('ICE_BORROW', i, { meldIndex: i });
+        points += infos[i].points;
+      }
+      if (points < RULES.iceBreakPoints) return fail('ICE_POINTS', points, { points });
+      return { ok: true, played, points, iceBreakNow: true };
+    }
+    return { ok: true, played, points: played.reduce((s, id) => s + (isJoker(id) ? 0 : numOf(id)), 0), iceBreakNow: false };
+  }
+
+  /** 草稿是否等於回合開始狀態（「抽牌」只在草稿未動過時可直接按） */
+  function isDraftPristine(view, draft) {
+    const t = draft.table.filter((m) => m.length > 0).map(sigOf).sort();
+    const o = view.table.map(sigOf).sort();
+    if (t.length !== o.length || t.some((s, i) => s !== o[i])) return false;
+    const h = draft.hand.slice().sort((a, b) => a - b), vh = view.hand.slice().sort((a, b) => a - b);
+    return h.length === vh.length && h.every((x, i) => x === vh[i]);
+  }
+
+  /**
+   * 草稿即時狀態，只回「旗標」，不產生說明文字（規格：不合法／未完成只顯示橘底「!」）。
+   * melds[i] = {status:'valid'|'bad'|'empty', points, untouched}；ice = {required, points, touched, borrowed}（破冰進度條用）
+   */
+  function checkDraft(view, draft) {
+    const handSet = new Set(view.hand), origSigs = new Set(view.table.map(sigOf));
+    const melds = draft.table.map((m) => {
+      if (!Array.isArray(m) || m.length === 0) return { status: 'empty', points: 0, untouched: false };
+      const a = analyzeMeld(m);
+      return { status: a ? 'valid' : 'bad', points: a ? a.points : 0, untouched: origSigs.has(sigOf(m)) };
+    });
+    let ice = null;
+    if (!view.iceBroken) {
+      const left = countMap(view.table.map(sigOf));
+      let points = 0, borrowed = false;
+      draft.table.forEach((m, i) => {
+        if (!m.length) return;
+        const s = sigOf(m), c = left.get(s) || 0;
+        if (c > 0) { left.set(s, c - 1); return; }
+        if (m.every((id) => handSet.has(id))) { if (melds[i].status === 'valid') points += melds[i].points; } else borrowed = true;
+      });
+      let touched = 0;
+      for (const c of left.values()) touched += c;
+      ice = { required: RULES.iceBreakPoints, points, touched, borrowed };
+    }
+    const strict = validateTurn(view, { table: draft.table.filter((m) => m.length), hand: draft.hand });
+    return {
+      canSubmit: strict.ok, code: strict.ok ? null : strict.code, melds, ice,
+      played: strict.ok ? strict.played : draft.table.flat().filter((id) => handSet.has(id)),
+      canDraw: isDraftPristine(view, draft),
+    };
+  }
+
+  /* ───────── 遊戲狀態 ───────── */
+  const cloneState = (s) => ({
+    ...s,
+    hands: s.hands.map((h) => h.slice()), pool: s.pool.slice(),
+    table: s.table.map((m) => m.slice()), iceBroken: s.iceBroken.slice(),
+  });
+
+  function newGame({ players = 4, seed = Date.now() } = {}) {
+    const deck = shuffle(createDeck(), mulberry32(seed));
+    const hands = Array.from({ length: players }, () => deck.splice(0, RULES.tilesPerHand).sort((a, b) => a - b));
+    return { players, hands, pool: deck, table: [], iceBroken: Array(players).fill(false), turn: 0, passes: 0, status: 'playing', winner: null, stalemate: false };
+  }
+  const viewOf = (s, p) => ({ table: s.table, hand: s.hands[p], iceBroken: s.iceBroken[p] });
+
+  function applyPlay(state, next) {
+    if (state.status !== 'playing') return { ok: false, code: 'GAME_OVER' };
+    const p = state.turn, v = validateTurn(viewOf(state, p), next);
+    if (!v.ok) return v;
+    const s = cloneState(state);
+    s.table = next.table.map((m) => m.slice());
+    s.hands[p] = next.hand.slice();
+    s.iceBroken[p] = true;
+    s.passes = 0;
+    if (s.hands[p].length === 0) { s.status = 'finished'; s.winner = p; } else s.turn = (p + 1) % s.players;
+    return { ok: true, state: s };
+  }
+
+  /** 僵局勝者：手牌點數最低；平手取張數較少；再平手取座位在前者 */
+  function stalemateWinner(hands) {
+    let best = 0;
+    for (let i = 1; i < hands.length; i++) {
+      const a = handPoints(hands[i]), b = handPoints(hands[best]);
+      if (a < b || (a === b && hands[i].length < hands[best].length)) best = i;
+    }
+    return best;
+  }
+
+  /** 抽牌（也用於逾時）。牌堆已空視為 pass；全員連續 pass 即僵局。 */
+  function applyDraw(state) {
+    const s = cloneState(state), p = s.turn;
+    if (s.pool.length > 0) { s.hands[p].push(s.pool.pop()); s.passes = 0; } else s.passes++;
+    if (s.passes >= s.players) { s.status = 'finished'; s.stalemate = true; s.winner = stalemateWinner(s.hands); }
+    else s.turn = (p + 1) % s.players;
+    return s;
+  }
+
+  /* ───────── AI（簡單／普通；困難版桌面重組由下一階段補） ───────── */
+  const AI_PRESETS = {
+    easy: { allowJoker: false, extend: true, maxMelds: 1, timeMs: 50, nodeLimit: 5000, skipChance: 0.25 },
+    normal: { allowJoker: true, extend: true, maxMelds: Infinity, timeMs: 300, nodeLimit: 60000, skipChance: 0 },
+  };
+
+  function handToCounts(hand) {
+    const cnt = new Int8Array(52);
+    let jokers = 0;
+    for (const id of hand) { if (isJoker(id)) jokers++; else cnt[colorOf(id) * 13 + numOf(id) - 1]++; }
+    return { cnt, jokers };
+  }
+
+  function genShapes(cnt, jokers) {
+    const shapes = [];
+    for (let c = 0; c < 4; c++) for (let s = 1; s <= 11; s++) for (let L = 3; L <= 5 && s + L - 1 <= 13; L++) {
+      const cells = []; let missing = 0;
+      for (let k = 0; k < L; k++) { const idx = c * 13 + s - 1 + k; if (cnt[idx] > 0) cells.push(idx); else missing++; }
+      if (missing > 1 || (missing === 1 && jokers < 1)) continue;
+      shapes.push({ kind: 'run', cells, jokers: missing, points: L * s + (L * (L - 1)) / 2, value: cells.reduce((a, i) => a + (i % 13) + 1, 0) });
+    }
+    for (let n = 1; n <= 13; n++) for (let mask = 1; mask < 16; mask++) {
+      const cells = []; let ok = true;
+      for (let c = 0; c < 4; c++) {
+        if (!(mask & (1 << c))) continue;
+        const idx = c * 13 + n - 1;
+        if (cnt[idx] > 0) cells.push(idx); else { ok = false; break; }
+      }
+      if (!ok) continue;
+      const p = cells.length;
+      if (p >= 3) shapes.push({ kind: 'group', cells, jokers: 0, points: n * p, value: n * p });
+      else if (p === 2 && jokers >= 1) shapes.push({ kind: 'group', cells, jokers: 1, points: n * 3, value: n * 2 });
+    }
+    return shapes;
+  }
+
+  function searchMelds(shapes, cnt, jokers, minPts, handSize, o) {
+    const deadline = Date.now() + o.timeMs;
+    let nodes = 0, aborted = false, best = null;
+    const picks = [];
+    const rec = (start, pts, val, jUsed, tiles) => {
+      if (++nodes > o.nodeLimit || ((nodes & 255) === 0 && Date.now() > deadline)) { aborted = true; return; }
+      if (picks.length > 0 && pts >= minPts) {
+        const score = val - 0.01 * jUsed + (tiles === handSize ? 1e6 : 0);
+        if (!best || score > best.score) best = { score, picks: picks.slice() };
+      }
+      if (picks.length >= o.maxMelds) return;
+      for (let i = start; i < shapes.length && !aborted; i++) {
+        const sh = shapes[i];
+        if (sh.jokers > jokers - jUsed) continue;
+        let fit = true;
+        for (const idx of sh.cells) if (cnt[idx] <= 0) { fit = false; break; }
+        if (!fit) continue;
+        for (const idx of sh.cells) cnt[idx]--;
+        picks.push(i);
+        rec(i, pts + sh.points, val + sh.value, jUsed + sh.jokers, tiles + sh.cells.length + sh.jokers);
+        picks.pop();
+        for (const idx of sh.cells) cnt[idx]++;
+      }
+    };
+    rec(0, 0, 0, 0, 0);
+    return best;
+  }
+
+  function materialize(hand, shapes, picks) {
+    const stacks = new Map(), jokerStack = [];
+    for (const id of hand) {
+      if (isJoker(id)) { jokerStack.push(id); continue; }
+      const k = colorOf(id) * 13 + numOf(id) - 1;
+      if (!stacks.has(k)) stacks.set(k, []);
+      stacks.get(k).push(id);
+    }
+    const melds = [];
+    for (const i of picks) {
+      const sh = shapes[i], m = [];
+      for (const idx of sh.cells) m.push(stacks.get(idx).pop());
+      for (let k = 0; k < sh.jokers; k++) m.push(jokerStack.pop());
+      melds.push(m);
+    }
+    const used = new Set(melds.flat());
+    return { melds, rest: hand.filter((id) => !used.has(id)) };
+  }
+
+  function attachToTable(table, hand) {
+    table = table.map((m) => m.slice()); hand = hand.slice();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let h = 0; h < hand.length; h++) {
+        const id = hand[h];
+        if (isJoker(id)) continue;
+        for (const m of table) {
+          if (analyzeMeld([...m, id])) { m.push(id); hand.splice(h, 1); h--; changed = true; break; }
+        }
+      }
+    }
+    return { table, hand };
+  }
+
+  /** 回傳 {action:'draw'} 或 {action:'play', table, hand}（保證通過 validateTurn） */
+  function aiChooseMove(view, level = 'normal', rng = Math.random) {
+    const o = AI_PRESETS[level] || AI_PRESETS.normal;
+    const { table, hand, iceBroken } = view;
+    if (o.skipChance && rng() < o.skipChance) return { action: 'draw' };
+    const minPts = iceBroken ? 0 : RULES.iceBreakPoints;
+    const { cnt, jokers } = handToCounts(hand);
+    const J = o.allowJoker ? jokers : 0;
+    const shapes = genShapes(cnt, J).sort((a, b) => b.value - a.value);
+    const best = searchMelds(shapes, cnt, J, minPts, hand.length, o);
+    let melds = [], rest = hand;
+    if (best) ({ melds, rest } = materialize(hand, shapes, best.picks));
+    else if (!iceBroken) return { action: 'draw' };
+    let newTable = [...table.map((m) => m.slice()), ...melds];
+    if (o.extend && iceBroken) { const r = attachToTable(newTable, rest); newTable = r.table; rest = r.hand; }
+    const next = { table: newTable, hand: rest };
+    return validateTurn(view, next).ok ? { action: 'play', ...next } : { action: 'draw' };
+  }
+
+  const RK = {
+    RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
+    analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove,
+  };
+  if (typeof module === 'object' && module.exports) module.exports = RK;
+  else root.RummikubCore = RK;
+})(typeof window !== 'undefined' ? window : globalThis);
