@@ -1,0 +1,8 @@
+# 用 wrangler 部署時才需要；在 Cloudflare 網頁後台貼程式碼也可以，兩者擇一。
+name = "jutor-stock-trigger"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+# UTC。台灣時間 = UTC + 8
+crons = ["7,27,47 1-4 * * MON-FRI", "23,53 6-13 * * MON-FRI"]

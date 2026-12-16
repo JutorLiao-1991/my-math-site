@@ -190,6 +190,9 @@ canvas.chart{width:100%;display:block;touch-action:pan-y}
 .rk .no{width:30px;text-align:center;font:900 16px var(--num);color:var(--ink2)}
 .rk .no.m1{color:#c99a3b}.rk .no.m2{color:#8d99ae}.rk .no.m3{color:#b0703c}
 .rk.me{background:var(--gold2);border-radius:10px}
+.rk .dv{flex:none;min-width:78px;text-align:right;line-height:1.15}
+.rk .dv b{font-size:14px}
+.rk .dv .tiny{display:block}
 .hl{font-weight:800;color:var(--navy)}
 table.cmp{width:100%;border-collapse:collapse;font-size:13.5px;margin:6px 0}
 table.cmp th{background:#f1f3f8;font-size:12.5px;color:var(--ink2);padding:7px 6px;text-align:left}
@@ -989,6 +992,12 @@ function showCode(code, isNew) {
 }
 
 /* ================= 畫面：排行榜 ================= */
+/* 排行榜「今日損益金額」：這次結算的總資產 − 前一個交易日收盤後的總資產（後端算好存在 dv）。
+   舊的排行榜資料沒有 dv 時顯示「—」，下一次結算後就會有。 */
+function rankAmt(x) {
+  const v = x.dv == null || !isFinite(x.dv) ? null : +x.dv;
+  return `<span class="dv num ${v == null ? 'eq' : cls(v)}"><span class="tiny">今日損益</span><b>${v == null ? '—' : sgn(v)}</b></span>`;
+}
 async function viewRank() {
   $('view').innerHTML = `<section class="card"><h2>報酬率排行榜</h2><div class="empty"><span class="spin"></span></div></section>`;
   let b = null;
@@ -997,8 +1006,8 @@ async function viewRank() {
   if (!b || !b.list || !b.list.length) { $('view').innerHTML = `<section class="card"><h2>報酬率排行榜</h2><div class="empty">${cloud === false ? '雲端帳戶還沒開通，暫時沒有排行榜。' : '排行榜在第一個交易日收盤結算後出現。'}</div></section>`; return; }
   const me = A && A.mode === 'cloud' ? A.n : null;
   $('view').innerHTML = `<section class="card"><h2>報酬率排行榜<span class="tiny" style="margin-left:auto">${SC.mdw(b.d)} ${b.k === 'o' ? '開盤後結算（用開盤價估值）' : '收盤後結算'}</span></h2>
-    <div class="tiny" style="margin-bottom:6px">${term('報酬率')} =（總資產 − 100 萬）÷ 100 萬。「大盤」是你開戶到現在${term('加權指數')}的漲跌，比你高就代表還沒贏過大盤。</div>
-    ${b.list.map((x, i) => `<div class="rk ${x.n === me ? 'me' : ''}"><span class="no ${i < 3 ? 'm' + (i + 1) : ''}">${i + 1}</span><span class="grow"><b>${esc(x.n)}</b><br><span class="tiny">總資產 ${fmt(x.v)} · 大盤 ${pct(x.b)}${x.r > x.b ? ' · <span class="tag gold">贏大盤</span>' : ''}</span></span><b class="num ${cls(x.r)}" style="font-size:17px">${pct(x.r)}</b></div>`).join('')}</section>
+    <div class="tiny" style="margin-bottom:6px">${term('報酬率')} =（總資產 − 100 萬）÷ 100 萬。「今日損益」是這次結算的總資產減掉前一個交易日收盤後的總資產（今天才開戶的人從 100 萬算起）。「大盤」是你開戶到現在${term('加權指數')}的漲跌，比你高就代表還沒贏過大盤。</div>
+    ${b.list.map((x, i) => `<div class="rk ${x.n === me ? 'me' : ''}"><span class="no ${i < 3 ? 'm' + (i + 1) : ''}">${i + 1}</span><span class="grow"><b>${esc(x.n)}</b><br><span class="tiny">總資產 ${fmt(x.v)} · 大盤 ${pct(x.b)}${x.r > x.b ? ' · <span class="tag gold">贏大盤</span>' : ''}</span></span>${rankAmt(x)}<b class="num ${cls(x.r)}" style="font-size:17px">${pct(x.r)}</b></div>`).join('')}</section>
     ${A && A.mode === 'local' ? '<div class="tiny" style="text-align:center">本機帳戶不會出現在排行榜上。</div>' : ''}`;
 }
 
