@@ -118,8 +118,7 @@ test('AI：有解就出且通過驗證；破冰不足則抽牌', () => {
   const mv = aiChooseMove(view, 'normal');
   assert.equal(mv.action, 'play'); assert.ok(validateTurn(view, mv).ok);
   assert.equal(aiChooseMove(mk([], [T(R, 1), T(R, 2), T(R, 3), T(B, 9)], false), 'normal').action, 'draw');
-  assert.equal(aiChooseMove(view, 'easy', () => 0.1).action, 'draw');      /* 簡單 AI 25% 裝傻 */
-  assert.equal(aiChooseMove(view, 'easy', () => 0.9).action, 'play');
+  assert.equal(aiChooseMove(view, 'easy').action, 'play');                 /* 幼年不再裝傻 */
 });
 
 test('四個 AI 自動對戰：牌數守恆 106、出牌皆合法、必定收尾', () => {
@@ -150,4 +149,30 @@ test('開局規則「免破冰點數」：首次出牌只要全用自己的牌�
   assert.equal(aiChooseMove(weak, 'normal').action, 'play');            /* 標準規則下同一手牌只能抽牌 */
 });
 
+test('幼年：不用 Joker、可出多組並把單張接到桌面牌組', () => {
+  const view = mk([[T(B, 4), T(B, 5), T(B, 6)]], [T(B, 7), T(R, 9), T(B, 9), T(O, 9), T(R, 1), T(R, 2), T(R, 3), J1]);
+  const mv = aiChooseMove(view, 'easy'); assert.equal(mv.action, 'play'); assert.ok(validateTurn(view, mv).ok);
+  assert.ok(!mv.table.flat().includes(J1), '幼年不碰 Joker');
+  assert.ok(mv.table.some((m) => m.includes(T(B, 7)) && m.includes(T(B, 4))), '接到既有順子');
+  assert.equal(mv.hand.length, 1);
+});
+test('青年基底：手牌 Joker 自己組牌（兩張 Joker 配一張真牌也行）', () => {
+  const view = mk([], [T(R, 4), T(R, 6), J1, T(B, 9), T(O, 9), T(K, 2)]);
+  const mv = aiChooseMove(view, 'normal'); assert.equal(mv.action, 'play'); assert.ok(validateTurn(view, mv).ok);
+  assert.ok(mv.table.flat().includes(J1), '應打出 Joker');
+  const v2 = mk([], [T(R, 5), J1, J2, T(K, 1)]);
+  const m2 = aiChooseMove(v2, 'normal'); assert.equal(m2.action, 'play'); assert.ok(validateTurn(v2, m2).ok); assert.equal(m2.hand.length, 1);
+});
+test('brokenOriginals / planTable：接牌不算拆；拆開與新牌組分步', () => {
+  const a = [T(R, 4), T(R, 5), T(R, 6)], b = [T(B, 9), T(O, 9), T(K, 9)];
+  const t1 = [[...a, T(R, 7)], b];
+  assert.deepEqual(C.brokenOriginals([a, b], t1), []);
+  let pl = C.planTable([a, b], t1); assert.deepEqual(pl.broken, []); assert.equal(pl.steps.length, 1);
+  assert.deepEqual(pl.steps[0].bases, [0]); assert.deepEqual(pl.steps[0].moving, [T(R, 7)]);
+  const c = [T(R, 5), T(B, 5), T(O, 5)], d = [T(R, 6), T(B, 6), T(O, 6)];
+  const t3 = [[T(R, 4), T(R, 5), T(R, 6), T(R, 7)], [T(B, 5), T(O, 5), T(K, 5)], [T(B, 6), T(O, 6), T(K, 6)]];
+  pl = C.planTable([c, d], t3); assert.deepEqual(pl.broken, [0, 1]); assert.equal(pl.steps.length, 3);
+  assert.ok(pl.steps.every((st) => st.bases.length === 0));
+  assert.equal(pl.steps.flatMap((st) => st.moving).length, 10);
+});
 console.log(`${tests} Rummikub core checks passed`);

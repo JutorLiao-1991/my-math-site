@@ -263,8 +263,10 @@
 
   /* ───────── AI（簡單／普通；困難版桌面重組由下一階段補） ───────── */
   const AI_PRESETS = {
-    easy: { allowJoker: false, extend: true, maxMelds: 1, timeMs: 50, nodeLimit: 5000, skipChance: 0.25 },
-    normal: { allowJoker: true, extend: true, maxMelds: Infinity, timeMs: 300, nodeLimit: 60000, skipChance: 0 },
+    /* 幼年：只用一般牌，找手牌可成的牌組＋把單張接到桌面既有牌組；不碰 Joker、不動桌面 */
+    easy: { allowJoker: false, extend: true, maxMelds: Infinity, timeMs: 80, nodeLimit: 8000, jokerBonus: 0 },
+    /* 青年以上基底：會用 Joker（手牌 Joker 自己組牌，積極打出） */
+    normal: { allowJoker: true, extend: true, maxMelds: Infinity, timeMs: 300, nodeLimit: 60000, jokerBonus: 12 },
   };
 
   function handToCounts(hand) {
@@ -279,7 +281,7 @@
     for (let c = 0; c < 4; c++) for (let s = 1; s <= 11; s++) for (let L = 3; L <= 5 && s + L - 1 <= 13; L++) {
       const cells = []; let missing = 0;
       for (let k = 0; k < L; k++) { const idx = c * 13 + s - 1 + k; if (cnt[idx] > 0) cells.push(idx); else missing++; }
-      if (missing > 1 || (missing === 1 && jokers < 1)) continue;
+      if (missing > 2 || missing > jokers || cells.length < 2) continue;
       shapes.push({ kind: 'run', cells, jokers: missing, points: L * s + (L * (L - 1)) / 2, value: cells.reduce((a, i) => a + (i % 13) + 1, 0) });
     }
     for (let n = 1; n <= 13; n++) for (let mask = 1; mask < 16; mask++) {
@@ -293,6 +295,7 @@
       const p = cells.length;
       if (p >= 3) shapes.push({ kind: 'group', cells, jokers: 0, points: n * p, value: n * p });
       else if (p === 2 && jokers >= 1) shapes.push({ kind: 'group', cells, jokers: 1, points: n * 3, value: n * 2 });
+      else if (p === 1 && jokers >= 2) shapes.push({ kind: 'group', cells, jokers: 2, points: n * 3, value: n });
     }
     return shapes;
   }
@@ -304,7 +307,7 @@
     const rec = (start, pts, val, jUsed, tiles) => {
       if (++nodes > o.nodeLimit || ((nodes & 255) === 0 && Date.now() > deadline)) { aborted = true; return; }
       if (picks.length > 0 && pts >= minPts) {
-        const score = val - 0.01 * jUsed + (tiles === handSize ? 1e6 : 0);
+        const score = val + ((o.jokerBonus || 0) - 0.01) * jUsed + (tiles === handSize ? 1e6 : 0);
         if (!best || score > best.score) best = { score, picks: picks.slice() };
       }
       if (picks.length >= o.maxMelds) return;
@@ -364,7 +367,6 @@
   function aiChooseMove(view, level = 'normal', rng = Math.random) {
     const o = AI_PRESETS[level] || AI_PRESETS.normal;
     const { table, hand, iceBroken } = view;
-    if (o.skipChance && rng() < o.skipChance) return { action: 'draw' };
     const minPts = iceBroken ? 0 : iceNeed(view);
     const { cnt, jokers } = handToCounts(hand);
     const J = o.allowJoker ? jokers : 0;
@@ -379,10 +381,39 @@
     return validateTurn(view, next).ok ? { action: 'play', ...next } : { action: 'draw' };
   }
 
+  /* ───────── 桌面變動分析（給電腦動畫用） ───────── */
+  /** 舊桌面中「被拆開」的牌組索引：沒有任何新牌組完整包含它的牌（單純接牌／合併不算拆） */
+  function brokenOriginals(oldT, newT) {
+    const sets = newT.map((m) => new Set(m));
+    const out = [];
+    oldT.forEach((m, i) => { if (!sets.some((st) => m.every((id) => st.has(id)))) out.push(i); });
+    return out;
+  }
+  /**
+   * 把桌面變動拆成逐步動作。回傳 {broken:[舊索引], steps:[{meld, bases:[舊索引], moving:[id…]}]}
+   * meld = 新牌組（依 layoutMeld 排序）；bases = 完整保留在此牌組內的舊牌組；moving = 其餘要「飛進來」的牌。
+   * 與舊牌組完全相同者略過；接牌／合併步驟排在前面，全新牌組在後。
+   */
+  function planTable(oldT, newT) {
+    const broken = brokenOriginals(oldT, newT), steps = [];
+    for (const m of newT) {
+      const st = new Set(m), bases = [];
+      oldT.forEach((o, i) => { if (o.every((id) => st.has(id))) bases.push(i); });
+      const inBase = new Set(bases.flatMap((i) => oldT[i]));
+      const moving = m.filter((id) => !inBase.has(id));
+      if (bases.length === 1 && moving.length === 0) continue;
+      const lay = layoutMeld(m);
+      const order = lay ? lay.map((x) => x.id) : m.slice();
+      steps.push({ meld: order, bases, moving: order.filter((id) => !inBase.has(id)) });
+    }
+    steps.sort((a, b) => (b.bases.length > 0) - (a.bases.length > 0));
+    return { broken, steps };
+  }
+
   const RK = {
     RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
-    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;
   else root.RummikubCore = RK;

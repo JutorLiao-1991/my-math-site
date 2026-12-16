@@ -82,12 +82,21 @@ class RummikubStaticTest(unittest.TestCase):
         self.assertIn('font-family:"Iansui"', CSS)
         self.assertNotIn('"Iansui",inherit', CSS)          # inherit 不能放在 font-family 清單裡
 
+    def test_bot_levels_and_stepwise_animation(self):
+        css = (ROOT / "games/rummikub.css").read_text(encoding="utf-8")
+        self.assertIn("maxDissolve: 3", UI)                # 青年最多拆 3 組
+        self.assertIn("maxDissolve: 5", UI)                # 成年最多拆 5 組
+        for token in ("C.planTable", "animatePlay", "showT", "order: moving", "'brk'", "'tgt'", "jglow"):
+            self.assertIn(token, UI)
+        for sel in (".meld.brk", ".meld.tgt", ".meld.new", ".tile.jglow"):
+            self.assertIn(sel, css)
+
     def test_hard_ai_worker_wiring_and_fallbacks(self):
         worker = (ROOT / "games/rummikub_worker.js").read_text(encoding="utf-8")
         self.assertIn("importScripts('rummikub_core.js', 'rummikub_hard.js')", worker)
         self.assertIn("level: 'hard'", UI)
         self.assertIn("new Worker('rummikub_worker.js')", UI)
-        self.assertIn("2600", UI)                          # 逾時退路
+        self.assertIn("timeLimitMs + 1100", UI)            # 逾時退路（時間盒＋寬限）
         self.assertIn("workerBad = true", UI)              # 不支援／出錯 → 主執行緒退路
         self.assertIn("src=\"rummikub_hard.js\"", PAGE)
 

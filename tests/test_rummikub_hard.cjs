@@ -63,4 +63,36 @@ test('四人對戰（一位困難、兩位普通、一位簡單）：守恆、�
     assert.ok(s.table.every((m) => C.isValidMeld(m)));
   }
 });
+test('拆組上限：cap 1 打不出、cap 2 清空手牌（青年/成年差異）', () => {
+  const v = mk([[T(R, 5), T(B, 5), T(Y, 5)], [T(R, 6), T(B, 6), T(Y, 6)]], [T(R, 4), T(R, 7), T(K, 5), T(K, 6)]);
+  const n2 = nextOf(hard(v, { maxDissolve: 2 })); assert.ok(n2); assert.equal(n2.hand.length, 0); expectOk(v, n2);
+  assert.ok(C.brokenOriginals(v.table, n2.table).length <= 2);
+  const n1 = nextOf(hard(v, { maxDissolve: 1 }));
+  assert.ok(!n1 || (n1.hand.length > 0 && C.brokenOriginals(v.table, n1.table).length <= 1));
+});
+test('maxDissolve 0：不拆桌面（幼年同等的接牌）', () => {
+  const v = mk([[T(R, 4), T(R, 5), T(R, 6), T(R, 7)], [T(B, 10), T(Y, 10), T(K, 10)]], [T(B, 7), T(Y, 7)]);
+  assert.equal(nextOf(hard(v, { maxDissolve: 0 })), null);
+});
+test('任何上限下，隨機對局拆組數都不超過上限', () => {
+  for (const cap of [3, 5]) {
+    let s = newGame({ players: 2, seed: 31 + cap }); const rng = mulberry32(cap);
+    for (let i = 0; i < 400 && s.status === 'playing'; i++) {
+      const view = viewOf(s, s.turn);
+      const mv = s.turn === 0 ? H.aiChooseMoveHard(view, { timeLimitMs: 120, maxDissolve: cap, maxK: cap }) : aiChooseMove(view, 'easy', rng);
+      if (mv.action === 'play') {
+        if (s.turn === 0) assert.ok(C.brokenOriginals(s.table, mv.table).length <= cap);
+        const r = applyPlay(s, mv); assert.ok(r.ok, r.code); s = r.state;
+      } else s = applyDraw(s);
+    }
+  }
+});
+test('Joker：手牌 Joker 自己組牌；桌上 Joker 取出重用（配拆組上限）', () => {
+  const v1 = mk([], [T(R, 4), T(R, 6), JK, T(B, 9)]);
+  const m1 = nextOf(hard(v1, { maxDissolve: 3 })); assert.ok(m1 && m1.table.flat().includes(JK)); expectOk(v1, m1);
+  const v2 = mk([[T(R, 5), JK, T(R, 7)]], [T(R, 6), T(B, 9), T(Y, 9)]);
+  const m2 = nextOf(hard(v2, { maxDissolve: 3 })); assert.ok(m2); assert.equal(m2.hand.length, 0); expectOk(v2, m2);
+  const v3 = mk([[T(R, 5), JK, T(R, 7)]], [T(R, 6), T(B, 9), T(Y, 9)]);
+  assert.equal(nextOf(hard(v3, { maxDissolve: 0 })) && nextOf(hard(v3, { maxDissolve: 0 })).hand.length === 0, false);
+});
 console.log(`${tests} Rummikub hard-AI checks passed`);

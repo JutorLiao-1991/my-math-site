@@ -64,6 +64,10 @@ body.hasSel .plus{display:block}
 @keyframes fresh{0%,60%{box-shadow:0 0 0 4px #fff,0 0 14px 6px #ffe08a}100%{box-shadow:0 2px 0 #0006,inset 0 0 0 1px #0002}}
 .tile.drag{opacity:.22;translate:0 0}
 body.dragging #table{outline:2px dashed var(--gold);outline-offset:-5px}
+.meld.brk{border-color:#ff7a59;border-style:dashed;background:#ff7a5926;box-shadow:0 0 0 2px #ff7a5966}
+.meld.tgt{border-color:var(--gold);background:#ffffff2b;box-shadow:0 0 0 3px #f4c43088}
+.meld.new{border-color:#7fd69a;box-shadow:0 0 0 2px #7fd69a66}
+.tile.jglow{box-shadow:0 0 0 3px #fff,0 0 18px 6px #f4c430;z-index:3}
 .meld.over{border-color:var(--gold);background:#ffffff2b}
 .shake{animation:shake .3s}
 @keyframes shake{20%{transform:translateX(-4px)}40%{transform:translateX(4px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}

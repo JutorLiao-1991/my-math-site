@@ -5,10 +5,11 @@
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
-  const { isJoker, colorOf, numOf, validateTurn } = C;
+  const { isJoker, colorOf, numOf, validateTurn, brokenOriginals } = C;
 
   const NT = 52;                 /* 牌型：type = (num-1)*4 + color */
   const NEG = -Infinity;
+  const JV = 12;                 /* 打出手牌 Joker 的獎勵（鼓勵用 Joker 組牌） */
   const CLEAR = 100000;          /* 清空手牌加分 */
   const MEMO_CAP = 200000;
   const ABORT = Symbol('abort');
@@ -17,7 +18,7 @@
   const cloneTable = (t) => t.map((m) => m.slice());
   const nextOf = (mv) => (mv && mv.action === 'play' ? { table: mv.table, hand: mv.hand } : null);
 
-  /** 打分（與搜尋目標一致）：清空 +CLEAR；打出牌面和×10；每張打出的 Joker −1 */
+  /** 打分（與搜尋目標一致）：清空 +CLEAR；打出牌面和×10；每張打出的手牌 Joker +JV */
   function scoreMove(view, next) {
     const handSet = new Set(view.hand);
     let pts = 0, jokers = 0, n = 0;
@@ -27,7 +28,7 @@
       if (isJoker(id)) jokers++; else pts += 10 * numOf(id);
     }
     if (n === 0) return -Infinity;
-    return (next.hand.length === 0 ? CLEAR : 0) + pts - jokers;
+    return (next.hand.length === 0 ? CLEAR : 0) + pts + JV * jokers;
   }
   const passes = (view, next) => validateTurn(view, next).ok;
 
@@ -53,6 +54,7 @@
         if (c > 0 && sOpt < 0) sOpt = t;
         sUb += (c - r) * 10 * ((t >> 2) + 1);
       }
+      sUb += (J - rJ) * JV;
       buf[NT] = 48 + J; buf[NT + 1] = 48 + rJ; buf[NT + 2] = skipped ? 49 : 48;
       return String.fromCharCode.apply(null, buf);
     };
@@ -100,7 +102,7 @@
     const gainOf = (shape) => {
       let g = 0, jk = 0;
       for (const ty of shape) { if (ty < 0) jk++; else if (rq[ty] === 0) g += 10 * ((ty >> 2) + 1); }
-      return g - Math.max(0, jk - rJ);
+      return g + JV * Math.max(0, jk - rJ);
     };
     const place = (shape) => {
       let mask = 0, jk = 0;
@@ -217,8 +219,9 @@
   }
 
   /** 迭代加深：k=1..maxK 個牌組的小重組，最後整桌求解 */
-  function searchPass(cur, env, cfg, stats) {
+  function searchPass(cur, env, cfg, stats, view0) {
     const { table, hand } = cur;
+    const cap = cfg.maxDissolve;
     const handReal = hand.filter((id) => !isJoker(id));
     const rel = table.map((m) => meldRelevance(m, handReal));
     const allIdx = table.map((_, i) => i), relIdx = allIdx.filter((i) => rel[i] > 0);
@@ -233,6 +236,7 @@
       if (out === null) return 'ok';
       if (out.aborted) { if (env.now() >= env.deadline) { stats.timedOut = true; return 'timeout'; } return 'ok'; }
       if (out.value > 0 && (!best || out.value > best.value)) {
+        if (brokenOriginals(view0.table, out.next.table).length > cap) { stats.overCap++; return 'ok'; }
         if (!validateTurn(localView, out.next).ok) { stats.invalidCandidate++; return 'ok'; }
         best = out;
         if (out.value >= CLEAR) return 'cleared';
@@ -240,7 +244,7 @@
       return 'ok';
     };
     let status = 'ok';
-    levels: for (let k = 1; k <= Math.min(cfg.maxK, table.length); k++) {
+    levels: for (let k = 1; k <= Math.min(cfg.maxK, cap, table.length); k++) {
       const source = k === 1 ? combinations(relIdx, 1) : k === 2 ? combinations(allIdx, 2) : combinations(ranked.slice(0, cfg.candCap), k);
       for (const D of source) {
         if (k === 2 && !D.some((i) => rel[i] > 0)) continue;
@@ -248,7 +252,7 @@
         if (status !== 'ok') break levels;
       }
     }
-    if (status !== 'cleared' && env.now() < env.deadline) attempt(allIdx, env.deadline, Infinity);
+    if (status !== 'cleared' && table.length <= cap && env.now() < env.deadline) attempt(allIdx, env.deadline, Infinity);
     return best;
   }
 
@@ -258,9 +262,9 @@
    * 回傳 {action:'play', table, hand} 或 {action:'draw'}；保證通過 validateTurn，否則退回普通 AI 的結果。
    */
   function aiChooseMoveHard(view, opts = {}) {
-    const { timeLimitMs = 1500, maxK = 4, candCap = 9, nodeLimit = 40000, maxRounds = 4, now = defaultNow, onStats } = opts;
+    const { timeLimitMs = 1500, maxK = 4, candCap = 9, nodeLimit = 40000, maxRounds = 4, maxDissolve = Infinity, now = defaultNow, onStats } = opts;
     const start = now(), deadline = start + timeLimitMs;
-    const stats = { timedOut: false, solves: 0, rounds: 0, usedHard: false, fallback: null, invalidCandidate: 0, elapsedMs: 0, error: null };
+    const stats = { timedOut: false, solves: 0, rounds: 0, usedHard: false, fallback: null, invalidCandidate: 0, overCap: 0, elapsedMs: 0, error: null };
     const finish = (mv) => { stats.elapsedMs = now() - start; if (onStats) onStats(stats); return mv; };
     const normal = () => C.aiChooseMove(view, 'normal');
 
@@ -271,12 +275,12 @@
     const baseNext = nextOf(base);
     let bestScore = baseNext && passes(view, baseNext) ? scoreMove(view, baseNext) : -Infinity;
     let bestNext = null;
-    const env = { now, start, deadline }, cfg = { maxK, candCap, nodeLimit };
+    const env = { now, start, deadline }, cfg = { maxK, candCap, nodeLimit, maxDissolve };
     try {
       let cur = { table: cloneTable(view.table), hand: view.hand.slice() };
       for (let r = 0; r < maxRounds && now() < deadline; r++) {
         stats.rounds++;
-        const res = searchPass(cur, env, cfg, stats);
+        const res = searchPass(cur, env, cfg, stats, view);
         if (!res) break;
         if (!passes(view, res.next)) { stats.invalidCandidate++; break; }
         const sc = scoreMove(view, res.next);

@@ -6,9 +6,10 @@
   const C = window.RummikubCore, A = window.RummikubAudio, Hd = window.RummikubHard;
   const $ = (s) => document.querySelector(s);
   const BOTS = [
+    /* 幼年：找手牌牌組＋接牌，不用 Joker、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組。重組搜尋在 Web Worker */
     { name: '幼年小鳩', stage: '幼年', level: 'easy', rc: '#4a9a5b' },
-    { name: '青年小特', stage: '青年', level: 'normal', rc: '#3b78c4' },
-    { name: '成年小廖', stage: '成年', level: 'hard', rc: '#b8892b' },     /* 成年 = 困難：會重組桌面（Web Worker） */
+    { name: '青年小特', stage: '青年', level: 'hard', maxDissolve: 3, opts: { timeLimitMs: 900, maxK: 3, candCap: 8, maxRounds: 3, maxDissolve: 3 }, rc: '#3b78c4' },
+    { name: '成年小廖', stage: '成年', level: 'hard', maxDissolve: 5, opts: { timeLimitMs: 1800, maxK: 5, candCap: 10, maxRounds: 4, maxDissolve: 5 }, rc: '#b8892b' },
   ];
   const SHAPES = ['◆', '▲', '●', '■'];                 /* 顏色輔助記號：黑◆ 藍▲ 紅● 橘■ */
   const PAD = 12;                                      /* meld 內縮：padding4 + border2，雙邊 */
@@ -20,7 +21,7 @@
 
   let G = null, view, draft, hist = [], order = [], phase = 'idle', run = 0;
   let sel = new Set(), marks = new Set(), markMode = false, sortMode = '789', drawn = new Set();
-  let fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
+  let showT = null, showF = [], fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
   let rules = { ice: 30 };
   try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = r; } catch (_) { /* 用預設 */ }
 
@@ -78,20 +79,21 @@
     } catch (_) { workerBad = true; worker = null; }
     return worker;
   }
-  function hardMove(v) {
+  function hardMove(v, opts) {
     return new Promise((resolve) => {
       const w = getWorker();
-      if (!w) { try { resolve(Hd.aiChooseMoveHard(v, { timeLimitMs: 700 })); } catch (_) { resolve(null); } return; }
+      if (!w) { try { resolve(Hd.aiChooseMoveHard(v, { ...opts, timeLimitMs: Math.min(700, opts.timeLimitMs) })); } catch (_) { resolve(null); } return; }
       const id = ++wseq;
-      const timer = setTimeout(() => { if (wpend && wpend.id === id) { killWorker(); } }, 2600);      /* 逾時：砍掉 worker，改用普通 AI */
+      const timer = setTimeout(() => { if (wpend && wpend.id === id) { killWorker(); } }, opts.timeLimitMs + 1100);      /* 逾時：砍掉 worker，改用普通 AI */
       wpend = { id, resolve, timer };
-      w.postMessage({ id, view: v, opts: { timeLimitMs: 1500 } });
+      w.postMessage({ id, view: v, opts });
     });
   }
-  async function chooseMove(p, level) {
+  async function chooseMove(p, b) {
+    const level = b.level;
     const v = C.viewOf(G, p);
     let mv = null;
-    try { mv = level === 'hard' ? await hardMove(v) : C.aiChooseMove(v, level); } catch (_) { mv = null; }
+    try { mv = level === 'hard' ? await hardMove(v, b.opts) : C.aiChooseMove(v, level); } catch (_) { mv = null; }
     if (!mv || (mv.action === 'play' && !C.validateTurn(v, mv).ok)) { try { mv = C.aiChooseMove(v, level === 'hard' ? 'normal' : level); } catch (_) { mv = { action: 'draw' }; } }
     return mv;
   }
@@ -155,10 +157,10 @@
       : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`;
     return `<div class="${cls.join(' ')}" data-id="${id}">${inner}</div>`;
   }
-  function meldHTML(m, i, status, locked) {
+  function meldHTML(m, i, status, locked, flag) {
     let ids = m, nums = {};
     if (status !== 'bad') { const L = C.layoutMeld(m); if (L) { ids = L.map((x) => x.id); L.forEach((x) => { nums[x.id] = x.num; }); } }
-    return `<div class="meld ${status === 'bad' ? 'bad' : status === 'valid' ? 'valid' : ''} ${locked ? 'locked' : ''}" data-mi="${i}">${status === 'bad' ? '<span class="bang">!</span>' : ''}<button type="button" class="plus" data-plus="${i}" aria-label="加入此組">+</button>${ids.map((id) => tileHTML(id, nums[id])).join('')}</div>`;
+    return `<div class="meld ${status === 'bad' ? 'bad' : status === 'valid' ? 'valid' : ''} ${locked ? 'locked' : ''} ${flag || ''}" data-mi="${i}">${status === 'bad' ? '<span class="bang">!</span>' : ''}<button type="button" class="plus" data-plus="${i}" aria-label="加入此組">+</button>${ids.map((id) => tileHTML(id, nums[id])).join('')}</div>`;
   }
   function snapshot() { const m = new Map(); document.querySelectorAll('.tile[data-id]').forEach((e) => { if (!e.closest('#ghost')) m.set(+e.dataset.id, e.getBoundingClientRect()); }); return m; }
 
@@ -167,7 +169,7 @@
     const before = o.noAnim ? new Map() : snapshot();
     const human = phase === 'human' && draft;
     const handIds = human ? draft.hand : order.filter((id) => G.hands[0].includes(id));
-    const tableMelds = human ? draft.table : G.table;
+    const tableMelds = human ? draft.table : (showT || G.table);
     const an = human ? C.checkDraft(view, draft) : null;
 
     $('#poolN').textContent = G.pool.length;
@@ -175,7 +177,7 @@
       const p = k + 1, turn = G.status === 'playing' && G.turn === p;
       return `<div class="opp ${turn ? 'turn' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${b.name}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small></span>${G.iceBroken[p] ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
     }).join('');
-    $('#melds').innerHTML = tableMelds.map((m, i) => meldHTML(m, i, an ? an.melds[i].status : 'valid', human && isLocked(m))).join('');
+    $('#melds').innerHTML = tableMelds.map((m, i) => meldHTML(m, i, an ? an.melds[i].status : showT && showF[i] === 'brk' ? '' : 'valid', human && isLocked(m), showT ? showF[i] : '')).join('');
     $('#hand').innerHTML = handIds.map((id) => tileHTML(id)).join('');
     $('#hand').classList.toggle('mine', !!human);
     document.body.classList.toggle('hasSel', !!human && sel.size > 0);
@@ -251,8 +253,10 @@
       if (e.closest('#ghost')) return;
       const id = +e.dataset.id, r1 = e.getBoundingClientRect();
       let r0 = (o.fromMap && o.fromMap.get(id)) || before.get(id), delay = 0, born = false;
+      const oi = o.order ? o.order.indexOf(id) : -1;
       if (!r0 && o.from) { r0 = o.from; born = true; if (o.stagger) delay = (k++) * 32; }
       if (!r0) return;
+      if (oi >= 0) delay = oi * o.stagger;                      /* 電腦出牌：照順序一張一張飛 */
       const dx = r0.left - r1.left, dy = r0.top - r1.top, s = Math.max(.3, r0.width / r1.width);
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(s - 1) < .02) return;
       if (o.wave) delay = Math.min(150, [...e.parentElement.children].indexOf(e) * 9);
@@ -427,18 +431,63 @@
   async function botTurn() {
     const my = run, p = G.turn, b = BOTS[p - 1];
     thinking = p; render({ noAnim: true });
-    const [mv] = await Promise.all([chooseMove(p, b.level), sleep(700 + Math.random() * 600)]);      /* 運算與「思考延遲」並行 */
+    const [mv] = await Promise.all([chooseMove(p, b), sleep(700 + Math.random() * 600)]);      /* 運算與「思考延遲」並行 */
     if (my !== run) return;
     thinking = -1;
     const rect = document.querySelector(`.opp[data-p="${p}"]`).getBoundingClientRect();
     const old = new Set(G.table.flat());
     const r = mv.action === 'play' ? C.applyPlay(G, mv) : { ok: false };
-    if (r.ok) { G = r.state; fresh = new Set(G.table.flat().filter((id) => !old.has(id))); lastAct[p] = `出${fresh.size}`; snd('bot'); }
-    else { G = C.applyDraw(G); fresh = new Set(); lastAct[p] = '抽牌'; snd('draw'); }
-    render({ from: rect, dur: 420 });
-    save();
+    if (r.ok) {
+      const oldT = clone(G.table), handBefore = new Set(G.hands[p]);
+      G = r.state;
+      fresh = new Set(G.table.flat().filter((id) => !old.has(id)));
+      const nb = C.brokenOriginals(oldT, G.table).length;
+      lastAct[p] = (nb ? `拆${nb}・` : '') + `出${fresh.size}`;
+      save();
+      await animatePlay(my, oldT, G.table, rect, handBefore);
+      if (my !== run) return;
+    } else {
+      G = C.applyDraw(G); fresh = new Set(); lastAct[p] = '抽牌'; snd('draw');
+      render({ from: rect, dur: 420 });
+      save();
+    }
     await sleep(reduce ? 50 : 900); if (my !== run) return;
     const f = fresh; setTimeout(() => { if (fresh === f) { fresh = new Set(); document.querySelectorAll('.tile.fresh').forEach((e) => e.classList.remove('fresh')); } }, 600);
+  }
+
+  /* 電腦出牌的逐步動畫：①被拆的牌組先標示（橘色虛線）②每個步驟：要接牌的牌組先亮金框，牌依序一張一張飛到位（手牌從電腦頭像飛出、桌牌從原牌組飛出）③新組完成短暫綠框；Joker 發光。
+     最終桌面＝核心驗證過的結果；動畫期間 showT 只是「顯示用的中間桌面」，不影響遊戲狀態。 */
+  async function animatePlay(my, oldT, newT, rect, handBefore) {
+    const plan = C.planTable(oldT, newT), wait = (ms) => sleep(reduce ? 40 : ms), live = () => my === run;
+    const ents = oldT.map((m, i) => ({ key: i, ids: m.slice(), flag: '' }));
+    const show = () => { showT = ents.map((e) => e.ids); showF = ents.map((e) => e.flag); };
+    const total = plan.steps.reduce((a, st) => a + st.moving.length, 0) || 1;
+    const stag = Math.max(60, Math.min(170, 2200 / total));
+    try {
+      if (plan.broken.length) {
+        plan.broken.forEach((i) => { ents[i].flag = 'brk'; });
+        show(); render({ noAnim: true }); snd('tap'); await wait(750); if (!live()) return;
+      }
+      for (const st of plan.steps) {
+        const extra = st.bases.slice(1).flatMap((i) => oldT[i]);
+        const moving = st.meld.filter((id) => st.moving.includes(id) || extra.includes(id));
+        let dest = st.bases.length ? ents.find((e) => e.key === st.bases[0]) : null;
+        if (dest) { dest.flag = 'tgt'; show(); render({ noAnim: true }); await wait(420); if (!live()) return; }
+        const mset = new Set(moving);
+        for (const e of ents) e.ids = e.ids.filter((id) => !mset.has(id));
+        if (!dest) { dest = { key: 'n' + ents.length, ids: [], flag: 'new' }; ents.push(dest); }
+        dest.ids = dest.ids.concat(moving);
+        for (let i = ents.length - 1; i >= 0; i--) if (!ents[i].ids.length) ents.splice(i, 1);
+        show(); snd('bot');
+        render({ from: rect, order: moving, stagger: stag, dur: 420 });
+        moving.filter(C.isJoker).forEach((id) => { const el = document.querySelector(`.tile[data-id="${id}"]`); if (el) { el.classList.add('jglow'); setTimeout(() => el.classList.remove('jglow'), 1400); } });
+        await wait(moving.length * stag + 420 + 250); if (!live()) return;
+        dest.flag = '';
+      }
+    } finally {
+      showT = null; showF = [];
+    }
+    if (live()) { render({ dur: 320 }); }
   }
 
   /* ───────── 開局設定、結算、規則、對話框 ───────── */
