@@ -6,7 +6,7 @@
   const C = window.RummikubCore, A = window.RummikubAudio, Hd = window.RummikubHard;
   const $ = (s) => document.querySelector(s);
   /* 三種難度的實際 AI 設定與頭像色；開局時三位對手各自選一種（可混搭），bots[] 存每位的 {id,name,...}，之後所有顯示與運算都只看 bots[]。
-     幼年：找手牌牌組＋接牌，不用 Joker、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組；大師：最多拆 7 組。重組搜尋在 Web Worker */
+     幼年：找手牌牌組＋接牌，只用手牌 Joker 組新牌組（不取場上 Joker、不接 Joker）、不動桌面；青年：加上 Joker、重組桌面（每回合最多拆 3 組）；成年：最多拆 5 組；大師：最多拆 7 組。重組搜尋在 Web Worker */
   const LEVEL_CFG = {
     easy: { level: 'easy' },
     mid: { level: 'hard', maxDissolve: 3, opts: { timeLimitMs: 900, maxK: 3, candCap: 8, maxRounds: 3, maxDissolve: 3 } },
