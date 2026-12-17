@@ -176,28 +176,27 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.click('[data-net="next"]');
   await pb.waitForSelector('.nseats [data-net], [data-net="ready"]');
   assert.equal(await pb.locator('[data-net="ready"]').innerText(), '準備');
-  ok('房主結束對局（不計排行榜）並帶大家回房間');
-  await pb.click('[data-net="rank"]');
-  await pb.waitForFunction(() => !/讀取中/.test(document.querySelector('#rkRank').innerText));
-  await pb.screenshot({ path: path.join(OUT, 'rk_rank.png') });
-  ok('排行榜可開啟：' + (await text(pb, '#rkRank')).slice(0, 40));
+  ok('房主結束對局並帶大家回房間');
+  /* 比照花牌：連線模式不顯示排行榜、也不把成績記入排行榜 */
+  for (const pg of [pa, pb]) assert.equal(await pg.locator('[data-net="rank"]').count(), 0);
+  assert.ok(!(await text(pb, '#modal')).includes('排行榜'));
+  const owner = { Authorization: 'Bearer owner' };
+  assert.equal(await (await fetch('http://127.0.0.1:9000/rk_rank.json?ns=element-uno-default-rtdb', { headers: owner })).json(), null);
+  ok('連線模式：房間／結算畫面沒有排行榜按鈕，排行榜也沒有任何紀錄');
 
   /* ───────── 賽季（比照站上其他遊戲的季度榜） ─────────
-     模擬日期 2027-01-05（?season_now，只影響顯示）：上一季 2026Q4 在 rk_rank/online，本季 2027Q1 在 ss/2027Q1/rk_rank/online。 */
-  const tw = (x) => Date.parse(x + '+08:00'), owner = { Authorization: 'Bearer owner' };
+     排行榜只有單人模式（比照花牌），從主目錄「戰功彪炳」進入，預設分榜是「標準破冰・全大師」（i30_d3）。
+     模擬日期 2027-01-05（?season_now，只影響顯示）：上一季 2026Q4 在 rk_rank/i30_d3，本季 2027Q1 在 ss/2027Q1/rk_rank/i30_d3。 */
+  const tw = (x) => Date.parse(x + '+08:00');
   const seed = (p, v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=element-uno-default-rtdb`, { method: 'PUT', headers: owner, body: JSON.stringify(v) });
-  await seed('rk_rank/online/us1aaaaaaaa', { n: '冠軍阿明', w: 5, g: 6, p: 120, t: tw('2026-12-20T20:00:00') });
-  await seed('rk_rank/online/us2aaaaaaaa', { n: '亞軍小華', w: 3, g: 6, p: 60, t: tw('2026-12-21T20:00:00') });
-  await seed('rk_rank/online/us3aaaaaaaa', { n: '季軍小美', w: 1, g: 4, p: 10, t: tw('2026-12-22T20:00:00') });
-  await seed('ss/2027Q1/rk_rank/online/us1aaaaaaaa', { n: '冠軍阿明', w: 1, g: 1, p: 25, t: tw('2027-01-03T20:00:00') });
-  await seed('ss/2027Q1/rk_rank/online/us4aaaaaaaa', { n: '新人小強', w: 0, g: 1, p: -25, t: tw('2027-01-03T20:00:00') });
+  await seed('rk_rank/i30_d3/s1', { n: '冠軍阿明', s: 120, t: tw('2026-12-20T20:00:00') });
+  await seed('rk_rank/i30_d3/s2', { n: '亞軍小華', s: 60, t: tw('2026-12-21T20:00:00') });
+  await seed('rk_rank/i30_d3/s3', { n: '季軍小美', s: 10, t: tw('2026-12-22T20:00:00') });
+  await seed('ss/2027Q1/rk_rank/i30_d3/s1', { n: '冠軍阿明', s: 25, t: tw('2027-01-03T20:00:00') });
+  await seed('ss/2027Q1/rk_rank/i30_d3/s4', { n: '新人小強', s: 5, t: tw('2027-01-03T20:00:00') });
   const D = await player(browser, 'D', '&season_now=2027-01-05&ceremony=0');
   const pd = await D.open();
-  await pd.click('[data-do="online"]');
-  await pd.fill('#rkName', '小D');
-  await pd.click('[data-net="name"]');
-  await pd.waitForSelector('.rcard');
-  await pd.click('[data-net="rank"]');
+  await pd.click('.hbtn[data-do="rank"]');
   await pd.waitForSelector('#rkRank table');
   const rk = await text(pd, '#rkRank');
   assert.ok(rk.includes('2027 年第 1 季') && /本季倒數 \d+ 天/.test(rk) && rk.includes('歷屆前三'), rk);
@@ -211,7 +210,7 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pd.locator('.js-hall').waitFor();
   await pd.locator('.js-hall .pod').filter({ hasText: '冠軍阿明' }).waitFor();
   const hall = await pd.locator('.js-hall').innerText();
-  assert.ok(hall.includes('鳩特拉密') && hall.includes('2026 年第 4 季') && hall.includes('亞軍小華') && hall.includes('季軍小美') && hall.includes('120 分'), hall);
+  assert.ok(hall.includes('鳩特拉密') && hall.includes('2026 年第 4 季') && hall.includes('亞軍小華') && hall.includes('季軍小美') && hall.includes('120 點'), hall);
   ok('「🏆 歷屆前三」名人堂：讀到上一季（2026 年第 4 季）的前三名');
   await pd.screenshot({ path: path.join(OUT, 'rk_season_hall.png') });
   /* 名人堂頁（全站）也列出鳩特拉密 */

@@ -58,7 +58,7 @@ class RummikubOnlineTests(unittest.TestCase):
     def test_requirements_present_in_ui(self):
         for token in ("30 點破冰", "每人時間", "30 秒", "60 秒", "無限制", "電腦補位", "電腦難度",
                       "空房", "等待玩家", "已滿", "對戰中", "準備", "取消準備", "離線中", "房主", "你的名字", "修改",
-                      "繼續等待", "由電腦接管", "移除玩家", "結束對局", "收回座位", "排行榜", "勝率"):
+                      "繼續等待", "由電腦接管", "移除玩家", "結束對局", "收回座位"):
             self.assertIn(token, ONLINE, token)
         for code in ("FULL", "STARTED", "REMOVED", "NOT_READY", "BAD_ROOM"):
             self.assertIn(code + ":", CORE)
@@ -82,13 +82,22 @@ class RummikubOnlineTests(unittest.TestCase):
         self.assertIn("watchRooms", NET)                          # 大廳一次看三間房
         self.assertIn("cleanup", NET)                             # 看大廳的裝置清掉離線太久的人與空房
 
+    def test_online_has_no_leaderboard(self):
+        # 比照鳩特花牌：排行榜只有單人模式有；連線模式不顯示排行榜，也不把成績記入排行榜
+        for gone in ('data-net="rank"', "showRank", "net.record", "net.top", "排行榜"):
+            self.assertNotIn(gone, ONLINE.split("\n", 1)[1], gone)   # 檔頭註解除外
+        for gone in ("record(", "top:", "seasonOf", "runTransaction(RK"):
+            self.assertNotIn(gone, NET, gone)
+        for gone in ("rankRows", "applyRank", "sortRank", "winRate"):
+            self.assertNotIn(gone, CORE, gone)
+
     def test_season_like_other_games(self):
-        # 季度榜比照其他遊戲：共用 season.js、頒獎典禮、名次牌面、季別列與名人堂
+        # 季度榜比照其他遊戲：共用 season.js、頒獎典禮、名次牌面、季別列與名人堂（單人榜）
         self.assertIn('<script src="ceremony.js" data-game="rummikub" defer></script>', PAGE)
         self.assertIn('href="rank_medals.css"', PAGE)
-        self.assertIn("JutorSeason.decorate(el, 'rummikub', 'online')", ONLINE)
-        self.assertIn('class="rk-nm"', ONLINE)                    # 上季前三的獎牌掛在名字前
-        self.assertIn("seasonOf(at)", NET)                        # 依對局結束時間決定季別
+        self.assertIn("JutorSeason.decorate(el, 'rummikub', board)", UI)
+        self.assertIn('class="rk-nm"', UI)                        # 上季前三的獎牌掛在名字前
+        self.assertIn("S.path('rk_rank', b, k)", NET)             # 季度路徑
         season = (ROOT / "games/season.js").read_text(encoding="utf-8")
         self.assertIn("rummikub: { name: '鳩特拉密'", season)
         self.assertIn("'rummikub'", season[season.index("const ORDER"):season.index("const ORDER") + 200])
@@ -107,10 +116,13 @@ class RummikubOnlineTests(unittest.TestCase):
         self.assertEqual(list(rules["rk_rooms"].keys()), [".read", "$rid"])
         self.assertIn("r[1-3]", rules["rk_rooms"]["$rid"][".write"])
         self.assertIn("r[1-3]", rules["rk_pres"]["$rid"]["$uid"][".write"])
-        self.assertIn(".indexOn", rules["rk_rank"]["online"])
-        # 排行榜紀錄不能被刪除（.validate 不會在刪除時執行，所以要寫在 .write）
-        for node in (rules["rk_rank"]["online"]["$uid"], rules["ss"]["$season"]["rk_rank"]["online"]["$uid"]):
-            self.assertIn("newData.exists()", node[".write"])
+        # 只有單人分榜 rk_rank/{i30|i0}_d{0-3}；連線榜 online 已移除，也寫不進去（分榜名稱要符合格式）
+        for base in (rules["rk_rank"], rules["ss"]["$season"]["rk_rank"]):
+            self.assertEqual(list(base.keys()), ["$board"])
+            self.assertIn(".indexOn", base["$board"])
+            self.assertIn("i(0|30)_d[0-3]", base["$board"]["$id"][".write"])
+            # 只能新增、不能改寫或刪除（.validate 不會在刪除時執行，所以要寫在 .write）
+            self.assertIn("!data.exists() && newData.exists()", base["$board"]["$id"][".write"])
 
 
 if __name__ == "__main__":

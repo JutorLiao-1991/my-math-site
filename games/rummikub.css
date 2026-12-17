@@ -156,6 +156,7 @@ body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
 .sheet .cf b{display:block;font-size:14px;margin-bottom:4px}
 .sheet .cf small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
 .sheet .seg{display:flex;gap:4px}
+.sheet>.seg{margin:6px 0}
 /* 大廳：三間固定房（比照五子棋／花牌） */
 .sheet .rooms{display:grid;gap:8px;margin:8px 0}
 .sheet .rcard{border:1px solid var(--line);border-radius:12px;padding:10px;background:#152820;display:grid;gap:6px}

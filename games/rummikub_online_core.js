@@ -262,7 +262,7 @@
     for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!g.seats[i].out) return i; }
     return from;
   }
-  /** 結束對局；end 記下結束時間（伺服器時間），排行榜用它決定這局算哪一季，房內每台裝置都會寫進同一季 */
+  /** 結束對局；end 記下結束時間（伺服器時間）。連線對局不記排行榜（排行榜只有單人模式，比照鳩特花牌） */
   function finish(g, winner, why, now) {
     g.status = 'finished'; g.winner = winner; g.dl = 0; g.end = num(now);
     const deltas = winner === null ? g.seats.map(() => 0) : C.scoreRound(g.hands, winner);
@@ -413,34 +413,12 @@
     return out;
   }
 
-  /* ───────── 排行榜 ───────── */
-  /** 對局結束後要記錄的真人成績（中止的對局不計；被移出者記一場未勝） */
-  function rankRows(g) {
-    if (!g || g.status !== 'finished' || !g.res || g.res.why === 'abort') return [];
-    return g.seats.map((s, i) => ({ s, i })).filter((x) => x.s.k === 'h' && x.s.uid)
-      .map(({ s, i }) => ({ uid: s.uid, n: s.n, win: g.winner === i, delta: s.out ? 0 : num(g.res.deltas[i]) }));
-  }
-  const rankKey = (rid, gid, seed) => `${rid}_${gid}_${seed}`;
-  /** rec = {n, w 勝場, g 對局數, p 積分（零和累計）, t 最近一局的結束時間, lk 最近記過的對局}；同一局重複送出不會重複計 */
-  function applyRank(rec, { n, win, delta, key, now, at }) {
-    const r = isObj(rec) ? rec : {};
-    const lk = arr(r.lk).filter((x) => typeof x === 'string');
-    if (lk.includes(key)) return null;
-    return { n: cleanName(n) || cleanName(r.n) || '玩家', w: num(r.w) + (win ? 1 : 0), g: num(r.g) + 1, p: num(r.p) + num(delta), t: num(at) || now, lk: lk.concat(key).slice(-8) };
-  }
-  const winRate = (x) => (x.g ? Math.round((x.w / x.g) * 100) : 0);
-  /** 排名：積分高者在前；同分比勝場、勝率、對局數少者 */
-  function sortRank(list) {
-    return list.filter((x) => isObj(x) && num(x.g) > 0).map((x) => ({ ...x, w: num(x.w), g: num(x.g), p: num(x.p) }))
-      .sort((a, b) => b.p - a.p || b.w - a.w || winRate(b) - winRate(a) || a.g - b.g);
-  }
-
   function clone(room) { return room ? JSON.parse(JSON.stringify(room)) : room; }
 
   const RKO = {
     LIMITS, ROOMS, ICE_OPTS, TIME_OPTS, DEFAULT_CFG, ERR, isRoomId, roomName, normCfg, normRoom, normGame, toDb, arr,
     members, humans, botCount, seatOf, active, isOff, offLong, offMs, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo,
-    rankRows, rankKey, applyRank, sortRank, winRate, cleanName,
+    cleanName,
   };
   if (typeof module === 'object' && module.exports) module.exports = RKO;
   else root.RummikubOnline = RKO;

@@ -265,4 +265,16 @@ test('botsComplete：三位都選且合法才算完成', () => {
   assert.equal(C.botsComplete(['easy', 'mid', 'god']), false);
   assert.equal(C.botsComplete(null), false);
 });
+test('單人排行榜分榜：破冰規則 × 三位對手中最弱的難度', () => {
+  assert.equal(C.soloBoard(30, ['master', 'master', 'master']), 'i30_d3');
+  assert.equal(C.soloBoard(30, ['master', 'easy', 'hard']), 'i30_d0');
+  assert.equal(C.soloBoard(0, ['hard', 'master', 'hard']), 'i0_d2');
+  assert.equal(C.soloBoard(30, ['easy', 'mid']), null);
+  assert.equal(C.soloBoard(15, ['easy', 'mid', 'hard']), null);
+  assert.equal(C.SOLO_BOARDS.length, 8);
+  assert.ok(C.SOLO_BOARDS.every(C.isSoloBoard));
+  assert.equal(C.isSoloBoard('online'), false);
+  assert.equal(C.soloBoardName('i30_d3'), '標準破冰・全大師');
+  assert.equal(C.soloBoardName('i0_d1'), '免破冰點數・青年以上');
+});
 console.log(`${tests} Rummikub core checks passed`);

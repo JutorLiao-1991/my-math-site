@@ -424,10 +424,26 @@
   /** levels：三個難度 id（可含 null＝尚未選）。回傳每個座位的顯示名；未選者回傳 null */
   const botNames = (levels) => BOT_SEATS.map((seat, i) => { const b = BOT_STAGES.find((x) => x.id === levels[i]); return b ? b.stage + seat : null; });
 
+  /* ───────── 單人模式排行榜分榜（比照鳩特花牌：只有單人模式有排行榜，依規則×對手難度分榜，連線對局不記錄） ───────── */
+  /** 分榜 id：i{破冰點數}_d{三位對手中「最低」的難度 0～3}；例如標準破冰、三位都是大師＝i30_d3，混搭時以最弱的對手決定分榜 */
+  function soloBoard(ice, levels) {
+    if (!botsComplete(levels) || (ice !== 0 && ice !== 30)) return null;
+    return `i${ice}_d${Math.min(...levels.map((id) => BOT_STAGES.findIndex((b) => b.id === id)))}`;
+  }
+  const isSoloBoard = (b) => typeof b === 'string' && /^i(0|30)_d[0-3]$/.test(b);
+  const SOLO_BOARDS = [30, 0].flatMap((i) => [3, 2, 1, 0].map((d) => `i${i}_d${d}`));
+  /** 分榜顯示名，例如「標準破冰・成年以上」「免破冰點數・全大師」 */
+  function soloBoardName(b) {
+    if (!isSoloBoard(b)) return '';
+    const i = +b.slice(1, b.indexOf('_')), d = +b.slice(-1);
+    return (i ? '標準破冰' : '免破冰點數') + '・' + (d === 3 ? '全大師' : BOT_STAGES[d].stage + '以上');
+  }
+
   const RK = {
     RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
     newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
+    soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;
   else root.RummikubCore = RK;

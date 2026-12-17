@@ -681,8 +681,80 @@
     if (d === 'home') return showHome();
     if (d === 'solo') return showSetup(false);
     if (d === 'tutorial') return showRules(true);
-    if (d === 'rank') { const ON = window.JutorRummikubOnline; if (ON) ON.showRank('home'); else modal('<h2>戰功彪炳</h2><p>排行榜元件尚未載入，請確認網路後重新整理頁面。</p><div class="row"><button type="button" class="pri" data-do="home">返回主目錄</button></div>', true); }
+    if (d === 'rank') return showRank();
+    if (d === 'rkopt') { RKV[b.dataset.k] = +b.dataset.v; return showRank(); }
+    if (d === 'rksubmit') return rkDoSubmit();
   });
+  /* ───────── 排行榜：只有單人模式有（比照鳩特花牌：連線對局不顯示、不記錄） ─────────
+     分榜＝破冰規則 × 三位對手中最低的難度（C.soloBoard）；成績＝贏牌時拿到的點數（其他三家剩牌點數總和），每個分榜取前十名。
+     贏牌且進得了前十，結算畫面會出現填名字「登上排行榜」；資料走 rummikub_net.js 的 soloTop／soloSubmit（季度路徑、讀寫完就斷線）。 */
+  const RK_LV = ['幼年', '青年', '成年', '大師'];
+  let RKV = { i: 30, d: 3 };
+  function rkNet(ms = 6000) {
+    return new Promise((res, rej) => {
+      if (window.RKNet) return res(window.RKNet);
+      const t = setTimeout(() => rej(new Error('offline')), ms);
+      addEventListener('rknet-ready', () => { clearTimeout(t); res(window.RKNet); }, { once: true });
+    });
+  }
+  const rkTimeout = (pr, ms = 8000) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  const rkTop = async (board) => rkTimeout((await rkNet()).soloTop(board, 10));
+  const rkErr = (e) => (/permission|denied/i.test(String(e && e.message || e)) ? '排行榜尚未開通（資料庫權限）。' : '目前連不上排行榜，請確認網路後再試。');
+  function rkTable(list, hi) {
+    if (!list.length) return '<p>本季這個分榜還沒有人上榜，搶第一吧！</p>';
+    const medal = (i) => 'medal m' + (i < 3 ? i + 1 : i < 5 ? 4 : 5);
+    return `<table class="res rank"><tr><th>#</th><th>玩家</th><th>點數</th></tr>${list.map((x, i) => `<tr class="${medal(i)}${x.id === hi ? ' me' : ''}"><td>${i + 1}</td><td class="rk-nm">${esc(x.n)}</td><td>${x.s}</td></tr>`).join('')}</table>`;
+  }
+  /** 主目錄「戰功彪炳」：單人模式各分榜的本季前十名（上方季別列＋歷屆前三） */
+  function showRank() {
+    const o = (k, v, t) => `<button type="button" data-do="rkopt" data-k="${k}" data-v="${v}" class="${RKV[k] === v ? 'on' : ''}">${t}</button>`;
+    const board = `i${RKV.i}_d${RKV.d}`;
+    modal(`<h2>🏆 戰功彪炳</h2><p class="sum">單人模式排行榜：贏牌時拿到的點數（其他三家剩牌點數總和）。依破冰規則與「三位對手中最弱的難度」分榜，各取前十名；多人對戰不列入。</p>
+      <div class="seg">${o('i', 30, '標準破冰')}${o('i', 0, '免破冰點數')}</div>
+      <div class="seg">${[3, 2, 1, 0].map((d) => o('d', d, d === 3 ? '全大師' : RK_LV[d] + '以上')).join('')}</div>
+      <div id="rkRank"><p>讀取中…</p></div>
+      <div class="row"><button type="button" class="pri" data-do="home">返回主目錄</button></div>`, true);
+    rkTop(board).then((list) => {
+      const el = $('#rkRank'); if (!el || `i${RKV.i}_d${RKV.d}` !== board) return;
+      el.innerHTML = rkTable(list);
+      if (window.JutorSeason) window.JutorSeason.decorate(el, 'rummikub', board);
+    }).catch((e) => { const el = $('#rkRank'); if (el) el.innerHTML = `<p>${rkErr(e)}</p>`; });
+  }
+  /** 單人結算：贏牌且進得了該分榜前十名，就讓玩家填名字登上排行榜 */
+  function rkFinal(score, board) {
+    const el = $('#rkBox'); if (!el || !board) return;
+    const g = G, title = `<p class="sum">排行榜・${C.soloBoardName(board)}</p>`;
+    if (!(score > 0)) { el.innerHTML = ''; return; }
+    el.innerHTML = title + '<p>讀取排行榜中…</p>';
+    rkTop(board).then((list) => {
+      if (G !== g || !$('#rkBox')) return;
+      const ok = list.length < 10 || score > list[list.length - 1].s;
+      let nm = ''; try { nm = localStorage.getItem('rk_name') || ''; } catch (_) { /* */ }
+      $('#rkBox').innerHTML = title + (ok
+        ? `<div class="row"><input id="rkSoloName" maxlength="12" autocomplete="nickname" placeholder="輸入你的名字" value="${esc(nm)}"><button type="button" class="pri" data-do="rksubmit">登上排行榜</button></div>`
+        : `<p>再多 ${list[list.length - 1].s - score + 1} 點就能進前十！</p>`) + `<div id="rkList">${rkTable(list)}</div>`;
+      g.rkPending = ok ? { board, score } : null;
+    }).catch((e) => { const b = $('#rkBox'); if (b) b.innerHTML = title + `<p>${rkErr(e)}</p>`; });
+  }
+  async function rkDoSubmit() {
+    const inp = $('#rkSoloName'), p = G && G.rkPending; if (!inp || !p) return;
+    const ON = window.JutorRummikubOnline, n = inp.value.replace(/[\u0000-\u001f<>&"'`]/g, '').trim().slice(0, 12);
+    if (!n) { inp.focus(); return toastMsg('請輸入名字'); }
+    if (ON && ON.badName && ON.badName(n)) { inp.focus(); return toastMsg('名字含有不適當的字詞，請換一個'); }
+    try { localStorage.setItem('rk_name', n); } catch (_) { /* */ }
+    const btn = document.querySelector('[data-do="rksubmit"]'); if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
+    const g = G;
+    try {
+      const net = await rkNet(), id = await rkTimeout(net.soloSubmit(p.board, { n, s: p.score }));
+      g.rkPending = null;
+      const list = await rkTop(p.board), box = $('#rkBox');
+      if (G === g && box) box.innerHTML = `<p class="sum">排行榜・${C.soloBoardName(p.board)}</p><p>已登上排行榜！</p>${rkTable(list, id)}`;
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '登上排行榜'; }
+      toastMsg('送出失敗：' + rkErr(e));
+    }
+  }
+  function toastMsg(m) { const ON = window.JutorRummikubOnline; if (ON && ON.toast) ON.toast(m); else alert(m); }
   /** 結算畫面；連線版傳入 net = {deltas, names, buttons, note}（座位已轉成「我」在 0 號） */
   function over(net) {
     phase = 'over'; render({ noAnim: true }); save();
@@ -690,7 +762,7 @@
     const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${esc(n)}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
     const mine = G.winner === 0;
     snd(mine ? 'win' : 'lose');
-    setTimeout(() => { if (net && (!NET || phase !== 'over')) return; modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}${net && net.note ? `<p>${net.note}</p>` : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table><div class="row">${net ? net.buttons : '<button class="pri" data-do="again">再來一局</button><button type="button" data-do="home">返回主目錄</button>'}</div>`); if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); } }, 500);
+    setTimeout(() => { if (net && (!NET || phase !== 'over')) return; modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}${net && net.note ? `<p>${net.note}</p>` : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table>${net ? '' : '<div id="rkBox"></div>'}<div class="row">${net ? net.buttons : '<button class="pri" data-do="again">再來一局</button><button type="button" data-do="home">返回主目錄</button>'}</div>`); if (!net && mine) rkFinal(d[0], C.soloBoard(G.iceBreakPoints, bots.map((b) => b.id))); if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); } }, 500);
   }
   /* ───────── 主目錄：單人模式／多人對戰／新手教學／戰功彪炳 ───────── */
   function showHome() {
@@ -703,7 +775,7 @@
         <button type="button" class="hbtn" data-do="solo"><i aria-hidden="true">👤</i><b>單人模式</b><small>${sv ? '有上一局可以繼續・' : ''}選破冰規則與三位電腦對手</small></button>
         <button type="button" class="hbtn" data-do="online"><i aria-hidden="true">🌐</i><b>多人對戰</b><small>進大廳選房間，和其他玩家連線對戰</small></button>
         <button type="button" class="hbtn" data-do="tutorial"><i aria-hidden="true">📖</i><b>新手教學</b><small>目標、牌組、破冰、回合流程與計分</small></button>
-        <button type="button" class="hbtn" data-do="rank"><i aria-hidden="true">🏆</i><b>戰功彪炳</b><small>本季排行榜與歷屆前三名人堂</small></button>
+        <button type="button" class="hbtn" data-do="rank"><i aria-hidden="true">🏆</i><b>戰功彪炳</b><small>單人模式本季排行榜與歷屆前三名人堂</small></button>
       </div></div>`, true);
   }
 
@@ -727,7 +799,7 @@
         <li>桌上的牌不能收回手裡；結束回合時，桌上每一組都要是合法的順子或同號組。</li>
         <li>不出牌（或出不了）就抽 1 張，換下一位。多人對戰可能有每人時間，時間到會自動抽一張。</li></ol>
         <p>牌堆抽完、大家都出不了牌時，剩牌點數最低的人獲勝。</p>`)}
-      ${sec('🧮', '計分', `<p>有人出完牌時，其他人<b>扣掉手上剩牌的點數</b>（Joker 一張 30 點），贏家拿走這些點數的總和，大家加起來剛好是 0（零和）。多人對戰的排行榜積分就是每局得失分的累計。</p>`)}
+      ${sec('🧮', '計分', `<p>有人出完牌時，其他人<b>扣掉手上剩牌的點數</b>（Joker 一張 30 點），贏家拿走這些點數的總和，大家加起來剛好是 0（零和）。單人模式贏牌時拿到的點數可以登上排行榜（多人對戰不列入排行榜）。</p>`)}
       ${sec('✋', '操作', `<p>拖牌到桌面空白處＝新牌組，拖到牌組上＝加入；也可以點選多張牌，再點牌組右上角的 <b>+</b>。橘色「!」表示那一組還不合法。</p>
         <p><b>理牌</b>：任何時候（別人的回合也可以）在手牌區裡拖動自己的牌，放到喜歡的位置（金色直線＝會放在哪）；拖到桌面才是出牌。按「理牌789」（同色順序）或「理牌777」（同數字）整副重排，之後抽到的牌會自動歸位；自己拖動排過以後，新抽的牌放在最後並標「新」，由你決定放哪，再按一次理牌就恢復自動歸位。</p>
         <p><b>標記桌上的牌</b>：別人的回合點桌上的牌，外框變金色，再點一次取消；只是給自己看的記號，不會移動牌，也不會讓別人看到。那組牌被別人動過，記號就自動消失；「取消標註」一次清掉全部。</p>`)}
