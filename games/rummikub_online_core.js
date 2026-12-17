@@ -6,7 +6,11 @@
    開房方式比照鳩特五子棋／鳩特花牌：固定三間房（r1～r3），大廳直接列出房間狀態，按「加入」就進房；
    空房由第一個加入的人建立並成為房主，房內每位真人按「準備」後房主才能開始。
    房間資料（rk_rooms/r1～r3）：
-     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間}}, gid, g? }
+     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl,rds}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間}}, gid, g?, m? }
+   一場（一／三／五局，cfg.rds）m：{ rds 總局數, rd 目前第幾局, f0 第 1 局先手座位, hist:[[每局各座位得失分]], end 整場已結束 }
+     座位（g.seats）整場固定；每局結束零和計分（core.scoreRound）記進 hist，累計＝hist 加總。
+     局間由房主按「下一局」（act t:'round'）開下一局；房主超過 20 秒沒按，座位上線上的真人也能代按（避免整場卡住）。
+     先手：第 1 局隨機，之後每局往下一個座位輪替（被移出的座位跳過）。
    牌局 g：
      { gid, v, seed, seats:[{k:'h'|'b', uid?, n, lv?, ctl:'h'|'b', out}], hands, pool, table, ice,
        iceBreakPoints, tl, turn, ts, dl, passes, status:'playing'|'finished', winner, stalemate, res?, last?, wait? }
@@ -16,14 +20,14 @@
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
 
   /* staleMs：大廳裡離線超過 90 秒的人由看大廳的裝置清掉（同五子棋／花牌）；playStaleMs：對局中全部真人都離線超過 2 分鐘就收掉房間 */
-  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000 });
+  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000, roundBackupMs: 20000 });
   /* 房名集中在這裡：只改顯示名稱（id r1～r3 與資料庫規則都不用動），大廳、房內、上方資訊列都從這裡讀 */
   const ROOM_NAMES = { r1: '一號房', r2: '二號房', r3: '三號房' };
   const ROOMS = Object.freeze(['r1', 'r2', 'r3'].map((id) => Object.freeze({ id, name: ROOM_NAMES[id] })));
   const ROOM_RE = /^r[1-3]$/;
-  const ICE_OPTS = [30, 0], TIME_OPTS = [30, 60, 0];
+  const ICE_OPTS = [30, 0], TIME_OPTS = [30, 60, 0], ROUND_OPTS = C.MATCH_ROUNDS.slice();   /* 一／三／五局，與單人模式同一組 */
   const BOT_LV = C.BOT_STAGES.map((b) => b.id);
-  const DEFAULT_CFG = Object.freeze({ ice: 30, tl: 60, fill: true, bots: 3, bl: 'mid' });
+  const DEFAULT_CFG = Object.freeze({ ice: 30, tl: 60, fill: true, bots: 3, bl: 'mid', rds: 1 });
 
   const ERR = {
     NOT_FOUND: '這個房間已經關閉了。',
@@ -43,6 +47,7 @@
     NOT_YOUR_TURN: '還沒輪到你。',
     TIME_UP: '時間到了，這回合已自動抽牌。',
     NOT_YET: '還沒到時間。',
+    MATCH_OVER: '整場已經結束了。',
     NOT_OFFLINE: '這位玩家已經回來了。',
     BAD_ARG: '資料格式不正確。',
     BAD_MOVE: '這手牌不合規則。',
@@ -76,6 +81,7 @@
       fill: typeof c.fill === 'boolean' ? c.fill : DEFAULT_CFG.fill,
       bots: Number.isInteger(c.bots) && c.bots >= 0 && c.bots <= 3 ? c.bots : DEFAULT_CFG.bots,
       bl: BOT_LV.includes(c.bl) ? c.bl : DEFAULT_CFG.bl,
+      rds: ROUND_OPTS.includes(c.rds) ? c.rds : DEFAULT_CFG.rds,
     };
   }
 
@@ -101,13 +107,21 @@
     };
   }
 
+  /** 一場的進度：n＝座位數。舊資料（沒有 m）當一局賽 */
+  function normMatch(m, n) {
+    if (!isObj(m)) return { rds: 1, rd: 1, f0: 0, hist: [], end: false };
+    const rds = ROUND_OPTS.includes(m.rds) ? m.rds : 1, rd = Math.min(rds, Math.max(1, Math.floor(num(m.rd, 1))));
+    const hist = arr(m.hist).slice(0, rd).map((d) => arrN(d, n).map((x) => num(x)));
+    return { rds, rd, f0: Math.min(n - 1, Math.max(0, Math.floor(num(m.f0)))), hist, end: m.end === true };
+  }
+
   /** 讀回的房間資料 → 正規化的深拷貝；不是房間（null、亂資料）回傳 null */
   function normRoom(r) {
     if (!isObj(r) || typeof r.host !== 'string') return null;
     const mem = {};
     if (isObj(r.mem)) for (const uid of Object.keys(r.mem)) { const m = r.mem[uid]; if (isObj(m)) mem[uid] = { n: cleanName(m.n) || '玩家', j: num(m.j), rd: m.rd === true, at: num(m.at) }; }
     const g = r.st === 'play' ? normGame(r.g) : null;
-    return { id: String(r.id || ''), host: r.host, st: g ? 'play' : 'lobby', seq: num(r.seq), upd: num(r.upd), cfg: normCfg(r.cfg), mem, gid: num(r.gid), g };
+    return { id: String(r.id || ''), host: r.host, st: g ? 'play' : 'lobby', seq: num(r.seq), upd: num(r.upd), cfg: normCfg(r.cfg), mem, gid: num(r.gid), g, m: g ? normMatch(r.m, g.seats.length) : null };
   }
 
   /** 寫進 Firebase 前：去掉 undefined／null（Firebase 不收 undefined，null 代表刪除） */
@@ -134,7 +148,7 @@
     const n = cleanName(name) || '玩家';
     if (!room) {
       if (!isRoomId(rid)) return no('BAD_ROOM');
-      return ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n, j: 0, rd: false, at: now } }, gid: 0, g: null }, { created: true });
+      return ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n, j: 0, rd: false, at: now } }, gid: 0, g: null, m: null }, { created: true });
     }
     const r = clone(room);
     if (r.st === 'play' && r.g.seats.some((s) => s.k === 'h' && s.uid === uid && s.out)) return no('REMOVED');
@@ -251,8 +265,50 @@
       iceBreakPoints: room.cfg.ice, tl: room.cfg.tl, turn: 0, ts: now, dl: 0, passes: 0,
       status: 'playing', winner: null, stalemate: false, res: null, last: null, wait: {},
     };
-    setTurn(r.g, Math.floor(rng() * n), now);
+    const f0 = Math.floor(rng() * n);
+    r.m = { rds: room.cfg.rds, rd: 1, f0, hist: [], end: false };
+    setTurn(r.g, f0, now);
     return ok(r);
+  }
+
+  /* ───────── 一場（多局） ───────── */
+  /** 第 rd 局的先手：從第 1 局先手往後輪 rd−1 個座位；輪到被移出的座位就往下找 */
+  function firstSeat(seats, f0, rd) {
+    const n = seats.length, i = (f0 + rd - 1) % n;
+    if (!seats[i].out) return i;
+    for (let k = 1; k < n; k++) { const j = (i + k) % n; if (!seats[j].out) return j; }
+    return i;
+  }
+  /** 整場累計（每個座位） */
+  const matchTotals = (m, n) => Array.from({ length: n }, (_, i) => (m ? m.hist : []).reduce((a, d) => a + num(d[i]), 0));
+  /** 這局結束了，而且整場也結束了（最後一局、房主中途結束、人數不足） */
+  const matchDone = (room) => !!room && !!room.g && room.g.status === 'finished' && (!room.m || room.m.end || room.m.rd >= room.m.rds);
+  /** 一局結束時記分（每局只記一次）；中途結束（abort）＝整場結束 */
+  function recordRound(r) {
+    const g = r.g, m = r.m;
+    if (!m || g.status !== 'finished' || m.hist.length >= m.rd) return;
+    m.hist.push(g.res ? g.res.deltas.slice() : g.seats.map(() => 0));
+    if ((g.res && g.res.why === 'abort') || active(g).length < LIMITS.minSeats) m.end = true;
+  }
+  /** 開下一局：座位、電腦接管狀態沿用；局間已離開房間的真人視同移出（累計分保留）；剩不到 2 人就整場結束 */
+  function nextRound(r, now) {
+    const old = r.g, m = r.m;
+    const seats = old.seats.map((s) => ({ ...s, out: s.out || (s.k === 'h' && !r.mem[s.uid]) }));
+    const n = seats.length, live = seats.filter((s) => !s.out).length;
+    if (live < LIMITS.minSeats) { m.end = true; return; }
+    const seed = (Math.imul(old.seed ^ 0x9e3779b9, 2654435761) + m.rd * 40503) >>> 0;   /* 由上一局種子推出（transaction 重跑結果一致） */
+    const base = C.newGame({ players: n, seed, iceBreakPoints: old.iceBreakPoints });
+    let pool = base.pool.slice();
+    const hands = base.hands.map((h, i) => { if (seats[i].out) { pool = pool.concat(h); return []; } return h; });
+    if (pool.length !== base.pool.length) pool = C.shuffle(pool, C.mulberry32((seed ^ 0x27d4eb2f) >>> 0));
+    m.rd++;
+    r.gid++;
+    r.g = {
+      gid: r.gid, v: 0, seed, seats, hands, pool, table: [], ice: seats.map(() => !old.iceBreakPoints),
+      iceBreakPoints: old.iceBreakPoints, tl: old.tl, turn: 0, ts: now, dl: 0, passes: 0,
+      status: 'playing', winner: null, stalemate: false, res: null, last: null, wait: {},
+    };
+    setTurn(r.g, firstSeat(seats, m.f0, m.rd), now);
   }
 
   /* ───────── 牌局 ───────── */
@@ -310,7 +366,9 @@
    *   reclaim：被電腦接管的玩家回來收回座位
    *   claimHost：房主斷線滿 30 秒時，由線上的真人接任房主（只為了讓有人能做決定）
    *   abort：房主直接結束對局（不計排行榜）
-   *   next：對局結束後，房主帶大家回房間
+   *   round {gid, end?}：一局結束、整場還沒結束時開下一局（房主；房主 20 秒沒按時，線上的座位真人可代按）；
+   *     end:true＝房主提前結束整場（以目前累計排名，不開下一局）
+   *   next：對局（整場）結束後，房主帶大家回房間；整場打到一半也可以提前結束回房間
    */
   function act(room, uid, a, now, pres) {
     if (!room) return no('NOT_FOUND');
@@ -330,7 +388,21 @@
       if (g.status !== 'finished') return no('NOT_YET');
       for (const s of g.seats) if (s.k === 'h' && s.out) delete r.mem[s.uid];   /* 被移出的人不帶回房間 */
       if (!r.mem[r.host]) { const left = members(r); if (!left.length) return ok(null); r.host = left[0]; }
-      r.st = 'lobby'; r.g = null; r.upd = now; unready(r);
+      r.st = 'lobby'; r.g = null; r.m = null; r.upd = now; unready(r);
+      return ok(r);
+    }
+    if (a.t === 'round') {
+      if (g.status !== 'finished') return no('NOT_YET');
+      if (matchDone(r)) return no('MATCH_OVER');
+      if (a.gid !== g.gid) return no('STALE');                    /* 同一局只開一次下一局（重送、兩人同時按） */
+      const me = seatOf(g, uid);
+      if (r.host !== uid && !(me >= 0 && !isOff(pres, uid, now) && now - g.end >= LIMITS.roundBackupMs)) return no('NOT_HOST');
+      if (a.end === true && r.host !== uid) return no('NOT_HOST');
+      recordRound(r);
+      if (a.end === true) r.m.end = true;                         /* 房主提前結束整場：以目前累計分數排名 */
+      if (r.m.end) { r.upd = now; return ok(r); }
+      nextRound(r, now);
+      r.upd = now;
       return ok(r);
     }
     if (g.status !== 'playing') return no('GAME_OVER');
@@ -384,6 +456,7 @@
       }
       default: return no('BAD_ARG');
     }
+    recordRound(r);
     r.upd = now;
     return ok(r);
   }
@@ -416,7 +489,7 @@
   function clone(room) { return room ? JSON.parse(JSON.stringify(room)) : room; }
 
   const RKO = {
-    LIMITS, ROOMS, ICE_OPTS, TIME_OPTS, DEFAULT_CFG, ERR, isRoomId, roomName, normCfg, normRoom, normGame, toDb, arr,
+    LIMITS, ROOMS, ICE_OPTS, TIME_OPTS, ROUND_OPTS, DEFAULT_CFG, firstSeat, matchTotals, matchDone, normMatch, ERR, isRoomId, roomName, normCfg, normRoom, normGame, toDb, arr,
     members, humans, botCount, seatOf, active, isOff, offLong, offMs, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo,
     cleanName,
   };

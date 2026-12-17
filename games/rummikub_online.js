@@ -40,7 +40,12 @@
   }
   const modal = (html, lock = true) => UI.modal(html, lock);
   const ready = () => { if (!net) net = window.RKNet || null; return !!net; };
-  const cfgText = (c) => `30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
+  const RN = window.RummikubCore.ROUND_NAMES;
+  const cfgText = (c) => `${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
+  /** 對局中的規則文字：局數用房間這一場的設定（m.rds），多局時加上「第 X/N 局」 */
+  const playCfg = (r) => ({ ice: r.g.iceBreakPoints, tl: r.g.tl, rds: r.m ? r.m.rds : 1 });
+  const roundTag = (r) => (r && r.m && r.m.rds > 1 ? `第 ${r.m.rd}/${r.m.rds} 局` : '');
+  const fmtPt = (x) => (x > 0 ? '+' + x : String(x));
   const fillText = (c) => (c.fill ? `電腦補位最多 ${c.bots} 位（${window.RummikubCore.BOT_STAGES.find((b) => b.id === c.bl).stage}）` : '不補電腦');
   const isHost = () => !!S.room && S.room.host === uid;
   const pres = (rid) => (S.presAll && S.presAll[rid]) || {};
@@ -119,8 +124,8 @@
         const who = room.st === 'play' && room.g ? room.g.seats.filter((x) => x.k === 'h' && !x.out).map((x) => x.uid) : O.members(room);
         const nameOf = (u) => (room.mem[u] ? room.mem[u].n : ((room.g && room.g.seats.find((x) => x.uid === u)) || {}).n || '玩家');
         chips = who.map((u) => `<span class="chip${offNow(id, u) ? ' off' : ''}">${esc(nameOf(u))}${u === room.host ? '<i>房主</i>' : ''}${offNow(id, u) ? '<i class="o">離線</i>' : ''}</span>`).join('');
-        const c = room.st === 'play' && room.g ? { ice: room.g.iceBreakPoints, tl: room.g.tl } : room.cfg;
-        info = `${cfgText(c)}${room.st === 'lobby' ? '・' + fillText(room.cfg) : ''}`;
+        const c = room.st === 'play' && room.g ? playCfg(room) : room.cfg;
+        info = `${cfgText(c)}${room.st === 'play' && roundTag(room) ? '・' + roundTag(room) : ''}${room.st === 'lobby' ? '・' + fillText(room.cfg) : ''}`;
       }
       return `<div class="rcard ${st.cls}" data-room="${id}">
         <div class="rh"><b>${esc(rn)}</b><span class="st">${st.text}${room ? `・真人 ${O.humans(room)}/${O.LIMITS.maxSeats}` : ''}</span></div>
@@ -132,7 +137,7 @@
     sheet('list', `<h2>線上對決</h2>
       <p class="sum">你的名字：<b>${esc(name)}</b> <button type="button" class="lnk" data-net="rename">修改</button></p>
       <div class="rooms">${cards}</div>
-      <p class="sum">每間最多 ${O.LIMITS.maxSeats} 位真人。第一位進房的人是房主，可以設定 30 點破冰、每人時間與電腦補位；人數不足時由電腦補滿空位。</p>
+      <p class="sum">每間最多 ${O.LIMITS.maxSeats} 位真人。第一位進房的人是房主，可以設定局數（一／三／五局）、30 點破冰、每人時間與電腦補位；人數不足時由電腦補滿空位。</p>
       <p class="err" id="rkErr" role="alert"></p>
       <div class="row"><button type="button" data-net="home">返回主目錄</button></div>`);
   }
@@ -221,6 +226,7 @@
     }).concat(Array.from({ length: nb }, (_, i) => `<div class="nseat bot"><b>🤖 ${esc(botNames[i])}</b><span><i>電腦補位</i></span><span class="rd">開局時加入</span></div>`))
       .concat(Array.from({ length: Math.max(0, O.LIMITS.maxSeats - total) }, () => '<div class="nseat empty"><b>空位</b><span></span><span class="nr">等待加入</span></div>')).join('');
     const cfgHtml = host ? `<div class="cfgs">
+        <div class="cf"><b>局數</b>${seg('rds', O.ROUND_OPTS.map((k) => [k, RN[k]]))}<small>${c.rds > 1 ? `連打 ${c.rds} 局，每局零和計分累計，先手每局輪替；打完 ${c.rds} 局看總分排名` : '打一局定勝負'}</small></div>
         <div class="cf"><b>30 點破冰</b>${seg('ice', [[30, '開'], [0, '關']])}<small>${c.ice ? '第一次出牌要用自己的牌組成合計 30 點以上，破冰前不能接桌上的牌' : '不限點數，第一手就能接桌上的牌'}</small></div>
         <div class="cf"><b>每人時間</b>${seg('tl', [[30, '30 秒'], [60, '60 秒'], [0, '無限制']])}<small>${c.tl ? '時間到自動抽一張牌並結束回合' : '不倒數'}</small></div>
         <div class="cf"><b>電腦補位</b>${fillSeg}<small>${c.fill ? `真人 ${mem.length} 位，開局時電腦補 ${nb} 位；真人進房會先占用空位` : '只有真人玩家'}</small></div>
@@ -228,11 +234,11 @@
         <small class="note">改設定會取消其他玩家的「準備」。</small>
       </div>` : `<div class="cfgs ro"><p>${cfgText(c)}</p><p>${fillText(c)}</p><small class="note">由房主決定；房主改設定時你的「準備」會被取消。</small></div>`;
     sheet('lobby', `<h2>${esc(O.roomName(S.rid))}</h2>
-      <p class="sum">真人 ${mem.length}/${O.LIMITS.maxSeats}${nb ? `・電腦 ${nb}` : ''}・共 ${total} 人</p>
+      <p class="sum">本場：<b>${RN[c.rds]}</b>・真人 ${mem.length}/${O.LIMITS.maxSeats}${nb ? `・電腦 ${nb}` : ''}・共 ${total} 人</p>
       <div class="nseats">${seats}</div>
       ${cfgHtml}
       ${host ? `<p class="err">${why}</p>` : ''}
-      <div class="row"><button type="button" data-net="leave">離開房間</button><button type="button" class="${me && me.rd ? '' : 'pri'}" data-net="ready">${me && me.rd ? '取消準備' : '準備'}</button>${host ? `<button type="button" class="pri" data-net="start" ${why ? 'disabled data-off="1"' : ''}>開始對局（${total} 人）</button>` : ''}</div>`);
+      <div class="row"><button type="button" data-net="leave">離開房間</button><button type="button" class="${me && me.rd ? '' : 'pri'}" data-net="ready">${me && me.rd ? '取消準備' : '準備'}</button>${host ? `<button type="button" class="pri" data-net="start" ${why ? 'disabled data-off="1"' : ''}>開始${c.rds > 1 ? RN[c.rds] + '賽' : '對局'}（${total} 人）</button>` : ''}</div>`);
   }
   function lobbyWait() { S.screen = 'wait'; modal('<h2>對局進行中</h2><p>這局已經開始了，請等下一局。</p><div class="row"><button type="button" data-net="leave">離開房間</button></div>'); }
 
@@ -257,6 +263,7 @@
       key, v: g.v, opps: opps(), lastAct: Array.from({ length: n }, (_, i) => S.lastBy[seat(i)] || ''),
       mine: g.status === 'playing' && g.turn === me && g.seats[me].ctl === 'h',
       last: g.last ? { p: loc(g.last.s), a: g.last.a } : null,
+      match: S.room.m && S.room.m.rds > 1 ? { round: S.room.m.rd, rounds: S.room.m.rds, tot: O.matchTotals(S.room.m, n)[me] } : null,
     });
     bar();
     if (g.status === 'finished') finished(key);
@@ -277,20 +284,49 @@
       return { name: st.n, rc: SEAT_RC[k % 3], tag, off: st.out || !!d };
     });
   }
+  /**
+   * 一局結束的畫面。多局賽：
+   *   還沒打完 → 顯示本局＋累計，房主按「下一局」（房主 20 秒沒按，線上的玩家也能代按），其他人等待；
+   *   打完（最後一局、房主中途結束、人數不足）→ 整場排名、累計分數與勝者，房主可回房間再開新場，大家都能離開。
+   * key 含整場狀態：房主換人、整場結束、可以代按時重畫按鈕。
+   */
   function finished(key) {
-    const { g, n, seat } = view();
-    if (S.overKey === key) return;
-    S.overKey = key; S.screen = 'over';
-    const host = isHost();
-    const buttons = (host ? '<button type="button" class="pri" data-net="next">回房間，再來一局</button>' : '<button type="button" disabled data-off="1">等待房主開下一局…</button>')
-      + '<button type="button" data-net="leave">離開房間</button>';
+    const { g, n, seat } = view(), r = S.room, m = r.m, multi = !!m && m.rds > 1, done = O.matchDone(r);
+    const host = isHost(), now = net.now(), canBackup = !host && now - g.end >= O.LIMITS.roundBackupMs;
+    const okey = key + ':' + (done ? 'D' : 'R') + ':' + (host ? 'H' : canBackup ? 'B' : 'W');
+    if (S.overKey === okey) return;
+    const redraw = S.overKey.startsWith(key + ':' + (done ? 'D' : 'R') + ':');   /* 只有按鈕變了（房主換人、可代按）：只換按鈕列 */
+    S.overKey = okey; S.screen = 'over';
+    const leave = '<button type="button" data-net="leave">離開房間</button>';
+    let buttons;
+    if (done) buttons = (host ? `<button type="button" class="pri" data-net="next">回房間，再開新的${multi ? '一場' : '一局'}</button>` : '<button type="button" disabled data-off="1">等待房主開新的一場…</button>') + leave;
+    else if (host || canBackup) buttons = `<button type="button" class="pri" data-net="round">下一局（第 ${m.rd + 1} / ${m.rds} 局）</button>${host ? '<button type="button" data-net="endmatch">提前結束整場</button>' : ''}`;
+    else buttons = `<button type="button" disabled data-off="1">等待房主開第 ${m.rd + 1} 局…</button>`;
+    const names = Array.from({ length: n }, (_, i) => { const st = g.seats[seat(i)]; return i === 0 ? '你' : st.n + (st.out ? '（已移出）' : ''); });
+    const hist = m ? m.hist.slice() : [];
+    if (m && g.res && hist.length < m.rd) hist.push(g.res.deltas);      /* 理論上動作裡已記分；舊資料保險 */
+    const tot = multi ? O.matchTotals({ hist }, n) : null;
+    const totL = tot ? Array.from({ length: n }, (_, i) => tot[seat(i)]) : null;
     if (g.res && g.res.why === 'abort') {
-      modal(`<h2>對局已結束</h2><p>房主結束了這一局。</p><div class="row">${buttons}</div>`);
+      if (redraw && !$('#modal').hidden && document.querySelector('#modal .row')) { document.querySelector('#modal .row').innerHTML = buttons; return; }
+      modal(`<h2>${multi ? '整場已結束' : '對局已結束'}</h2><p>房主結束了${multi ? '這一場' : '這一局'}。</p>${multi ? standings(names, totL, hist.length, m.rds) : ''}<div class="row">${buttons}</div>`);
       return;
     }
-    const names = Array.from({ length: n }, (_, i) => { const st = g.seats[seat(i)]; return i === 0 ? '你' : st.n + (st.out ? '（已移出）' : ''); });
-    const note = g.res && g.res.why === 'forfeit' ? '其他玩家都已離開，由你獲勝。' : '';
-    UI.over({ deltas: Array.from({ length: n }, (_, i) => g.res ? g.res.deltas[seat(i)] : 0), names, buttons, note });
+    if (redraw && !$('#modal').hidden && document.querySelector('#modal .row')) { document.querySelector('#modal .row').innerHTML = buttons; return; }
+    const note = g.res && g.res.why === 'forfeit' ? '其他玩家都已離開，由你獲勝。' : multi && done && m.end && m.rd < m.rds ? '房主提前結束了這一場（或人數不足），以目前累計分數排名。' : '';
+    const champ = multi && done ? standings(names, totL, hist.length, m.rds) : '';
+    UI.over({
+      deltas: Array.from({ length: n }, (_, i) => g.res ? g.res.deltas[seat(i)] : 0), names, buttons, note,
+      head: multi ? `<p class="sum">${RN[m.rds]}賽・第 ${m.rd} / ${m.rds} 局</p>` : '', tot: totL, champ,
+    });
+  }
+  /** 整場排名表（names／tot 都是「我在 0 號」的順序）：依累計分由高到低，同分同名次 */
+  function standings(names, tot, played, rds) {
+    const idx = names.map((_, i) => i).sort((a, b) => tot[b] - tot[a] || a - b);
+    const top = tot[idx[0]], who = idx.filter((i) => tot[i] === top);
+    const win = who.includes(0) ? (who.length > 1 ? '你和 ' + who.filter((i) => i).map((i) => esc(names[i])).join('、') + ' 並列第一' : '你拿下整場第一！') : who.map((i) => esc(names[i])).join('、') + ' 拿下整場第一';
+    const rows = idx.map((i) => `<tr class="${tot[i] === top ? 'w' : ''}"><td>${1 + idx.findIndex((j) => tot[j] === tot[i])}</td><td>${esc(names[i])}</td><td class="${tot[i] >= 0 ? 'pos' : 'neg'}">${fmtPt(tot[i])}</td></tr>`).join('');
+    return `<p class="champ"><b>整場結束</b>（打了 ${played} / ${rds} 局）：${win}</p><table class="res stand"><tr><th>名次</th><th></th><th>累計</th></tr>${rows}</table>`;
   }
 
   /* 上方資訊列：房號、規則、倒數、斷線提示 */
@@ -312,8 +348,8 @@
       }
     }
     if (!S.conn) msg = '<span class="warn">連線中斷，正在重新連線…（30 秒內回來座位都還在）</span>';
-    const cfg = r ? (r.st === 'play' && r.g ? { ice: r.g.iceBreakPoints, tl: r.g.tl } : r.cfg) : null;
-    const html = `<b class="code" title="房間">${esc(O.roomName(S.rid))}</b>${cfg ? `<span class="rule">${cfgText(cfg)}</span>` : ''}${left}${msg}`;
+    const cfg = r ? (r.st === 'play' && r.g ? playCfg(r) : r.cfg) : null, rt = r && r.st === 'play' ? roundTag(r) : '';
+    const html = `<b class="code" title="房間">${esc(O.roomName(S.rid))}</b>${rt ? `<span class="rnd" id="rkRound">${rt}</span>` : ''}${cfg ? `<span class="rule">${cfgText(cfg)}</span>` : ''}${left}${msg}`;
     if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
   }
 
@@ -334,7 +370,7 @@
     if (!r.g || O.seatOf(r.g, uid) < 0) return;
     const { g, me } = view();
     bar();
-    if (g.status !== 'playing') return;
+    if (g.status !== 'playing') { if (S.screen === 'over' && S.gkey) finished(S.gkey); return; }
     UI.netSync(null, { key: S.gkey, v: g.v, opps: opps() });            /* 只更新狀態字 */
     if (isHost()) driveBot(g);
     else if (g.seats[g.turn].ctl === 'b') {                               /* 房主卡住時的備援：依座位順序錯開 */
@@ -414,7 +450,7 @@
     menu() {
       if (!S.room || S.room.st === 'lobby') return roomView();
       const g = S.room.g, playing = g && g.status === 'playing', host = isHost();
-      modal(`<h2>${esc(O.roomName(S.rid))}</h2><p>${cfgText({ ice: g.iceBreakPoints, tl: g.tl })}</p>
+      modal(`<h2>${esc(O.roomName(S.rid))}</h2><p>${cfgText(playCfg(S.room))}${roundTag(S.room) ? '・' + roundTag(S.room) : ''}</p>
         ${playing ? '<p>對局中離開：座位保留 30 秒，期間在大廳按「回到對局」就能接著打；超過 30 秒由房主決定怎麼處理。</p>' : ''}
         <div class="row">${playing ? '<button type="button" class="pri" data-net="close">繼續對局</button>' : ''}<button type="button" data-net="${playing ? 'away' : 'leave'}">離開房間</button>${playing && host ? '<button type="button" data-net="abort">結束對局</button>' : ''}</div>`, false);
     },
@@ -441,6 +477,10 @@
       case 'abort': return modal(`<h2>結束對局？</h2><p>這一局會直接結束。</p><div class="row"><button type="button" class="pri" data-net="close">繼續對局</button><button type="button" data-net="abortyes">確定結束</button></div>`, false);
       case 'abortyes': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'abort' }); if (!x.ok) toast(x.msg); });
       case 'next': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'next' }); if (!x.ok) toast(x.msg); });
+      case 'round': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'round', gid: S.room && S.room.g ? S.room.g.gid : -1 }); if (!x.ok && x.code !== 'STALE') toast(x.msg); });
+      case 'endmatch': S.overKey = ''; S.screen = 'confirm'; return modal(`<h2>提前結束整場？</h2><p>會以目前的累計分數結束這一場，大家回到房間。</p><div class="row"><button type="button" class="pri" data-net="endback">先不要</button><button type="button" data-net="endyes">確定結束</button></div>`);
+      case 'endyes': S.overKey = ''; return busy(async () => { const x = await net.act(S.rid, uid, { t: 'round', gid: S.room && S.room.g ? S.room.g.gid : -1, end: true }); if (!x.ok) toast(x.msg); if (S.gkey) finished(S.gkey); });
+      case 'endback': S.overKey = ''; return S.gkey && finished(S.gkey);
       case 'reclaim': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'reclaim' }); toast(x.ok ? '座位收回來了，輪到你時就能出牌。' : x.msg); });
       case 'decide': return busy(async () => {
         const x = await net.act(S.rid, uid, { t: 'decide', seat: +b.dataset.s, choice: b.dataset.c });

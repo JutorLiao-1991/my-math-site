@@ -398,4 +398,171 @@ test('對局結束時間記在牌局裡（經過 Firebase 往返還在）', () =
   assert.equal(win.g.status, 'finished'); assert.equal(win.g.end, 777);
 });
 
+
+/* ───────── 一場多局（一／三／五局） ───────── */
+/** 讓目前輪到的座位一手出完獲勝（電腦座位由房主代送），回傳結束後的房間 */
+function winRound(room, now = 5) {
+  const g = room.g, s = g.turn, win = [T(R, 10), T(R, 11), T(R, 12)];
+  setHand(g, s, win);
+  const st = g.seats[s], P = on(...g.seats.filter((x) => x.k === 'h').map((x) => x.uid));
+  const a = st.ctl === 'b' ? { t: 'bot', v: g.v, mv: { action: 'play', table: [...g.table, win], hand: [] } } : { t: 'play', v: g.v, table: [...g.table, win], hand: [] };
+  return okr(O.act(room, st.ctl === 'b' ? room.host : st.uid, a, now, P));
+}
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+test('局數設定：一／三／五局（預設一局），房主才能改、改了取消準備；開局帶進這一場', () => {
+  assert.deepEqual(O.ROUND_OPTS, [1, 3, 5]);
+  let room = lobby(['u1', 'u2'], { fill: false });
+  assert.equal(room.cfg.rds, 1);
+  room = readyAll(room);
+  fail(O.setCfg(room, 'u2', { rds: 3 }, 1), 'NOT_HOST');
+  fail(O.setCfg(room, 'u1', { rds: 2 }, 1), 'BAD_ARG');
+  fail(O.setCfg(room, 'u1', { rds: '3' }, 1), 'BAD_ARG');
+  room = okr(O.setCfg(room, 'u1', { rds: 5 }, 1));
+  assert.equal(room.cfg.rds, 5); assert.equal(room.mem.u2.rd, false);
+  assert.equal(O.normCfg({ rds: 7 }).rds, 1);                                /* 亂資料回預設 */
+  room = okr(start(room, 'u1', { seed: 9, now: 0, pres: on('u1', 'u2') }));
+  assert.deepEqual({ rds: room.m.rds, rd: room.m.rd, hist: room.m.hist, end: room.m.end }, { rds: 5, rd: 1, hist: [], end: false });
+  assert.equal(room.g.turn, room.m.f0);                                    /* 第 1 局先手＝隨機抽到的 f0 */
+  fail(O.setCfg(room, 'u1', { rds: 1 }, 1), 'NOT_LOBBY');                  /* 對局中不能改局數 */
+});
+
+test('三局賽：每局零和計分累計、先手每局輪替、房主推進下一局、最後一局結算整場', () => {
+  let room = lobby(['u1', 'u2', 'u3'], { fill: true, bots: 1, ice: 0, rds: 3 });
+  room = okr(start(room, 'u1', { seed: 21, now: 0, pres: on('u1', 'u2', 'u3') }));
+  const n = room.g.seats.length, P = on('u1', 'u2', 'u3');
+  assert.equal(n, 4);
+  const firsts = [room.g.turn], gids = [room.g.gid];
+  for (let rd = 1; rd <= 3; rd++) {
+    conserved(room.g);
+    room = winRound(room, 100 * rd);
+    assert.equal(room.g.status, 'finished');
+    assert.equal(room.m.hist.length, rd);                                  /* 一局結束就記分 */
+    assert.equal(sum(room.m.hist[rd - 1]), 0, '每局零和');
+    assert.deepEqual(room.m.hist[rd - 1], room.g.res.deltas);
+    if (rd < 3) {
+      assert.equal(O.matchDone(room), false);
+      fail(O.act(room, 'u2', { t: 'round', gid: room.g.gid }, 100 * rd + 1, P), 'NOT_HOST');   /* 房主還在、還沒過 20 秒 */
+      fail(O.act(room, 'u1', { t: 'round', gid: room.g.gid - 1 }, 100 * rd + 1, P), 'STALE');
+      fail(O.act(room, 'u1', { t: 'draw', v: room.g.v }, 1, P), 'GAME_OVER');
+      const before = room.m.hist.map((d) => d.slice());
+      room = okr(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 100 * rd + 2, P));
+      assert.equal(room.m.rd, rd + 1); assert.equal(room.g.status, 'playing');
+      assert.deepEqual(room.m.hist, before);                               /* 開下一局不會重複記分 */
+      assert.equal(room.g.v, 0); assert.deepEqual(room.g.table, []);
+      assert.ok(room.g.hands.every((h) => h.length === 14));
+      firsts.push(room.g.turn); gids.push(room.g.gid);
+      assert.equal(room.g.ts, 100 * rd + 2);
+    }
+  }
+  assert.deepEqual(firsts, [0, 1, 2].map((k) => (room.m.f0 + k) % n), '先手依序輪替');
+  assert.equal(new Set(gids).size, 3);
+  assert.equal(O.matchDone(room), true);
+  const tot = O.matchTotals(room.m, n);
+  assert.equal(sum(tot), 0, '整場累計也是零和');
+  assert.deepEqual(tot, [0, 1, 2, 3].map((i) => room.m.hist.reduce((a, d) => a + d[i], 0)));
+  fail(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 999, P), 'MATCH_OVER');
+  const back = okr(O.act(room, 'u1', { t: 'next' }, 1000, P));             /* 回房間再開新場 */
+  assert.equal(back.st, 'lobby'); assert.equal(back.m, null); assert.equal(back.cfg.rds, 3);
+  const again = okr(start(back, 'u1', { seed: 22, now: 2000, pres: P }));
+  assert.equal(again.m.rd, 1); assert.deepEqual(again.m.hist, []);
+});
+
+test('一局賽：結束即整場結束（沿用原本回房間流程）；五局先手輪替繞回第一位', () => {
+  let room = okr(start(lobby(['u1', 'u2'], { fill: false, ice: 0 }), 'u1', { seed: 5, now: 0, pres: on('u1', 'u2') }));
+  room = winRound(room);
+  assert.equal(room.m.rds, 1); assert.equal(O.matchDone(room), true);
+  fail(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 9, on('u1', 'u2')), 'MATCH_OVER');
+  /* 2 人五局：先手 f0, f0+1, f0, f0+1, f0 */
+  assert.deepEqual([1, 2, 3, 4, 5].map((rd) => O.firstSeat([{}, {}], 1, rd)), [1, 0, 1, 0, 1]);
+  assert.deepEqual([1, 2, 3].map((rd) => O.firstSeat([{}, { out: true }, {}], 0, rd)), [0, 2, 2]);   /* 輪到被移出的座位就往下找 */
+  let r5 = okr(start(lobby(['u1', 'u2'], { fill: false, ice: 0, rds: 5 }), 'u1', { seed: 6, now: 0, pres: on('u1', 'u2') }));
+  const firsts = [];
+  for (let rd = 1; rd <= 5; rd++) {
+    firsts.push(r5.g.turn); r5 = winRound(r5);
+    if (rd < 5) r5 = okr(O.act(r5, 'u1', { t: 'round', gid: r5.g.gid }, 10 + rd, on('u1', 'u2')));
+  }
+  assert.deepEqual(firsts, [0, 1, 0, 1, 0].map((k) => (r5.m.f0 + k) % 2));
+  assert.equal(r5.m.hist.length, 5); assert.equal(O.matchDone(r5), true);
+});
+
+test('局間不卡死：房主 20 秒沒按下一局，線上的座位玩家可代按（同一局只開一次）', () => {
+  let room = okr(start(lobby(['u1', 'u2', 'u3'], { fill: false, ice: 0, rds: 3 }), 'u1', { seed: 8, now: 0, pres: on('u1', 'u2', 'u3') }));
+  room = winRound(room, 1000);
+  const end = room.g.end, P = on('u1', 'u2', 'u3');
+  fail(O.act(room, 'u2', { t: 'round', gid: room.g.gid }, end + O.LIMITS.roundBackupMs - 1, P), 'NOT_HOST');
+  fail(O.act(room, 'u2', { t: 'round', gid: room.g.gid }, end + O.LIMITS.roundBackupMs, { ...P, u2: { on: false, t: 0 } }), 'NOT_HOST');  /* 自己離線不能代按 */
+  fail(O.act(room, 'u9', { t: 'round', gid: room.g.gid }, end + O.LIMITS.roundBackupMs, P), 'NOT_HOST');
+  fail(O.act(room, 'u2', { t: 'round', gid: room.g.gid, end: true }, end + O.LIMITS.roundBackupMs, P), 'NOT_HOST');   /* 提前結束只有房主能按 */
+  const next = okr(O.act(room, 'u2', { t: 'round', gid: room.g.gid }, end + O.LIMITS.roundBackupMs, P));
+  assert.equal(next.m.rd, 2);
+  fail(O.act(next, 'u3', { t: 'round', gid: room.g.gid }, end + 1e5, P), 'NOT_YET');   /* 另一人同時按：新局進行中 */
+});
+
+test('提前結束整場／中途結束：以目前累計排名；房主斷線可由他人接任', () => {
+  const P = on('u1', 'u2');
+  let room = okr(start(lobby(['u1', 'u2'], { fill: false, ice: 0, rds: 5 }), 'u1', { seed: 11, now: 0, pres: P }));
+  room = winRound(room);
+  const ended = okr(O.act(room, 'u1', { t: 'round', gid: room.g.gid, end: true }, 50, P));
+  assert.equal(ended.m.end, true); assert.equal(ended.m.rd, 1); assert.equal(O.matchDone(ended), true);
+  assert.equal(ended.m.hist.length, 1); assert.equal(ended.g.status, 'finished');
+  fail(O.act(ended, 'u1', { t: 'round', gid: ended.g.gid }, 51, P), 'MATCH_OVER');
+  /* 第 2 局中房主按「結束對局」：整場結束，第 2 局記 0 分 */
+  room = okr(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 60, P));
+  const ab = okr(O.act(room, 'u1', { t: 'abort' }, 70, P));
+  assert.equal(ab.m.end, true); assert.equal(ab.m.hist.length, 2); assert.deepEqual(ab.m.hist[1], [0, 0]);
+  assert.equal(O.matchDone(ab), true);
+  /* 房主斷線 30 秒：線上的人接任房主再推進 */
+  const fin = winRound(room, 80);
+  const off = { u1: { on: false, t: 80 }, u2: { on: true, t: 0 } };
+  const claimed = okr(O.act(fin, 'u2', { t: 'claimHost' }, 80 + O.LIMITS.dropMs, off));
+  assert.equal(claimed.host, 'u2');
+  const r3 = okr(O.act(claimed, 'u2', { t: 'round', gid: claimed.g.gid }, 80 + O.LIMITS.dropMs, off));
+  assert.equal(r3.m.rd, 3);
+});
+
+test('中途有人離開／被移出：累計分保留、之後的局不發牌、剩一人整場結束', () => {
+  const P = on('u1', 'u2', 'u3');
+  let room = okr(start(lobby(['u1', 'u2', 'u3'], { fill: false, ice: 0, rds: 3 }), 'u1', { seed: 31, now: 0, pres: P }));
+  room = winRound(room, 10);
+  const r1 = room.m.hist[0].slice();
+  /* 局間 u3 按「離開房間」 */
+  fail(O.leaveRoom(okr(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 11, P)), 'u3', 12), 'NOT_LOBBY');   /* 對局進行中不能直接離開（沿用） */
+  room = okr(O.leaveRoom(room, 'u3', 12));
+  assert.ok(!room.mem.u3);
+  room = okr(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 13, P));
+  const s3 = room.g.seats.findIndex((s) => s.uid === 'u3');
+  assert.equal(room.g.seats[s3].out, true); assert.deepEqual(room.g.hands[s3], []);
+  conserved(room.g);
+  assert.notEqual(room.g.turn, s3);
+  room = winRound(room, 20);
+  assert.equal(room.m.hist[1][s3], 0);                                     /* 已離開的座位之後的局 0 分，之前的分數保留 */
+  assert.equal(O.matchTotals(room.m, 3)[s3], r1[s3]);
+  /* 第 3 局中 u2 斷線 30 秒被房主移出：剩一人 → 這局由房主獲勝，整場結束 */
+  room = okr(O.act(room, 'u1', { t: 'round', gid: room.g.gid }, 21, P));
+  const s2 = room.g.seats.findIndex((s) => s.uid === 'u2');
+  const off = { u1: { on: true, t: 0 }, u2: { on: false, t: 21 } };
+  const rm = okr(O.act(room, 'u1', { t: 'decide', seat: s2, choice: 'remove' }, 21 + O.LIMITS.dropMs, off));
+  assert.equal(rm.g.status, 'finished'); assert.equal(rm.g.res.why, 'forfeit');
+  assert.equal(rm.m.hist.length, 3); assert.equal(O.matchDone(rm), true);
+  /* 局間剩不到 2 人：按下一局直接結束整場（不會卡在等下一局） */
+  let duo = okr(start(lobby(['u1', 'u2'], { fill: false, ice: 0, rds: 3 }), 'u1', { seed: 41, now: 0, pres: on('u1', 'u2') }));
+  duo = winRound(duo);
+  duo = okr(O.leaveRoom(duo, 'u2', 6));
+  const solo = okr(O.act(duo, 'u1', { t: 'round', gid: duo.g.gid }, 7, on('u1')));
+  assert.equal(solo.m.end, true); assert.equal(O.matchDone(solo), true); assert.equal(solo.m.rd, 1);
+});
+
+test('多局賽資料經過 Firebase 往返（陣列變物件、0 分欄位）仍正確；舊房間資料沒有 m 當一局賽', () => {
+  let room = okr(start(lobby(['u1', 'u2'], { fill: true, bots: 2, ice: 0, rds: 3 }), 'u1', { seed: 51, now: 0, pres: on('u1', 'u2') }));
+  room = winRound(room);
+  const t1 = trip(trip(room));
+  assert.deepEqual(t1.m, room.m);
+  const legacy = trip({ ...room, m: undefined });
+  assert.deepEqual(legacy.m, { rds: 1, rd: 1, f0: 0, hist: [], end: false });
+  assert.equal(O.matchDone(legacy), true);
+  const junk = O.normMatch({ rds: 3, rd: 9, f0: 7, hist: { 0: { 1: 5 } } }, 4);
+  assert.equal(junk.rd, 3); assert.equal(junk.f0, 3); assert.deepEqual(junk.hist, [[0, 5, 0, 0]]);
+});
+
 console.log(`Rummikub online checks passed (${tests} tests)`);

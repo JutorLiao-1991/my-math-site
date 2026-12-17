@@ -26,7 +26,7 @@
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   let G = null, view, draft, hist = [], order = [], phase = 'idle', run = 0;
-  let NET = null, netV = -1, netKey = '';                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
+  let NET = null, netV = -1, netKey = '', netM = null;   /* netM：連線多局賽的 {round, rounds, tot 我的累計}（一局賽為 null） */                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
   let sel = new Set(), marks = new Set(), markMode = false, sortMode = '789', drawn = new Set();
   /* 手牌排列：handMode 'auto'＝照 sortMode（777／789）自動歸位，抽到的牌插進正確位置；
      'manual'＝玩家自己拖曳排過，排列完全照 order，之後新進手牌的牌放進 xtra（排在最後、標「新」，由玩家自己決定放哪）。
@@ -307,8 +307,9 @@
     const an = shown ? C.checkDraft(view, draft) : null;
 
     $('#poolN').textContent = G.pool.length;
-    const ri = $('#rinfo'), rOn = !NET && !G.tut && !!M && M.rounds > 1;
-    if (ri) { ri.hidden = !rOn; if (rOn) { const t = fmt(totals()[0]); ri.innerHTML = `<b>${M.round}/${M.rounds}局</b><i>${t}</i>`; ri.title = ri.ariaLabel = `第 ${M.round}/${M.rounds} 局・累計 ${t} 點`; } }
+    const rm = NET ? netM : !G.tut && M && M.rounds > 1 ? { round: M.round, rounds: M.rounds, tot: totals()[0] } : null;
+    const ri = $('#rinfo'), rOn = !!rm;
+    if (ri) { ri.hidden = !rOn; if (rOn) { const t = fmt(rm.tot); ri.innerHTML = `<b>${rm.round}/${rm.rounds}局</b><i>${t}</i>`; ri.title = ri.ariaLabel = `第 ${rm.round}/${rm.rounds} 局・累計 ${t} 點`; } }
     $('#opps').innerHTML = bots.map((b, k) => {
       const p = k + 1, turn = G.status === 'playing' && G.turn === p;
       return `<div class="opp ${turn ? 'turn' : ''} ${b.off ? 'off' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${esc(b.name)}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small>${NET ? `<em class="tag" data-tag="${p}">${esc(b.tag || '')}</em>` : ''}</span>${G.iceBroken[p] && (!NET || G.iceBreakPoints) ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
@@ -838,19 +839,19 @@
   }
   function toastMsg(m) { const ON = window.JutorRummikubOnline; if (ON && ON.toast) ON.toast(m); else alert(m); }
   const STAMP = '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>';      /* 勝利才蓋章 */
-  /** 結算畫面；連線版傳入 net = {deltas, names, buttons, note}（座位已轉成「我」在 0 號） */
+  /** 結算畫面；連線版傳入 net = {deltas, names, buttons, note, head?, tot?, champ?}（座位已轉成「我」在 0 號；多局賽帶 tot 累計與整場排名 champ） */
   function over(net) {
     if (!net && G && G.tut) return tutOver();
     phase = 'over';
     const d = net ? net.deltas : C.scoreRound(G.hands, G.winner), names = net ? net.names : ['你', ...bots.map((b) => b.name)];
     if (!net && M && M.hist.length < M.round) M.hist.push(d.slice());          /* 每局只記一次（重畫結算不重複加） */
     render({ noAnim: true }); save();
-    const multi = !net && M && M.rounds > 1, last = !net && (!M || M.round >= M.rounds), tot = multi ? totals() : null;
+    const multi = net ? !!net.tot : M && M.rounds > 1, last = !net && (!M || M.round >= M.rounds), tot = net ? net.tot : multi ? totals() : null;
     const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${esc(n)}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${fmt(d[i])}</td>${multi ? `<td class="${tot[i] >= 0 ? 'pos' : 'neg'}">${fmt(tot[i])}</td>` : ''}</tr>`).join('');
     const mine = G.winner === 0;
-    const head = multi ? `<p class="sum">${C.ROUND_NAMES[M.rounds]}賽・第 ${M.round} / ${M.rounds} 局</p>` : '';
-    let champ = '';
-    if (multi && last) {
+    const head = net ? net.head || '' : multi ? `<p class="sum">${C.ROUND_NAMES[M.rounds]}賽・第 ${M.round} / ${M.rounds} 局</p>` : '';
+    let champ = net ? net.champ || '' : '';
+    if (!net && multi && last) {
       const top = Math.max(...tot), who = names.filter((_, i) => tot[i] === top);
       champ = `<p class="champ"><b>整場結束</b>：${tot[0] === top ? (who.length > 1 ? '你和 ' + who.slice(1).map(esc).join('、') + ' 並列第一' : '你拿下整場第一！') : esc(who.join('、')) + ' 拿下整場第一'}（你累計 ${fmt(tot[0])} 點）</p>`;
     }
@@ -1030,7 +1031,7 @@
       ${sec('✋', '操作', `<p>拖牌到桌面空白處＝新牌組，拖到牌組上＝加入；也可以點選多張牌，再點牌組右上角的 <b>+</b>。橘色「!」表示那一組還不合法。</p>
         <p><b>理牌</b>：任何時候（別人的回合也可以）在手牌區裡拖動自己的牌，放到喜歡的位置（金色直線＝會放在哪）；拖到桌面才是出牌。按「理牌789」（同色順序）或「理牌777」（同數字）整副重排，之後抽到的牌會自動歸位；自己拖動排過以後，新抽的牌放在最後並標「新」，由你決定放哪，再按一次理牌就恢復自動歸位。</p>
         <p><b>標記桌上的牌</b>：別人的回合點桌上的牌，外框變金色，再點一次取消；只是給自己看的記號，不會移動牌，也不會讓別人看到。那組牌被別人動過，記號就自動消失；「取消標註」一次清掉全部。</p>`)}
-      ${NET ? sec('🌐', '這個房間', '<p>房主可開關「30 點破冰」，並設定每人每回合 30 秒、60 秒或無限制；時間到自動抽一張牌並換下一位。</p>') : ''}
+      ${NET ? sec('🌐', '這個房間', '<p>房主可選<b>一局、三局或五局</b>，開關「30 點破冰」，並設定每人每回合 30 秒、60 秒或無限制；時間到自動抽一張牌並換下一位。</p><p>多局時每局零和計分累計，先手每局往下一位輪替；每局結束由房主按「下一局」（房主 20 秒沒按，其他玩家也能按），最後一局結束看整場排名。多人對戰不列入排行榜。</p>') : ''}
       <div class="row">${fromHome ? '<button type="button" class="pri" data-do="home">返回主目錄</button><button type="button" data-do="tutorial">新手教學</button><button type="button" data-do="solo">開始單人模式</button>' : '<button class="pri" data-do="cancel">知道了</button>'}</div></div>`, !!fromHome);
   }
 
@@ -1038,7 +1039,7 @@
   /* ───────── 連線版轉接：畫面永遠以「我」為 0 號座位；出牌／抽牌送到房間 transaction，由 rummikub_online_core.js 驗證 ───────── */
   function setOnline(adapter) {
     run++; killWorker(); endDrag();
-    NET = adapter || null; netV = -1; netKey = '';
+    NET = adapter || null; netV = -1; netKey = ''; netM = null;
     G = null; draft = null; view = null; phase = 'idle'; showT = null;
     marks.clear(); sel.clear(); fresh = new Set(); drawn.clear(); lastAct = ['', '', '', '']; tmarks.clear(); xtra.clear(); handMode = 'auto';
     if (!NET) { bots = []; $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; }
@@ -1070,7 +1071,7 @@
     const newGame = o.key !== netKey || !G;
     const prevHand = newGame ? null : new Set(G.hands[0]), prevTable = newGame ? null : new Set(G.table.flat());
     if (dg && dg.kind !== 'sort') { const was = dg.active; endDrag(); if (was) snd('error'); }   /* 別人回合的理牌拖曳不受同步打斷 */
-    netKey = o.key; netV = o.v; G = Gl; lastAct = o.lastAct; showT = null;
+    netKey = o.key; netV = o.v; G = Gl; netM = o.match || null; lastAct = o.lastAct; showT = null;
     sel.clear(); drawn.clear();
     if (newGame) { marks.clear(); tmarks.clear(); if (!loadNet(o.key)) { handMode = 'auto'; xtra.clear(); order = sortHand(G.hands[0], sortMode); } }
     else for (const id of G.hands[0]) if (!prevHand.has(id)) drawn.add(id);

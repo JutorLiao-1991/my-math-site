@@ -150,6 +150,48 @@ const code = RID;
     assert.equal(junk.status, 401);
   });
 
+  await test('多局賽（三局）：局數設定同步、每局記分與先手輪替寫得進資料庫（現有規則不用改）；整場結束回房間', async () => {
+    const RC = require('../games/rummikub_core.js'), T = RC.makeTileId;
+    assert.equal((await A.net.setCfg(code, A.uid, { rds: 3, ice: 0 })).ok, true);
+    await until(() => B.room && B.room.cfg.rds === 3, 5000, 'rds sync');
+    await A.net.ready(code, A.uid, true); await B.net.ready(code, B.uid, true);
+    await until(() => A.room.mem[A.uid].rd && A.room.mem[B.uid].rd, 5000, 'ready');
+    assert.equal((await A.net.start(code, A.uid)).ok, true);
+    await until(() => B.room.st === 'play' && B.room.m && B.room.m.rds === 3 && B.room.m.rd === 1, 5000, 'match sync');
+    const f0 = A.room.m.f0, n = A.room.g.seats.length;
+    assert.equal(A.room.g.turn, f0);
+    /* 讓輪到的人手上剩一組順子（直接改模擬器資料），再由他一手出完 */
+    async function winNow() {
+      await until(() => A.room.g && B.room.g && A.room.g.gid === B.room.g.gid && A.room.g.v === B.room.g.v && A.room.g.status === 'playing', 5000, 'same state');
+      const room = JSON.parse(JSON.stringify(A.room)), g = room.g, s = g.turn, win = [T(2, 10), T(2, 11), T(2, 12)], want = new Set(win);
+      g.pool = g.pool.filter((x) => !want.has(x)); g.hands = g.hands.map((h) => h.filter((x) => !want.has(x)));
+      g.pool.push(...g.hands[s]); g.hands[s] = win.slice();
+      assert.equal((await rest(`rk_rooms/${code}`, 'PUT', O.toDb(room))).status, 200);
+      const rigged = (c) => JSON.stringify(c.room.g.hands[s]) === JSON.stringify(win);
+      await until(() => rigged(A) && rigged(B), 5000, 'rigged');
+      const st = A.room.g.seats[s], v = A.room.g.v;
+      const r = st.k === 'b' ? await A.net.act(code, A.uid, { t: 'bot', v, mv: { action: 'play', table: [...g.table, win], hand: [] } }) : await cl(st.uid).net.act(code, st.uid, { t: 'play', v, table: [...g.table, win], hand: [] });
+      assert.equal(r.ok, true, JSON.stringify(r));
+      await until(() => A.room.g.status === 'finished' && B.room.g.status === 'finished', 5000, 'round over');
+    }
+    await winNow();
+    assert.equal(B.room.m.hist.length, 1); assert.equal(B.room.m.hist[0].reduce((a, b) => a + b, 0), 0);
+    const no = await B.net.act(code, B.uid, { t: 'round', gid: B.room.g.gid }); assert.equal(no.code, 'NOT_HOST');
+    const gid = A.room.g.gid;
+    const [x, y] = await Promise.all([A.net.act(code, A.uid, { t: 'round', gid }), A.net.act(code, A.uid, { t: 'round', gid })]);
+    assert.equal([x, y].filter((r) => r.ok).length, 1, '同一局只開一次下一局');
+    await until(() => A.room.m.rd === 2 && B.room.m.rd === 2 && B.room.g.status === 'playing', 5000, 'round 2');
+    assert.equal(B.room.g.turn, (f0 + 1) % n);                       /* 先手輪替 */
+    assert.equal(B.room.m.hist.length, 1);
+    await winNow();
+    assert.equal(B.room.m.hist.length, 2);
+    const ab = await A.net.act(code, A.uid, { t: 'round', gid: A.room.g.gid, end: true }); assert.equal(ab.ok, true);   /* 房主提前結束整場 */
+    await until(() => B.room.m.end === true && O.matchDone(B.room), 5000, 'match ended');
+    const nx = await A.net.act(code, A.uid, { t: 'next' }); assert.equal(nx.ok, true);
+    await until(() => B.room.st === 'lobby' && B.room.m === null && B.room.cfg.rds === 3, 5000, 'back to lobby');
+    assert.equal(await (await fetch(`http://${EMU}/rk_rank.json?ns=${NS}`, { headers: { Authorization: 'Bearer owner' } })).json(), null);   /* 多人成績不進排行榜 */
+  });
+
   await test('單人排行榜規則：只能新增合法分榜的紀錄，不能改寫、刪除（2026Q4 與之後季度的路徑都一樣）', async () => {
     const TS = { '.sv': 'timestamp' };
     for (const base of ['rk_rank/i30_d3', 'rk_rank/i30_d0_r3', 'ss/2027Q1/rk_rank/i30_d1_r3']) {
