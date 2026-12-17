@@ -152,19 +152,20 @@ const code = RID;
 
   await test('單人排行榜規則：只能新增合法分榜的紀錄，不能改寫、刪除（2026Q4 與之後季度的路徑都一樣）', async () => {
     const TS = { '.sv': 'timestamp' };
-    for (const base of ['rk_rank/i30_d3', 'ss/2027Q1/rk_rank/i0_d1']) {
+    for (const base of ['rk_rank/i30_d3', 'rk_rank/i30_d0_r3', 'ss/2027Q1/rk_rank/i30_d1_r3']) {
       const r = await rest(base, 'POST', { n: '測試', s: 42, t: TS }); assert.equal(r.status, 200, base + ' create');
       const id = (await r.json()).name;
       assert.equal((await rest(`${base}/${id}`, 'PUT', { n: '測試', s: 99, t: TS })).status, 401, base + ' overwrite');
       assert.equal((await rest(`${base}/${id}`, 'DELETE')).status, 401, base + ' delete');
       assert.equal((await rest(`${base}/${id}/s`, 'PUT', 500)).status, 401, base + ' edit field');
-      assert.equal((await rest(base, 'POST', { n: '測試', s: 801, t: TS })).status, 401, base + ' too high');
+      assert.equal((await rest(base, 'POST', { n: '測試', s: 2401, t: TS })).status, 401, base + ' too high');
+      assert.equal((await rest(base, 'POST', { n: '三局高分', s: 2400, t: TS })).status, 200, base + ' 三局累計上限 2400');
       assert.equal((await rest(base, 'POST', { n: '測試', s: 0, t: TS })).status, 401, base + ' zero');
       assert.equal((await rest(base, 'POST', { n: '測試', s: 10, t: 1 })).status, 401, base + ' fake time');
       assert.equal((await rest(base, 'POST', { n: '一二三四五六七八九十一二三', s: 10, t: TS })).status, 401, base + ' long name');
       assert.equal((await (await rest(`${base}/${id}`, 'GET')).json()).s, 42);
     }
-    for (const bad of ['rk_rank/online', 'rk_rank/i15_d3', 'rk_rank/i30_d4', 'ss/2027Q1/rk_rank/online'])
+    for (const bad of ['rk_rank/online', 'rk_rank/i15_d3', 'rk_rank/i30_d4', 'rk_rank/i0_d1', 'rk_rank/i0_d3', 'rk_rank/i30_d3_r5', 'rk_rank/i30_d3_r1', 'ss/2027Q1/rk_rank/online', 'ss/2027Q1/rk_rank/i0_d2'])   /* 免破冰、五局不列入排行榜 */
       assert.equal((await rest(bad, 'POST', { n: '測試', s: 10, t: TS })).status, 401, bad);
     await assert.rejects(fb.set(fb.ref(A.db, 'rk_rank/i30_d3'), null), /permission/i);
   });

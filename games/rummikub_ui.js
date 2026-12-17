@@ -35,8 +35,12 @@
   /* 桌牌標記（非自己回合點桌上的牌）：id → 標記當下所在牌組的簽章；純本機視覺輔助，不同步、不影響出牌 */
   let tmarks = new Map(), tmShow = new Set();
   let showT = null, showF = [], fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
-  let rules = { ice: 30 };
-  try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = r; } catch (_) { /* 用預設 */ }
+  let rules = { ice: 30, rounds: 1 };
+  try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1 }; } catch (_) { /* 用預設 */ }
+  /* 單人一場（一／三／五局）：M = {rounds, round 目前第幾局, hist:[每局四人的得失分]}；累計＝hist 加總。連線對局與新手教學不用 M */
+  let M = null;
+  const totals = () => [0, 1, 2, 3].map((i) => (M ? M.hist : []).reduce((a, d) => a + (d[i] || 0), 0));
+  const fmt = (x) => (x > 0 ? '+' : '') + x;
 
   /* ───────── 排序（理牌，任何時候都能切，電腦回合也可以） ───────── */
   function sortHand(ids, mode) {
@@ -131,14 +135,23 @@
   function save() {
     if (NET) return;                                      /* 連線對局不寫單人存檔 */
     try {
+      if (G && G.tut) return;                             /* 新手教學不存檔，也不動原本的存檔 */
+      if (G && G.status === 'finished' && M && M.hist.length >= M.round && M.round < M.rounds) {   /* 一場還沒打完：存「等下一局」 */
+        localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), next: true, M, ice: G.iceBreakPoints, sortMode, bots: bots.map((b) => b.id) }));
+        return;
+      }
       if (!G || G.status !== 'playing') { localStorage.removeItem(SAVE); return; }
-      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, handMode, xtra: [...xtra], tmarks: [...tmarks], lastAct, bots: bots.map((b) => b.id) }));
+      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, M, order, marks: [...marks], sortMode, handMode, xtra: [...xtra], tmarks: [...tmarks], lastAct, bots: bots.map((b) => b.id) }));
     } catch (_) { /* 存不了（無痕模式等）就算了 */ }
   }
   function loadSave() {                                   /* 讀出並檢查；壞掉或被改過的存檔一律丟棄 */
     try {
-      const s = JSON.parse(localStorage.getItem(SAVE)); if (!s || s.v !== 1 || !s.G) return null;
+      const s = JSON.parse(localStorage.getItem(SAVE)); if (!s || s.v !== 1) return null;
+      if (s.M !== undefined && !okMatch(s.M)) return null;
+      if (s.next) return s.M && s.M.hist.length === s.M.round && s.M.round < s.M.rounds && [0, 30].includes(s.ice) && C.botsComplete(s.bots) ? s : null;
+      if (!s.G) return null;
       const g = s.G;
+      if (s.M && s.M.hist.length !== s.M.round - 1) return null;
       if (g.players !== 4 || g.status !== 'playing' || !(g.turn >= 0 && g.turn < 4) || ![0, 30].includes(g.iceBreakPoints)) return null;
       if (![g.hands, g.pool, g.table, g.iceBroken].every(Array.isArray) || g.hands.length !== 4 || g.iceBroken.length !== 4) return null;
       const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
@@ -148,8 +161,19 @@
       return s;
     } catch (_) { return null; }
   }
+  function okMatch(m) {
+    return !!m && C.isMatchRounds(m.rounds) && Number.isInteger(m.round) && m.round >= 1 && m.round <= m.rounds && Array.isArray(m.hist) && m.hist.length <= m.round
+      && m.hist.every((d) => Array.isArray(d) && d.length === 4 && d.every(Number.isInteger) && d.reduce((a, x) => a + x, 0) === 0);
+  }
   function resume(s) {
-    run++; G = s.G; rules = { ice: G.iceBreakPoints }; setBots(s.bots || ['easy', 'mid', 'hard']);
+    TUT.off();
+    if (s.next) {                                         /* 一場打到一半、下一局還沒開始：直接開下一局 */
+      M = { rounds: s.M.rounds, round: s.M.round + 1, hist: s.M.hist.map((d) => d.slice()) };
+      rules = { ice: s.ice, rounds: M.rounds }; setBots(s.bots); sortMode = s.sortMode === '777' ? '777' : '789';
+      return newRound();
+    }
+    run++; G = s.G; M = s.M ? { rounds: s.M.rounds, round: s.M.round, hist: s.M.hist.map((d) => d.slice()) } : { rounds: 1, round: 1, hist: [] };
+    rules = { ice: G.iceBreakPoints, rounds: M.rounds }; setBots(s.bots || ['easy', 'mid', 'hard']);
     sortMode = s.sortMode === '777' ? '777' : '789'; handMode = s.handMode === 'manual' ? 'manual' : 'auto';
     order = (s.order || []).filter((id) => G.hands[0].includes(id)); xtra = new Set((s.xtra || []).filter((id) => G.hands[0].includes(id)));
     tmarks = new Map((Array.isArray(s.tmarks) ? s.tmarks : []).filter((e) => Array.isArray(e) && C.isTileId(e[0]) && typeof e[1] === 'string'));
@@ -194,13 +218,24 @@
   function start(r, levels) {
     if (!C.botsComplete(levels)) return false;               /* 三位對手都選好才能開局 */
     setBots(levels);
-    if (r) rules = r;
+    if (r) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1 };
     try { localStorage.setItem('rk_rules', JSON.stringify(rules)); } catch (_) { /* */ }
+    M = { rounds: rules.rounds, round: 1, hist: [] };
+    newRound();
+    return true;
+  }
+  /** 開一局（第 M.round 局）：多局時先手輪流（第 1 局你先、第 2 局小廖先…） */
+  function newRound() {
+    TUT.off();
     run++; killWorker();
     G = C.newGame({ players: 4, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, iceBreakPoints: rules.ice });
+    G.turn = (M.round - 1) % 4;
     handMode = 'auto'; xtra.clear(); tmarks.clear();
     order = sortHand(G.hands[0], sortMode); marks.clear(); sel.clear(); fresh.clear(); drawn.clear(); lastAct = ['', '', '', ''];
-    closeModal(); beginHuman(); render({ from: $('#pool').getBoundingClientRect(), stagger: true, dur: 420 });
+    closeModal();
+    const deal = { from: $('#pool').getBoundingClientRect(), stagger: true, dur: 420 };
+    if (G.turn === 0) { beginHuman(); render(deal); }
+    else { draft = null; phase = 'bots'; render(deal); const my = run; setTimeout(() => { if (my === run) runBots(); }, reduce ? 50 : 900); }
     save(); snd('ident');
   }
   function beginHuman() {
@@ -272,6 +307,8 @@
     const an = shown ? C.checkDraft(view, draft) : null;
 
     $('#poolN').textContent = G.pool.length;
+    const ri = $('#rinfo'), rOn = !NET && !G.tut && !!M && M.rounds > 1;
+    if (ri) { ri.hidden = !rOn; if (rOn) { const t = fmt(totals()[0]); ri.innerHTML = `<b>${M.round}/${M.rounds}局</b><i>${t}</i>`; ri.title = ri.ariaLabel = `第 ${M.round}/${M.rounds} 局・累計 ${t} 點`; } }
     $('#opps').innerHTML = bots.map((b, k) => {
       const p = k + 1, turn = G.status === 'playing' && G.turn === p;
       return `<div class="opp ${turn ? 'turn' : ''} ${b.off ? 'off' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${esc(b.name)}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small>${NET ? `<em class="tag" data-tag="${p}">${esc(b.tag || '')}</em>` : ''}</span>${G.iceBroken[p] && (!NET || G.iceBreakPoints) ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
@@ -293,6 +330,7 @@
     chrome(an, human);
     fit(handIds.length, tableMelds);
     flip(before, o);
+    if (TUT.active) TUT.place();
   }
   function chrome(an, human) {
     $('#bDraw').disabled = !(human && an.canDraw); $('#bDraw').textContent = G.pool.length ? '抽牌' : '跳過';
@@ -305,7 +343,7 @@
     $('#bMark').classList.toggle('on', markMode); $('#bMark').textContent = markMode ? '停止標註' : '標註';
     $('#bUnmark').disabled = !marks.size && !tmarks.size;
     $('#bSnd').textContent = A && A.muted ? '🔇' : '🔊';
-    $('#bRestart').textContent = NET ? '離開' : '重開';
+    $('#bRestart').textContent = NET || G.tut ? '離開' : '重開';
   }
 
   /* 手牌固定大尺寸；桌面依牌數自動縮放。直放：手牌區高度由牌數決定；橫放（左右並排）：手牌區吃滿右側高度 */
@@ -429,6 +467,7 @@
     if (!dg || e.pointerId !== dg.pid) return;
     if (!dg.active) {
       if (Math.hypot(e.clientX - dg.x0, e.clientY - dg.y0) < 5) return;
+      if (TUT.active) return;                                                  /* 教學局只用點的（放開時當成點選） */
       if (dg.kind === 'tbl') { dg = null; return; }                          /* 別人回合的桌牌不能拖 */
       dg.active = true;
       dg.ids = dg.kind === 'play' && sel.has(dg.id) && sel.size > 1 ? [dg.id, ...[...sel].filter((x) => x !== dg.id && inDraft(x))] : [dg.id];
@@ -488,6 +527,7 @@
     return ok || back;
   }
   function tap(id, kind) {
+    if (TUT.active) return tutTap(id, kind);
     if (kind === 'tbl') return toggleTmark(id);              /* 別人回合點桌上的牌：金框標記／再點取消 */
     if (markMode) { marks.has(id) ? marks.delete(id) : marks.add(id); setClass(id, 'mark', marks.has(id)); $('#bUnmark').disabled = !marks.size && !tmarks.size; return; }
     if (phase !== 'human') return;
@@ -497,10 +537,31 @@
     setClass(id, 'sel', sel.has(id)); document.body.classList.toggle('hasSel', sel.size > 0);
     snd('tap');
   }
+  /* 教學局：只接受目前步驟框起來的牌 */
+  function tutTap(id, kind) {
+    const s = TUT.cur;
+    if (!TUT.shown || s.k !== 'tap' || kind !== 'play' || phase !== 'human' || !s.ids.includes(id) || sel.has(id)) return;
+    sel.add(id); setClass(id, 'sel', true); document.body.classList.add('hasSel'); snd('tap');
+    if (s.ids.every((x) => sel.has(x))) TUT.next(); else TUT.place();
+  }
+  /* 教學局的點擊：只有目前步驟要的「+」、桌面空白處、按鈕有作用 */
+  function tutClick(e) {
+    const s = TUT.cur, ok = TUT.shown && phase === 'human' && !!draft;
+    const plus = e.target.closest('.plus');
+    if (plus) {
+      const m = draft && draft.table[+plus.dataset.plus];
+      if (ok && s.k === 'plus' && m && m.includes(s.id) && sel.size && moveTo([...sel], { meld: m })) { render({ dur: 240, ease: 'cubic-bezier(.2,1,.3,1)' }); TUT.next(); }
+      return;
+    }
+    const act = e.target.closest('[data-act]');
+    if (act) return action(act.dataset.act);
+    if (ok && s.k === 'table' && sel.size && e.target.closest('#table') && !e.target.closest('.tile,.meld') && moveTo([...sel], { fresh: true })) { render({ dur: 240 }); TUT.next(); }
+  }
   const setClass = (id, c, on) => document.querySelectorAll(`.tile[data-id="${id}"]`).forEach((e) => { if (!e.closest('#ghost')) e.classList.toggle(c, on); });
 
   /* ───────── 按鈕與點選操作 ───────── */
   document.addEventListener('click', (e) => {
+    if (TUT.active) { if (!e.target.closest('#tutBox,#modal')) tutClick(e); return; }
     const plus = e.target.closest('.plus');
     if (plus && phase === 'human') { const ok = moveTo([...sel], { meld: draft.table[+plus.dataset.plus] }); render({ dur: 240, ease: 'cubic-bezier(.2,1,.3,1)' }); return ok; }
     const act = e.target.closest('[data-act]');
@@ -519,6 +580,16 @@
     snd('tap'); render({ wave: true, dur: 380, ease: 'cubic-bezier(.3,.8,.25,1)' });
   }
   function action(a) {
+    if (TUT.active && a !== 'rules' && a !== 'snd' && a !== 'sort') {        /* 教學局：重開＝離開教學；其他按鈕只在步驟要求時有作用 */
+      if (a === 'restart') return tutQuit();
+      const s = TUT.cur;
+      if (!TUT.shown || s.k !== 'act' || s.act !== a || phase !== 'human' || !draft) return;
+      const an = C.checkDraft(view, draft);
+      if (a === 'submit' ? !an.canSubmit : !an.canDraw) return;
+      const r = a === 'submit' ? submit() : humanDraw();
+      TUT.next();
+      return r;
+    }
     if (a === 'rules') return showRules();
     if (a === 'restart') return NET ? NET.menu() : showSetup(!!G && phase !== 'over' && phase !== 'idle');
     if (a === 'snd') { A.setMuted(!A.muted); if (!A.muted) snd('tap'); return render({ noAnim: true }); }
@@ -566,7 +637,7 @@
   async function botTurn() {
     const my = run, p = G.turn, b = bots[p - 1];
     thinking = p; render({ noAnim: true });
-    const [mv] = await Promise.all([chooseMove(p, b), sleep(700 + Math.random() * 600)]);      /* 運算與「思考延遲」並行 */
+    const [mv] = await Promise.all([G.tut ? Promise.resolve(TUT.botMove(C.viewOf(G, p))) : chooseMove(p, b), sleep(700 + Math.random() * 600)]);   /* 教學局照劇本走 */      /* 運算與「思考延遲」並行 */
     if (my !== run) return;
     thinking = -1;
     const rect = document.querySelector(`.opp[data-p="${p}"]`).getBoundingClientRect();
@@ -637,15 +708,21 @@
   }
   function drawSetup() {
     const inGame = su.inGame, sv = !inGame && su.step === 'ice' ? loadSave() : null;
-    const iceName = rules.ice === 0 ? '免破冰點數' : '標準破冰';
+    const iceName = (rules.ice === 0 ? '免破冰點數' : '標準破冰') + '・' + C.ROUND_NAMES[rules.rounds || 1];
+    const ranked = rules.ice === 30 && C.RANK_ROUNDS.includes(rules.rounds || 1);
     if (su.step === 'ice') {
-      const resumeBtn = sv ? `<button type="button" class="pri wide" data-do="resume">繼續上一局<small>你 ${sv.G.hands[0].length} 張・牌堆 ${sv.G.pool.length} 張・${sv.G.iceBreakPoints ? '標準破冰' : '免破冰點數'}</small></button><p class="or">或開新的一局</p>` : '';
+      const svRound = sv && sv.M && sv.M.rounds > 1 ? `${C.ROUND_NAMES[sv.M.rounds]}賽第 ${sv.next ? sv.M.round + 1 : sv.M.round} 局・` : '';
+      const svInfo = !sv ? '' : sv.next ? `${svRound}下一局還沒開始・${sv.ice ? '標準破冰' : '免破冰點數'}` : `${svRound}你 ${sv.G.hands[0].length} 張・牌堆 ${sv.G.pool.length} 張・${sv.G.iceBreakPoints ? '標準破冰' : '免破冰點數'}`;
+      const resumeBtn = sv ? `<button type="button" class="pri wide" data-do="resume">繼續上一局<small>${svInfo}</small></button><p class="or">或開新的一局</p>` : '';
       modal(`<h2>鳩特拉密</h2>
-      ${resumeBtn}<p class="stp"><b>第 1 步 / 共 2 步</b>　選擇規則</p>
+      ${resumeBtn}<p class="stp"><b>第 1 步 / 共 2 步</b>　選擇規則與局數</p>
       <div class="opts" id="opts">
         <button type="button" class="opt ${rules.ice === 30 ? 'on' : ''}" data-ice="30"><b>標準破冰</b><span>第一次出牌，自己的牌要組成合計 30 點以上</span></button>
         <button type="button" class="opt ${rules.ice === 0 ? 'on' : ''}" data-ice="0"><b>免破冰點數</b><span>第一次出牌只要全靠自己的牌、不借桌牌，點數不限；之後就能動桌上的牌</span></button>
       </div>
+      <p class="stp">局數</p>
+      <div class="seg rnds">${C.MATCH_ROUNDS.map((r) => `<button type="button" class="${(rules.rounds || 1) === r ? 'on' : ''}" data-rounds="${r}">${C.ROUND_NAMES[r]}</button>`).join('')}</div>
+      <p class="sum" id="rkHint">${ranked ? '這個設定的成績可以登上排行榜。' : '排行榜只收「標準破冰」的一局、三局；這個設定不列入排行榜。'}</p>
       <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>
       <div class="row"><button type="button" data-do="home">返回主目錄</button></div>`, !inGame);
       return;
@@ -658,13 +735,14 @@
     }).join('');
     modal(`<h2>鳩特拉密</h2>
       <p class="stp"><b>第 2 步 / 共 2 步</b>　選三位對手的難度（可混搭）</p>
-      <p class="sum">規則：<b>${iceName}</b>　<button type="button" class="lnk" data-do="back">修改</button></p>
+      <p class="sum">規則：<b>${iceName}</b>${ranked ? '' : '（不列入排行榜）'}　<button type="button" class="lnk" data-do="back">修改</button></p>
       <div class="orows">${rows}</div>
       <p class="roster">已選 ${done} / 3${done ? '：' + names.filter(Boolean).join('、') : ''}</p>
       <div class="row"><button type="button" data-do="back">上一步</button><button class="pri" data-do="go" ${done === 3 ? '' : 'disabled'}>${inGame ? '重新開始' : '開始對局'}</button></div><div class="row">${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}<button type="button" data-do="home">返回主目錄</button></div>`, !inGame);
   }
   document.addEventListener('click', (e) => {
-    const o = e.target.closest('.opt'); if (o) { rules = { ice: +o.dataset.ice }; document.querySelectorAll('.opt').forEach((x) => x.classList.toggle('on', x === o)); return; }
+    const o = e.target.closest('.opt'); if (o) { rules = { ...rules, ice: +o.dataset.ice }; return drawSetup(); }
+    const rb = e.target.closest('[data-rounds]'); if (rb) { rules = { ...rules, rounds: +rb.dataset.rounds }; return drawSetup(); }
     const ch = e.target.closest('.chip'); if (ch) {
       const [k, id] = ch.dataset.lv.split(':'); su.lv[+k] = id;
       for (let i = +k + 1; i < 3; i++) if (!su.lv[i - 1]) su.lv[i] = null;
@@ -678,18 +756,22 @@
     if (d === 'go') { if (C.botsComplete(su.lv)) start(rules, su.lv.slice()); return; }
     if (d === 'cancel') closeModal();
     if (d === 'again') showSetup(false);
+    if (d === 'nextround') { if (M && G && G.status === 'finished' && M.hist.length >= M.round && M.round < M.rounds) { M.round++; newRound(); } return; }
     if (d === 'home') return showHome();
     if (d === 'solo') return showSetup(false);
-    if (d === 'tutorial') return showRules(true);
+    if (d === 'tutorial') return startTutorial();
     if (d === 'rank') return showRank();
     if (d === 'rkopt') { RKV[b.dataset.k] = +b.dataset.v; return showRank(); }
+    if (d === 'rules') return showRules(true);
+    if (d === 'tutquit') return tutQuit();
+    if (d === 'tutnext') return TUT.next();
     if (d === 'rksubmit') return rkDoSubmit();
   });
   /* ───────── 排行榜：只有單人模式有（比照鳩特花牌：連線對局不顯示、不記錄） ─────────
      分榜＝破冰規則 × 三位對手中最低的難度（C.soloBoard）；成績＝贏牌時拿到的點數（其他三家剩牌點數總和），每個分榜取前十名。
      贏牌且進得了前十，結算畫面會出現填名字「登上排行榜」；資料走 rummikub_net.js 的 soloTop／soloSubmit（季度路徑、讀寫完就斷線）。 */
-  const RK_LV = ['幼年', '青年', '成年', '大師'];
-  let RKV = { i: 30, d: 3 };
+  const RK_LV = ['幼年', '青年', '成年', '大師'];          /* 與開局選對手的難度（C.BOT_STAGES）同名 */
+  let RKV = { r: 1, d: 3 };
   function rkNet(ms = 6000) {
     return new Promise((res, rej) => {
       if (window.RKNet) return res(window.RKNet);
@@ -705,22 +787,22 @@
     const medal = (i) => 'medal m' + (i < 3 ? i + 1 : i < 5 ? 4 : 5);
     return `<table class="res rank"><tr><th>#</th><th>玩家</th><th>點數</th></tr>${list.map((x, i) => `<tr class="${medal(i)}${x.id === hi ? ' me' : ''}"><td>${i + 1}</td><td class="rk-nm">${esc(x.n)}</td><td>${x.s}</td></tr>`).join('')}</table>`;
   }
-  /** 主目錄「戰功彪炳」：單人模式各分榜的本季前十名（上方季別列＋歷屆前三） */
+  /** 主目錄「戰功彪炳」：單人模式各分榜的本季前十名（上方季別列＋歷屆前三）。只有標準破冰；局數只有一局、三局 */
   function showRank() {
     const o = (k, v, t) => `<button type="button" data-do="rkopt" data-k="${k}" data-v="${v}" class="${RKV[k] === v ? 'on' : ''}">${t}</button>`;
-    const board = `i${RKV.i}_d${RKV.d}`;
-    modal(`<h2>🏆 戰功彪炳</h2><p class="sum">單人模式排行榜：贏牌時拿到的點數（其他三家剩牌點數總和）。依破冰規則與「三位對手中最弱的難度」分榜，各取前十名；多人對戰不列入。</p>
-      <div class="seg">${o('i', 30, '標準破冰')}${o('i', 0, '免破冰點數')}</div>
+    const bOf = () => `i30_d${RKV.d}` + (RKV.r === 1 ? '' : '_r' + RKV.r), board = bOf();
+    modal(`<h2>🏆 戰功彪炳</h2><p class="sum">單人模式排行榜（標準破冰）：整場累計點數。依局數（一局／三局）與「三位對手中最弱的難度」分榜，各取前十名；免破冰點數、五局與多人對戰不列入。</p>
+      <div class="seg">${C.RANK_ROUNDS.map((r) => o('r', r, C.ROUND_NAMES[r])).join('')}</div>
       <div class="seg">${[3, 2, 1, 0].map((d) => o('d', d, d === 3 ? '全大師' : RK_LV[d] + '以上')).join('')}</div>
       <div id="rkRank"><p>讀取中…</p></div>
       <div class="row"><button type="button" class="pri" data-do="home">返回主目錄</button></div>`, true);
     rkTop(board).then((list) => {
-      const el = $('#rkRank'); if (!el || `i${RKV.i}_d${RKV.d}` !== board) return;
+      const el = $('#rkRank'); if (!el || bOf() !== board) return;
       el.innerHTML = rkTable(list);
       if (window.JutorSeason) window.JutorSeason.decorate(el, 'rummikub', board);
     }).catch((e) => { const el = $('#rkRank'); if (el) el.innerHTML = `<p>${rkErr(e)}</p>`; });
   }
-  /** 單人結算：贏牌且進得了該分榜前十名，就讓玩家填名字登上排行榜 */
+  /** 單人結算（整場最後一局）：累計點數為正且進得了該分榜前十名，就讓玩家填名字登上排行榜 */
   function rkFinal(score, board) {
     const el = $('#rkBox'); if (!el || !board) return;
     const g = G, title = `<p class="sum">排行榜・${C.soloBoardName(board)}</p>`;
@@ -755,14 +837,36 @@
     }
   }
   function toastMsg(m) { const ON = window.JutorRummikubOnline; if (ON && ON.toast) ON.toast(m); else alert(m); }
+  const STAMP = '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>';      /* 勝利才蓋章 */
   /** 結算畫面；連線版傳入 net = {deltas, names, buttons, note}（座位已轉成「我」在 0 號） */
   function over(net) {
-    phase = 'over'; render({ noAnim: true }); save();
+    if (!net && G && G.tut) return tutOver();
+    phase = 'over';
     const d = net ? net.deltas : C.scoreRound(G.hands, G.winner), names = net ? net.names : ['你', ...bots.map((b) => b.name)];
-    const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${esc(n)}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
+    if (!net && M && M.hist.length < M.round) M.hist.push(d.slice());          /* 每局只記一次（重畫結算不重複加） */
+    render({ noAnim: true }); save();
+    const multi = !net && M && M.rounds > 1, last = !net && (!M || M.round >= M.rounds), tot = multi ? totals() : null;
+    const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${esc(n)}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${fmt(d[i])}</td>${multi ? `<td class="${tot[i] >= 0 ? 'pos' : 'neg'}">${fmt(tot[i])}</td>` : ''}</tr>`).join('');
     const mine = G.winner === 0;
+    const head = multi ? `<p class="sum">${C.ROUND_NAMES[M.rounds]}賽・第 ${M.round} / ${M.rounds} 局</p>` : '';
+    let champ = '';
+    if (multi && last) {
+      const top = Math.max(...tot), who = names.filter((_, i) => tot[i] === top);
+      champ = `<p class="champ"><b>整場結束</b>：${tot[0] === top ? (who.length > 1 ? '你和 ' + who.slice(1).map(esc).join('、') + ' 並列第一' : '你拿下整場第一！') : esc(who.join('、')) + ' 拿下整場第一'}（你累計 ${fmt(tot[0])} 點）</p>`;
+    }
+    const board = !net && last ? C.soloBoard(G.iceBreakPoints, bots.map((b) => b.id), M ? M.rounds : 1) : null;
+    const score = !net && last ? (M ? totals()[0] : d[0]) : 0;
+    const noRank = !net && last && !board && score > 0 ? '<p class="sum">排行榜只收「標準破冰」的一局、三局，這場不列入排行榜。</p>' : '';
+    const btns = net ? net.buttons : last
+      ? '<button class="pri" data-do="again">再來一局</button><button type="button" data-do="home">返回主目錄</button>'
+      : `<button class="pri" data-do="nextround">下一局（第 ${M.round + 1} / ${M.rounds} 局）</button><button type="button" data-do="home">返回主目錄</button>`;
     snd(mine ? 'win' : 'lose');
-    setTimeout(() => { if (net && (!NET || phase !== 'over')) return; modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}${net && net.note ? `<p>${net.note}</p>` : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table>${net ? '' : '<div id="rkBox"></div>'}<div class="row">${net ? net.buttons : '<button class="pri" data-do="again">再來一局</button><button type="button" data-do="home">返回主目錄</button>'}</div>`); if (!net && mine) rkFinal(d[0], C.soloBoard(G.iceBreakPoints, bots.map((b) => b.id))); if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); } }, 500);
+    setTimeout(() => {
+      if (net && (!NET || phase !== 'over')) return;
+      modal(`${mine ? STAMP : ''}${head}<h2>${mine ? '你贏了' : esc(names[G.winner]) + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}${net && net.note ? `<p>${net.note}</p>` : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th>${multi ? '<th>累計</th>' : ''}</tr>${rows}</table>${champ}${noRank}${!net && last ? '<div id="rkBox"></div>' : ''}<div class="row">${btns}</div>`, !net && !last);
+      if (board && score > 0) rkFinal(score, board);
+      if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); }
+    }, 500);
   }
   /* ───────── 主目錄：單人模式／多人對戰／新手教學／戰功彪炳 ───────── */
   function showHome() {
@@ -772,39 +876,162 @@
     modal(`<div class="hm">
       <div class="hhd"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div><h2>鳩特拉密</h2><p>把數字牌排成順子與同號組，先出完的人獲勝</p></div></div>
       <div class="hmenu">
-        <button type="button" class="hbtn" data-do="solo"><i aria-hidden="true">👤</i><b>單人模式</b><small>${sv ? '有上一局可以繼續・' : ''}選破冰規則與三位電腦對手</small></button>
+        <button type="button" class="hbtn" data-do="solo"><i aria-hidden="true">👤</i><b>單人模式</b><small>${sv ? '有上一局可以繼續・' : ''}選破冰規則、局數與三位電腦對手</small></button>
         <button type="button" class="hbtn" data-do="online"><i aria-hidden="true">🌐</i><b>多人對戰</b><small>進大廳選房間，和其他玩家連線對戰</small></button>
-        <button type="button" class="hbtn" data-do="tutorial"><i aria-hidden="true">📖</i><b>新手教學</b><small>目標、牌組、破冰、回合流程與計分</small></button>
+        <button type="button" class="hbtn" data-do="tutorial"><i aria-hidden="true">📖</i><b>新手教學</b><small>和幼年小廖打一場 1 對 1 教學局，一步一步學會出牌</small></button>
         <button type="button" class="hbtn" data-do="rank"><i aria-hidden="true">🏆</i><b>戰功彪炳</b><small>單人模式本季排行榜與歷屆前三名人堂</small></button>
-      </div></div>`, true);
+      </div><div class="row"><button type="button" class="lnk" data-do="rules">規則說明</button></div></div>`, true);
   }
 
-  /* ───────── 新手教學（遊戲中按「規則」也看這一份） ───────── */
+  /* ───────── 新手教學：比照鳩特花牌，寫死的 1 對 1 教學局（固定發牌、固定牌堆、對手照劇本走），聚光燈＋箭頭＋說明 ─────────
+     不存檔、不進排行榜、不影響單人／連線對局。步驟種類：
+       next：看說明按「下一步」；tap：依序點框起來的牌（ids 全選到才往下）；table：點桌面空白處放成新牌組；
+       plus：點指定牌組右上角的「+」；act：按指定按鈕（出牌／抽牌）。wait：等輪到你（對手回合結束）才出現。 */
+  const TT = (c, n, k = 0) => C.makeTileId(c, n, k);            /* 顏色 0 黑◆ 1 藍▲ 2 紅● 3 橘■ */
+  const TUT_HAND = [TT(0, 10), TT(1, 10), TT(2, 10), TT(3, 10), TT(2, 1), TT(2, 2), TT(2, 3), TT(2, 4), TT(2, 5), TT(2, 8), TT(2, 9), TT(3, 5), TT(3, 7), TT(3, 8)];
+  const TUT_BOT = [TT(1, 11), TT(1, 12), TT(1, 10, 1), TT(0, 1), TT(0, 4), TT(0, 7), TT(0, 12, 1), TT(3, 2), TT(3, 12), TT(2, 6, 1), TT(2, 13), TT(1, 3), TT(1, 6, 1), TT(0, 9, 1)];
+  const TUT_JOKER = 104;
+  /* 牌堆從尾端抽：①小廖抽到藍 13 ②小廖再抽一張 ③你抽到 Joker */
+  const TUT_POOL_TOP = [TT(1, 13), TT(3, 13, 1), TUT_JOKER];
+  const TUT_BOT_MOVES = [
+    () => ({ action: 'draw' }),
+    (v) => { const m = [TT(1, 11), TT(1, 12), TT(1, 13)]; return { action: 'play', table: [...clone(v.table), m], hand: v.hand.filter((id) => !m.includes(id)) }; },
+    () => ({ action: 'draw' }),
+    (v) => ({ action: 'play', table: v.table.map((m) => (m.includes(TT(1, 11)) ? [...m, TT(1, 10, 1)] : m.slice())), hand: v.hand.filter((id) => id !== TT(1, 10, 1)) }),
+  ];
+  const tn = (c, n) => `<span class="tt c${c}">${['黑', '藍', '紅', '橘'][c]} ${n}</span>`;
+  const TUT_STEPS = [
+    { k: 'next', t: '歡迎來到鳩特拉密！', x: '這是一場寫死的 1 對 1 教學局：你和「幼年小廖」對打，從破冰一路打到出完牌，大約 3 分鐘。教學中的發牌和對手的動作都是固定的。' },
+    { k: 'next', sel: '#hand', t: '你的手牌', x: '下面是你的 14 張手牌：數字 1～13、四種顏色（黑◆ 藍▲ 紅● 橘■）。目標是<b>先把手牌全部出完</b>。' },
+    { k: 'next', sel: '#opps', t: '對手', x: '教學只有一位對手；正式的單人模式是三位電腦對手，可以各自選幼年／青年／成年／大師。' },
+    { k: 'next', sel: '#table', t: '桌面', x: '大家出的牌都放在桌面。每一組都要是<b>順子</b>（同色連號、至少 3 張）或<b>同號組</b>（同數字不同色、3～4 張）。' },
+    { k: 'next', sel: '#ice', t: '破冰', x: '第一次出牌叫「破冰」：只能用自己的牌組成新牌組，合計要 <b>30 點</b>以上。這條進度條會顯示你湊到幾點。' },
+    { k: 'tap', ids: [TT(0, 10), TT(1, 10), TT(2, 10)], t: '選牌', x: `依序點 ${tn(0, 10)}、${tn(1, 10)}、${tn(2, 10)}：同數字、不同顏色，可以組成同號組。` },
+    { k: 'table', t: '放到桌上', x: '點桌面的空白處，選好的牌就會放成一個新牌組。（正式對局也可以直接把牌拖到桌上。）' },
+    { k: 'act', act: 'submit', t: '出牌破冰', x: '10＋10＋10＝30 點，剛好破冰！按「出牌」送出。' },
+    { k: 'next', wait: true, sel: '#opps', t: '換對手', x: '輪到小廖：他湊不到 30 點，只好抽一張牌。現在又輪到你了。' },
+    { k: 'tap', wait: true, ids: [TT(3, 10)], t: '接牌', x: `破冰之後就能把牌接到桌上的牌組。先點你的 ${tn(3, 10)}。` },
+    { k: 'plus', id: TT(0, 10), t: '點「+」', x: '再點這組右上角的「+」，把它加進去，變成四張的同號組。' },
+    { k: 'tap', ids: [TT(2, 1), TT(2, 2), TT(2, 3), TT(2, 4), TT(2, 5)], t: '再組一個順子', x: `依序點${tn(2, 1)}、2、3、4、5：同顏色、數字連續，就是順子。` },
+    { k: 'table', t: '放到桌上', x: '點桌面空白處，放成新牌組。' },
+    { k: 'act', act: 'submit', t: '出牌', x: '同一回合可以接牌、也可以放新牌組，只要桌上每一組都合法就能出牌。' },
+    { k: 'next', wait: true, sel: '#melds', t: '小廖破冰了', x: `小廖剛剛抽到${tn(1, 13)}，用藍 11、12、13（36 點）破冰。` },
+    { k: 'next', sel: '#melds', t: '重組桌面', x: `破冰後還能<b>拆開桌上的牌組</b>來用，只要回合結束時桌上每一組都合法。你有${tn(2, 8)}、${tn(2, 9)}，缺一張紅 10……桌上的同號組正好有！` },
+    { k: 'tap', ids: [TT(2, 8), TT(2, 9), TT(2, 10)], t: '借桌上的牌', x: `點你的${tn(2, 8)}、${tn(2, 9)}，再點桌上同號組裡的${tn(2, 10)}。` },
+    { k: 'table', t: '組成新順子', x: '點桌面空白處，排成紅 8、9、10 順子。同號組剩黑、藍、橘三張 10，仍然合法。' },
+    { k: 'act', act: 'submit', t: '出牌', x: '按「出牌」。' },
+    { k: 'next', wait: true, sel: '#hand', t: '出不了牌的時候', x: `小廖又抽了一張。你剩${tn(3, 5)}、${tn(3, 7)}、${tn(3, 8)}，湊不成牌組，也接不上桌上任何一組。` },
+    { k: 'act', act: 'draw', t: '抽牌', x: '出不了牌（或不想出）就按「抽牌」，抽一張後換下一位。' },
+    { k: 'next', wait: true, sel: '#hand', t: '抽到鳩特 Joker！', x: '綠框的就是剛抽到的 <b>Joker</b>，它可以代替任何一張牌。另外，小廖把藍 10 接到了他的順子前面。' },
+    { k: 'tap', ids: [TT(3, 5), TUT_JOKER, TT(3, 7), TT(3, 8)], t: '最後一手', x: `點${tn(3, 5)}、Joker、${tn(3, 7)}、${tn(3, 8)}：Joker 會當作橘 6。` },
+    { k: 'table', t: '放到桌上', x: '點桌面空白處。' },
+    { k: 'act', act: 'submit', t: '出完獲勝', x: '按「出牌」，手牌全部出完就贏了！' },
+    { k: 'end' },
+  ];
+  const TUT = {
+    i: -1, active: false, raf: 0, iv: 0, botN: 0,
+    get cur() { return TUT_STEPS[this.i] || {}; },
+    on() { this.active = true; this.botN = 0; document.body.classList.add('tutor'); $('#tut').hidden = false; cancelAnimationFrame(this.raf); clearInterval(this.iv); const f = () => { this.raf = requestAnimationFrame(f); this.place(); }; f(); this.iv = setInterval(() => this.place(), 150); },
+    off() { if (!this.active) return; this.active = false; cancelAnimationFrame(this.raf); clearInterval(this.iv); document.body.classList.remove('tutor'); $('#tut').hidden = true; },
+    go(i) { this.i = i; this.paint(); },
+    next() { if (!this.active) return; this.go(this.i + 1); },
+    get shown() { const s = this.cur; return this.active && !!s.t && (!s.wait || (phase === 'human' && !!draft)); },
+    botMove(v) { const f = TUT_BOT_MOVES[this.botN++]; return f ? f(v) : { action: 'draw' }; },
+    paint() {
+      const s = this.cur, b = $('#tutBox'); if (!this.shown) { this.place(); return; }
+      const cue = { next: '', tap: '點框起來的牌', table: '點桌面空白處', plus: '點「+」', act: '按框起來的按鈕' }[s.k] || '';
+      b.innerHTML = `<b>${s.t}</b><div class="tx">${s.x}</div><div class="tb"><span class="pill">${cue}</span>${s.k === 'next' ? '<button type="button" class="pri" data-do="tutnext">下一步</button>' : ''}<button type="button" data-do="tutquit">跳過教學</button></div>`;
+      b.dataset.i = this.i; this.place();
+    },
+    target() {
+      const s = this.cur;
+      if (s.sel) return document.querySelector(s.sel);
+      if (s.k === 'tap') { const id = s.ids.find((x) => !sel.has(x)); return id == null ? null : document.querySelector(`#hand .tile[data-id="${id}"],#melds .tile[data-id="${id}"]`); }
+      if (s.k === 'table') return $('#table');
+      if (s.k === 'plus') { const el = document.querySelector(`#melds .tile[data-id="${s.id}"]`); return el && el.closest('.meld'); }
+      if (s.k === 'act') return $(s.act === 'draw' ? '#bDraw' : '#bSubmit');
+      return null;
+    },
+    place() {
+      const box = $('#tutBox'), sp = $('#tutSpot'), ar = $('#tutArrow'), dim = $('#tutDim');
+      if (!this.shown) { box.hidden = sp.hidden = ar.hidden = dim.hidden = true; return; }
+      if (+box.dataset.i !== this.i) this.paint();
+      box.hidden = false;
+      const el = this.target(), H = innerHeight;
+      if (!el || !el.getBoundingClientRect().width) { sp.hidden = ar.hidden = true; dim.hidden = false; box.style.top = Math.max(10, (H - box.offsetHeight) / 2) + 'px'; return; }
+      dim.hidden = true; sp.hidden = ar.hidden = false;
+      const r = el.getBoundingClientRect(), p = 5, below = r.top + r.height / 2 < H * 0.5;
+      Object.assign(sp.style, { left: r.left - p + 'px', top: r.top - p + 'px', width: r.width + 2 * p + 'px', height: r.height + 2 * p + 'px' });
+      box.style.top = (below ? Math.min(H - box.offsetHeight - 10, r.bottom + p + 30) : Math.max(10, r.top - p - 30 - box.offsetHeight)) + 'px';
+      ar.className = below ? 'up' : ''; ar.style.left = r.left + r.width / 2 - 12 + 'px'; ar.style.top = (below ? r.bottom + p + 2 : r.top - p - 28) + 'px';
+    },
+  };
+  /** 開始新手教學：寫死的發牌（你 14 張、幼年小廖 14 張、牌堆尾端是劇本要抽的牌） */
+  function startTutorial() {
+    if (NET) return;
+    if (G && !G.tut && phase !== 'over' && phase !== 'idle') save();          /* 單人對局中途進教學：原本的存檔保留 */
+    run++; killWorker(); endDrag(); closeModal();
+    const used = new Set([...TUT_HAND, ...TUT_BOT, ...TUT_POOL_TOP]);
+    const rest = C.createDeck().filter((id) => !used.has(id));
+    G = { players: 2, hands: [sortHand(TUT_HAND, '789'), TUT_BOT.slice()], pool: [...rest, ...TUT_POOL_TOP.slice().reverse()], table: [], iceBroken: [false, false], turn: 0, passes: 0, status: 'playing', winner: null, stalemate: false, iceBreakPoints: 30, tut: true };
+    M = null; bots = [{ id: 'easy', name: C.botNames(['easy', 'easy', 'easy'])[0], rc: SEAT_RC[0], ...LEVEL_CFG.easy }];
+    sortMode = '789'; handMode = 'auto'; xtra.clear(); tmarks.clear(); marks.clear(); markMode = false; sel.clear(); fresh = new Set(); drawn.clear(); lastAct = ['', '', '', ''];
+    order = sortHand(G.hands[0], sortMode);
+    beginHuman(); render({ from: $('#pool').getBoundingClientRect(), stagger: true, dur: 420 });
+    snd('ident');
+    TUT.on(); TUT.go(0);
+  }
+  function tutQuit() {
+    TUT.off(); run++; killWorker(); endDrag();
+    G = null; draft = null; view = null; phase = 'idle'; showT = null; bots = []; sel.clear();
+    $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; $('#rinfo').hidden = true;
+    showHome();
+  }
+  /** 教學局結算：說明計分，不進排行榜、不存檔 */
+  function tutOver() {
+    phase = 'over'; TUT.off(); render({ noAnim: true });
+    const d = C.scoreRound(G.hands, G.winner), names = ['你', bots[0].name];
+    const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${esc(n)}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${fmt(d[i])}</td></tr>`).join('');
+    snd('win');
+    setTimeout(() => {
+      if (!G || !G.tut) return;
+      modal(`${STAMP}<h2>教學完成！</h2>
+        <table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table>
+        <p class="tutnote">計分：有人出完牌時，其他人扣掉手上剩牌的點數（Joker 一張 30 點），贏家拿走這些點數的總和。</p>
+        <p class="sum">你已經學會破冰、接牌、重組桌面、抽牌和 Joker。正式單人模式可選破冰規則、局數（一／三／五局）與三位對手的難度；「標準破冰」的一局、三局成績可以登上排行榜。</p>
+        <div class="row"><button type="button" class="pri" data-do="solo">開始單人模式</button><button type="button" data-do="tutorial">再玩一次教學</button></div>
+        <div class="row"><button type="button" data-do="rules">看完整規則</button><button type="button" data-do="home">返回主目錄</button></div>`, true);
+      if (A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); }
+    }, 500);
+  }
+
+  /* ───────── 規則說明（主目錄「規則說明」、遊戲中按「規則」都看這一份） ───────── */
   const T_ = C.makeTileId;
   const demo = (ids) => `<div class="demo">${ids.map((id) => C.isJoker(id)
     ? `<span class="tile jk ${id === 104 ? 'jr' : 'jb'}"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg></span>`
     : `<span class="tile c${C.colorOf(id)}"><b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i></span>`).join('')}</div>`;
   function showRules(fromHome) {
     const sec = (icon, title, body) => `<section class="tsec"><h3><span aria-hidden="true">${icon}</span>${title}</h3>${body}</section>`;
-    modal(`<div class="tut"><h2>📖 新手教學</h2>
+    modal(`<div class="tut"><h2>📖 規則說明</h2>
       ${sec('🎯', '目標', '<p>先把手上的牌<b>全部出完</b>的人獲勝。</p>')}
       ${sec('🀄', '牌組', `<p>共 106 張：1～13 的數字牌有黑◆、藍▲、紅●、橘■四種顏色，每種顏色各兩套；另外有黑、紅兩張<b>鳩特 Joker</b>。</p>${demo([T_(0, 1), T_(1, 5), T_(2, 9), T_(3, 13), 105, 104])}<p>每人先拿 14 張，其餘蓋著當牌堆。</p>`)}
       ${sec('🧩', '兩種組合', `<p><b>順子</b>：同一個顏色、數字連續，至少 3 張（13 後面不能再接 1）。</p>${demo([T_(2, 4), T_(2, 5), T_(2, 6), T_(2, 7)])}
         <p><b>同號組</b>：同一個數字、顏色都不同，3～4 張。</p>${demo([T_(0, 8), T_(1, 8), T_(3, 8)])}
         <p><b>Joker</b> 可以代替任何一張牌。</p>${demo([T_(1, 11), 105, T_(1, 13)])}`)}
       ${sec('🧊', '30 點破冰', `<p>每個人的<b>第一次出牌</b>叫「破冰」：只能用自己手上的牌組成新的牌組，不能動桌上的牌，而且合計要 <b>30 點以上</b>（數字就是點數，Joker 算它代替的那張牌）。</p>${demo([T_(0, 10), T_(1, 10), T_(2, 10)])}<p class="cap">10＋10＋10＝30 點，可以破冰。</p>
-        <p>單人模式可選「免破冰點數」：第一次出牌一樣只用自己的牌、不借桌牌，但點數不限。多人對戰的房主可以關掉「30 點破冰」：完全不限制，第一手就能接桌上的牌。</p>`)}
+        <p>單人模式可選「免破冰點數」：第一次出牌一樣只用自己的牌、不借桌牌，但點數不限（不列入排行榜）。多人對戰的房主可以關掉「30 點破冰」：完全不限制，第一手就能接桌上的牌。</p>`)}
       ${sec('🔄', '回合流程', `<ol><li>輪到你時，<b>出牌</b>或<b>抽一張牌</b>，二選一。</li>
         <li>出牌：可以放新的牌組，或把牌接到桌上的牌組；破冰後還可以拆開、合併桌上的牌重新排列。</li>
         <li>桌上的牌不能收回手裡；結束回合時，桌上每一組都要是合法的順子或同號組。</li>
         <li>不出牌（或出不了）就抽 1 張，換下一位。多人對戰可能有每人時間，時間到會自動抽一張。</li></ol>
         <p>牌堆抽完、大家都出不了牌時，剩牌點數最低的人獲勝。</p>`)}
-      ${sec('🧮', '計分', `<p>有人出完牌時，其他人<b>扣掉手上剩牌的點數</b>（Joker 一張 30 點），贏家拿走這些點數的總和，大家加起來剛好是 0（零和）。單人模式贏牌時拿到的點數可以登上排行榜（多人對戰不列入排行榜）。</p>`)}
+      ${sec('🧮', '計分', `<p>有人出完牌時，其他人<b>扣掉手上剩牌的點數</b>（Joker 一張 30 點），贏家拿走這些點數的總和，大家加起來剛好是 0（零和）。</p>
+        <p>單人模式一場可選<b>一局、三局或五局</b>，每局得失分累計；多局時先手輪流。整場累計點數為正時，<b>標準破冰的一局、三局</b>成績可以登上排行榜（依三位對手中最弱的難度：幼年／青年／成年／大師分榜）；免破冰點數、五局與多人對戰不列入排行榜。</p>`)}
       ${sec('✋', '操作', `<p>拖牌到桌面空白處＝新牌組，拖到牌組上＝加入；也可以點選多張牌，再點牌組右上角的 <b>+</b>。橘色「!」表示那一組還不合法。</p>
         <p><b>理牌</b>：任何時候（別人的回合也可以）在手牌區裡拖動自己的牌，放到喜歡的位置（金色直線＝會放在哪）；拖到桌面才是出牌。按「理牌789」（同色順序）或「理牌777」（同數字）整副重排，之後抽到的牌會自動歸位；自己拖動排過以後，新抽的牌放在最後並標「新」，由你決定放哪，再按一次理牌就恢復自動歸位。</p>
         <p><b>標記桌上的牌</b>：別人的回合點桌上的牌，外框變金色，再點一次取消；只是給自己看的記號，不會移動牌，也不會讓別人看到。那組牌被別人動過，記號就自動消失；「取消標註」一次清掉全部。</p>`)}
       ${NET ? sec('🌐', '這個房間', '<p>房主可開關「30 點破冰」，並設定每人每回合 30 秒、60 秒或無限制；時間到自動抽一張牌並換下一位。</p>') : ''}
-      <div class="row">${fromHome ? '<button type="button" class="pri" data-do="home">返回主目錄</button><button type="button" data-do="solo">開始單人模式</button>' : '<button class="pri" data-do="cancel">知道了</button>'}</div></div>`, !!fromHome);
+      <div class="row">${fromHome ? '<button type="button" class="pri" data-do="home">返回主目錄</button><button type="button" data-do="tutorial">新手教學</button><button type="button" data-do="solo">開始單人模式</button>' : '<button class="pri" data-do="cancel">知道了</button>'}</div></div>`, !!fromHome);
   }
 
   window.addEventListener('resize', () => { if (G) render({ noAnim: true }); });
@@ -863,7 +1090,7 @@
   }
   const botMove = (v, lv) => pickMove(v, { id: lv, ...(LEVEL_CFG[lv] || LEVEL_CFG.mid) });
 
-  window.JutorRummikub = { get hand() { return { order: G ? arrange(draft && phase === 'human' ? draft.hand : G.hands[0]) : [], mode: handMode, sortMode, xtra: [...xtra], tmarks: [...tmarks.keys()] }; }, start, showSetup, showHome, showRules, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
+  window.JutorRummikub = { get match() { return M ? { rounds: M.rounds, round: M.round, hist: M.hist.map((d) => d.slice()), totals: totals() } : null; }, get tutorial() { return { active: TUT.active, step: TUT.i, shown: TUT.shown, k: TUT.cur.k || '' }; }, startTutorial, newRound, get hand() { return { order: G ? arrange(draft && phase === 'human' ? draft.hand : G.hands[0]) : [], mode: handMode, sortMode, xtra: [...xtra], tmarks: [...tmarks.keys()] }; }, start, showSetup, showHome, showRules, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
     setOnline, netSync, botMove, over, modal, closeModal, get online() { return !!NET; } };
   showHome();                                            /* 開頁先到主目錄；有沒打完的連線對局時，連線元件載入後會直接帶回房間 */
 })();

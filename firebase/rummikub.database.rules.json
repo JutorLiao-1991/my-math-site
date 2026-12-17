@@ -18,13 +18,13 @@
     },
     "rk_rank": {
       "$board": {
-        ".read": "$board.matches(/^i(0|30)_d[0-3]$/)",
+        ".read": "$board.matches(/^i30_d[0-3](_r3)?$/)",
         ".indexOn": [
           "s"
         ],
         "$id": {
-          ".write": "$board.matches(/^i(0|30)_d[0-3]$/) && !data.exists() && newData.exists()",
-          ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 12 && newData.child('s').isNumber() && newData.child('s').val() > 0 && newData.child('s').val() <= 800 && newData.child('t').val() === now"
+          ".write": "$board.matches(/^i30_d[0-3](_r3)?$/) && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 12 && newData.child('s').isNumber() && newData.child('s').val() > 0 && newData.child('s').val() <= 2400 && newData.child('t').val() === now"
         }
       }
     },
@@ -32,13 +32,13 @@
       "$season": {
         "rk_rank": {
           "$board": {
-            ".read": "$board.matches(/^i(0|30)_d[0-3]$/)",
+            ".read": "$board.matches(/^i30_d[0-3](_r3)?$/)",
             ".indexOn": [
               "s"
             ],
             "$id": {
-              ".write": "$board.matches(/^i(0|30)_d[0-3]$/) && !data.exists() && newData.exists()",
-              ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 12 && newData.child('s').isNumber() && newData.child('s').val() > 0 && newData.child('s').val() <= 800 && newData.child('t').val() === now"
+              ".write": "$board.matches(/^i30_d[0-3](_r3)?$/) && !data.exists() && newData.exists()",
+              ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 12 && newData.child('s').isNumber() && newData.child('s').val() > 0 && newData.child('s').val() <= 2400 && newData.child('t').val() === now"
             }
           }
         }

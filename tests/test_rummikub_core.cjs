@@ -265,16 +265,28 @@ test('botsComplete：三位都選且合法才算完成', () => {
   assert.equal(C.botsComplete(['easy', 'mid', 'god']), false);
   assert.equal(C.botsComplete(null), false);
 });
-test('單人排行榜分榜：破冰規則 × 三位對手中最弱的難度', () => {
-  assert.equal(C.soloBoard(30, ['master', 'master', 'master']), 'i30_d3');
-  assert.equal(C.soloBoard(30, ['master', 'easy', 'hard']), 'i30_d0');
-  assert.equal(C.soloBoard(0, ['hard', 'master', 'hard']), 'i0_d2');
+test('單人排行榜分榜：只收標準破冰的一局／三局 × 三位對手中最弱的難度（幼年／青年／成年／大師）', () => {
+  const M3 = ['master', 'master', 'master'];
+  assert.equal(C.soloBoard(30, M3), 'i30_d3', '局數省略＝一局，沿用原本的分榜 id');
+  assert.equal(C.soloBoard(30, M3, 1), 'i30_d3');
+  assert.equal(C.soloBoard(30, M3, 3), 'i30_d3_r3');
+  assert.equal(C.soloBoard(30, ['master', 'easy', 'hard'], 3), 'i30_d0_r3');
+  assert.equal(C.soloBoard(30, M3, 5), null, '五局不列入排行榜');
+  assert.equal(C.soloBoard(0, ['hard', 'master', 'hard']), null, '免破冰點數不列入排行榜');
+  assert.equal(C.soloBoard(0, M3, 3), null);
   assert.equal(C.soloBoard(30, ['easy', 'mid']), null);
   assert.equal(C.soloBoard(15, ['easy', 'mid', 'hard']), null);
   assert.equal(C.SOLO_BOARDS.length, 8);
   assert.ok(C.SOLO_BOARDS.every(C.isSoloBoard));
-  assert.equal(C.isSoloBoard('online'), false);
-  assert.equal(C.soloBoardName('i30_d3'), '標準破冰・全大師');
-  assert.equal(C.soloBoardName('i0_d1'), '免破冰點數・青年以上');
+  assert.deepEqual(C.SOLO_BOARDS, ['i30_d3', 'i30_d2', 'i30_d1', 'i30_d0', 'i30_d3_r3', 'i30_d2_r3', 'i30_d1_r3', 'i30_d0_r3']);
+  for (const bad of ['online', 'i0_d1', 'i0_d3', 'i30_d4', 'i30_d3_r5', 'i30_d3_r1', 'i30_d3_r3x']) assert.equal(C.isSoloBoard(bad), false, bad);
+  assert.equal(C.boardRounds('i30_d2'), 1); assert.equal(C.boardRounds('i30_d2_r3'), 3); assert.equal(C.boardLevel('i30_d2_r3'), 2);
+  assert.equal(C.soloBoardName('i30_d3'), '一局・全大師');
+  assert.equal(C.soloBoardName('i30_d1_r3'), '三局・青年以上');
+  assert.equal(C.soloBoardName('i30_d0'), '一局・幼年以上');
+  assert.equal(C.soloBoardName('i0_d1'), '');
+  assert.deepEqual(C.MATCH_ROUNDS, [1, 3, 5]);
+  assert.deepEqual(C.RANK_ROUNDS, [1, 3]);
+  assert.ok(C.isMatchRounds(5) && !C.isMatchRounds(2) && !C.isMatchRounds('3'));
 });
 console.log(`${tests} Rummikub core checks passed`);

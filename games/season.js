@@ -45,10 +45,11 @@
         .concat([3, 5, 7].map(k => ({ r: 'gm_rank', b: String(k), n: k + ' 手殺限時賽', f: clock }))), ladder: ['3_1', '2_1', '1_1', '0_1'], vac: '在連一條打贏作弊鳩特' },
     minesweeper: { name: '鳩特踩地雷', url: 'minesweeper.html', thumb: 'thumbs/minesweeper.svg', theme: 'minesweeper', boards: [['b', '新兵'], ['i', '士官'], ['e', '特戰']].map(([b, n]) => ({ r: 'ms_rank', b, n, f: secs(2) })), ladder: ['e', 'i', 'b'], vac: '完成特戰級' },
     sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L5.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), ladder: ['5', '4', '3', '2', '1'], vac: '解開大師級' },
-    /* 拉密只有單人模式有榜（比照花牌，多人對戰不列入）：依破冰規則×三位對手中最弱的難度分榜，成績是贏牌時拿到的點數 s（高者在前） */
+    /* 拉密只有單人模式有榜（比照花牌，多人對戰不列入）：只收標準破冰的一局、三局，依三位對手中最弱的難度分榜，成績是整場累計點數 s（高者在前）。
+       一局沿用原本的 i30_d{d}，三局是 i30_d{d}_r3；分榜順序、名稱與 rummikub_core.js 的 SOLO_BOARDS／soloBoardName 一致 */
     rummikub: { name: '鳩特拉密', url: 'rummikub.html', thumb: 'thumbs/rummikub.svg', theme: 'rummikub', desc: true,
-      boards: [30, 0].flatMap(i => [3, 2, 1, 0].map(d => ({ r: 'rk_rank', b: `i${i}_d${d}`, n: (i ? '標準破冰' : '免破冰點數') + '・' + (d === 3 ? '全大師' : L4[d].slice(0, 2) + '以上'), f: s => s + ' 點' }))),
-      ladder: [3, 2, 1, 0].flatMap(d => [`i30_d${d}`, `i0_d${d}`]), vac: '在標準破冰打贏三位大師鳩特' },
+      boards: [1, 3].flatMap(r => [3, 2, 1, 0].map(d => ({ r: 'rk_rank', b: `i30_d${d}` + (r === 1 ? '' : '_r' + r), n: (r === 1 ? '一局' : '三局') + '・' + (d === 3 ? '全大師' : L4[d].slice(0, 2) + '以上'), f: s => s + ' 點' }))),
+      ladder: [3, 2, 1, 0].flatMap(d => [`i30_d${d}_r3`, `i30_d${d}`]), vac: '在三局賽打贏三位大師鳩特' },
     hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), ladder: [3, 2, 1, 0].flatMap(d => [6, 12, 3].map(r => `d${d}_r${r}`)), vac: '在 6 局賽贏過大師鳩特' }
   };
   const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'rummikub', 'minesweeper', 'sudoku'];

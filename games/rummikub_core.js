@@ -424,26 +424,35 @@
   /** levels：三個難度 id（可含 null＝尚未選）。回傳每個座位的顯示名；未選者回傳 null */
   const botNames = (levels) => BOT_SEATS.map((seat, i) => { const b = BOT_STAGES.find((x) => x.id === levels[i]); return b ? b.stage + seat : null; });
 
-  /* ───────── 單人模式排行榜分榜（比照鳩特花牌：只有單人模式有排行榜，依規則×對手難度分榜，連線對局不記錄） ───────── */
-  /** 分榜 id：i{破冰點數}_d{三位對手中「最低」的難度 0～3}；例如標準破冰、三位都是大師＝i30_d3，混搭時以最弱的對手決定分榜 */
-  function soloBoard(ice, levels) {
-    if (!botsComplete(levels) || (ice !== 0 && ice !== 30)) return null;
-    return `i${ice}_d${Math.min(...levels.map((id) => BOT_STAGES.findIndex((b) => b.id === id)))}`;
+  /* ───────── 單人模式：局數與排行榜分榜（比照鳩特花牌：只有單人模式有排行榜，連線對局不記錄） ─────────
+     一場可選一／三／五局，成績＝整場累計點數（每局零和計分加總）。
+     排行榜只收「標準破冰」的一局與三局（免破冰點數、五局都不列入），依三位對手中「最弱」的難度分成幼年／青年／成年／大師四類，共 8 個榜。 */
+  const MATCH_ROUNDS = [1, 3, 5];
+  const RANK_ROUNDS = [1, 3];
+  const isMatchRounds = (r) => MATCH_ROUNDS.includes(r);
+  /** 分榜 id：一局＝i30_d{最低難度 0～3}（沿用原本的榜，舊成績保留），三局＝i30_d{…}_r3；不列入排行榜的設定回傳 null */
+  function soloBoard(ice, levels, rounds = 1) {
+    if (!botsComplete(levels) || ice !== RULES.iceBreakPoints || !RANK_ROUNDS.includes(rounds)) return null;
+    const d = Math.min(...levels.map((id) => BOT_STAGES.findIndex((b) => b.id === id)));
+    return `i30_d${d}` + (rounds === 1 ? '' : '_r' + rounds);
   }
-  const isSoloBoard = (b) => typeof b === 'string' && /^i(0|30)_d[0-3]$/.test(b);
-  const SOLO_BOARDS = [30, 0].flatMap((i) => [3, 2, 1, 0].map((d) => `i${i}_d${d}`));
-  /** 分榜顯示名，例如「標準破冰・成年以上」「免破冰點數・全大師」 */
+  const isSoloBoard = (b) => typeof b === 'string' && /^i30_d[0-3](_r3)?$/.test(b);
+  const boardRounds = (b) => (isSoloBoard(b) ? (/_r3$/.test(b) ? 3 : 1) : 0);
+  const boardLevel = (b) => (isSoloBoard(b) ? +b[5] : -1);
+  const SOLO_BOARDS = RANK_ROUNDS.flatMap((r) => [3, 2, 1, 0].map((d) => `i30_d${d}` + (r === 1 ? '' : '_r' + r)));
+  const ROUND_NAMES = { 1: '一局', 3: '三局', 5: '五局' };
+  /** 分榜顯示名，例如「一局・全大師」「三局・成年以上」（難度沿用 BOT_STAGES 的幼年／青年／成年／大師） */
   function soloBoardName(b) {
     if (!isSoloBoard(b)) return '';
-    const i = +b.slice(1, b.indexOf('_')), d = +b.slice(-1);
-    return (i ? '標準破冰' : '免破冰點數') + '・' + (d === 3 ? '全大師' : BOT_STAGES[d].stage + '以上');
+    const d = boardLevel(b);
+    return ROUND_NAMES[boardRounds(b)] + '・' + (d === 3 ? '全大師' : BOT_STAGES[d].stage + '以上');
   }
 
   const RK = {
     RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
     newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
-    soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName,
+    soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName, boardRounds, boardLevel, MATCH_ROUNDS, RANK_ROUNDS, ROUND_NAMES, isMatchRounds,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;
   else root.RummikubCore = RK;

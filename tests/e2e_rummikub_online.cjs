@@ -185,7 +185,7 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   ok('連線模式：房間／結算畫面沒有排行榜按鈕，排行榜也沒有任何紀錄');
 
   /* ───────── 賽季（比照站上其他遊戲的季度榜） ─────────
-     排行榜只有單人模式（比照花牌），從主目錄「戰功彪炳」進入，預設分榜是「標準破冰・全大師」（i30_d3）。
+     排行榜只有單人模式（比照花牌），從主目錄「戰功彪炳」進入，預設分榜是「一局・全大師」（i30_d3，只有標準破冰）。
      模擬日期 2027-01-05（?season_now，只影響顯示）：上一季 2026Q4 在 rk_rank/i30_d3，本季 2027Q1 在 ss/2027Q1/rk_rank/i30_d3。 */
   const tw = (x) => Date.parse(x + '+08:00');
   const seed = (p, v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=element-uno-default-rtdb`, { method: 'PUT', headers: owner, body: JSON.stringify(v) });

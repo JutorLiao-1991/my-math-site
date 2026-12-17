@@ -116,11 +116,13 @@ class RummikubOnlineTests(unittest.TestCase):
         self.assertEqual(list(rules["rk_rooms"].keys()), [".read", "$rid"])
         self.assertIn("r[1-3]", rules["rk_rooms"]["$rid"][".write"])
         self.assertIn("r[1-3]", rules["rk_pres"]["$rid"]["$uid"][".write"])
-        # 只有單人分榜 rk_rank/{i30|i0}_d{0-3}；連線榜 online 已移除，也寫不進去（分榜名稱要符合格式）
+        # 只有單人分榜 rk_rank/i30_d{0-3}（一局）與 i30_d{0-3}_r3（三局）；免破冰 i0_*、五局、連線榜 online 都寫不進去（分榜名稱要符合格式）
         for base in (rules["rk_rank"], rules["ss"]["$season"]["rk_rank"]):
             self.assertEqual(list(base.keys()), ["$board"])
             self.assertIn(".indexOn", base["$board"])
-            self.assertIn("i(0|30)_d[0-3]", base["$board"]["$id"][".write"])
+            self.assertIn("i30_d[0-3](_r3)?", base["$board"]["$id"][".write"])
+            self.assertNotIn("i(0|30)", base["$board"]["$id"][".write"])
+            self.assertIn("<= 2400", base["$board"]["$id"][".validate"])   # 三局累計最多 3×788
             # 只能新增、不能改寫或刪除（.validate 不會在刪除時執行，所以要寫在 .write）
             self.assertIn("!data.exists() && newData.exists()", base["$board"]["$id"][".write"])
 
