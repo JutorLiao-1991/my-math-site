@@ -92,6 +92,23 @@ class RummikubStaticTest(unittest.TestCase):
         for sel in (".meld.brk", ".meld.tgt", ".meld.new", ".tile.jglow"):
             self.assertIn(sel, css)
 
+    def test_home_menu_four_entries(self):
+        # 主目錄四個入口依序：單人模式、多人對戰、新手教學、戰功彪炳；開頁先到主目錄
+        idx = [UI.index('data-do="%s"><i' % d) for d in ("solo", "online", "tutorial", "rank")]
+        self.assertEqual(idx, sorted(idx))
+        for label in ("單人模式", "多人對戰", "新手教學", "戰功彪炳"):
+            self.assertIn("<b>%s</b>" % label, UI)
+        self.assertTrue(UI.rstrip().endswith("})();"))
+        self.assertIn("  showHome();", UI)
+        self.assertNotIn("  showSetup(false);\n})();", UI)
+        self.assertIn('data-do="home">返回主目錄', UI)              # 單人設定、教學都能回主目錄
+        for sec in ("目標", "牌組", "兩種組合", "30 點破冰", "回合流程", "計分"):
+            self.assertIn("'%s'" % sec, UI)                        # 新手教學各段
+        online = (ROOT / "games/rummikub_online.js").read_text(encoding="utf-8")
+        self.assertIn('data-net="home">返回主目錄', online)          # 名字、大廳都能回主目錄
+        self.assertIn("ON.showRank('home')", UI)                   # 戰功彪炳＝賽季排行榜
+        self.assertIn("open(true)", online)                        # 有沒打完的連線對局：優先回房間
+
     def test_setup_flow_ice_then_each_bot_level(self):
         self.assertNotIn("BOTS", UI)                       # 不再有全域固定對手表
         i_ice, i_bots = UI.index("第 1 步"), UI.index("第 2 步")

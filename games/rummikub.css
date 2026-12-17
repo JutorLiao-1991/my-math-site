@@ -194,3 +194,25 @@ body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
 }
 .res.rank tr.medal td{border-bottom:1px solid #0003}.res.rank tr.me td{font-weight:700}.res.rank tr.me .rk-nm{text-decoration:underline 2px;text-underline-offset:3px}
 #rkRank .js-sbar{color:#dfe8e1}
+/* ───────── 主目錄（四個入口）與新手教學 ───────── */
+.sheet:has(.hm),.sheet:has(.tut){width:min(560px,100%)}
+.hm .hhd{display:flex;align-items:center;gap:12px;margin:2px 0 14px}
+.hm .hhd svg{width:58px;height:auto;flex:none;color:var(--gold);--sw:44px}
+.hm .hhd h2{margin:0;font-size:28px;color:var(--gold)}
+.hm .hhd p{margin:2px 0 0;font-size:13px;color:var(--mut)}
+.hm .hmenu{display:grid;gap:10px;grid-template-columns:1fr}
+@media (min-width:520px){.hm .hmenu{grid-template-columns:1fr 1fr}}
+.sheet button.hbtn{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;column-gap:12px;align-items:center;text-align:left;min-height:78px;padding:12px 14px;border-radius:14px;
+  background:linear-gradient(160deg,#24402f,#152820);border:2px solid #e6c46a88;color:var(--ink);box-shadow:inset 0 1px 0 #ffffff14,0 3px 0 #0006}
+.sheet button.hbtn i{grid-row:1/3;font-style:normal;font-size:30px;line-height:1;width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#0e1f18;border:1px solid var(--line)}
+.sheet button.hbtn b{font:700 20px/1.2 var(--fh);letter-spacing:.08em;color:var(--gold)}
+.sheet button.hbtn small{font-size:12.5px;color:#cfe0d4;line-height:1.35}
+.sheet button.hbtn:hover,.sheet button.hbtn:focus-visible{border-color:var(--gold);background:linear-gradient(160deg,#2c4c38,#1a3026)}
+.sheet button.hbtn:active{translate:0 2px;box-shadow:inset 0 1px 0 #ffffff14,0 1px 0 #0006}
+.tut .tsec{border-top:1px solid var(--line);padding:10px 0 4px}
+.tut h3{margin:0 0 6px;font:700 17px/1.3 var(--fh);color:var(--gold);display:flex;gap:8px;align-items:center}
+.tut p,.tut li{font-size:14px;line-height:1.6;margin:4px 0}
+.tut ol{margin:4px 0;padding-left:22px}
+.tut .cap{font-size:12.5px;color:var(--mut);margin-top:0}
+.tut .demo{--tw:34px;display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px}
+.tut .demo .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;transition:none}
