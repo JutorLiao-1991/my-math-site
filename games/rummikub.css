@@ -232,3 +232,26 @@ body.dragging.dsort #hand,body.dragging:not(.dsort) #hand.mine{outline:2px dashe
 #bSort.manual{box-shadow:inset 0 0 0 2px #5be37d}
 /* 非自己回合標記桌上的牌：整張牌外框變金色 */
 .tile.tmk{outline:3px solid var(--gold);outline-offset:1px;box-shadow:0 0 0 1px #000,0 0 12px 4px #f4c430b3;z-index:2}
+/* 單人一場（一／三／五局）：局數選擇、累計、整場結果 */
+.sheet .seg.rnds{margin-bottom:4px}
+#rinfo{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.1;font-size:11px;color:var(--gold)}#rinfo[hidden]{display:none}
+#rinfo b{font:inherit;letter-spacing:0}#rinfo i{font-style:normal}
+.sheet .champ{margin:8px 0 4px;color:var(--gold)}
+/* 新手教學（比照鳩特花牌）：聚光燈＋箭頭＋說明框；整層不擋點擊，點擊由程式依步驟過濾 */
+#tut{position:fixed;inset:0;z-index:55;pointer-events:none}
+#tut[hidden]{display:none}
+#tutDim{position:absolute;inset:0;background:#000a}
+#tutSpot{position:absolute;border-radius:10px;box-shadow:0 0 0 200vmax #0009;outline:3px solid #ffe66d;animation:tspot .8s infinite alternate}
+@keyframes tspot{to{outline-color:#ffe66d44;outline-offset:3px}}
+#tutArrow{position:absolute;width:0;height:0;border:12px solid transparent;border-top:16px solid #ffe66d;border-bottom-width:0;animation:tbob2 .55s infinite alternate}
+#tutArrow.up{border-top-width:0;border-bottom:16px solid #ffe66d;animation-name:tbob}
+@keyframes tbob{to{transform:translateY(-6px)}}@keyframes tbob2{to{transform:translateY(6px)}}
+#tutDim[hidden],#tutSpot[hidden],#tutArrow[hidden],#tutBox[hidden]{display:none}
+#tutBox{position:absolute;left:12px;right:12px;max-width:520px;margin:0 auto;background:var(--paper);color:#2a1d14;border:2px solid var(--gold);border-radius:14px;padding:10px 14px;box-shadow:0 10px 28px #000c;pointer-events:auto}
+#tutBox>b{font-size:17px;color:#8a2a12}
+#tutBox .tx{margin:6px 0 10px;font-size:15px;line-height:1.6}
+#tutBox .tb{display:flex;gap:8px;align-items:center}#tutBox .tb .pill{flex:1;color:#6c5a48;font-size:13px}
+#tutBox button:not(.pri){background:#e8dcc4;color:#3a2a1e}
+#tutBox .tt{font-weight:700;white-space:nowrap}#tutBox .tt.c0{color:#222}#tutBox .tt.c1{color:#1f5fb4}#tutBox .tt.c2{color:#c0281c}#tutBox .tt.c3{color:#c86a00}
+.sheet .tutnote{color:var(--gold);font-weight:700}
+@media (prefers-reduced-motion:reduce){#tutSpot,#tutArrow{animation:none}}

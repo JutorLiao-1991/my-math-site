@@ -42,6 +42,24 @@ class RummikubStaticTest(unittest.TestCase):
         self.assertIn("104 ? 'jr' : 'jb'", UI)
         self.assertNotIn("cardback", CSS.lower())
 
+    def test_tutorial_is_scripted_1v1_and_isolated(self):
+        # 新手教學比照鳩特花牌：寫死的 1 對 1 教學局（固定發牌、牌堆、對手劇本），不存檔、不進排行榜
+        for k in ("TUT_HAND", "TUT_BOT", "TUT_POOL_TOP", "TUT_BOT_MOVES", "TUT_STEPS", "function startTutorial", "function tutOver"):
+            self.assertIn(k, UI)
+        self.assertIn("players: 2", UI)
+        self.assertIn("if (G && G.tut) return;", UI)                  # save() 不寫教學局
+        self.assertIn("if (!net && G && G.tut) return tutOver();", UI)  # 結算走教學畫面（沒有排行榜）
+        self.assertIn('id="tutBox"', PAGE)
+        self.assertIn("if (d === 'tutorial') return startTutorial();", UI)
+
+    def test_match_rounds_and_rank_rounds(self):
+        # 一／三／五局；排行榜只收標準破冰的一局、三局（免破冰、五局不列入）
+        self.assertIn("C.MATCH_ROUNDS.map", UI)
+        self.assertIn("C.RANK_ROUNDS.map", UI)
+        self.assertIn("C.soloBoard(G.iceBreakPoints, bots.map((b) => b.id), M ? M.rounds : 1)", UI)
+        self.assertNotIn("data-k=\"i\"", UI)
+        self.assertNotIn("o('i',", UI)
+
     def test_only_win_stamps(self):
         self.assertIn("mine ?", UI)           # 勝利才蓋章
         self.assertEqual(UI.count('class="stamp"'), 1)
