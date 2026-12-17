@@ -9,6 +9,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { initializeApp } = require('firebase/app');
 const fb = require('firebase/database');
 const O = require('../games/rummikub_online_core.js');
+const SEASON = require('../games/season.js');                    /* 用站上真正的季度模組（會設定 globalThis.JutorSeason） */
 const { RummikubNetFactory } = require('../games/rummikub_net.js');
 
 const EMU = process.env.RK_EMULATOR || '127.0.0.1:9000', [HOST, PORT] = EMU.split(':');
@@ -24,7 +25,7 @@ function client(tag) {
   const app = initializeApp({ apiKey: 'demo', projectId: 'demo-rk', databaseURL: `https://${NS}.firebaseio.com` }, 'rk-' + tag + '-' + Math.random());
   const db = fb.getDatabase(app);
   fb.connectDatabaseEmulator(db, HOST, +PORT);
-  const net = RummikubNetFactory(fb, db, { clock, season: (b) => 'rk_rank/' + b });
+  const net = RummikubNetFactory(fb, db, { clock });
   const c = { tag, db, net, uid: 'u' + tag + Math.random().toString(36).slice(2, 12), rooms: {}, presAll: {}, get room() { return this.rooms[RID]; }, get pres() { return this.presAll[RID] || {}; } };
   net.use(); net.watchClock();
   /* 大廳：整個 rk_rooms／rk_pres 一起看（同畫面上的大廳） */
@@ -77,6 +78,7 @@ const code = RID;
     await until(() => A.room && O.members(A.room).length === 2 && !A.pres[C.uid], 5000, 'C left');
     const notReady = await A.net.start(code, A.uid); assert.equal(notReady.code, 'NOT_READY');
     await A.net.ready(code, A.uid, true); await B.net.ready(code, B.uid, true);
+    await until(() => A.room.mem[A.uid].rd && A.room.mem[B.uid].rd, 5000, 'host sees everyone ready');   /* 畫面上房主也是看到全員準備才能按開始 */
     const no = await B.net.start(code, B.uid); assert.equal(no.code, 'NOT_HOST');
     const st = await A.net.start(code, A.uid); assert.equal(st.ok, true, JSON.stringify(st));
     await until(() => A.room.g && B.room.g && A.room.g.v === B.room.g.v && E.room.st === 'play', 5000, 'game sync');
@@ -166,6 +168,39 @@ const code = RID;
     }
     /* SDK 端：把整個紀錄 set(null) 也被拒 */
     await assert.rejects(fb.set(fb.ref(A.db, 'rk_rank/online/' + A.uid), null), /permission/i);
+  });
+
+  await test('賽季：結算寫入對局結束那一季（跨季邊界）、兩台都寫不重複、讀本季／指定季、名人堂讀取', async () => {
+    const tw = (x) => Date.parse(x + '+08:00');
+    const game = (end, gid) => ({ gid, seed: 7, status: 'finished', winner: 0, end, res: { why: 'win', deltas: [20, -20] }, seats: [{ k: 'h', uid: D.uid, n: '小D' }, { k: 'h', uid: E.uid, n: '小E' }] });
+    const q4 = game(tw('2026-12-31T23:59:59'), 11), q1 = game(tw('2027-01-01T00:00:00'), 12);
+    assert.equal(D.net.seasonOf(q4.end), '2026Q4'); assert.equal(D.net.seasonOf(q1.end), '2027Q1');
+    assert.equal(D.net.seasonOf(tw('2025-05-01T00:00:00')), '2026Q4');          /* 第一季之前的時間都算第一季 */
+    /* 兩局都在「現在」才寫入，房內兩台都送：各記一次，分別進各自的季 */
+    for (const g of [q4, q1]) { await D.net.record('r3', g); await E.net.record('r3', g); }
+    const get = async (p) => (await rest(p, 'GET')).json();
+    const d4 = await get(`rk_rank/online/${D.uid}`), d1 = await get(`ss/2027Q1/rk_rank/online/${D.uid}`), e1 = await get(`ss/2027Q1/rk_rank/online/${E.uid}`);
+    assert.deepEqual([d4.g, d4.w, d4.p, d4.t], [1, 1, 20, q4.end]);
+    assert.deepEqual([d1.g, d1.w, d1.p, d1.t], [1, 1, 20, q1.end]);
+    assert.deepEqual([e1.g, e1.w, e1.p], [1, 0, -20]);
+    /* 讀取：指定季（切換）與本季 */
+    const s1 = await C.net.top(50, '2027Q1');
+    assert.deepEqual(s1.map((x) => [x.id, x.p]), [[D.uid, 20], [E.uid, -20]]);
+    const s4 = await C.net.top(50, '2026Q4');
+    assert.ok(s4.some((x) => x.id === D.uid && x.p === 20) && !s4.some((x) => x.id === E.uid && x.p === -20 && x.g === 1 && x.t === q1.end));
+    const cur = await C.net.top(50);
+    assert.deepEqual(cur.map((x) => x.id), (await C.net.top(50, SEASON.cur().key)).map((x) => x.id));
+    /* 名人堂／頒獎典禮用的 season.js 前三名（REST），導到模擬器讀；欄位是積分 p、高分在前 */
+    const real = globalThis.fetch;
+    globalThis.fetch = (url, o) => real(String(url).startsWith(SEASON.DB + '/') ? String(url).replace(SEASON.DB + '/', `http://${EMU}/`).replace(/\.json(\?|$)/, `.json?ns=${NS}&`) : url, o);
+    try {
+      const pod1 = await SEASON.podium('rummikub', 'online', '2027Q1');
+      assert.deepEqual(pod1, [{ n: '小D', s: 20 }, { n: '小E', s: -20 }]);
+      const pod4 = await SEASON.podium('rummikub', 'online', '2026Q4');
+      assert.equal(pod4[0].n, '阿房'); assert.equal(pod4[0].s, 30);
+      const st = await SEASON.stage('rummikub', '2027Q1');
+      assert.equal(st.main.B.b, 'online'); assert.equal(st.main.list[0].n, '小D');
+    } finally { globalThis.fetch = real; }
   });
 
   await test('房間規則：只能寫 r1～r3、格式要對', async () => {

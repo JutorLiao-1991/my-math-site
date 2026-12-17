@@ -192,3 +192,5 @@ body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
  body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "nb nb" "op ic" "tb hn" "tb br"}
  #netbar{grid-area:nb}
 }
+.res.rank tr.medal td{border-bottom:1px solid #0003}.res.rank tr.me td{font-weight:700}.res.rank tr.me .rk-nm{text-decoration:underline 2px;text-underline-offset:3px}
+#rkRank .js-sbar{color:#dfe8e1}

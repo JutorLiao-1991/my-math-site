@@ -402,15 +402,18 @@
   }
 
   /* ───────── 排行榜 ───────── */
+  /* 排行榜比照站上其他遊戲的季度榜：只列本季；上方是季別列（第幾季・倒數幾天＋「🏆 歷屆前三」名人堂），
+     上一季前三名在名字前掛 🥇🥈🥉；名次牌面用共用的 rank_medals.css。換季後新的一季從零開始，舊季保留在名人堂。 */
   async function showRank() {
     const back = S.rid ? (S.room && S.room.st === 'play' && S.room.g && S.room.g.status === 'finished' ? 'over' : S.room && S.room.st === 'lobby' ? 'lobby' : 'game') : 'list';
-    const sea = window.JutorSeason ? `<p class="sum">${esc(window.JutorSeason.cur().label)}・${esc(window.JutorSeason.leftText())}</p>` : '';
     S.screen = 'rank';
-    modal(`<h2>🏆 線上對決排行榜</h2>${sea}<p class="sum">積分＝每局零和得失分累計（贏家拿走其他人剩牌點數）；同分比勝場。</p><div id="rkRank"><p>讀取中…</p></div><div class="row"><button type="button" class="pri" data-net="back" data-b="${back}">返回</button></div>`, back !== 'game');
+    modal(`<h2>🏆 線上對決排行榜</h2><p class="sum">積分＝本季每局零和得失分累計（贏家拿走其他人剩牌點數）；同分比勝場。</p><div id="rkRank"><p>讀取中…</p></div><div class="row"><button type="button" class="pri" data-net="back" data-b="${back}">返回</button></div>`, back !== 'game');
     if (!ready()) { $('#rkRank').innerHTML = '<p>連線元件尚未載入。</p>'; return; }
     try {
       const list = await net.top(50), el = $('#rkRank'); if (!el) return;
-      el.innerHTML = list.length ? `<table class="res rank"><tr><th>#</th><th>玩家</th><th>積分</th><th>勝場</th><th>對局</th><th>勝率</th></tr>${list.map((x, i) => `<tr class="${x.id === uid ? 'w' : ''}"><td>${i + 1}</td><td>${esc(O.cleanName(x.n))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.g}</td><td>${O.winRate(x)}%</td></tr>`).join('')}</table>` : '<p>本季還沒有人上榜，打完一局線上對決就能上榜！</p>';
+      const medal = (i) => 'medal m' + (i < 3 ? i + 1 : i < 5 ? 4 : 5);
+      el.innerHTML = list.length ? `<table class="res rank"><tr><th>#</th><th>玩家</th><th>積分</th><th>勝場</th><th>對局</th><th>勝率</th></tr>${list.map((x, i) => `<tr class="${medal(i)}${x.id === uid ? ' me' : ''}"><td>${i + 1}</td><td class="rk-nm">${esc(O.cleanName(x.n))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.g}</td><td>${O.winRate(x)}%</td></tr>`).join('')}</table>` : '<p>本季還沒有人上榜，打完一局線上對決就能上榜！</p>';
+      if (window.JutorSeason) window.JutorSeason.decorate(el, 'rummikub', 'online');
     } catch (e) {
       const el = $('#rkRank'); if (el) el.innerHTML = `<p>${/permission/i.test(String(e && e.message || e)) ? '排行榜尚未開通（資料庫權限）。' : '目前連不上排行榜，請稍後再試。'}</p>`;
     }

@@ -7,24 +7,32 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright');
+const O = require('../games/rummikub_online_core.js'), R1 = O.roomName('r1');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';
 const PAGE = 'http://127.0.0.1:8123/games/rummikub.html?rk_emu=127.0.0.1:9000';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let n = 0;
 const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 
-async function player(browser, tag) {
+async function player(browser, tag, query = '') {
   const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 2 });
   await ctx.route('https://www.gstatic.com/firebasejs/10.7.1/*', (route) => {
     const f = path.join(SDK, path.basename(new URL(route.request().url()).pathname));
     route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f) });
   });
-  await ctx.route(/firebaseio\.com|firebasedatabase\.app/, (route) => route.abort());   /* 絕不碰正式資料庫（含既有的瀏覽次數統計） */
+  /* 絕不碰正式資料庫（含既有的瀏覽次數統計）：季度榜／名人堂用的 REST 讀取（GET）改導到本機模擬器，其他一律擋掉 */
+  await ctx.route(/firebaseio\.com|firebasedatabase\.app/, async (route) => {
+    const req = route.request(), u = new URL(req.url());
+    if (req.method() !== 'GET' || u.hostname !== 'element-uno-default-rtdb.firebaseio.com' || !u.pathname.endsWith('.json')) return route.abort();
+    u.searchParams.set('ns', 'element-uno-default-rtdb');
+    const r = await fetch(`http://127.0.0.1:9000${u.pathname}?${u.searchParams}`);
+    route.fulfill({ status: r.status, contentType: 'application/json', body: await r.text() });
+  });
   const errors = [];
   const open = async () => {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(tag + ': ' + e.message));
-    await page.goto(PAGE);
+    await page.goto(PAGE + query);
     await page.waitForFunction(() => window.RKNet && window.JutorRummikubOnline);
     return page;
   };
@@ -43,7 +51,7 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.click('[data-net="name"]');
   await pa.waitForFunction(() => document.querySelectorAll('.rcard').length === 3);
   const cards = await pa.locator('.rcard .rh b').allInnerTexts();
-  assert.deepEqual(cards, ['順子之間', '同號之間', '破冰之間']);
+  assert.deepEqual(cards, O.ROOMS.map((r) => r.name));
   assert.equal(await pa.locator('.rcard.empty').count(), 3);
   assert.ok((await text(pa, '#modal')).includes('你的名字：阿房'));
   ok('進大廳：先填名字，看到三間房（都是空房）');
@@ -53,7 +61,7 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.click('[data-net="join"][data-r="r1"]');
   await pa.waitForSelector('.nseats');
   assert.ok((await text(pa, '.nseat.me')).includes('房主'));
-  ok('加入空房「順子之間」，成為房主');
+  ok('加入空房「' + R1 + '」，成為房主');
 
   /* 房主設定：30 秒、30 點破冰開、補 1 位電腦 */
   await pa.click('[data-net="cfg"][data-k="tl"][data-v="30"]');
@@ -99,12 +107,12 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.click('[data-net="start"]');
   for (const p of [pa, pb]) await p.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && document.querySelector('#modal').hidden);
   const bar = await text(pa, '#netbar');
-  assert.ok(bar.includes('順子之間') && bar.includes('30 點破冰：開') && bar.includes('每人 30 秒'), bar);
+  assert.ok(bar.includes(R1) && bar.includes('30 點破冰：開') && bar.includes('每人 30 秒'), bar);
   assert.equal(await pa.locator('#opps .opp').count(), 2);
   ok('開局：雙方 14 張、房間資訊顯示規則與倒數');
   await pa.screenshot({ path: path.join(OUT, 'rk_game_host.png') });
 
-  /* 第三位玩家在大廳：順子之間顯示「對戰中」不能加入 */
+  /* 第三位玩家在大廳：一號房顯示「對戰中」不能加入 */
   const pc = await C.open();
   await pc.click('[data-do="online"]');
   await pc.fill('#rkName', '小C');
@@ -174,7 +182,52 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pb.screenshot({ path: path.join(OUT, 'rk_rank.png') });
   ok('排行榜可開啟：' + (await text(pb, '#rkRank')).slice(0, 40));
 
-  assert.deepEqual([...A.errors, ...B.errors, ...C.errors], []);
+  /* ───────── 賽季（比照站上其他遊戲的季度榜） ─────────
+     模擬日期 2027-01-05（?season_now，只影響顯示）：上一季 2026Q4 在 rk_rank/online，本季 2027Q1 在 ss/2027Q1/rk_rank/online。 */
+  const tw = (x) => Date.parse(x + '+08:00'), owner = { Authorization: 'Bearer owner' };
+  const seed = (p, v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=element-uno-default-rtdb`, { method: 'PUT', headers: owner, body: JSON.stringify(v) });
+  await seed('rk_rank/online/us1aaaaaaaa', { n: '冠軍阿明', w: 5, g: 6, p: 120, t: tw('2026-12-20T20:00:00') });
+  await seed('rk_rank/online/us2aaaaaaaa', { n: '亞軍小華', w: 3, g: 6, p: 60, t: tw('2026-12-21T20:00:00') });
+  await seed('rk_rank/online/us3aaaaaaaa', { n: '季軍小美', w: 1, g: 4, p: 10, t: tw('2026-12-22T20:00:00') });
+  await seed('ss/2027Q1/rk_rank/online/us1aaaaaaaa', { n: '冠軍阿明', w: 1, g: 1, p: 25, t: tw('2027-01-03T20:00:00') });
+  await seed('ss/2027Q1/rk_rank/online/us4aaaaaaaa', { n: '新人小強', w: 0, g: 1, p: -25, t: tw('2027-01-03T20:00:00') });
+  const D = await player(browser, 'D', '&season_now=2027-01-05&ceremony=0');
+  const pd = await D.open();
+  await pd.click('[data-do="online"]');
+  await pd.fill('#rkName', '小D');
+  await pd.click('[data-net="name"]');
+  await pd.waitForSelector('.rcard');
+  await pd.click('[data-net="rank"]');
+  await pd.waitForSelector('#rkRank table');
+  const rk = await text(pd, '#rkRank');
+  assert.ok(rk.includes('2027 年第 1 季') && /本季倒數 \d+ 天/.test(rk) && rk.includes('歷屆前三'), rk);
+  assert.deepEqual(await pd.locator('#rkRank .rk-nm').allInnerTexts().then((a) => a.map((x) => x.replace(/[🥇🥈🥉]/gu, '').trim())), ['冠軍阿明', '新人小強']);
+  await pd.waitForSelector('#rkRank .js-badge');                                  /* 上一季冠軍掛 🥇 */
+  assert.equal(await pd.locator('#rkRank tr.medal.m1 .js-badge').innerText(), '🥇');
+  assert.ok(!rk.includes('亞軍小華'), '新的一季從零開始，舊季成績不帶進來');
+  ok('賽季排行榜：只列本季、顯示季別與倒數、上季前三掛獎牌');
+  await pd.screenshot({ path: path.join(OUT, 'rk_season_rank.png') });
+  await pd.click('[data-js-hall]');
+  await pd.locator('.js-hall').waitFor();
+  await pd.locator('.js-hall .pod').filter({ hasText: '冠軍阿明' }).waitFor();
+  const hall = await pd.locator('.js-hall').innerText();
+  assert.ok(hall.includes('鳩特拉密') && hall.includes('2026 年第 4 季') && hall.includes('亞軍小華') && hall.includes('季軍小美') && hall.includes('120 分'), hall);
+  ok('「🏆 歷屆前三」名人堂：讀到上一季（2026 年第 4 季）的前三名');
+  await pd.screenshot({ path: path.join(OUT, 'rk_season_hall.png') });
+  /* 名人堂頁（全站）也列出鳩特拉密 */
+  const ph = await D.ctx.newPage();
+  await ph.goto('http://127.0.0.1:8123/games/hall.html?season_now=2027-01-05&ceremony=0');
+  await ph.locator('#past .jsg').filter({ hasText: '鳩特拉密' }).filter({ hasText: '冠軍阿明' }).waitFor({ timeout: 15000 });
+  ok('全站名人堂列出鳩特拉密的上季前三');
+  /* 新一季開季 14 天內第一次進遊戲：播放頒獎典禮（比照其他遊戲） */
+  const E = await player(browser, 'E', '&season_now=2027-01-05');
+  const pe = await E.open();
+  await pe.locator('.jc .gate').waitFor({ timeout: 15000 });
+  assert.ok((await pe.locator('.jc .gate').innerText()).includes('鳩特拉密'));
+  ok('開季頒獎典禮：鳩特拉密');
+  await pe.screenshot({ path: path.join(OUT, 'rk_season_ceremony.png') });
+
+  assert.deepEqual([...A.errors, ...B.errors, ...C.errors, ...D.errors, ...E.errors], []);
   ok('沒有頁面錯誤');
   await browser.close();
   console.log('Rummikub online e2e passed');

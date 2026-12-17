@@ -397,4 +397,21 @@ test('Firebase 往返：亂資料不當成房間、空手牌與空桌面正常�
   assert.equal(bad.st, 'lobby');                                              /* 壞掉的牌局不會讓畫面當掉 */
 });
 
+test('賽季：對局結束時間記在牌局裡，排行榜紀錄的 t 用它（換季那一刻各裝置都記進同一季）', () => {
+  let room = lobby(['u1', 'u2'], { fill: false });
+  room = okr(start(room, 'u1', { seed: 4, now: 0, pres: on('u1', 'u2') }));
+  const end = Date.parse('2026-12-31T23:59:59+08:00');
+  const done = okr(O.act(room, 'u1', { t: 'abort' }, end, on('u1', 'u2')));
+  assert.equal(done.g.end, end);
+  assert.equal(trip(done).g.end, end);                                      /* 經過 Firebase 往返還在 */
+  /* 有人出完牌獲勝：也記下結束時間 */
+  const r2 = duel({ ice: 0 }, { hand0: [T(R, 10), T(R, 11), T(R, 12)] });
+  const win = okr(O.act(r2, 'u1', { t: 'play', v: 0, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [] }, 777, on('u1', 'u2')));
+  assert.equal(win.g.status, 'finished'); assert.equal(win.g.end, 777);
+  /* 寫入時間晚了（已經跨季）也用對局結束時間 */
+  const rec = O.applyRank(null, { n: 'A', win: true, delta: 5, key: 'k', now: end + 5000, at: end });
+  assert.equal(rec.t, end);
+  assert.equal(O.applyRank(null, { n: 'A', win: true, delta: 5, key: 'k', now: 9 }).t, 9);   /* 舊牌局沒有結束時間：用寫入時間 */
+});
+
 console.log(`Rummikub online checks passed (${tests} tests)`);

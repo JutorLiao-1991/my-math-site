@@ -17,7 +17,9 @@
 
   /* staleMs：大廳裡離線超過 90 秒的人由看大廳的裝置清掉（同五子棋／花牌）；playStaleMs：對局中全部真人都離線超過 2 分鐘就收掉房間 */
   const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000 });
-  const ROOMS = Object.freeze([{ id: 'r1', name: '順子之間' }, { id: 'r2', name: '同號之間' }, { id: 'r3', name: '破冰之間' }]);
+  /* 房名集中在這裡：只改顯示名稱（id r1～r3 與資料庫規則都不用動），大廳、房內、上方資訊列都從這裡讀 */
+  const ROOM_NAMES = { r1: '一號房', r2: '二號房', r3: '三號房' };
+  const ROOMS = Object.freeze(['r1', 'r2', 'r3'].map((id) => Object.freeze({ id, name: ROOM_NAMES[id] })));
   const ROOM_RE = /^r[1-3]$/;
   const ICE_OPTS = [30, 0], TIME_OPTS = [30, 60, 0];
   const BOT_LV = C.BOT_STAGES.map((b) => b.id);
@@ -95,7 +97,7 @@
       ice: arrN(g.ice, n).map((x) => x === true), iceBreakPoints: ICE_OPTS.includes(g.iceBreakPoints) ? g.iceBreakPoints : 30,
       tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, turn: num(g.turn), ts: num(g.ts), dl: num(g.dl), passes: num(g.passes),
       status: g.status === 'finished' ? 'finished' : 'playing', winner: Number.isInteger(g.winner) ? g.winner : null,
-      stalemate: g.stalemate === true, res, last, wait,
+      stalemate: g.stalemate === true, res, last, wait, end: num(g.end),
     };
   }
 
@@ -260,8 +262,9 @@
     for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!g.seats[i].out) return i; }
     return from;
   }
-  function finish(g, winner, why) {
-    g.status = 'finished'; g.winner = winner; g.dl = 0;
+  /** 結束對局；end 記下結束時間（伺服器時間），排行榜用它決定這局算哪一季，房內每台裝置都會寫進同一季 */
+  function finish(g, winner, why, now) {
+    g.status = 'finished'; g.winner = winner; g.dl = 0; g.end = num(now);
     const deltas = winner === null ? g.seats.map(() => 0) : C.scoreRound(g.hands, winner);
     g.res = { why, deltas: deltas.map((d) => (Object.is(d, -0) ? 0 : d)) };
   }
@@ -280,7 +283,7 @@
     if (drew) { g.hands[p].push(g.pool.pop()); g.passes = 0; } else g.passes++;
     g.v++;
     g.last = { s: p, a: tag === 'timeout' ? 'timeout' : drew ? 'draw' : 'pass', n: drew ? 1 : 0, brk: 0, v: g.v };
-    if (g.passes >= active(g).length) { g.stalemate = true; finish(g, stalemateWinner(g), 'stalemate'); return; }
+    if (g.passes >= active(g).length) { g.stalemate = true; finish(g, stalemateWinner(g), 'stalemate', now); return; }
     setTurn(g, nextSeat(g, p), now);
   }
   function doPlay(g, next, now) {
@@ -293,7 +296,7 @@
     g.hands[p] = next.hand.slice().sort((a, b) => a - b);
     g.ice[p] = true; g.passes = 0; g.v++;
     g.last = { s: p, a: 'play', n: v.played.length, brk, v: g.v };
-    if (!g.hands[p].length) finish(g, p, 'win');
+    if (!g.hands[p].length) finish(g, p, 'win', now);
     else setTurn(g, nextSeat(g, p), now);
     return null;
   }
@@ -364,7 +367,7 @@
         if (a.choice === 'wait') g.wait[a.seat] = now + LIMITS.dropMs;
         else if (a.choice === 'bot') { s.ctl = 'b'; s.lv = r.cfg.bl; delete g.wait[a.seat]; }
         else if (a.choice === 'remove') { removeSeat(g, a.seat, now); delete r.mem[s.uid]; }
-        else if (a.choice === 'end') finish(g, null, 'abort');
+        else if (a.choice === 'end') finish(g, null, 'abort', now);
         else return no('BAD_ARG');
         g.v++;
         break;
@@ -376,7 +379,7 @@
       }
       case 'abort': {
         if (r.host !== uid) return no('NOT_HOST');
-        finish(g, null, 'abort'); g.v++;
+        finish(g, null, 'abort', now); g.v++;
         break;
       }
       default: return no('BAD_ARG');
@@ -392,7 +395,7 @@
     g.pool = C.shuffle(g.pool.concat(g.hands[seat]), C.mulberry32((g.seed + g.v * 7919) >>> 0));
     g.hands[seat] = []; g.passes = 0;
     const left = active(g);
-    if (left.length < LIMITS.minSeats) { finish(g, left[0], 'forfeit'); return; }
+    if (left.length < LIMITS.minSeats) { finish(g, left[0], 'forfeit', now); return; }
     if (g.turn === seat) setTurn(g, nextSeat(g, seat), now);
   }
 
@@ -418,12 +421,12 @@
       .map(({ s, i }) => ({ uid: s.uid, n: s.n, win: g.winner === i, delta: s.out ? 0 : num(g.res.deltas[i]) }));
   }
   const rankKey = (rid, gid, seed) => `${rid}_${gid}_${seed}`;
-  /** rec = {n, w 勝場, g 對局數, p 積分（零和累計）, t, lk 最近記過的對局}；同一局重複送出不會重複計 */
-  function applyRank(rec, { n, win, delta, key, now }) {
+  /** rec = {n, w 勝場, g 對局數, p 積分（零和累計）, t 最近一局的結束時間, lk 最近記過的對局}；同一局重複送出不會重複計 */
+  function applyRank(rec, { n, win, delta, key, now, at }) {
     const r = isObj(rec) ? rec : {};
     const lk = arr(r.lk).filter((x) => typeof x === 'string');
     if (lk.includes(key)) return null;
-    return { n: cleanName(n) || cleanName(r.n) || '玩家', w: num(r.w) + (win ? 1 : 0), g: num(r.g) + 1, p: num(r.p) + num(delta), t: now, lk: lk.concat(key).slice(-8) };
+    return { n: cleanName(n) || cleanName(r.n) || '玩家', w: num(r.w) + (win ? 1 : 0), g: num(r.g) + 1, p: num(r.p) + num(delta), t: num(at) || now, lk: lk.concat(key).slice(-8) };
   }
   const winRate = (x) => (x.g ? Math.round((x.w / x.g) * 100) : 0);
   /** 排名：積分高者在前；同分比勝場、勝率、對局數少者 */

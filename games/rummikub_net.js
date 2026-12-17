@@ -10,9 +10,13 @@
 
   function RummikubNetFactory(fb, db, opt = {}) {
     const { ref, get, set, query, orderByChild, limitToLast, onValue, onDisconnect, runTransaction, serverTimestamp, goOnline, goOffline } = fb;
-    const season = opt.season || (root.JutorSeason ? (b) => root.JutorSeason.path('rk_rank', b) : (b) => 'rk_rank/' + b);
+    const S = root.JutorSeason || null;
+    /* 季度路徑（比照站上其他遊戲，用 season.js）：2026Q4 是 rk_rank/online，之後是 ss/{季別}/rk_rank/online。k 省略＝本季 */
+    const season = opt.season || (S ? (b, k) => S.path('rk_rank', b, k) : (b) => 'rk_rank/' + b);
+    /* 一局算哪一季：看「對局結束時間」（伺服器時間），不看各裝置寫入的時間，跨季那一刻也只會記進同一季 */
+    const seasonOf = opt.seasonOf || (S ? (ms) => { const k = S.keyOf(ms); return k < S.FIRST ? S.FIRST : k; } : () => undefined);
     const R = (rid) => ref(db, 'rk_rooms/' + rid), P = (rid, uid) => ref(db, `rk_pres/${rid}/${uid}`);
-    const RK = (uid) => ref(db, season('online') + '/' + uid);
+    const RK = (uid, k) => ref(db, season('online', k) + '/' + uid);
     let offset = 0, users = 0, offT = 0;
     const subs = {};
     const clock = opt.clock || (() => Date.now());               /* 測試可注入時鐘 */
@@ -116,22 +120,26 @@
       unwatch() { for (const k of Object.keys(subs)) { if (k === 'clock') continue; try { subs[k](); } catch (_) { /* */ } delete subs[k]; } presAll = {}; rooms = {}; },
 
       /* ───────── 排行榜 ───────── */
-      top: (limit = 50) => once(async () => {
+      /** 讀某一季的排行榜（k 省略＝本季）；只承認最近一局落在該季內的紀錄（同 season.js 的 inSeason） */
+      top: (limit = 50, k) => once(async () => {
         let snap;
-        try { snap = await get(query(ref(db, season('online')), orderByChild('p'), limitToLast(limit))); } catch (e) {
+        try { snap = await get(query(ref(db, season('online', k)), orderByChild('p'), limitToLast(limit))); } catch (e) {
           if (!/index/i.test(String(e && e.message))) throw e;
-          snap = await get(ref(db, season('online')));                    /* 尚未設索引時整包讀 */
+          snap = await get(ref(db, season('online', k)));                 /* 尚未設索引時整包讀 */
         }
         const list = [];
-        snap.forEach((c) => { const v = c.val(); if (v && (!root.JutorSeason || root.JutorSeason.inSeason(v))) list.push({ id: c.key, ...v }); });
+        snap.forEach((c) => { const v = c.val(); if (v && (!S || S.inSeason(v, k))) list.push({ id: c.key, ...v }); });
         return O.sortRank(list).slice(0, limit);
       }),
       /** 對局結束記錄成績；同一局重複呼叫不會重複計（applyRank 以對局 key 去重），房內每台裝置都可以放心呼叫 */
+      /** 記到「這局結束時」的那一季（回傳 done 寫入的 uid） */
+      seasonOf,
       async record(rid, g) {
         const rows = O.rankRows(g), key = O.rankKey(rid, g.gid, g.seed), done = [];
+        const at = g.end || now(), k = seasonOf(at);
         for (const x of rows) {
           try {
-            const r = await runTransaction(RK(x.uid), (cur) => { const v = O.applyRank(cur, { ...x, key, now: now() }); return v === null ? undefined : v; });
+            const r = await runTransaction(RK(x.uid, k), (cur) => { const v = O.applyRank(cur, { ...x, key, now: now(), at }); return v === null ? undefined : v; });
             if (r.committed) done.push(x.uid);
           } catch (_) { /* 權限或網路問題：下次有人進來時再補 */ }
         }

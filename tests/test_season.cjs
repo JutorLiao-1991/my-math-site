@@ -17,7 +17,7 @@ assert.ok(!S.inSeason({ t: tw('2027-01-01T00:00:01') }, '2026Q4'), '換季後才
 assert.ok(S.inSeason({ t: tw('2027-01-01T00:00:01') }, '2027Q1'));
 assert.ok(!S.inSeason({ t: tw('2026-12-31T23:00:00') }, '2027Q1'));
 for (const [g, G] of Object.entries(S.GAMES)) {
-  assert.ok(S.ladder(g).every(Boolean) && S.ladder(g).length >= 3, g + ' 難度階梯都存在');
+  assert.ok(S.ladder(g).every(Boolean) && S.ladder(g).length >= Math.min(3, G.boards.length), g + ' 難度階梯都存在');
   assert.equal(new Set(G.boards.map(b => b.r + '/' + b.b)).size, G.boards.length, g + ' 榜單不重複');
   for (const b of G.boards) assert.match(b.b, /^[A-Za-z0-9_]{1,12}$/, '分榜名稱符合 Firebase 規則');
 }
@@ -28,5 +28,19 @@ assert.equal(S.topOf('gomoku').b, '3_1', '五子棋最高難度是作弊鳩特�
   assert.equal(S.pickMain('xiangqi', data).B.b, 'xq_3', '大師從缺時改用成年鳩特');
   assert.equal(S.pickMain('xiangqi', data.map(x => ({ B: x.B, list: [] }))), null, '全部從缺時沒有主榜');
   assert.match(S.vacText('xiangqi'), /打贏大師鳩特/);
+}
+{ /* 鳩特拉密：線上對決一個榜，比照其他遊戲進名人堂、頒獎典禮與季度路徑 */
+  const G = S.GAMES.rummikub;
+  assert.ok(S.ORDER.includes('rummikub'));
+  assert.equal(G.sk, 'p'); assert.equal(G.desc, true);
+  assert.equal(S.path('rk_rank', 'online', '2026Q4'), 'rk_rank/online');
+  assert.equal(S.path('rk_rank', 'online', '2027Q1'), 'ss/2027Q1/rk_rank/online');
+  assert.equal(S.topOf('rummikub').b, 'online');
+  assert.match(S.vacText('rummikub'), /打完一局線上對決/);
+  assert.equal(G.boards[0].f(-12), '-12 分');
+}
+{ /* 名人堂視窗要用的變數有宣告（嚴格模式下未宣告會讓「🏆 歷屆前三」按了出錯） */
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../games/season.js'), 'utf8');
+  assert.match(src, /let hosts = \[\];/);
 }
 console.log('Season leaderboard rules passed');

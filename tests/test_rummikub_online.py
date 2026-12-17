@@ -69,12 +69,30 @@ class RummikubOnlineTests(unittest.TestCase):
         hanafuda = (ROOT / "games/hanafuda_koikoi.html").read_text(encoding="utf-8")
         for page in (gomoku, hanafuda):
             self.assertRegex(page, r"\['r1', ?'[^']+'\], ?\['r2'")
-        self.assertIn("ROOMS = Object.freeze([{ id: 'r1'", CORE)
-        self.assertEqual(len(re.findall(r"\{ id: 'r[1-3]', name: '[^']+' \}", CORE)), 3)
+        # 房名集中定義一處（ROOM_NAMES），其他檔案都不寫死房名
+        m = re.search(r"const ROOM_NAMES = \{ r1: '([^']+)', r2: '([^']+)', r3: '([^']+)' \};", CORE)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.groups(), ("一號房", "二號房", "三號房"))
+        for name in m.groups():
+            self.assertEqual(CORE.count(name), 1, name)
+            for src in (ONLINE, NET, UI, PAGE):
+                self.assertNotIn(name, src, name)
         for gone in ("複製房間代碼", "makeCode", "normCode", "isCode", "BAD_CODE", "rkCode", "data-net=\"copy\"", "data-net=\"create\""):
             self.assertNotIn(gone, ONLINE + NET + CORE + UI, gone)
         self.assertIn("watchRooms", NET)                          # 大廳一次看三間房
         self.assertIn("cleanup", NET)                             # 看大廳的裝置清掉離線太久的人與空房
+
+    def test_season_like_other_games(self):
+        # 季度榜比照其他遊戲：共用 season.js、頒獎典禮、名次牌面、季別列與名人堂
+        self.assertIn('<script src="ceremony.js" data-game="rummikub" defer></script>', PAGE)
+        self.assertIn('href="rank_medals.css"', PAGE)
+        self.assertIn("JutorSeason.decorate(el, 'rummikub', 'online')", ONLINE)
+        self.assertIn('class="rk-nm"', ONLINE)                    # 上季前三的獎牌掛在名字前
+        self.assertIn("seasonOf(at)", NET)                        # 依對局結束時間決定季別
+        season = (ROOT / "games/season.js").read_text(encoding="utf-8")
+        self.assertIn("rummikub: { name: '鳩特拉密'", season)
+        self.assertIn("'rummikub'", season[season.index("const ORDER"):season.index("const ORDER") + 200])
+        self.assertIn("rummikub: { music:", (ROOT / "games/ceremony.js").read_text(encoding="utf-8"))
 
     def test_all_room_writes_go_through_transactions(self):
         self.assertNotIn("update(", NET)                          # 房間不做非原子性的部分更新
