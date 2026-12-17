@@ -28,6 +28,12 @@
   let G = null, view, draft, hist = [], order = [], phase = 'idle', run = 0;
   let NET = null, netV = -1, netKey = '';                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
   let sel = new Set(), marks = new Set(), markMode = false, sortMode = '789', drawn = new Set();
+  /* 手牌排列：handMode 'auto'＝照 sortMode（777／789）自動歸位，抽到的牌插進正確位置；
+     'manual'＝玩家自己拖曳排過，排列完全照 order，之後新進手牌的牌放進 xtra（排在最後、標「新」，由玩家自己決定放哪）。
+     再按一次理牌就回到 'auto'。order 是本機唯一的排列來源，連線同步、回合切換只增刪牌、不重排。 */
+  let handMode = 'auto', xtra = new Set();
+  /* 桌牌標記（非自己回合點桌上的牌）：id → 標記當下所在牌組的簽章；純本機視覺輔助，不同步、不影響出牌 */
+  let tmarks = new Map(), tmShow = new Set();
   let showT = null, showF = [], fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
   let rules = { ice: 30 };
   try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = r; } catch (_) { /* 用預設 */ }
@@ -37,11 +43,87 @@
     const key = (id) => C.isJoker(id) ? 1e6 + id : mode === '789' ? C.colorOf(id) * 100 + C.numOf(id) : C.numOf(id) * 10 + C.colorOf(id);
     return ids.slice().sort((a, b) => key(a) - key(b) || a - b);
   }
+  /* 回合交界：把 order 對齊目前手牌。自動歸位時整副照理牌重排；手動排列時保留原順序，新進的牌加到最後並標為 xtra */
   function syncOrder() {
-    const h = new Set(G.hands[0]);
-    order = order.filter((id) => h.has(id));
-    const have = new Set(order);
-    for (const id of G.hands[0]) if (!have.has(id)) order.push(id);
+    const hand = G.hands[0], h = new Set(hand);
+    if (handMode === 'auto') { order = sortHand(hand, sortMode); xtra.clear(); }
+    else {
+      order = order.filter((id) => h.has(id));
+      const have = new Set(order);
+      for (const id of hand) if (!have.has(id)) { order.push(id); xtra.add(id); }
+      for (const id of [...xtra]) if (!h.has(id)) xtra.delete(id);
+    }
+    keepNet();
+  }
+  /* 依目前排列模式排出 ids（手牌顯示、草稿手牌都走這裡）：自動＝理牌順序；手動＝照 order，新抽的（xtra）一律排在最後 */
+  function arrange(ids) {
+    if (handMode === 'auto') return sortHand(ids, sortMode);
+    const s = new Set(ids), out = order.filter((id) => s.has(id)), have = new Set(out);
+    for (const id of ids) if (!have.has(id)) out.push(id);
+    return [...out.filter((id) => !xtra.has(id)), ...out.filter((id) => xtra.has(id))];
+  }
+  /* 手動理牌：把 ids 放到 before 這張牌前面（null＝排列的最後、新抽的牌之前）。回傳排列有沒有變 */
+  function placeInHand(ids, before) {
+    const prev = arrange(order).join(','), prevMode = handMode;
+    if (handMode === 'auto') order = sortHand(order, sortMode);
+    handMode = 'manual';
+    const move = new Set(ids);
+    ids = arrange(order).filter((id) => move.has(id)).concat(ids.filter((id) => !order.includes(id)));   /* 多張一起拖：照原本的先後 */
+    ids.forEach((id) => xtra.delete(id));
+    const base = order.filter((id) => !move.has(id));
+    let i = before != null && !move.has(before) && !xtra.has(before) ? base.indexOf(before) : -1;
+    if (i < 0) { i = base.findIndex((id) => xtra.has(id)); if (i < 0) i = base.length; }
+    base.splice(i, 0, ...ids);
+    order = base;
+    const changed = arrange(order).join(',') !== prev;
+    if (!changed && prevMode === 'auto') handMode = 'auto';                    /* 原地放下：不算手動改過 */
+    if (draft) draft.hand = arrange(draft.hand);
+    keepNet(); save();
+    return changed;
+  }
+  /* 放下位置 → 插在哪張牌前面：同一列中，第一張中心在手指右邊的牌；列尾就接到下一列第一張前；最後面回傳 null */
+  function insertBefore(x, y, skip) {
+    const els = [...document.querySelectorAll('#hand .tile[data-id]')].filter((e) => !skip.has(+e.dataset.id));
+    if (!els.length) return null;
+    const rects = els.map((e) => e.getBoundingClientRect());
+    let rowTop = null;
+    for (const r of rects) if (y <= r.bottom + 3) { rowTop = r.top; break; }
+    if (rowTop === null) return null;                                         /* 比最後一列還低：放最後 */
+    for (let k = 0; k < els.length; k++) {
+      const r = rects[k];
+      if (r.top < rowTop - 2) continue;
+      if (r.top > rowTop + 2) return +els[k].dataset.id;                      /* 已經是下一列：插在下一列開頭 */
+      if (x < r.left + r.width / 2) return +els[k].dataset.id;
+    }
+    return null;
+  }
+  /* 連線對局：本機排列記在這台裝置（同一局重新整理／斷線重連也保留） */
+  const NETHAND = 'rk_net_hand';
+  function keepNet() {
+    if (!NET || !netKey) return;
+    try { localStorage.setItem(NETHAND, JSON.stringify({ k: netKey, order, mode: handMode, sm: sortMode, x: [...xtra] })); } catch (_) { /* */ }
+  }
+  function loadNet(key) {
+    try {
+      const s = JSON.parse(localStorage.getItem(NETHAND));
+      if (!s || s.k !== key || !Array.isArray(s.order)) return false;
+      order = s.order.filter(C.isTileId); handMode = s.mode === 'manual' ? 'manual' : 'auto';
+      sortMode = s.sm === '777' ? '777' : '789'; xtra = new Set((s.x || []).filter(C.isTileId));
+      return true;
+    } catch (_) { return false; }
+  }
+  /* 桌牌標記：牌組變了（被拆、被接牌、整組消失）就自動清掉 */
+  function pruneTmarks(table) {
+    if (!tmarks.size) return;
+    const at = new Map(); for (const m of table) { const k = sig(m); for (const id of m) at.set(id, k); }
+    for (const [id, k] of tmarks) if (at.get(id) !== k) tmarks.delete(id);
+  }
+  function toggleTmark(id) {
+    const m = (showT || G.table).find((x) => x.includes(id)); if (!m) return;
+    if (tmarks.has(id)) tmarks.delete(id); else tmarks.set(id, sig(m));
+    if (tmarks.has(id)) tmShow.add(id); else tmShow.delete(id);
+    setClass(id, 'tmk', tmarks.has(id)); $('#bUnmark').disabled = !marks.size && !tmarks.size;
+    save(); snd('tap');
   }
 
   /* ───────── 存檔（單局中途續玩）：每次牌局狀態改變就存一份，離開後可接續 ───────── */
@@ -50,7 +132,7 @@
     if (NET) return;                                      /* 連線對局不寫單人存檔 */
     try {
       if (!G || G.status !== 'playing') { localStorage.removeItem(SAVE); return; }
-      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, lastAct, bots: bots.map((b) => b.id) }));
+      localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, handMode, xtra: [...xtra], tmarks: [...tmarks], lastAct, bots: bots.map((b) => b.id) }));
     } catch (_) { /* 存不了（無痕模式等）就算了 */ }
   }
   function loadSave() {                                   /* 讀出並檢查；壞掉或被改過的存檔一律丟棄 */
@@ -68,8 +150,9 @@
   }
   function resume(s) {
     run++; G = s.G; rules = { ice: G.iceBreakPoints }; setBots(s.bots || ['easy', 'mid', 'hard']);
-    sortMode = s.sortMode === '777' ? '777' : '789';
-    order = (s.order || []).filter((id) => G.hands[0].includes(id));
+    sortMode = s.sortMode === '777' ? '777' : '789'; handMode = s.handMode === 'manual' ? 'manual' : 'auto';
+    order = (s.order || []).filter((id) => G.hands[0].includes(id)); xtra = new Set((s.xtra || []).filter((id) => G.hands[0].includes(id)));
+    tmarks = new Map((Array.isArray(s.tmarks) ? s.tmarks : []).filter((e) => Array.isArray(e) && C.isTileId(e[0]) && typeof e[1] === 'string'));
     marks = new Set((s.marks || []).filter(C.isTileId)); lastAct = Array.isArray(s.lastAct) ? s.lastAct.slice(0, 4) : ['', '', '', ''];
     sel.clear(); fresh = new Set(); drawn = new Set(); thinking = -1; closeModal(); syncOrder();
     if (G.turn === 0) { beginHuman(); render({ noAnim: true }); } else runBots();
@@ -115,6 +198,7 @@
     try { localStorage.setItem('rk_rules', JSON.stringify(rules)); } catch (_) { /* */ }
     run++; killWorker();
     G = C.newGame({ players: 4, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, iceBreakPoints: rules.ice });
+    handMode = 'auto'; xtra.clear(); tmarks.clear();
     order = sortHand(G.hands[0], sortMode); marks.clear(); sel.clear(); fresh.clear(); drawn.clear(); lastAct = ['', '', '', ''];
     closeModal(); beginHuman(); render({ from: $('#pool').getBoundingClientRect(), stagger: true, dur: 420 });
     save(); snd('ident');
@@ -122,7 +206,7 @@
   function beginHuman() {
     syncOrder();
     view = C.viewOf(G, 0); view = { table: clone(view.table), hand: view.hand.slice(), iceBroken: view.iceBroken, iceBreakPoints: view.iceBreakPoints };
-    draft = { table: clone(view.table), hand: order.slice() };
+    draft = { table: clone(view.table), hand: arrange(view.hand) };
     hist = []; sel.clear(); phase = 'human';
   }
   const inDraft = (id) => draft.hand.includes(id) || draft.table.some((m) => m.includes(id));
@@ -149,7 +233,8 @@
     }
     if (target.hand) draft.hand.push(...ids); else dest.push(...ids);
     draft.table = draft.table.filter((m) => m.length);
-    sel.clear(); order = draft.hand.slice();
+    draft.hand = arrange(draft.hand);                       /* 收回手牌：自動歸位或回到玩家原本排的位置 */
+    sel.clear();
     snd('place');
     return true;
   }
@@ -163,10 +248,11 @@
     if (C.isJoker(id)) cls.push('jk', id === 104 ? 'jr' : 'jb'); else cls.push('c' + C.colorOf(id));
     if (sel.has(id)) cls.push('sel'); if (marks.has(id)) cls.push('mark'); if (drawn.has(id)) cls.push('newt');
     if (fresh.has(id)) cls.push('fresh'); if (dragIds.has(id)) cls.push('drag');
+    if (tmShow.has(id)) cls.push('tmk'); if (xtra.has(id) && handMode === 'manual') cls.push('xtra');
     const inner = C.isJoker(id)
       ? `<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>${num ? `<span class="jn">${num}</span>` : ''}`
       : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`;
-    return `<div class="${cls.join(' ')}" data-id="${id}">${inner}</div>`;
+    return `<div class="${cls.join(' ')}" data-id="${id}">${inner}${cls.includes('xtra') ? '<em class="nw">新</em>' : ''}</div>`;
   }
   function meldHTML(m, i, status, locked, flag) {
     let ids = m, nums = {};
@@ -179,8 +265,10 @@
     if (!G) return;
     const before = o.noAnim ? new Map() : snapshot();
     const human = phase === 'human' && draft, shown = (human || phase === 'sending') && draft;   /* sending：連線送出中，畫面保留草稿但不能操作 */
-    const handIds = shown ? draft.hand : order.filter((id) => G.hands[0].includes(id));
+    const handIds = shown ? arrange(draft.hand) : arrange(G.hands[0]);
     const tableMelds = shown ? draft.table : (showT || G.table);
+    pruneTmarks(G.table);                                   /* 桌上那組被動過 → 標記自動消失 */
+    tmShow = new Set(); for (const m of tableMelds) { const k = sig(m); for (const id of m) if (tmarks.get(id) === k) tmShow.add(id); }   /* 自己回合的草稿裡移動了標記牌：暫時不顯示，復原就回來 */
     const an = shown ? C.checkDraft(view, draft) : null;
 
     $('#poolN').textContent = G.pool.length;
@@ -189,7 +277,9 @@
       return `<div class="opp ${turn ? 'turn' : ''} ${b.off ? 'off' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${esc(b.name)}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small>${NET ? `<em class="tag" data-tag="${p}">${esc(b.tag || '')}</em>` : ''}</span>${G.iceBroken[p] && (!NET || G.iceBreakPoints) ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
     }).join('');
     $('#melds').innerHTML = tableMelds.map((m, i) => meldHTML(m, i, an ? an.melds[i].status : showT && showF[i] === 'brk' ? '' : 'valid', shown && isLocked(m), showT ? showF[i] : '')).join('');
-    $('#hand').innerHTML = handIds.map((id) => tileHTML(id)).join('');
+    const firstX = handIds.find((id) => xtra.has(id) && handMode === 'manual');
+    $('#hand').innerHTML = handIds.map((id) => id === firstX ? tileHTML(id).replace('class="tile ', 'class="tile xtra1 ') : tileHTML(id)).join('');
+    $('#hand').dataset.mode = handMode === 'auto' ? `自動歸位・${sortMode}` : `手動排列${xtra.size ? '・新抽的牌在最後' : ''}`;
     $('#hand').classList.toggle('mine', !!human);
     document.body.classList.toggle('hasSel', !!human && sel.size > 0);
 
@@ -210,8 +300,10 @@
     $('#bUndo').disabled = !(human && hist.length);
     $('#bReset').disabled = !(human && !an.canDraw);
     $('#bSort').textContent = '理牌' + sortMode;                         /* 理牌隨時可切，電腦回合也行 */
+    $('#bSort').classList.toggle('manual', handMode === 'manual');
+    $('#bSort').title = handMode === 'manual' ? `目前是手動排列；按下依 ${sortMode} 重新理牌並恢復自動歸位` : `目前依 ${sortMode} 自動歸位；按下改用 ${sortMode === '789' ? '777' : '789'}`;
     $('#bMark').classList.toggle('on', markMode); $('#bMark').textContent = markMode ? '停止標註' : '標註';
-    $('#bUnmark').disabled = !marks.size;
+    $('#bUnmark').disabled = !marks.size && !tmarks.size;
     $('#bSnd').textContent = A && A.muted ? '🔇' : '🔊';
     $('#bRestart').textContent = NET ? '離開' : '重開';
   }
@@ -220,7 +312,7 @@
   const SIDE = matchMedia('(orientation:landscape) and (max-height:520px)');
   function fit(n, melds) {
     const hand = $('#hand'), tbl = $('#table');
-    const W = hand.clientWidth - 16, g = 4, rg = 6;
+    const W = hand.clientWidth - 16 - (hand.querySelector('.xtra1') ? 18 : 0), g = 4, rg = 6;   /* 「新抽的牌」前面多留的間隔也算進去，才不會被擠到看不到的下一列 */
     const rowsAt = (t) => Math.ceil(n / Math.max(1, Math.floor((W + g) / (t + g))));
     const hOf = (t, r) => r * (t * 1.32 + rg) + 20;
     let tw = 30, overflow = false;
@@ -288,7 +380,7 @@
     show.slice().reverse().forEach((id, i) => {
       const src = document.querySelector(`.tile[data-id="${id}"]`); if (!src) return;
       const k = show.length - 1 - i, c = src.cloneNode(true);
-      c.classList.remove('drag', 'sel', 'mark', 'fresh', 'newt'); c.style.setProperty('--tw', r.width + 'px');
+      c.classList.remove('drag', 'sel', 'mark', 'fresh', 'newt', 'tmk', 'xtra', 'xtra1', 'insb', 'insa'); c.style.setProperty('--tw', r.width + 'px'); c.querySelectorAll('.nw').forEach((x) => x.remove());
       c.style.left = k * 10 + 'px'; c.style.top = -k * 4 + 'px'; c.style.rotate = (k * 3) + 'deg'; c.dataset.k = k;
       g.appendChild(c);
     });
@@ -303,8 +395,8 @@
   }
   function endDrag() {
     const g = $('#ghost'); if (g) g.remove();
-    document.querySelectorAll('.tile.drag,.over').forEach((e) => e.classList.remove('drag', 'over'));
-    document.body.classList.remove('dragging');
+    document.querySelectorAll('.tile.drag,.over,.insb,.insa').forEach((e) => e.classList.remove('drag', 'over', 'insb', 'insa'));
+    document.body.classList.remove('dragging', 'dsort');
     dragIds = new Set(); dg = null; hoverRaf = 0;
   }
   let hoverRaf = 0, lastPt = null;
@@ -312,27 +404,37 @@
     lastPt = e; if (hoverRaf) return;
     hoverRaf = requestAnimationFrame(() => {
       hoverRaf = 0; if (!dg || !dg.active) return;
-      document.querySelectorAll('.over').forEach((x) => x.classList.remove('over'));
+      document.querySelectorAll('.over,.insb,.insa').forEach((x) => x.classList.remove('over', 'insb', 'insa'));
       const el = document.elementFromPoint(lastPt.clientX, lastPt.clientY), m = el && el.closest('.meld');
-      if (m) m.classList.add('over');
+      if (m && dg.kind === 'play') m.classList.add('over');
+      if (el && el.closest('#hand')) {                       /* 手牌區內：金色插入線標出會放在哪裡 */
+        const b = insertBefore(lastPt.clientX, lastPt.clientY, dragIds);
+        const t = b !== null ? document.querySelector(`#hand .tile[data-id="${b}"]`) : [...document.querySelectorAll('#hand .tile[data-id]')].filter((x) => !dragIds.has(+x.dataset.id) && !x.classList.contains('xtra')).pop();
+        if (t) t.classList.add(b !== null ? 'insb' : 'insa');
+      }
     });
   }
   document.addEventListener('contextmenu', (e) => e.preventDefault());
   document.addEventListener('selectstart', (e) => e.preventDefault());
   document.addEventListener('pointerdown', (e) => {
     if (A) A.unlock();
-    if (phase !== 'human' || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const t = e.target.closest('.tile'); if (!t || t.closest('#ghost')) return;
-    endDrag(); dg = { id: +t.dataset.id, x0: e.clientX, y0: e.clientY, active: false, pid: e.pointerId, el: t, ids: [] };
+    if (!G || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const t = e.target.closest('.tile'); if (!t || t.closest('#ghost') || !t.dataset.id) return;
+    /* 自己回合：play（手牌區內拖＝理牌、拖到桌面＝出牌）；別人回合：手牌只能拖來理牌（sort），桌牌只能點來標記（tbl） */
+    const kind = phase === 'human' && draft ? 'play' : (phase === 'bots' || phase === 'remote' || phase === 'human') ? (t.closest('#hand') ? 'sort' : t.closest('#melds') ? 'tbl' : '') : '';
+    if (!kind) return;
+    endDrag(); dg = { id: +t.dataset.id, x0: e.clientX, y0: e.clientY, active: false, pid: e.pointerId, el: t, ids: [], kind };
   });
   window.addEventListener('pointermove', (e) => {
     if (!dg || e.pointerId !== dg.pid) return;
     if (!dg.active) {
       if (Math.hypot(e.clientX - dg.x0, e.clientY - dg.y0) < 5) return;
+      if (dg.kind === 'tbl') { dg = null; return; }                          /* 別人回合的桌牌不能拖 */
       dg.active = true;
-      dg.ids = sel.has(dg.id) && sel.size > 1 ? [dg.id, ...[...sel].filter((x) => x !== dg.id && inDraft(x))] : [dg.id];
+      dg.ids = dg.kind === 'play' && sel.has(dg.id) && sel.size > 1 ? [dg.id, ...[...sel].filter((x) => x !== dg.id && inDraft(x))] : [dg.id];
       dragIds = new Set(dg.ids);
       dg.ghost = ghostFor(dg.ids, dg.el);
+      document.body.classList.toggle('dsort', dg.kind === 'sort');            /* 理牌拖曳：只亮手牌區，不亮桌面 */
       document.querySelectorAll('.tile').forEach((x) => { if (dragIds.has(+x.dataset.id) && !x.closest('#ghost')) x.classList.add('drag'); });
     }
     const ev = e.getCoalescedEvents ? (e.getCoalescedEvents().pop() || e) : e;      /* 用最新一筆座標，減少跟手延遲 */
@@ -351,15 +453,20 @@
         const g = $('#ghost'); if (g) g.style.display = 'none';
         const el = cancelled ? null : document.elementFromPoint(x, y);
         const meldEl = el && el.closest('.meld');
+        const inHand = el && el.closest('#hand'), before = inHand ? insertBefore(x, y, new Set(d.ids)) : null;
         endDrag();
-        if (phase === 'human') {
+        if (d.kind === 'sort' && G) {                          /* 理牌（任何人的回合）：只改本機排列；拖到別處就飛回原位 */
+          const ok = inHand && d.ids.every((id) => G.hands[0].includes(id)) && placeInHand(d.ids, before);
+          if (ok) snd('place');
+          render({ fromMap: from, dur: ok ? 240 : 280, ease: ok ? 'cubic-bezier(.2,1,.3,1)' : 'cubic-bezier(.3,.9,.3,1)' });
+        } else if (phase === 'human') {
           let ok = false;
           if (meldEl) ok = moveTo(d.ids, { meld: draft.table[+meldEl.dataset.mi] });
-          else if (el && el.closest('#hand')) ok = moveTo(d.ids, { hand: true });
+          else if (inHand) ok = toHand(d.ids, before);
           else if (el && el.closest('#table')) ok = moveTo(d.ids, { fresh: true });
           render({ fromMap: from, dur: ok ? 240 : 280, ease: ok ? 'cubic-bezier(.2,1,.3,1)' : 'cubic-bezier(.3,.9,.3,1)' });   /* 成功：吸附進位；失敗：飛回原位 */
         }
-      } else if (!cancelled) { endDrag(); tap(d.id); }
+      } else if (!cancelled) { endDrag(); tap(d.id, d.kind); }
     } finally { endDrag(); }
   };
   window.addEventListener('pointerup', (e) => finish(e, false));
@@ -370,8 +477,19 @@
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') abort(); });
 
   /* 點選：直接切 class（不重畫），牌才會有「上浮」過渡 */
-  function tap(id) {
-    if (markMode) { marks.has(id) ? marks.delete(id) : marks.add(id); setClass(id, 'mark', marks.has(id)); $('#bUnmark').disabled = !marks.size; return; }
+  /* 放回手牌區：手牌裡的牌＝理牌（換位置）；這回合從手牌放上桌的牌＝收回（自動歸位時回到理牌位置，手動排列時放在手指的位置） */
+  function toHand(ids, before) {
+    ids = [...new Set(ids)].filter(inDraft);
+    if (!ids.length) return false;
+    const back = ids.some((id) => !draft.hand.includes(id));
+    if (back) { const wasAuto = handMode === 'auto'; if (!moveTo(ids, { hand: true })) return false; if (wasAuto) return true; }
+    const ok = placeInHand(ids, before);
+    if (ok && !back) { sel.clear(); snd('place'); }
+    return ok || back;
+  }
+  function tap(id, kind) {
+    if (kind === 'tbl') return toggleTmark(id);              /* 別人回合點桌上的牌：金框標記／再點取消 */
+    if (markMode) { marks.has(id) ? marks.delete(id) : marks.add(id); setClass(id, 'mark', marks.has(id)); $('#bUnmark').disabled = !marks.size && !tmarks.size; return; }
     if (phase !== 'human') return;
     const m = draft.table.find((x) => x.includes(id));
     if (m && isLocked(m)) { shake([id]); snd('error'); return; }
@@ -389,12 +507,15 @@
     if (act) return action(act.dataset.act);
     if (phase !== 'human' || !sel.size || e.target.closest('.tile,.meld')) return;
     if (e.target.closest('#table')) { moveTo([...sel], { fresh: true }); render({ dur: 240 }); }
-    else if (e.target.closest('#hand')) { moveTo([...sel], { hand: true }); render({ dur: 240 }); }
+    else if (e.target.closest('#hand')) { toHand([...sel], insertBefore(e.clientX, e.clientY, new Set(sel))); render({ dur: 240 }); }
   });
+  /* 理牌：自動歸位時在 789／777 之間切換；手動排列過的話，先依目前的 777／789 重新理好並恢復自動歸位 */
   function sortNow() {
-    sortMode = sortMode === '789' ? '777' : '789';
-    if (phase === 'human' && draft) { draft.hand = sortHand(draft.hand, sortMode); order = draft.hand.slice(); }
-    else if (G) order = sortHand(order, sortMode);
+    if (handMode === 'auto') sortMode = sortMode === '789' ? '777' : '789';
+    handMode = 'auto'; xtra.clear();
+    if (G) order = sortHand(order, sortMode);
+    if (phase === 'human' && draft) draft.hand = arrange(draft.hand);
+    keepNet(); save();
     snd('tap'); render({ wave: true, dur: 380, ease: 'cubic-bezier(.3,.8,.25,1)' });
   }
   function action(a) {
@@ -404,10 +525,10 @@
     if (!G) return;
     if (a === 'sort') return sortNow();
     if (a === 'mark') { markMode = !markMode; return render({ noAnim: true }); }
-    if (a === 'unmark') { marks.clear(); return render({ noAnim: true }); }
+    if (a === 'unmark') { marks.clear(); tmarks.clear(); save(); return render({ noAnim: true }); }
     if (phase !== 'human') return;
-    if (a === 'undo') { if (hist.length) { draft = JSON.parse(hist.pop()); sel.clear(); order = draft.hand.slice(); render({ dur: 260 }); } return; }
-    if (a === 'reset') { pushHist(); draft = { table: clone(view.table), hand: sortHand(view.hand, sortMode) }; order = draft.hand.slice(); sel.clear(); return render({ dur: 320 }); }
+    if (a === 'undo') { if (hist.length) { draft = JSON.parse(hist.pop()); draft.hand = arrange(draft.hand); sel.clear(); render({ dur: 260 }); } return; }   /* 復原只退出牌動作，不退玩家的理牌 */
+    if (a === 'reset') { pushHist(); draft = { table: clone(view.table), hand: arrange(view.hand) }; sel.clear(); return render({ dur: 320 }); }
     if (a === 'submit') return submit();
     if (a === 'draw') return humanDraw();
   }
@@ -607,7 +728,9 @@
         <li>不出牌（或出不了）就抽 1 張，換下一位。多人對戰可能有每人時間，時間到會自動抽一張。</li></ol>
         <p>牌堆抽完、大家都出不了牌時，剩牌點數最低的人獲勝。</p>`)}
       ${sec('🧮', '計分', `<p>有人出完牌時，其他人<b>扣掉手上剩牌的點數</b>（Joker 一張 30 點），贏家拿走這些點數的總和，大家加起來剛好是 0（零和）。多人對戰的排行榜積分就是每局得失分的累計。</p>`)}
-      ${sec('✋', '操作', `<p>拖牌到桌面空白處＝新牌組，拖到牌組上＝加入；也可以點選多張牌，再點牌組右上角的 <b>+</b>。橘色「!」表示那一組還不合法。「理牌」隨時都能切換排列方式。</p>`)}
+      ${sec('✋', '操作', `<p>拖牌到桌面空白處＝新牌組，拖到牌組上＝加入；也可以點選多張牌，再點牌組右上角的 <b>+</b>。橘色「!」表示那一組還不合法。</p>
+        <p><b>理牌</b>：任何時候（別人的回合也可以）在手牌區裡拖動自己的牌，放到喜歡的位置（金色直線＝會放在哪）；拖到桌面才是出牌。按「理牌789」（同色順序）或「理牌777」（同數字）整副重排，之後抽到的牌會自動歸位；自己拖動排過以後，新抽的牌放在最後並標「新」，由你決定放哪，再按一次理牌就恢復自動歸位。</p>
+        <p><b>標記桌上的牌</b>：別人的回合點桌上的牌，外框變金色，再點一次取消；只是給自己看的記號，不會移動牌，也不會讓別人看到。那組牌被別人動過，記號就自動消失；「取消標註」一次清掉全部。</p>`)}
       ${NET ? sec('🌐', '這個房間', '<p>房主可開關「30 點破冰」，並設定每人每回合 30 秒、60 秒或無限制；時間到自動抽一張牌並換下一位。</p>') : ''}
       <div class="row">${fromHome ? '<button type="button" class="pri" data-do="home">返回主目錄</button><button type="button" data-do="solo">開始單人模式</button>' : '<button class="pri" data-do="cancel">知道了</button>'}</div></div>`, !!fromHome);
   }
@@ -618,7 +741,7 @@
     run++; killWorker(); endDrag();
     NET = adapter || null; netV = -1; netKey = '';
     G = null; draft = null; view = null; phase = 'idle'; showT = null;
-    marks.clear(); sel.clear(); fresh = new Set(); drawn.clear(); lastAct = ['', '', '', ''];
+    marks.clear(); sel.clear(); fresh = new Set(); drawn.clear(); lastAct = ['', '', '', '']; tmarks.clear(); xtra.clear(); handMode = 'auto';
     if (!NET) { bots = []; $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; }
   }
   /** 送出出牌／抽牌：等房間 transaction 結果；失敗（版本過期、逾時、不合規）就恢復可操作並跳出訊息 */
@@ -647,10 +770,10 @@
     }
     const newGame = o.key !== netKey || !G;
     const prevHand = newGame ? null : new Set(G.hands[0]), prevTable = newGame ? null : new Set(G.table.flat());
-    if (dg) { const was = dg.active; endDrag(); if (was) snd('error'); }
+    if (dg && dg.kind !== 'sort') { const was = dg.active; endDrag(); if (was) snd('error'); }   /* 別人回合的理牌拖曳不受同步打斷 */
     netKey = o.key; netV = o.v; G = Gl; lastAct = o.lastAct; showT = null;
     sel.clear(); drawn.clear();
-    if (newGame) { order = sortHand(G.hands[0], sortMode); marks.clear(); }
+    if (newGame) { marks.clear(); tmarks.clear(); if (!loadNet(o.key)) { handMode = 'auto'; xtra.clear(); order = sortHand(G.hands[0], sortMode); } }
     else for (const id of G.hands[0]) if (!prevHand.has(id)) drawn.add(id);
     fresh = prevTable ? new Set(G.table.flat().filter((id) => !prevTable.has(id))) : new Set();
     syncOrder();
@@ -668,7 +791,7 @@
   }
   const botMove = (v, lv) => pickMove(v, { id: lv, ...(LEVEL_CFG[lv] || LEVEL_CFG.mid) });
 
-  window.JutorRummikub = { start, showSetup, showHome, showRules, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
+  window.JutorRummikub = { get hand() { return { order: G ? arrange(draft && phase === 'human' ? draft.hand : G.hands[0]) : [], mode: handMode, sortMode, xtra: [...xtra], tmarks: [...tmarks.keys()] }; }, start, showSetup, showHome, showRules, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
     setOnline, netSync, botMove, over, modal, closeModal, get online() { return !!NET; } };
   showHome();                                            /* 開頁先到主目錄；有沒打完的連線對局時，連線元件載入後會直接帶回房間 */
 })();
