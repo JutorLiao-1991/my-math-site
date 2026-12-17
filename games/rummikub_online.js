@@ -71,10 +71,16 @@
   }
 
   /** 「線上對決」入口：先填名字（同五子棋／花牌），再進大廳看三間房 */
-  function open() {
-    if (!ready()) { modal(`<h2>線上對決</h2><p>正在連線元件…若一直沒反應，請確認網路後重新整理頁面。</p><div class="row"><button type="button" data-net="solo">回單人模式</button></div>`); return; }
+  /**
+   * 主目錄「多人對戰」入口：先填名字（同五子棋／花牌），再進大廳看三間房。
+   * resume=true：開頁時發現有沒打完的連線對局（重新整理、斷線回來），先嘗試直接回房間；不在任何房間裡就回主目錄。
+   */
+  function open(resume) {
+    if (!ready()) { modal(`<h2>多人對戰</h2><p>正在連線元件…若一直沒反應，請確認網路後重新整理頁面。</p><div class="row"><button type="button" data-net="home">返回主目錄</button></div>`); return; }
     useNet();
     S.auto = true;                                     /* 這次打開大廳時，如果我已經在某間房裡就直接回去 */
+    S.resume = resume === true;
+    if (S.resume) { S.screen = 'resume'; sheet('resume', '<h2>多人對戰</h2><p>正在回到你的房間…</p><div class="row"><button type="button" data-net="home">返回主目錄</button></div>'); return; }
     if (!name || badName(name)) return nameForm();
     list();
   }
@@ -83,7 +89,7 @@
     sheet('name', `<h2>線上對決</h2>
       <label class="nrow">你的名字<input id="rkName" maxlength="${O.LIMITS.nameMax}" autocomplete="nickname" value="${esc(name)}" placeholder="最多 ${O.LIMITS.nameMax} 字"></label>
       <p class="err" id="rkErr" role="alert"></p>
-      <div class="row"><button type="button" class="pri" data-net="name">確定</button><button type="button" data-net="solo">返回</button></div>`);
+      <div class="row"><button type="button" class="pri" data-net="name">確定</button><button type="button" data-net="home">返回主目錄</button></div>`);
     const el = $('#rkName'); if (el) el.focus();
   }
   function err(msg) { const e = $('#rkErr'); if (e) e.textContent = msg; else toast(msg); }
@@ -105,7 +111,7 @@
   }
   function list() {
     S.screen = 'list';
-    if (!S.roomsReady) { sheet('list', '<h2>線上對決</h2><p>正在讀取房間…</p><div class="row"><button type="button" data-net="solo">返回</button></div>'); return; }
+    if (!S.roomsReady) { sheet('list', '<h2>線上對決</h2><p>正在讀取房間…</p><div class="row"><button type="button" data-net="home">返回主目錄</button></div>'); return; }
     const cards = O.ROOMS.map(({ id, name: rn }) => {
       const room = S.rooms[id], st = roomState(room);
       let chips = '<span class="none">目前沒有人</span>', info = '';
@@ -128,7 +134,7 @@
       <div class="rooms">${cards}</div>
       <p class="sum">每間最多 ${O.LIMITS.maxSeats} 位真人。第一位進房的人是房主，可以設定 30 點破冰、每人時間與電腦補位；人數不足時由電腦補滿空位。</p>
       <p class="err" id="rkErr" role="alert"></p>
-      <div class="row"><button type="button" data-net="rank">🏆 排行榜</button><button type="button" data-net="solo">返回</button></div>`);
+      <div class="row"><button type="button" data-net="rank">🏆 排行榜</button><button type="button" data-net="home">返回主目錄</button></div>`);
   }
 
   async function join(rid) {
@@ -161,7 +167,7 @@
     UI.setOnline(null);
     $('#netbar').hidden = true; document.body.classList.remove('net');
     if (msg) toast(msg);
-    if (S.using) list(); else UI.showSetup(false);
+    if (S.using) list(); else UI.showHome();
   }
 
   /* ───────── 房間更新（整個 rk_rooms 一起看） ───────── */
@@ -176,8 +182,9 @@
     if (S.auto) {                                          /* 重新整理或斷線回來：我還在某間房裡就直接回去 */
       S.auto = false;
       const back = O.ROOMS.map((x) => x.id).find((id) => mine(rooms[id]));
-      if (back) { busy(() => join(back)); return; }
+      if (back && name) { busy(() => join(back)); return; }
       if (LS.get(ROOM_KEY)) LS.del(ROOM_KEY);
+      if (S.resume) { S.resume = false; if (S.screen === 'resume') { quit(); UI.showHome(); } return; }   /* 已經不在任何房間：留在主目錄 */
     }
     if (S.screen === 'list') list();
   }
@@ -404,10 +411,11 @@
   /* ───────── 排行榜 ───────── */
   /* 排行榜比照站上其他遊戲的季度榜：只列本季；上方是季別列（第幾季・倒數幾天＋「🏆 歷屆前三」名人堂），
      上一季前三名在名字前掛 🥇🥈🥉；名次牌面用共用的 rank_medals.css。換季後新的一季從零開始，舊季保留在名人堂。 */
-  async function showRank() {
-    const back = S.rid ? (S.room && S.room.st === 'play' && S.room.g && S.room.g.status === 'finished' ? 'over' : S.room && S.room.st === 'lobby' ? 'lobby' : 'game') : 'list';
+  /** 排行榜；from='home' 表示從主目錄「戰功彪炳」進來，返回主目錄 */
+  async function showRank(from) {
+    const back = from === 'home' && !S.rid ? 'home' : S.rid ? (S.room && S.room.st === 'play' && S.room.g && S.room.g.status === 'finished' ? 'over' : S.room && S.room.st === 'lobby' ? 'lobby' : 'game') : 'list';
     S.screen = 'rank';
-    modal(`<h2>🏆 線上對決排行榜</h2><p class="sum">積分＝本季每局零和得失分累計（贏家拿走其他人剩牌點數）；同分比勝場。</p><div id="rkRank"><p>讀取中…</p></div><div class="row"><button type="button" class="pri" data-net="back" data-b="${back}">返回</button></div>`, back !== 'game');
+    modal(`<h2>🏆 ${back === 'home' ? '戰功彪炳' : '線上對決排行榜'}</h2><p class="sum">積分＝本季每局零和得失分累計（贏家拿走其他人剩牌點數）；同分比勝場。</p><div id="rkRank"><p>讀取中…</p></div><div class="row"><button type="button" class="pri" data-net="back" data-b="${back}">${back === 'home' ? '返回主目錄' : '返回'}</button></div>`, back !== 'game');
     if (!ready()) { $('#rkRank').innerHTML = '<p>連線元件尚未載入。</p>'; return; }
     try {
       const list = await net.top(50), el = $('#rkRank'); if (!el) return;
@@ -439,13 +447,13 @@
     const a = b.dataset.do === 'online' ? 'open' : b.dataset.net;
     switch (a) {
       case 'open': return open();
-      case 'solo': quit(); return UI.showSetup(false);
+      case 'home': quit(); return UI.showHome();
       case 'name': { if (!takeName()) return; return list(); }
       case 'rename': return nameForm();
       case 'join': return busy(() => join(b.dataset.r));
       case 'ready': return busy(async () => { const me = S.room && S.room.mem[uid]; const x = await net.ready(S.rid, uid, !(me && me.rd)); if (!x.ok) toast(x.msg); });
       case 'rank': return showRank();
-      case 'back': { const to = b.dataset.b; S.screen = ''; if (to === 'list') return list(); if (to === 'lobby' && S.room && S.room.st === 'lobby') return roomView(); if (S.room && S.room.g) { S.overKey = ''; return game(); } return UI.closeModal(); }
+      case 'back': { const to = b.dataset.b; S.screen = ''; if (to === 'home') { if (!S.rid) quit(); return UI.showHome(); } if (to === 'list') return list(); if (to === 'lobby' && S.room && S.room.st === 'lobby') return roomView(); if (S.room && S.room.g) { S.overKey = ''; return game(); } return UI.closeModal(); }
       case 'close': return UI.closeModal();
       case 'cfg': { let v; try { v = JSON.parse(b.dataset.v); } catch (_) { return; } const patch = { [b.dataset.k]: v }; return busy(() => setCfg(patch)); }
       case 'fill': { const k = +b.dataset.v; return busy(() => setCfg(k ? { fill: true, bots: k } : { fill: false })); }
@@ -475,8 +483,9 @@
   }
 
   /* 連線元件（ES module）比這支晚載入：好了之後，如果有沒打完的房間就直接帶到線上選單 */
-  window.addEventListener('rknet-ready', () => { net = window.RKNet; if (LS.get(ROOM_KEY) && !UI.online && (!UI.state.G || UI.state.phase === 'idle')) open(); });
-  if (window.RKNet && LS.get(ROOM_KEY)) setTimeout(open, 0);
+  /* 連線元件（ES module）比這支晚載入：有沒打完的連線對局就優先帶回房間（勝過主目錄），不在房裡就留在主目錄 */
+  window.addEventListener('rknet-ready', () => { net = window.RKNet; if (LS.get(ROOM_KEY) && !UI.online && (!UI.state.G || UI.state.phase === 'idle')) open(true); });
+  if (window.RKNet && LS.get(ROOM_KEY)) setTimeout(() => open(true), 0);
 
-  window.JutorRummikubOnline = { open, get uid() { return uid; }, get state() { return S; }, toast };
+  window.JutorRummikubOnline = { open, showRank, get uid() { return uid; }, get state() { return S; }, toast };
 })();
