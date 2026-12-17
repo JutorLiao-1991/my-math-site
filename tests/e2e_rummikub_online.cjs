@@ -1,4 +1,4 @@
-/* 鳩特拉密連線版：瀏覽器端到端測試（兩個獨立瀏覽器身分＋本機 Firebase 模擬器，不連正式資料庫）。
+/* 鳩特拉密連線版：瀏覽器端到端測試（三個獨立瀏覽器身分＋本機 Firebase 模擬器，不連正式資料庫）。
    前置：
      python3 -m http.server 8123 --bind 127.0.0.1         （在 repo 根目錄）
      java -jar firebase-database-emulator-*.jar --host 127.0.0.1 --port 9000
@@ -14,8 +14,7 @@ let n = 0;
 const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 
 async function player(browser, tag) {
-  const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 1 });
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://127.0.0.1:8123' });
+  const ctx = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 2 });
   await ctx.route('https://www.gstatic.com/firebasejs/10.7.1/*', (route) => {
     const f = path.join(SDK, path.basename(new URL(route.request().url()).pathname));
     route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(f) });
@@ -35,53 +34,86 @@ const text = (p, sel) => p.locator(sel).first().innerText();
 
 (async () => {
   const browser = await chromium.launch();
-  const A = await player(browser, 'A'), B = await player(browser, 'B');
+  const A = await player(browser, 'A'), B = await player(browser, 'B'), C = await player(browser, 'C');
   const pa = await A.open(); let pb = await B.open();
 
-  /* 建房 */
+  /* 進大廳：先填名字（同五子棋／花牌），再看到三間固定房 */
   await pa.click('[data-do="online"]');
   await pa.fill('#rkName', '阿房');
-  await pa.click('[data-net="create"]');
-  await pa.waitForSelector('#rkCodeShow');
-  const code = (await text(pa, '#rkCodeShow')).trim();
-  assert.match(code, /^[2-9A-HJ-NP-Z]{6}$/);
-  ok('房主建立房間，代碼 ' + code);
-  await pa.click('[data-net="copy"]');
-  assert.equal(await pa.evaluate(() => navigator.clipboard.readText()), code);
-  ok('複製房間代碼');
+  await pa.click('[data-net="name"]');
+  await pa.waitForFunction(() => document.querySelectorAll('.rcard').length === 3);
+  const cards = await pa.locator('.rcard .rh b').allInnerTexts();
+  assert.deepEqual(cards, ['順子之間', '同號之間', '破冰之間']);
+  assert.equal(await pa.locator('.rcard.empty').count(), 3);
+  assert.ok((await text(pa, '#modal')).includes('你的名字：阿房'));
+  ok('進大廳：先填名字，看到三間房（都是空房）');
+  await pa.screenshot({ path: path.join(OUT, 'rk_lobby_empty.png') });
+
+  /* 加入空房＝建房並成為房主 */
+  await pa.click('[data-net="join"][data-r="r1"]');
+  await pa.waitForSelector('.nseats');
+  assert.ok((await text(pa, '.nseat.me')).includes('房主'));
+  ok('加入空房「順子之間」，成為房主');
 
   /* 房主設定：30 秒、30 點破冰開、補 1 位電腦 */
   await pa.click('[data-net="cfg"][data-k="tl"][data-v="30"]');
   await pa.click('[data-net="fill"][data-v="1"]');
   await pa.waitForSelector('[data-net="fill"][data-v="1"].on');
+  assert.equal(await pa.locator('.nseat.bot').count(), 1);
+  assert.equal(await pa.locator('.nseat.empty').count(), 2);
 
-  /* 加入：錯誤代碼、正確代碼 */
+  /* 第二位玩家：大廳看到房間狀態後加入 */
   await pb.click('[data-do="online"]');
   await pb.fill('#rkName', '小B');
-  await pb.fill('#rkCode', 'ZZZZ');
-  await pb.click('[data-net="join"]');
-  await pb.waitForFunction(() => /6 碼/.test(document.querySelector('#rkErr').textContent));
-  await pb.fill('#rkCode', 'ZZZZZZ' === code ? 'YYYYYY' : 'ZZZZZZ');
-  await pb.click('[data-net="join"]');
-  await pb.waitForFunction(() => /找不到/.test(document.querySelector('#rkErr').textContent));
-  ok('代碼格式錯誤／找不到房間都有提示');
-  await pb.fill('#rkCode', code.toLowerCase());
-  await pb.click('[data-net="join"]');
-  await pb.waitForSelector('#rkCodeShow');
-  await pb.waitForSelector('[data-net="cfg"][data-k="tl"][data-v="30"].on[disabled]');
-  await pa.waitForFunction(() => document.querySelectorAll('.mems li').length === 3);
-  ok('玩家用代碼加入；房主設定同步且非房主不能改');
-  await pa.screenshot({ path: path.join(OUT, 'rk_lobby_host.png') });
-  await pb.screenshot({ path: path.join(OUT, 'rk_lobby_guest.png') });
+  await pb.click('[data-net="name"]');
+  await pb.waitForFunction(() => /等待玩家・真人 1\/4/.test(document.querySelector('.rcard[data-room="r1"]').innerText));
+  const card = await text(pb, '.rcard[data-room="r1"]');
+  assert.ok(card.includes('阿房') && card.includes('房主') && card.includes('每人 30 秒') && card.includes('電腦補位最多 1 位'), card);
+  ok('大廳房間卡片：狀態、真人人數、房主、設定都即時顯示');
+  await pb.screenshot({ path: path.join(OUT, 'rk_lobby_list.png') });
+  await pb.click('[data-net="join"][data-r="r1"]');
+  await pb.waitForSelector('.nseats');
+  assert.equal(await pb.locator('[data-net="cfg"]').count(), 0);                /* 非房主看到的是唯讀設定 */
+  assert.ok((await text(pb, '.cfgs.ro')).includes('由房主決定'));
+  assert.equal(await pb.locator('[data-net="start"]').count(), 0);
+  await pa.waitForFunction(() => document.querySelectorAll('.nseat:not(.bot):not(.empty)').length === 2 && document.querySelectorAll('.nseat.bot').length === 1);
+  ok('玩家加入；非房主只能看設定、沒有開始鍵');
+
+  /* 準備：全員準備前不能開始；房主改設定會取消其他人的準備 */
+  assert.equal(await pa.locator('[data-net="start"]').isDisabled(), true);
+  await pb.click('[data-net="ready"]');
+  await pa.waitForFunction(() => /已準備/.test(document.querySelector('.nseats').innerText));
+  await pa.click('[data-net="cfg"][data-k="ice"][data-v="0"]');
+  await pb.waitForFunction(() => /30 點破冰：關/.test(document.querySelector('.cfgs.ro').innerText) && /準備$/.test(document.querySelector('[data-net="ready"]').innerText) && !/取消/.test(document.querySelector('[data-net="ready"]').innerText));
+  ok('房主設定同步給玩家，且改設定會取消玩家的準備');
+  await pa.click('[data-net="cfg"][data-k="ice"][data-v="30"]');
+  await pb.waitForFunction(() => /30 點破冰：開/.test(document.querySelector('.cfgs.ro').innerText));
+  await pb.click('[data-net="ready"]');
+  await pa.click('[data-net="ready"]');
+  await pa.waitForSelector('[data-net="start"]:not([disabled])');
+  ok('全員準備後房主才能開始');
+  await pa.screenshot({ path: path.join(OUT, 'rk_room_host.png') });
+  await pb.screenshot({ path: path.join(OUT, 'rk_room_guest.png') });
 
   /* 開局 */
   await pa.click('[data-net="start"]');
   for (const p of [pa, pb]) await p.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && document.querySelector('#modal').hidden);
   const bar = await text(pa, '#netbar');
-  assert.ok(bar.includes(code) && bar.includes('30 點破冰：開') && bar.includes('每人 30 秒'), bar);
+  assert.ok(bar.includes('順子之間') && bar.includes('30 點破冰：開') && bar.includes('每人 30 秒'), bar);
   assert.equal(await pa.locator('#opps .opp').count(), 2);
   ok('開局：雙方 14 張、房間資訊顯示規則與倒數');
   await pa.screenshot({ path: path.join(OUT, 'rk_game_host.png') });
+
+  /* 第三位玩家在大廳：順子之間顯示「對戰中」不能加入 */
+  const pc = await C.open();
+  await pc.click('[data-do="online"]');
+  await pc.fill('#rkName', '小C');
+  await pc.click('[data-net="name"]');
+  await pc.waitForFunction(() => /對戰中/.test(document.querySelector('.rcard[data-room="r1"]').innerText));
+  assert.equal(await pc.locator('[data-net="join"][data-r="r1"]').isDisabled(), true);
+  assert.equal(await pc.locator('[data-net="join"][data-r="r2"]').isDisabled(), false);
+  ok('其他人在大廳看到「對戰中」，不能加入');
+  await pc.screenshot({ path: path.join(OUT, 'rk_lobby_playing.png') });
 
   /* 走幾手：輪到誰就抽牌（電腦由房主那台自動出） */
   const st = (p) => p.evaluate(() => { const s = window.JutorRummikubOnline.state, g = s.room && s.room.g; return g ? { v: g.v, turn: g.turn, seat: g.seats.findIndex((x) => x.uid === window.JutorRummikubOnline.uid), pool: g.pool.length, ctl: g.seats.map((x) => x.ctl), status: g.status } : null; });
@@ -113,16 +145,14 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.waitForFunction(() => /電腦代打/.test(document.querySelector('#opps').innerText));
   ok('電腦接管 B 的座位');
 
-  /* B 重新打開頁面：自動帶到線上選單，回到房間，收回座位 */
+  /* B 重新打開頁面：自動進大廳並回到原房間（同五子棋／花牌），收回座位 */
   pb = await B.open();
-  await pb.waitForSelector('[data-net="rejoin"]', { timeout: 10000 });
-  await pb.click('[data-net="rejoin"]');
   await pb.waitForSelector('#netbar [data-net="reclaim"]', { timeout: 15000 });
   await pb.screenshot({ path: path.join(OUT, 'rk_reclaim.png') });
   if (process.env.RK_DEBUG) for (let i = 0; i < 6; i++) { console.log('dbg', JSON.stringify(await pa.evaluate(() => { const S = window.JutorRummikubOnline.state, g = S.room.g; return { v: g.v, turn: g.turn, ctl: g.seats.map((x) => x.ctl).join(''), dl: Math.round((g.dl - window.RKNet.now()) / 1000), botV: S.botV, toV: S.toV, vis: document.visibilityState }; }))); await sleep(1000); }
   await pb.click('#netbar [data-net="reclaim"]');
   await pa.waitForFunction(() => !/電腦代打/.test(document.querySelector('#opps').innerText), null, { timeout: 10000 });
-  ok('B 重連回原對局並收回座位');
+  ok('B 重新開啟頁面自動回到原房間的對局，並收回座位');
 
   /* 逾時：等到輪到 B 且 B 不動，30 秒後自動抽牌並換人 */
   await pb.waitForFunction(() => { const s = window.JutorRummikubOnline.state, g = s.room.g; return g.seats[g.turn].uid === window.JutorRummikubOnline.uid; }, null, { timeout: 60000 });
@@ -136,14 +166,15 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.click('[data-net="abortyes"]');
   await pb.waitForFunction(() => /房主結束了這一局/.test(document.querySelector('#modal').innerText));
   await pa.click('[data-net="next"]');
-  await pb.waitForSelector('#rkCodeShow');
+  await pb.waitForSelector('.nseats [data-net], [data-net="ready"]');
+  assert.equal(await pb.locator('[data-net="ready"]').innerText(), '準備');
   ok('房主結束對局（不計排行榜）並帶大家回房間');
   await pb.click('[data-net="rank"]');
   await pb.waitForFunction(() => !/讀取中/.test(document.querySelector('#rkRank').innerText));
   await pb.screenshot({ path: path.join(OUT, 'rk_rank.png') });
   ok('排行榜可開啟：' + (await text(pb, '#rkRank')).slice(0, 40));
 
-  assert.deepEqual([...A.errors, ...B.errors], []);
+  assert.deepEqual([...A.errors, ...B.errors, ...C.errors], []);
   ok('沒有頁面錯誤');
   await browser.close();
   console.log('Rummikub online e2e passed');

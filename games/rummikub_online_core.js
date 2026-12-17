@@ -3,32 +3,36 @@
    瀏覽器端把它放進 Firebase 即時資料庫的 transaction 裡執行：同一時間只有一個動作能成功寫入，
    加上 g.v（牌局版本號）比對，舊畫面送出的動作一律被拒，所以各裝置不會分岔。
    之後若改成 Cloud Functions 權威端，也只要在伺服器上跑同一份 reduce。
-   房間資料（rk_rooms/房號）：
-     { code, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl}, mem:{uid:{n,j}}, gid, g? }
+   開房方式比照鳩特五子棋／鳩特花牌：固定三間房（r1～r3），大廳直接列出房間狀態，按「加入」就進房；
+   空房由第一個加入的人建立並成為房主，房內每位真人按「準備」後房主才能開始。
+   房間資料（rk_rooms/r1～r3）：
+     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間}}, gid, g? }
    牌局 g：
      { gid, v, seed, seats:[{k:'h'|'b', uid?, n, lv?, ctl:'h'|'b', out}], hands, pool, table, ice,
        iceBreakPoints, tl, turn, ts, dl, passes, status:'playing'|'finished', winner, stalemate, res?, last?, wait? }
-   pres（rk_pres/房號）：{uid:{on:bool, t:最後狀態改變的伺服器時間}}，用來判斷斷線多久。 */
+   pres（rk_pres/房間）：{uid:{on:bool, t:最後狀態改變的伺服器時間}}，用來判斷斷線多久。 */
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
 
-  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 12 });
-  const CODE_ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';          /* 不含 0 O 1 I，口頭報房號不會搞混 */
-  const CODE_RE = /^[2-9A-HJ-NP-Z]{6}$/;
+  /* staleMs：大廳裡離線超過 90 秒的人由看大廳的裝置清掉（同五子棋／花牌）；playStaleMs：對局中全部真人都離線超過 2 分鐘就收掉房間 */
+  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000 });
+  const ROOMS = Object.freeze([{ id: 'r1', name: '順子之間' }, { id: 'r2', name: '同號之間' }, { id: 'r3', name: '破冰之間' }]);
+  const ROOM_RE = /^r[1-3]$/;
   const ICE_OPTS = [30, 0], TIME_OPTS = [30, 60, 0];
   const BOT_LV = C.BOT_STAGES.map((b) => b.id);
   const DEFAULT_CFG = Object.freeze({ ice: 30, tl: 60, fill: true, bots: 3, bl: 'mid' });
 
   const ERR = {
-    NOT_FOUND: '找不到這個房間，請確認房間代碼。',
-    BAD_CODE: '房間代碼是 6 碼英數字。',
+    NOT_FOUND: '這個房間已經關閉了。',
+    BAD_ROOM: '沒有這個房間。',
     FULL: '房間已滿（最多 4 位玩家）。',
     STARTED: '這個房間的對局已經開始了。',
     REMOVED: '你已被房主移出這一局，等下一局再加入吧。',
     NOT_HOST: '只有房主可以這麼做。',
     NOT_IN_ROOM: '你不在這個房間裡。',
     NEED_PLAYERS: '至少要 2 位玩家（可開電腦補位）。',
+    NOT_READY: '還有玩家沒按「準備」。',
     OFFLINE_MEMBER: '有玩家目前離線，請等他回來或先移出房間。',
     NOT_LOBBY: '對局進行中，不能修改。',
     NO_GAME: '目前沒有進行中的對局。',
@@ -59,10 +63,8 @@
   const tiles = (x) => arr(x).filter((id) => C.isTileId(id));
   const cleanName = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>&"'`]/g, '').trim().slice(0, LIMITS.nameMax);
 
-  function makeCode(rng = Math.random) { let s = ''; for (let i = 0; i < 6; i++) s += CODE_ABC[Math.floor(rng() * CODE_ABC.length)]; return s; }
-  /* 使用者輸入：去空白與連字號、轉大寫；容錯把 O→0 以外的易混字直接判錯 */
-  const normCode = (s) => String(s == null ? '' : s).toUpperCase().replace(/[\s\-_.]/g, '');
-  const isCode = (s) => CODE_RE.test(s);
+  const isRoomId = (s) => ROOM_RE.test(String(s));
+  const roomName = (id) => (ROOMS.find((r) => r.id === id) || { name: '房間' }).name;
 
   function normCfg(c) {
     c = isObj(c) ? c : {};
@@ -101,9 +103,9 @@
   function normRoom(r) {
     if (!isObj(r) || typeof r.host !== 'string') return null;
     const mem = {};
-    if (isObj(r.mem)) for (const uid of Object.keys(r.mem)) { const m = r.mem[uid]; if (isObj(m)) mem[uid] = { n: cleanName(m.n) || '玩家', j: num(m.j) }; }
+    if (isObj(r.mem)) for (const uid of Object.keys(r.mem)) { const m = r.mem[uid]; if (isObj(m)) mem[uid] = { n: cleanName(m.n) || '玩家', j: num(m.j), rd: m.rd === true, at: num(m.at) }; }
     const g = r.st === 'play' ? normGame(r.g) : null;
-    return { code: String(r.code || ''), host: r.host, st: g ? 'play' : 'lobby', seq: num(r.seq), upd: num(r.upd), cfg: normCfg(r.cfg), mem, gid: num(r.gid), g };
+    return { id: String(r.id || ''), host: r.host, st: g ? 'play' : 'lobby', seq: num(r.seq), upd: num(r.upd), cfg: normCfg(r.cfg), mem, gid: num(r.gid), g };
   }
 
   /** 寫進 Firebase 前：去掉 undefined／null（Firebase 不收 undefined，null 代表刪除） */
@@ -121,23 +123,26 @@
   const ok = (room, extra) => ({ ok: true, room, ...extra });
   const no = (code) => ({ ok: false, code, msg: ERR[code] || code });
 
-  /* ───────── 大廳 ───────── */
-  function createRoom({ code, uid, name, now, cfg }) {
-    if (!isCode(code)) return no('BAD_CODE');
-    return ok({ code, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n: cleanName(name) || '玩家', j: 0 } }, gid: 0, g: null });
-  }
+  /* ───────── 房間（大廳） ───────── */
+  const unready = (r, keep) => { for (const u of Object.keys(r.mem)) if (u !== keep) r.mem[u].rd = false; };
+  const humans = (room) => (room.st === 'play' && room.g ? room.g.seats.filter((s) => s.k === 'h' && !s.out).length : members(room).length);
 
-  function joinRoom(room, { uid, name, now }) {
-    if (!room) return no('NOT_FOUND');
-    const r = clone(room), n = cleanName(name) || '玩家';
+  /** 加入固定房間；房間是空的就由這位玩家建立並當房主（cfg 是他上次用的設定） */
+  function joinRoom(room, { rid, uid, name, now, cfg }) {
+    const n = cleanName(name) || '玩家';
+    if (!room) {
+      if (!isRoomId(rid)) return no('BAD_ROOM');
+      return ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n, j: 0, rd: false, at: now } }, gid: 0, g: null }, { created: true });
+    }
+    const r = clone(room);
     if (r.st === 'play' && r.g.seats.some((s) => s.k === 'h' && s.uid === uid && s.out)) return no('REMOVED');
-    if (r.mem[uid]) { r.mem[uid].n = n; r.upd = now; return ok(r, { rejoin: true }); }
+    if (r.mem[uid]) { r.mem[uid].n = n; r.mem[uid].at = now; r.upd = now; return ok(r, { rejoin: true }); }
     if (r.st === 'play') {
-      if (seatOf(r.g, uid) >= 0) { r.mem[uid] = { n, j: r.seq++ }; r.upd = now; return ok(r, { rejoin: true }); }
+      if (seatOf(r.g, uid) >= 0) { r.mem[uid] = { n, j: r.seq++, rd: false, at: now }; r.upd = now; return ok(r, { rejoin: true }); }
       return no('STARTED');
     }
     if (members(r).length >= LIMITS.maxSeats) return no('FULL');
-    r.mem[uid] = { n, j: r.seq++ }; r.upd = now;
+    r.mem[uid] = { n, j: r.seq++, rd: false, at: now }; r.upd = now;
     return ok(r);
   }
 
@@ -154,6 +159,16 @@
     return ok(r);
   }
 
+  /** 準備／取消準備（同五子棋、花牌：房內每位真人都準備好，房主才能開始） */
+  function setReady(room, uid, on, now) {
+    if (!room) return no('NOT_FOUND');
+    if (room.st !== 'lobby') return no('NOT_LOBBY');
+    if (!room.mem[uid]) return no('NOT_IN_ROOM');
+    const r = clone(room); r.mem[uid].rd = on === true; r.upd = now;
+    return ok(r);
+  }
+
+  /** 房主改設定：其他人的「準備」會被取消，確認過新設定再重新準備 */
   function setCfg(room, uid, patch, now) {
     if (!room) return no('NOT_FOUND');
     if (room.host !== uid) return no('NOT_HOST');
@@ -162,6 +177,7 @@
     const merged = { ...room.cfg, ...patch }, c = normCfg(merged);
     for (const k of Object.keys(patch)) if (c[k] !== patch[k]) return no('BAD_ARG');
     const r = clone(room); r.cfg = c; r.upd = now;
+    if (JSON.stringify(c) !== JSON.stringify(room.cfg)) unready(r, uid);
     return ok(r);
   }
 
@@ -174,6 +190,37 @@
     return ok(r);
   }
 
+  /** 某人離線多久（從「最後在線」與「加入房間」較晚者起算；剛加入、在線狀態還沒寫上去的人不算離線） */
+  function offMs(pres, uid, now, since = 0) {
+    const p = pres && pres[uid];
+    if (p && p.on === true) return 0;
+    return Math.max(0, now - Math.max(p ? num(p.t) : 0, since));
+  }
+
+  /**
+   * 清理（看大廳的裝置執行，比照五子棋／花牌）：
+   *   大廳：離線超過 90 秒的人移出；沒人了就刪房；房主不在了交給下一位。
+   *   對局中：所有還在場上的真人都離線超過 2 分鐘才刪房（30 秒保留座位、房主決定的流程不受影響）。
+   * 沒有要改的就回傳 NOT_YET（transaction 不寫入）。
+   */
+  function cleanup(room, now, pres) {
+    if (!room) return no('NOT_FOUND');
+    const r = clone(room);
+    if (r.st === 'play' && r.g) {
+      const hs = r.g.seats.filter((s) => s.k === 'h' && !s.out);
+      const gone = hs.every((s) => offMs(pres, s.uid, now, r.mem[s.uid] ? r.mem[s.uid].at : 0) >= LIMITS.playStaleMs);
+      return gone ? ok(null, { removed: hs.map((s) => s.uid) }) : no('NOT_YET');
+    }
+    const drop = members(r).filter((u) => offMs(pres, u, now, r.mem[u].at) >= LIMITS.staleMs);
+    if (!drop.length) return no('NOT_YET');
+    for (const u of drop) delete r.mem[u];
+    const left = members(r);
+    if (!left.length) return ok(null, { removed: drop });
+    if (!r.mem[r.host]) r.host = left[0];
+    r.upd = now;
+    return ok(r, { removed: drop });
+  }
+
   /** 電腦補位人數：房主開啟補位時，補到 min(設定人數, 4 − 真人) */
   const botCount = (room) => (room.cfg.fill ? Math.max(0, Math.min(room.cfg.bots, LIMITS.maxSeats - members(room).length)) : 0);
 
@@ -184,6 +231,7 @@
     const hum = members(room), nb = botCount(room), n = hum.length + nb;
     if (n < LIMITS.minSeats) return no('NEED_PLAYERS');
     if (pres && hum.some((u) => isOff(pres, u, now))) return no('OFFLINE_MEMBER');
+    if (hum.some((u) => !room.mem[u].rd)) return no('NOT_READY');
     const rng = C.mulberry32((seed ^ 0x5bd1e995) >>> 0);
     const lv = Array(3).fill(room.cfg.bl), botName = C.botNames(lv);
     const seats = [
@@ -279,7 +327,7 @@
       if (g.status !== 'finished') return no('NOT_YET');
       for (const s of g.seats) if (s.k === 'h' && s.out) delete r.mem[s.uid];   /* 被移出的人不帶回房間 */
       if (!r.mem[r.host]) { const left = members(r); if (!left.length) return ok(null); r.host = left[0]; }
-      r.st = 'lobby'; r.g = null; r.upd = now;
+      r.st = 'lobby'; r.g = null; r.upd = now; unready(r);
       return ok(r);
     }
     if (g.status !== 'playing') return no('GAME_OVER');
@@ -369,7 +417,7 @@
     return g.seats.map((s, i) => ({ s, i })).filter((x) => x.s.k === 'h' && x.s.uid)
       .map(({ s, i }) => ({ uid: s.uid, n: s.n, win: g.winner === i, delta: s.out ? 0 : num(g.res.deltas[i]) }));
   }
-  const rankKey = (code, gid, seed) => `${code}_${gid}_${seed}`;
+  const rankKey = (rid, gid, seed) => `${rid}_${gid}_${seed}`;
   /** rec = {n, w 勝場, g 對局數, p 積分（零和累計）, t, lk 最近記過的對局}；同一局重複送出不會重複計 */
   function applyRank(rec, { n, win, delta, key, now }) {
     const r = isObj(rec) ? rec : {};
@@ -387,8 +435,8 @@
   function clone(room) { return room ? JSON.parse(JSON.stringify(room)) : room; }
 
   const RKO = {
-    LIMITS, CODE_ABC, ICE_OPTS, TIME_OPTS, DEFAULT_CFG, ERR, makeCode, normCode, isCode, normCfg, normRoom, normGame, toDb, arr,
-    members, botCount, seatOf, active, isOff, offLong, createRoom, joinRoom, leaveRoom, setCfg, kick, startGame, act, dropInfo,
+    LIMITS, ROOMS, ICE_OPTS, TIME_OPTS, DEFAULT_CFG, ERR, isRoomId, roomName, normCfg, normRoom, normGame, toDb, arr,
+    members, humans, botCount, seatOf, active, isOff, offLong, offMs, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo,
     rankRows, rankKey, applyRank, sortRank, winRate, cleanName,
   };
   if (typeof module === 'object' && module.exports) module.exports = RKO;

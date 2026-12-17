@@ -28,12 +28,16 @@ function conserved(g) {
   assert.equal(new Set(all).size, 106, 'no duplicate tiles');
   g.table.forEach((m) => assert.ok(C.isValidMeld(m), 'table meld valid'));
 }
-/** 建房、加入，回傳 lobby */
+/** 第一位加入空房（建房），其他人加入，回傳房間 */
 function lobby(uids, cfg) {
-  let room = okr(O.createRoom({ code: 'ABC234', uid: uids[0], name: '房主', now: 1000, cfg }));
-  uids.slice(1).forEach((u, i) => { room = okr(O.joinRoom(room, { uid: u, name: '玩家' + (i + 2), now: 1000 + i })); });
+  let room = okr(O.joinRoom(null, { rid: 'r1', uid: uids[0], name: '房主', now: 1000, cfg }));
+  uids.slice(1).forEach((u, i) => { room = okr(O.joinRoom(room, { rid: 'r1', uid: u, name: '玩家' + (i + 2), now: 1000 + i })); });
   return room;
 }
+/** 全員按準備 */
+function readyAll(room) { for (const u of O.members(room)) room = okr(O.setReady(room, u, true, 1)); return room; }
+/** 全員準備後開局（開局前的檢查另有測試） */
+const start = (room, uid, o) => O.startGame(room.st === 'lobby' ? readyAll(room) : room, uid, o);
 /** 直接改牌局：把某座位的手牌換成指定的牌（從牌堆／他人手牌搬，保持 106 張守恆） */
 function setHand(g, seat, ids) {
   const want = new Set(ids);
@@ -45,27 +49,77 @@ function setHand(g, seat, ids) {
   conserved(g);
 }
 
-test('房間代碼：6 碼、不含易混字、輸入正規化', () => {
-  for (let i = 0; i < 200; i++) { const c = O.makeCode(); assert.ok(O.isCode(c), c); assert.ok(!/[01OI]/.test(c)); }
-  assert.equal(O.normCode(' abc-234 '), 'ABC234');
-  assert.equal(O.isCode('ABC23'), false);
-  assert.equal(O.isCode('ABC2O4'), false);
-  fail(O.createRoom({ code: 'bad', uid: 'u1', name: 'x', now: 0 }), 'BAD_CODE');
+test('固定三間房（同五子棋／花牌）：空房由第一位加入者建立並當房主', () => {
+  assert.deepEqual(O.ROOMS.map((r) => r.id), ['r1', 'r2', 'r3']);
+  assert.equal(new Set(O.ROOMS.map((r) => r.name)).size, 3);
+  assert.ok(O.isRoomId('r3')); assert.ok(!O.isRoomId('r4')); assert.ok(!O.isRoomId('ABC234'));
+  fail(O.joinRoom(null, { rid: 'r9', uid: 'u1', name: 'x', now: 0 }), 'BAD_ROOM');
+  const made = O.joinRoom(null, { rid: 'r2', uid: 'u1', name: '小明', now: 5, cfg: { ice: 0, tl: 30 } });
+  assert.equal(made.created, true);
+  const room = okr(made);
+  assert.equal(room.id, 'r2'); assert.equal(room.host, 'u1'); assert.equal(room.st, 'lobby');
+  assert.deepEqual(room.mem.u1, { n: '小明', j: 0, rd: false, at: 5 });
+  assert.equal(room.cfg.ice, 0); assert.equal(room.cfg.tl, 30);               /* 房主上次用的設定 */
+  assert.equal(O.humans(room), 1);
 });
 
-test('加入房間：找不到、已滿、已開始、重新加入', () => {
-  fail(O.joinRoom(null, { uid: 'u9', name: 'x', now: 0 }), 'NOT_FOUND');
+test('加入房間：已滿、已開始、重新加入', () => {
   let room = lobby(['u1', 'u2', 'u3', 'u4']);
   assert.deepEqual(O.members(room), ['u1', 'u2', 'u3', 'u4']);
   fail(O.joinRoom(room, { uid: 'u5', name: 'x', now: 0 }), 'FULL');
   const again = O.joinRoom(room, { uid: 'u2', name: '改名', now: 5 });
   assert.equal(again.ok, true); assert.equal(again.rejoin, true); assert.equal(trip(again.room).mem.u2.n, '改名');
   room = lobby(['u1', 'u2']);
-  room = okr(O.startGame(room, 'u1', { seed: 7, now: 2000, pres: on('u1', 'u2') }));
+  room = okr(start(room, 'u1', { seed: 7, now: 2000, pres: on('u1', 'u2') }));
   fail(O.joinRoom(room, { uid: 'u5', name: 'x', now: 0 }), 'STARTED');
   const back = O.joinRoom(room, { uid: 'u2', name: '玩家2', now: 3000 });
   assert.equal(back.ok, true);                                                /* 斷線重連：已在座位上的人可以回來 */
-  assert.equal(O.cleanName('<b>名字超過十二個字會被截斷喔喔喔</b>').length, 12);
+  assert.equal(O.cleanName('<b>名字超過八個字會被截斷</b>').length, 8);
+});
+
+test('準備：全員準備且在線房主才能開始；房主改設定會取消其他人的準備', () => {
+  let room = lobby(['u1', 'u2'], { fill: false });
+  const P = on('u1', 'u2');
+  fail(O.startGame(room, 'u1', { seed: 1, now: 0, pres: P }), 'NOT_READY');
+  room = okr(O.setReady(room, 'u2', true, 1));
+  fail(O.startGame(room, 'u1', { seed: 1, now: 0, pres: P }), 'NOT_READY');   /* 房主自己也要準備 */
+  room = okr(O.setReady(room, 'u1', true, 1));
+  fail(O.setReady(room, 'u9', true, 1), 'NOT_IN_ROOM');
+  const changed = okr(O.setCfg(room, 'u1', { tl: 30 }, 2));
+  assert.equal(changed.mem.u1.rd, true); assert.equal(changed.mem.u2.rd, false);
+  const same = okr(O.setCfg(room, 'u1', { tl: room.cfg.tl }, 2));             /* 沒有實際改變：不取消 */
+  assert.equal(same.mem.u2.rd, true);
+  fail(O.startGame(room, 'u1', { seed: 1, now: 0, pres: { ...P, u2: { on: false, t: 0 } } }), 'OFFLINE_MEMBER');
+  const g = okr(O.startGame(room, 'u1', { seed: 1, now: 0, pres: P }));
+  assert.equal(g.st, 'play');
+  fail(O.setReady(g, 'u2', false, 1), 'NOT_LOBBY');
+  /* 打完回房間：全員準備重設 */
+  const done = okr(O.act(g, 'u1', { t: 'abort' }, 1, P));
+  const back = okr(O.act(done, 'u1', { t: 'next' }, 1, P));
+  assert.equal(back.mem.u1.rd, false); assert.equal(back.mem.u2.rd, false);
+});
+
+test('清理（看大廳的裝置執行）：大廳離線 90 秒移出、空房刪除；對局中全員離線 2 分鐘才收房', () => {
+  let room = lobby(['u1', 'u2', 'u3']);                                       /* 加入時間 1000～1001 */
+  const P = { u1: { on: true, t: 0 }, u2: { on: false, t: 50000 }, u3: { on: true, t: 0 } };
+  fail(O.cleanup(room, 50000 + O.LIMITS.staleMs - 1, P), 'NOT_YET');
+  const r1 = O.cleanup(room, 50000 + O.LIMITS.staleMs, P);
+  assert.deepEqual(r1.removed, ['u2']);
+  assert.deepEqual(O.members(trip(r1.room)), ['u1', 'u3']);
+  fail(O.cleanup(room, 1000 + O.LIMITS.staleMs - 1, { u1: { on: true, t: 0 } }), 'NOT_YET');   /* 剛加入、在線狀態還沒寫上去：從加入時間起算 */
+  /* 房主離線太久：房主交給下一位 */
+  const r2 = okr(O.cleanup(room, 200000, { u2: { on: true, t: 0 }, u3: { on: true, t: 0 }, u1: { on: false, t: 0 } }));
+  assert.equal(r2.host, 'u2');
+  /* 全部離線：刪房 */
+  const r3 = O.cleanup(room, 1e6, {});
+  assert.equal(r3.ok, true); assert.equal(r3.room, null);
+  /* 對局中：30 秒保留座位、房主決定的流程不受影響；只有全員離線 2 分鐘才收房 */
+  let g = okr(start(lobby(['u1', 'u2']), 'u1', { seed: 1, now: 0, pres: on('u1', 'u2') }));
+  const half = { u1: { on: true, t: 0 }, u2: { on: false, t: 0 } };
+  fail(O.cleanup(g, 1e6, half), 'NOT_YET');
+  fail(O.cleanup(g, 100000, { u1: { on: false, t: 0 }, u2: { on: false, t: 0 } }), 'NOT_YET');
+  const gone = O.cleanup(g, 1000 + O.LIMITS.playStaleMs + 1, { u1: { on: false, t: 0 }, u2: { on: false, t: 0 } });
+  assert.equal(gone.ok, true); assert.equal(gone.room, null);
 });
 
 test('房主設定：只有房主、只在大廳、只接受合法值', () => {
@@ -81,7 +135,7 @@ test('房主設定：只有房主、只在大廳、只接受合法值', () => {
   fail(O.setCfg(room, 'u1', { bots: 4 }, 1), 'BAD_ARG');
   fail(O.setCfg(room, 'u1', { bl: 'god' }, 1), 'BAD_ARG');
   room = okr(O.setCfg(room, 'u1', { fill: true, bots: 1, bl: 'master' }, 1));
-  room = okr(O.startGame(room, 'u1', { seed: 1, now: 5, pres: on('u1', 'u2') }));
+  room = okr(start(room, 'u1', { seed: 1, now: 5, pres: on('u1', 'u2') }));
   fail(O.setCfg(room, 'u1', { ice: 30 }, 1), 'NOT_LOBBY');
   assert.equal(room.g.seats.length, 3);
   assert.equal(room.g.seats[2].k, 'b'); assert.equal(room.g.seats[2].lv, 'master');
@@ -90,15 +144,15 @@ test('房主設定：只有房主、只在大廳、只接受合法值', () => {
 
 test('開局：電腦補位人數、人數不足、有人離線、發牌與倒數', () => {
   let room = lobby(['u1'], { fill: false });
-  fail(O.startGame(room, 'u1', { seed: 1, now: 0, pres: on('u1') }), 'NEED_PLAYERS');
+  fail(start(room, 'u1', { seed: 1, now: 0, pres: on('u1') }), 'NEED_PLAYERS');
   room = okr(O.setCfg(room, 'u1', { fill: true, bots: 2 }, 0));
   assert.equal(O.botCount(room), 2);
-  room = okr(O.joinRoom(room, { uid: 'u2', name: 'b', now: 0 }));
-  room = okr(O.joinRoom(room, { uid: 'u3', name: 'c', now: 0 }));
+  room = okr(O.joinRoom(room, { rid: 'r1', uid: 'u2', name: 'b', now: 0 }));
+  room = okr(O.joinRoom(room, { rid: 'r1', uid: 'u3', name: 'c', now: 0 }));
   assert.equal(O.botCount(room), 1);                                          /* 補到 4 人為止 */
-  fail(O.startGame(room, 'u2', { seed: 1, now: 0, pres: on('u1', 'u2', 'u3') }), 'NOT_HOST');
-  fail(O.startGame(room, 'u1', { seed: 1, now: 0, pres: on('u1', 'u2') }), 'OFFLINE_MEMBER');
-  room = okr(O.startGame(room, 'u1', { seed: 42, now: 10000, pres: on('u1', 'u2', 'u3') }));
+  fail(start(room, 'u2', { seed: 1, now: 0, pres: on('u1', 'u2', 'u3') }), 'NOT_HOST');
+  fail(start(room, 'u1', { seed: 1, now: 0, pres: on('u1', 'u2') }), 'OFFLINE_MEMBER');
+  room = okr(start(room, 'u1', { seed: 42, now: 10000, pres: on('u1', 'u2', 'u3') }));
   const g = room.g;
   assert.equal(room.st, 'play'); assert.equal(g.seats.length, 4);
   assert.deepEqual(g.seats.map((s) => s.k), ['h', 'h', 'h', 'b']);
@@ -113,7 +167,7 @@ test('開局：電腦補位人數、人數不足、有人離線、發牌與倒�
 /* 開一局 2 真人，指定輪到誰、手牌與桌面 */
 function duel(cfg, { hand0, table = [], turn = 0 } = {}) {
   let room = lobby(['u1', 'u2'], { fill: false, ...cfg });
-  room = okr(O.startGame(room, 'u1', { seed: 3, now: 0, pres: on('u1', 'u2') }));
+  room = okr(start(room, 'u1', { seed: 3, now: 0, pres: on('u1', 'u2') }));
   const g = room.g;
   if (table.length) { const want = new Set(table.flat()); g.pool = g.pool.filter((x) => !want.has(x)); g.hands = g.hands.map((h) => h.filter((x) => !want.has(x))); g.table = table; }
   if (hand0) setHand(g, 0, hand0);
@@ -192,7 +246,7 @@ test('牌堆空了：抽牌改為跳過，全員連續跳過＝僵局，剩牌�
 test('電腦補位：只有房主能替電腦出牌；整局電腦自動打完、每步守恆且經過 Firebase 往返', () => {
   for (const seed of [1, 2, 3]) {
     let room = lobby(['u1'], { fill: true, bots: 3, bl: 'easy', tl: 60 });
-    room = okr(O.startGame(room, 'u1', { seed, now: 0, pres: on('u1') }));
+    room = okr(start(room, 'u1', { seed, now: 0, pres: on('u1') }));
     room.g.seats[0].ctl = 'b';                                                /* 讓真人座位也由電腦代打，跑完整局 */
     room = trip(room);
     const P = on('u1');
@@ -213,13 +267,13 @@ test('電腦補位：只有房主能替電腦出牌；整局電腦自動打完�
   }
   /* 電腦送出不合法的牌：被拒 */
   let room = lobby(['u1'], { fill: true, bots: 1 });
-  room = okr(O.startGame(room, 'u1', { seed: 5, now: 0, pres: on('u1') }));
+  room = okr(start(room, 'u1', { seed: 5, now: 0, pres: on('u1') }));
   room.g.turn = 1; room = trip(room);
   const bad = O.act(room, 'u1', { t: 'bot', v: 0, mv: { action: 'play', table: [[room.g.hands[1][0]]], hand: room.g.hands[1].slice(1) } }, 0, on('u1'));
   fail(bad, 'BAD_MOVE');
   /* 房主卡住：8 秒後房內真人可代送電腦的牌；房外的人不行 */
   let duo = lobby(['u1', 'u2'], { fill: true, bots: 1 });
-  duo = okr(O.startGame(duo, 'u1', { seed: 5, now: 0, pres: on('u1', 'u2') }));
+  duo = okr(start(duo, 'u1', { seed: 5, now: 0, pres: on('u1', 'u2') }));
   duo.g.turn = 2; duo.g.ts = 1000; duo = trip(duo);
   fail(O.act(duo, 'u2', { t: 'bot', v: 0, mv: { action: 'draw' } }, 1000 + O.LIMITS.botBackupMs - 1, on('u1', 'u2')), 'NOT_HOST');
   fail(O.act(duo, 'u9', { t: 'bot', v: 0, mv: { action: 'draw' } }, 1e9, on('u1', 'u2')), 'NOT_HOST');
@@ -231,7 +285,7 @@ test('電腦補位：只有房主能替電腦出牌；整局電腦自動打完�
 
 test('斷線：30 秒內保留座位、可重連；滿 30 秒才請房主決定，不自動處理', () => {
   let room = lobby(['u1', 'u2', 'u3'], { fill: false, tl: 0 });
-  room = okr(O.startGame(room, 'u1', { seed: 9, now: 0, pres: on('u1', 'u2', 'u3') }));
+  room = okr(start(room, 'u1', { seed: 9, now: 0, pres: on('u1', 'u2', 'u3') }));
   room.g.turn = 1; room = trip(room);
   const off = (t) => ({ ...on('u1', 'u3'), u2: { on: false, t } });
   let info = O.dropInfo(room.g, off(100000), 110000);
@@ -276,7 +330,7 @@ test('斷線：30 秒內保留座位、可重連；滿 30 秒才請房主決定�
 
 test('移除到剩一人：剩下的人獲勝；回房間時被移出的人不帶回', () => {
   let room = lobby(['u1', 'u2'], { fill: false });
-  room = okr(O.startGame(room, 'u1', { seed: 2, now: 0, pres: on('u1', 'u2') }));
+  room = okr(start(room, 'u1', { seed: 2, now: 0, pres: on('u1', 'u2') }));
   const P = { u1: { on: true, t: 0 }, u2: { on: false, t: 0 } };
   const r = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'remove' }, 40000, P));
   assert.equal(r.g.status, 'finished'); assert.equal(r.g.winner, 0); assert.equal(r.g.res.why, 'forfeit');
@@ -290,7 +344,7 @@ test('移除到剩一人：剩下的人獲勝；回房間時被移出的人不�
 
 test('房主斷線滿 30 秒：線上玩家可接任房主（只為了有人能做決定）', () => {
   let room = lobby(['u1', 'u2'], { fill: false });
-  room = okr(O.startGame(room, 'u1', { seed: 2, now: 0, pres: on('u1', 'u2') }));
+  room = okr(start(room, 'u1', { seed: 2, now: 0, pres: on('u1', 'u2') }));
   const P = { u1: { on: false, t: 1000 }, u2: { on: true, t: 0 } };
   fail(O.act(room, 'u2', { t: 'claimHost' }, 20000, P), 'NOT_OFFLINE');
   const r = okr(O.act(room, 'u2', { t: 'claimHost' }, 31000, P));
@@ -309,7 +363,7 @@ test('房主可直接結束對局；離開大廳時房主轉移、最後一人�
   assert.equal(r.ok, true); assert.equal(r.room, null);
   fail(O.kick(room, 'u2', 'u3', 1), 'NOT_HOST');
   assert.deepEqual(O.members(okr(O.kick(room, 'u1', 'u3', 1))), ['u1', 'u2']);
-  room = okr(O.startGame(room, 'u1', { seed: 1, now: 0, pres: on('u1', 'u2', 'u3') }));
+  room = okr(start(room, 'u1', { seed: 1, now: 0, pres: on('u1', 'u2', 'u3') }));
   fail(O.leaveRoom(room, 'u2', 1), 'NOT_LOBBY');
   fail(O.act(room, 'u2', { t: 'abort' }, 1, {}), 'NOT_HOST');
   const a = okr(O.act(room, 'u1', { t: 'abort' }, 1, {}));
@@ -334,7 +388,7 @@ test('Firebase 往返：亂資料不當成房間、空手牌與空桌面正常�
   assert.equal(O.normRoom({ foo: 1 }), null);
   assert.equal(O.normRoom('x'), null);
   let room = lobby(['u1'], { fill: true, bots: 1 });
-  room = okr(O.startGame(room, 'u1', { seed: 1, now: 0, pres: on('u1') }));
+  room = okr(start(room, 'u1', { seed: 1, now: 0, pres: on('u1') }));
   room.g.hands[1] = []; room.g.table = [];
   const back = trip(room);
   assert.deepEqual(back.g.hands[1], []); assert.deepEqual(back.g.table, []);

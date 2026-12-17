@@ -526,7 +526,7 @@
         <button type="button" class="opt ${rules.ice === 0 ? 'on' : ''}" data-ice="0"><b>免破冰點數</b><span>第一次出牌只要全靠自己的牌、不借桌牌，點數不限；之後就能動桌上的牌</span></button>
       </div>
       <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>
-      <p class="or">或</p><button type="button" class="wide" data-do="online">🌐 線上對決<small>和朋友用房間代碼連線對戰、看排行榜</small></button>`, !inGame);
+      <p class="or">或</p><button type="button" class="wide" data-do="online">🌐 線上對決<small>進大廳選房間，和其他玩家連線對戰、看排行榜</small></button>`, !inGame);
       return;
     }
     const names = C.botNames(su.lv), done = su.lv.filter(Boolean).length, cur = su.lv.findIndex((x) => !x);

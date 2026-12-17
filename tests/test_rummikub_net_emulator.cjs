@@ -25,48 +25,61 @@ function client(tag) {
   const db = fb.getDatabase(app);
   fb.connectDatabaseEmulator(db, HOST, +PORT);
   const net = RummikubNetFactory(fb, db, { clock, season: (b) => 'rk_rank/' + b });
-  const c = { tag, db, net, uid: 'u' + tag + Math.random().toString(36).slice(2, 12), room: null, pres: {} };
+  const c = { tag, db, net, uid: 'u' + tag + Math.random().toString(36).slice(2, 12), rooms: {}, presAll: {}, get room() { return this.rooms[RID]; }, get pres() { return this.presAll[RID] || {}; } };
   net.use(); net.watchClock();
+  /* 大廳：整個 rk_rooms／rk_pres 一起看（同畫面上的大廳） */
+  net.watchRooms((rs) => { if (rs) c.rooms = rs; });
+  net.watchPres((p) => { c.presAll = p; });
   return c;
 }
-const watch = (c, code) => { c.net.watchRoom(code, (r) => { c.room = r; }); c.net.watchPres(code, (p) => { c.pres = p; }); c.net.presence(code, c.uid); };
+const RID = 'r1';
+const code = RID;
 
 (async () => {
   const rules = fs.readFileSync(path.join(__dirname, '../firebase/rummikub.database.rules.json'), 'utf8');
   const put = await fetch(`http://${EMU}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: rules });
   assert.equal(put.status, 200, 'load rules into emulator');
   await fetch(`http://${EMU}/.json?ns=${NS}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
+  const rest = (p, method, body) => fetch(`http://${EMU}/${p}.json?ns=${NS}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
-  const A = client('a'), B = client('b'), C = client('c');
-  let code;
+  const A = client('a'), B = client('b'), C = client('c'), D = client('d'), E = client('e');
 
-  await test('建房、代碼加入、錯誤代碼／格式錯誤', async () => {
-    const r = await A.net.create(A.uid, '阿房', { ice: 30, tl: 30, fill: true, bots: 1, bl: 'easy' });
-    assert.equal(r.ok, true, JSON.stringify(r)); code = r.code; assert.ok(O.isCode(code));
-    watch(A, code);
-    const bad = await B.net.join('XYZ', B.uid, '小B'); assert.equal(bad.code, 'BAD_CODE');
-    let other = O.makeCode(); while (other === code) other = O.makeCode();
-    const nf = await B.net.join(other, B.uid, '小B'); assert.equal(nf.code, 'NOT_FOUND', JSON.stringify(nf));
-    const j = await B.net.join(code.toLowerCase().split('').join(' '), B.uid, '小B'); assert.equal(j.ok, true, JSON.stringify(j));
-    watch(B, code);
-    const j2 = await C.net.join(code, C.uid, '小C'); assert.equal(j2.ok, true);
-    watch(C, code);
-    await until(() => A.room && O.members(A.room).length === 3 && B.room && C.room && Object.keys(A.pres).length === 3, 5000, 'all members');
+  await test('大廳：看得到三間房；空房由第一位加入者建立當房主；其他人加入；已滿', async () => {
+    const list = await rest('rk_rooms', 'GET'); assert.equal(list.status, 200);      /* 大廳可以整包讀房間清單 */
+    await until(() => A.rooms && 'r1' in A.rooms && A.rooms.r1 === null, 5000, 'empty lobby');
+    const r = await A.net.join(RID, A.uid, '阿房', { ice: 30, tl: 30, fill: true, bots: 1, bl: 'easy' });
+    assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.created, true);
+    A.net.presence(RID, A.uid);
+    const bad = await B.net.join('r9', B.uid, '小B'); assert.equal(bad.code, 'BAD_ROOM');
+    const j = await B.net.join(RID, B.uid, '小B'); assert.equal(j.ok, true, JSON.stringify(j)); assert.ok(!j.created);
+    B.net.presence(RID, B.uid);
+    const j2 = await C.net.join(RID, C.uid, '小C'); assert.equal(j2.ok, true);
+    C.net.presence(RID, C.uid);
+    const j3 = await D.net.join(RID, D.uid, '小D'); assert.equal(j3.ok, true);
+    const full = await E.net.join(RID, E.uid, '小E'); assert.equal(full.code, 'FULL');
+    await D.net.leave(RID, D.uid);
+    await until(() => E.room && E.room.host === A.uid && O.members(E.room).length === 3 && Object.keys(E.pres).length === 3, 5000, 'lobby viewer sees room');
+    assert.equal(O.humans(E.room), 3);
   });
 
-  await test('房主設定同步給所有人；非房主改不了', async () => {
+  await test('房主設定同步給所有人；非房主改不了；改設定會取消其他人的準備', async () => {
     const no = await B.net.setCfg(code, B.uid, { ice: 0 }); assert.equal(no.code, 'NOT_HOST');
+    assert.equal((await B.net.ready(code, B.uid, true)).ok, true);
+    await until(() => A.room.mem[B.uid].rd === true, 5000, 'ready sync');
     const yes = await A.net.setCfg(code, A.uid, { ice: 0, tl: 30 }); assert.equal(yes.ok, true);
-    await until(() => B.room.cfg.ice === 0 && C.room.cfg.ice === 0 && C.room.cfg.tl === 30, 5000, 'cfg sync');
+    await until(() => B.room.cfg.ice === 0 && C.room.cfg.ice === 0 && C.room.cfg.tl === 30 && E.room.cfg.ice === 0, 5000, 'cfg sync');
+    assert.equal(B.room.mem[B.uid].rd, false);
   });
 
-  await test('有人離開大廳後開局：真人 2 ＋ 電腦 1，三台看到同一份牌局', async () => {
+  await test('有人離開後開局：全員準備才能開始；真人 2 ＋ 電腦 1，三台看到同一份牌局', async () => {
     const lv = await C.net.leave(code, C.uid); assert.equal(lv.ok, true);
-    await C.net.unpresence(code, C.uid); C.net.unwatch();
-    await until(() => A.room && O.members(A.room).length === 2, 5000, 'C left');
+    await C.net.unpresence(code, C.uid, true);
+    await until(() => A.room && O.members(A.room).length === 2 && !A.pres[C.uid], 5000, 'C left');
+    const notReady = await A.net.start(code, A.uid); assert.equal(notReady.code, 'NOT_READY');
+    await A.net.ready(code, A.uid, true); await B.net.ready(code, B.uid, true);
     const no = await B.net.start(code, B.uid); assert.equal(no.code, 'NOT_HOST');
     const st = await A.net.start(code, A.uid); assert.equal(st.ok, true, JSON.stringify(st));
-    await until(() => A.room.g && B.room.g && A.room.g.v === B.room.g.v, 5000, 'game sync');
+    await until(() => A.room.g && B.room.g && A.room.g.v === B.room.g.v && E.room.st === 'play', 5000, 'game sync');
     assert.equal(A.room.g.seats.length, 3); assert.equal(A.room.g.seats[2].k, 'b');
     assert.deepEqual(A.room.g.hands, B.room.g.hands);
     const late = await C.net.join(code, C.uid, '小C'); assert.equal(late.code, 'STARTED');
@@ -140,7 +153,43 @@ const watch = (c, code) => { c.net.watchRoom(code, (r) => { c.room = r; }); c.ne
     assert.equal(junk.status, 401);
   });
 
-  for (const c of [A, B, C]) { c.net.unwatch(); fb.goOffline(c.db); }
+  await test('排行榜規則：可以新增、可以累加，但不能刪除（2026Q4 與之後季度的路徑都一樣）', async () => {
+    for (const base of ['rk_rank/online', 'ss/2027Q1/rk_rank/online']) {
+      const id = 'utest' + Math.random().toString(36).slice(2, 10);
+      assert.equal((await rest(`${base}/${id}`, 'PUT', { n: '測試', w: 1, g: 1, p: 30, t: 1 })).status, 200, base + ' create');
+      assert.equal((await rest(`${base}/${id}`, 'PUT', { n: '測試', w: 1, g: 2, p: 10, t: 2 })).status, 200, base + ' update');
+      assert.equal((await rest(`${base}/${id}`, 'DELETE')).status, 401, base + ' delete');
+      assert.equal((await rest(`${base}/${id}`, 'PUT', null)).status, 401, base + ' put null');
+      assert.equal((await rest(`${base}/${id}`, 'PATCH', { g: null })).status, 401, base + ' drop field');
+      const still = await (await rest(`${base}/${id}`, 'GET')).json();
+      assert.equal(still.g, 2);
+    }
+    /* SDK 端：把整個紀錄 set(null) 也被拒 */
+    await assert.rejects(fb.set(fb.ref(A.db, 'rk_rank/online/' + A.uid), null), /permission/i);
+  });
+
+  await test('房間規則：只能寫 r1～r3、格式要對', async () => {
+    assert.equal((await rest('rk_rooms/ABC234', 'PUT', { id: 'ABC234', host: 'u1', st: 'lobby', cfg: {}, mem: { u1: { n: 'x' } } })).status, 401);
+    assert.equal((await rest('rk_rooms/r4', 'PUT', { id: 'r4', host: 'u1', st: 'lobby', cfg: {}, mem: { u1: { n: 'x' } } })).status, 401);
+    assert.equal((await rest('rk_rooms/r2', 'PUT', { id: 'r3', host: 'u1', st: 'lobby', cfg: {}, mem: { u1: { n: 'x' } } })).status, 401);
+    assert.equal((await rest('rk_pres/ABC234/' + A.uid, 'PUT', { on: true, t: 1 })).status, 401);
+    assert.equal((await rest('rk_pres', 'GET')).status, 200);
+  });
+
+  await test('清理：大廳裡離線超過 90 秒的人由看大廳的裝置移出，空房與殘留在線紀錄一併刪除', async () => {
+    const j = await D.net.join('r2', D.uid, '小D'); assert.equal(j.ok, true);
+    D.net.presence('r2', D.uid);
+    await until(() => E.rooms.r2 && E.presAll.r2 && E.presAll.r2[D.uid] && E.presAll.r2[D.uid].on === true, 5000, 'D in r2');
+    fb.goOffline(D.db);
+    await until(() => E.presAll.r2[D.uid].on === false, 8000, 'D offline');
+    const early = await E.net.cleanup('r2'); assert.equal(early.code, 'NOT_YET');
+    skew += O.LIMITS.staleMs + 1000;
+    const c = await E.net.cleanup('r2'); assert.equal(c.ok, true, JSON.stringify(c)); assert.deepEqual(c.removed, [D.uid]);
+    await until(() => E.rooms.r2 === null && !(E.presAll.r2 && E.presAll.r2[D.uid]), 5000, 'r2 cleaned');
+    skew = 0;
+  });
+
+  for (const c of [A, B, C, D, E]) { c.net.unwatch(); fb.goOffline(c.db); }
   console.log(`Rummikub net emulator checks passed (${tests} tests)`);
   process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

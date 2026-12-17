@@ -151,17 +151,34 @@ body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
 .sheet .code{letter-spacing:.16em;color:var(--gold);font-variant-numeric:tabular-nums}
 .sheet .nrow{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px}
 .sheet input{font:inherit;font-size:16px;flex:1;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#0e1f18;color:var(--ink);-webkit-user-select:text;user-select:text}
-.sheet .jrow{display:flex;gap:8px;margin:6px 0}
-.sheet .jrow input{text-transform:uppercase;letter-spacing:.12em}
 .sheet .err{color:#ffc58a;min-height:1.2em;margin:4px 0;font-size:13px;text-align:center}
-.sheet .mems{list-style:none;padding:0;margin:8px 0}
-.sheet .mems li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid var(--line)}
-.sheet .mems li span{flex:1}.sheet .mems li small{color:var(--mut)}
-.sheet .mems li.off{opacity:.6}.sheet .mems li.bot{color:var(--mut)}
 .sheet .cfgs{display:grid;gap:8px;margin:8px 0}
 .sheet .cf b{display:block;font-size:14px;margin-bottom:4px}
 .sheet .cf small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
 .sheet .seg{display:flex;gap:4px}
+/* 大廳：三間固定房（比照五子棋／花牌） */
+.sheet .rooms{display:grid;gap:8px;margin:8px 0}
+.sheet .rcard{border:1px solid var(--line);border-radius:12px;padding:10px;background:#152820;display:grid;gap:6px}
+.sheet .rcard .rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sheet .rcard .rh b{font:700 17px/1.2 var(--fh);letter-spacing:.06em}
+.sheet .rcard .st{font-size:12px;padding:2px 8px;border-radius:99px;background:#24402f;color:#cfe8d6;white-space:nowrap}
+.sheet .rcard.empty .st{background:#1e3329;color:var(--mut)}.sheet .rcard.full .st{background:#4a3a1c;color:#ffd98a}.sheet .rcard.play .st{background:#4a2a22;color:#ffb59a}
+.sheet .rcard .ri{margin:0;font-size:12px;color:var(--mut)}
+.sheet .rcard .chips{display:flex;flex-wrap:wrap;gap:4px;min-height:24px}
+.sheet .rcard .chips span{font-size:13px;padding:2px 8px;border-radius:99px;background:#0e1f18;border:1px solid var(--line)}
+.sheet .rcard .chips span.off{opacity:.6}.sheet .rcard .chips .none{border:0;background:none;color:var(--mut);padding:2px 0}
+.sheet .rcard .chips i,.sheet .nseat i{font-style:normal;font-size:11px;margin-left:4px;padding:0 5px;border-radius:6px;background:var(--gold);color:#1b2f26}
+.sheet .rcard .chips i.o{background:#6b4a3a;color:#ffd0b8}
+.sheet .rcard button{min-height:40px}
+/* 房間內：四個座位 */
+.sheet .nseats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.sheet .nseat{border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:2px;background:#152820;font-size:13px}
+.sheet .nseat b{font-size:15px}.sheet .nseat.me{border-color:var(--gold)}.sheet .nseat.off{opacity:.6}
+.sheet .nseat.bot{background:#132219;color:#cfe0d4}.sheet .nseat.empty{border-style:dashed;background:none;color:var(--mut)}
+.sheet .nseat i.y{background:#3b78c4;color:#fff}
+.sheet .nseat .rd{color:#9fe0b0}.sheet .nseat .nr{color:var(--mut)}.sheet .nseat .offt{color:#ffc58a}
+.sheet .nseat .lnk{justify-self:start;font-size:12px}
+.sheet .cfgs.ro p{margin:0}.sheet .cfgs .note{color:var(--mut);font-size:12px}
 .sheet .seg button{flex:1;min-height:38px;padding:4px 2px;border-radius:9px;background:#0e1f18;border:2px solid var(--line);white-space:nowrap}
 .sheet .seg button.on{border-color:var(--gold);background:#24402f;color:var(--ink)}
 .sheet .seg button:disabled.on{opacity:1}
