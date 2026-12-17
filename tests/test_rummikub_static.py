@@ -140,7 +140,7 @@ class RummikubStaticTest(unittest.TestCase):
             self.assertIn("'%s'" % sec, UI)                        # 新手教學各段
         online = (ROOT / "games/rummikub_online.js").read_text(encoding="utf-8")
         self.assertIn('data-net="home">返回主目錄', online)          # 名字、大廳都能回主目錄
-        self.assertIn("ON.showRank('home')", UI)                   # 戰功彪炳＝賽季排行榜
+        self.assertIn("if (d === 'rank') return showRank();", UI)  # 戰功彪炳＝單人模式的賽季排行榜
         self.assertIn("open(true)", online)                        # 有沒打完的連線對局：優先回房間
 
     def test_setup_flow_ice_then_each_bot_level(self):

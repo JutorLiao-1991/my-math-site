@@ -45,8 +45,10 @@
         .concat([3, 5, 7].map(k => ({ r: 'gm_rank', b: String(k), n: k + ' 手殺限時賽', f: clock }))), ladder: ['3_1', '2_1', '1_1', '0_1'], vac: '在連一條打贏作弊鳩特' },
     minesweeper: { name: '鳩特踩地雷', url: 'minesweeper.html', thumb: 'thumbs/minesweeper.svg', theme: 'minesweeper', boards: [['b', '新兵'], ['i', '士官'], ['e', '特戰']].map(([b, n]) => ({ r: 'ms_rank', b, n, f: secs(2) })), ladder: ['e', 'i', 'b'], vac: '完成特戰級' },
     sudoku: { name: '鳩特數獨', url: 'sudoku.html', thumb: 'thumbs/sudoku.svg', theme: 'sudoku', boards: L5.map((n, i) => ({ r: 'sdk_rank', b: String(i + 1), n, f: secs(1) })), ladder: ['5', '4', '3', '2', '1'], vac: '解開大師級' },
-    /* 拉密只有線上對決一個榜：成績欄位是積分 p（零和累計，高者在前），一位玩家一筆紀錄 */
-    rummikub: { name: '鳩特拉密', url: 'rummikub.html', thumb: 'thumbs/rummikub.svg', theme: 'rummikub', desc: true, sk: 'p', boards: [{ r: 'rk_rank', b: 'online', n: '線上對決', f: s => s + ' 分' }], ladder: ['online'], vac: '打完一局線上對決' },
+    /* 拉密只有單人模式有榜（比照花牌，多人對戰不列入）：依破冰規則×三位對手中最弱的難度分榜，成績是贏牌時拿到的點數 s（高者在前） */
+    rummikub: { name: '鳩特拉密', url: 'rummikub.html', thumb: 'thumbs/rummikub.svg', theme: 'rummikub', desc: true,
+      boards: [30, 0].flatMap(i => [3, 2, 1, 0].map(d => ({ r: 'rk_rank', b: `i${i}_d${d}`, n: (i ? '標準破冰' : '免破冰點數') + '・' + (d === 3 ? '全大師' : L4[d].slice(0, 2) + '以上'), f: s => s + ' 點' }))),
+      ladder: [3, 2, 1, 0].flatMap(d => [`i30_d${d}`, `i0_d${d}`]), vac: '在標準破冰打贏三位大師鳩特' },
     hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), ladder: [3, 2, 1, 0].flatMap(d => [6, 12, 3].map(r => `d${d}_r${r}`)), vac: '在 6 局賽贏過大師鳩特' }
   };
   const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'rummikub', 'minesweeper', 'sudoku'];
@@ -86,7 +88,7 @@
     if (done) { const c = LS.get(ck); if (Array.isArray(c)) return c; }
     if (mem[id] && now() - mem[id].at < 60e3) return mem[id].list;
     const url = `${DB}/${path(B.r, B.b, k)}.json`;
-    const sk = G.sk || 's';                                         /* 成績欄位：大多是 s，拉密是積分 p */
+    const sk = G.sk || 's';                                         /* 成績欄位：預設 s；遊戲可用 sk 指定別的欄位 */
     let r = await fetchJSON(url + `?orderBy=%22${sk}%22&${G.desc ? 'limitToLast' : 'limitToFirst'}=25`);
     if (r.status === 400) r = await fetchJSON(url); /* 舊榜沒設索引時整包讀 */
     if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'permission' : 'network');

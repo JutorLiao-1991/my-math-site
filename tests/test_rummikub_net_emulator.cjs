@@ -137,69 +137,56 @@ const code = RID;
     await until(() => A.room.g.seats[seat].ctl === 'h', 5000, 'reclaimed');
   });
 
-  await test('房主結束對局 → 回房間；排行榜寫入、同局不重複、規則擋掉亂寫', async () => {
+  await test('房主結束對局 → 回房間；連線對局不寫排行榜、規則擋掉亂寫', async () => {
     const ab = await A.net.act(code, A.uid, { t: 'abort' }); assert.equal(ab.ok, true);
     await until(() => B.room.g && B.room.g.status === 'finished', 5000, 'abort sync');
-    assert.deepEqual(O.rankRows(B.room.g), []);
     const nx = await A.net.act(code, A.uid, { t: 'next' }); assert.equal(nx.ok, true);
     await until(() => B.room.st === 'lobby', 5000, 'back to lobby');
-    /* 以一局已結束的牌局測排行榜寫入 */
-    const g = { gid: 1, seed: 99, status: 'finished', winner: 0, res: { why: 'win', deltas: [30, -30] }, seats: [{ k: 'h', uid: A.uid, n: '阿房' }, { k: 'h', uid: B.uid, n: '小B' }] };
-    const d1 = await A.net.record(code, g), d2 = await B.net.record(code, g);
-    assert.equal(d1.length, 2); assert.equal(d2.length, 0);
-    const top = await C.net.top();
-    assert.deepEqual(top.map((x) => [x.id, x.w, x.g, x.p]), [[A.uid, 1, 1, 30], [B.uid, 0, 1, -30]]);
-    const hack = await fetch(`http://${EMU}/rk_rank/online/${B.uid}.json?ns=${NS}`, { method: 'PUT', body: JSON.stringify({ n: 'x', w: 99, g: 99, p: 99999, t: 1 }) });
-    assert.equal(hack.status, 401);                                /* 一次加 99 勝：規則拒絕 */
+    assert.equal(A.net.record, undefined); assert.equal(A.net.top, undefined);   /* 連線層沒有線上排行榜 */
+    assert.equal(await (await fetch(`http://${EMU}/rk_rank.json?ns=${NS}`, { headers: { Authorization: 'Bearer owner' } })).json(), null);              /* 打完連線對局，排行榜一筆都沒有 */
+    const hack = await fetch(`http://${EMU}/rk_rank/online/${B.uid}.json?ns=${NS}`, { method: 'PUT', body: JSON.stringify({ n: 'x', w: 1, g: 1, p: 30, t: 1 }) });
+    assert.equal(hack.status, 401);                                /* 舊的線上榜路徑已關閉 */
     const junk = await fetch(`http://${EMU}/rk_rooms/${code}/st.json?ns=${NS}`, { method: 'PUT', body: '"hacked"' });
     assert.equal(junk.status, 401);
   });
 
-  await test('排行榜規則：可以新增、可以累加，但不能刪除（2026Q4 與之後季度的路徑都一樣）', async () => {
-    for (const base of ['rk_rank/online', 'ss/2027Q1/rk_rank/online']) {
-      const id = 'utest' + Math.random().toString(36).slice(2, 10);
-      assert.equal((await rest(`${base}/${id}`, 'PUT', { n: '測試', w: 1, g: 1, p: 30, t: 1 })).status, 200, base + ' create');
-      assert.equal((await rest(`${base}/${id}`, 'PUT', { n: '測試', w: 1, g: 2, p: 10, t: 2 })).status, 200, base + ' update');
+  await test('單人排行榜規則：只能新增合法分榜的紀錄，不能改寫、刪除（2026Q4 與之後季度的路徑都一樣）', async () => {
+    const TS = { '.sv': 'timestamp' };
+    for (const base of ['rk_rank/i30_d3', 'ss/2027Q1/rk_rank/i0_d1']) {
+      const r = await rest(base, 'POST', { n: '測試', s: 42, t: TS }); assert.equal(r.status, 200, base + ' create');
+      const id = (await r.json()).name;
+      assert.equal((await rest(`${base}/${id}`, 'PUT', { n: '測試', s: 99, t: TS })).status, 401, base + ' overwrite');
       assert.equal((await rest(`${base}/${id}`, 'DELETE')).status, 401, base + ' delete');
-      assert.equal((await rest(`${base}/${id}`, 'PUT', null)).status, 401, base + ' put null');
-      assert.equal((await rest(`${base}/${id}`, 'PATCH', { g: null })).status, 401, base + ' drop field');
-      const still = await (await rest(`${base}/${id}`, 'GET')).json();
-      assert.equal(still.g, 2);
+      assert.equal((await rest(`${base}/${id}/s`, 'PUT', 500)).status, 401, base + ' edit field');
+      assert.equal((await rest(base, 'POST', { n: '測試', s: 801, t: TS })).status, 401, base + ' too high');
+      assert.equal((await rest(base, 'POST', { n: '測試', s: 0, t: TS })).status, 401, base + ' zero');
+      assert.equal((await rest(base, 'POST', { n: '測試', s: 10, t: 1 })).status, 401, base + ' fake time');
+      assert.equal((await rest(base, 'POST', { n: '一二三四五六七八九十一二三', s: 10, t: TS })).status, 401, base + ' long name');
+      assert.equal((await (await rest(`${base}/${id}`, 'GET')).json()).s, 42);
     }
-    /* SDK 端：把整個紀錄 set(null) 也被拒 */
-    await assert.rejects(fb.set(fb.ref(A.db, 'rk_rank/online/' + A.uid), null), /permission/i);
+    for (const bad of ['rk_rank/online', 'rk_rank/i15_d3', 'rk_rank/i30_d4', 'ss/2027Q1/rk_rank/online'])
+      assert.equal((await rest(bad, 'POST', { n: '測試', s: 10, t: TS })).status, 401, bad);
+    await assert.rejects(fb.set(fb.ref(A.db, 'rk_rank/i30_d3'), null), /permission/i);
   });
 
-  await test('賽季：結算寫入對局結束那一季（跨季邊界）、兩台都寫不重複、讀本季／指定季、名人堂讀取', async () => {
-    const tw = (x) => Date.parse(x + '+08:00');
-    const game = (end, gid) => ({ gid, seed: 7, status: 'finished', winner: 0, end, res: { why: 'win', deltas: [20, -20] }, seats: [{ k: 'h', uid: D.uid, n: '小D' }, { k: 'h', uid: E.uid, n: '小E' }] });
-    const q4 = game(tw('2026-12-31T23:59:59'), 11), q1 = game(tw('2027-01-01T00:00:00'), 12);
-    assert.equal(D.net.seasonOf(q4.end), '2026Q4'); assert.equal(D.net.seasonOf(q1.end), '2027Q1');
-    assert.equal(D.net.seasonOf(tw('2025-05-01T00:00:00')), '2026Q4');          /* 第一季之前的時間都算第一季 */
-    /* 兩局都在「現在」才寫入，房內兩台都送：各記一次，分別進各自的季 */
-    for (const g of [q4, q1]) { await D.net.record('r3', g); await E.net.record('r3', g); }
-    const get = async (p) => (await rest(p, 'GET')).json();
-    const d4 = await get(`rk_rank/online/${D.uid}`), d1 = await get(`ss/2027Q1/rk_rank/online/${D.uid}`), e1 = await get(`ss/2027Q1/rk_rank/online/${E.uid}`);
-    assert.deepEqual([d4.g, d4.w, d4.p, d4.t], [1, 1, 20, q4.end]);
-    assert.deepEqual([d1.g, d1.w, d1.p, d1.t], [1, 1, 20, q1.end]);
-    assert.deepEqual([e1.g, e1.w, e1.p], [1, 0, -20]);
-    /* 讀取：指定季（切換）與本季 */
-    const s1 = await C.net.top(50, '2027Q1');
-    assert.deepEqual(s1.map((x) => [x.id, x.p]), [[D.uid, 20], [E.uid, -20]]);
-    const s4 = await C.net.top(50, '2026Q4');
-    assert.ok(s4.some((x) => x.id === D.uid && x.p === 20) && !s4.some((x) => x.id === E.uid && x.p === -20 && x.g === 1 && x.t === q1.end));
-    const cur = await C.net.top(50);
-    assert.deepEqual(cur.map((x) => x.id), (await C.net.top(50, SEASON.cur().key)).map((x) => x.id));
-    /* 名人堂／頒獎典禮用的 season.js 前三名（REST），導到模擬器讀；欄位是積分 p、高分在前 */
+  await test('單人排行榜：soloSubmit／soloTop（本季前十、高分在前）；名人堂讀單人分榜', async () => {
+    await assert.rejects(C.net.soloTop('online'), /bad board/);
+    await assert.rejects(C.net.soloSubmit('online', { n: 'x', s: 1 }), /bad board/);
+    const ids = [];
+    for (const [n, s] of [['小D', 120], ['小E', 300], ['小F', 120]]) ids.push(await D.net.soloSubmit('i30_d2', { n, s }));
+    const top = await C.net.soloTop('i30_d2', 10);
+    assert.deepEqual(top.map((x) => [x.n, x.s]), [['小E', 300], ['小D', 120], ['小F', 120]]);   /* 同分先上榜者在前 */
+    assert.equal(top[0].id, ids[1]);
+    assert.equal((await C.net.soloTop('i30_d2', 2)).length, 2);
+    /* 名人堂／頒獎典禮用的 season.js 前三名（REST），導到模擬器讀；本季 = 2026Q4 時就是 rk_rank/{分榜} */
     const real = globalThis.fetch;
     globalThis.fetch = (url, o) => real(String(url).startsWith(SEASON.DB + '/') ? String(url).replace(SEASON.DB + '/', `http://${EMU}/`).replace(/\.json(\?|$)/, `.json?ns=${NS}&`) : url, o);
     try {
-      const pod1 = await SEASON.podium('rummikub', 'online', '2027Q1');
-      assert.deepEqual(pod1, [{ n: '小D', s: 20 }, { n: '小E', s: -20 }]);
-      const pod4 = await SEASON.podium('rummikub', 'online', '2026Q4');
-      assert.equal(pod4[0].n, '阿房'); assert.equal(pod4[0].s, 30);
-      const st = await SEASON.stage('rummikub', '2027Q1');
-      assert.equal(st.main.B.b, 'online'); assert.equal(st.main.list[0].n, '小D');
+      const k = SEASON.cur().key;
+      const pod = await SEASON.podium('rummikub', 'i30_d2', k);
+      assert.deepEqual(pod, [{ n: '小E', s: 300 }, { n: '小D', s: 120 }, { n: '小F', s: 120 }]);
+      const st = await SEASON.stage('rummikub', k);
+      assert.equal(st.main.B.b, 'i30_d3'); assert.ok(st.others.some((x) => x.B.b === 'i30_d2'));
     } finally { globalThis.fetch = real; }
   });
 

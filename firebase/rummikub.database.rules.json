@@ -17,24 +17,28 @@
       }
     },
     "rk_rank": {
-      "online": {
-        ".read": true,
-        ".indexOn": ["p"],
-        "$uid": {
-          ".write": "$uid.matches(/^u[a-z0-9]{8,24}$/) && newData.exists()",
-          ".validate": "newData.hasChildren(['n', 'w', 'g', 'p', 't']) && newData.child('n').isString() && newData.child('n').val().length <= 12 && newData.child('g').val() === (data.exists() ? data.child('g').val() + 1 : 1) && newData.child('w').val() >= (data.exists() ? data.child('w').val() : 0) && newData.child('w').val() <= (data.exists() ? data.child('w').val() + 1 : 1) && newData.child('p').isNumber() && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) <= 2000 && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) >= -1000"
+      "$board": {
+        ".read": "$board.matches(/^i(0|30)_d[0-3]$/)",
+        ".indexOn": [
+          "s"
+        ],
+        "$id": {
+          ".write": "$board.matches(/^i(0|30)_d[0-3]$/) && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 12 && newData.child('s').isNumber() && newData.child('s').val() > 0 && newData.child('s').val() <= 800 && newData.child('t').val() === now"
         }
       }
     },
     "ss": {
       "$season": {
         "rk_rank": {
-          "online": {
-            ".read": true,
-            ".indexOn": ["p"],
-            "$uid": {
-              ".write": "$uid.matches(/^u[a-z0-9]{8,24}$/) && newData.exists()",
-              ".validate": "newData.hasChildren(['n', 'w', 'g', 'p', 't']) && newData.child('n').isString() && newData.child('n').val().length <= 12 && newData.child('g').val() === (data.exists() ? data.child('g').val() + 1 : 1) && newData.child('w').val() >= (data.exists() ? data.child('w').val() : 0) && newData.child('w').val() <= (data.exists() ? data.child('w').val() + 1 : 1) && newData.child('p').isNumber() && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) <= 2000 && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) >= -1000"
+          "$board": {
+            ".read": "$board.matches(/^i(0|30)_d[0-3]$/)",
+            ".indexOn": [
+              "s"
+            ],
+            "$id": {
+              ".write": "$board.matches(/^i(0|30)_d[0-3]$/) && !data.exists() && newData.exists()",
+              ".validate": "newData.hasChildren(['n', 's', 't']) && newData.child('n').isString() && newData.child('n').val().length >= 1 && newData.child('n').val().length <= 12 && newData.child('s').isNumber() && newData.child('s').val() > 0 && newData.child('s').val() <= 800 && newData.child('t').val() === now"
             }
           }
         }

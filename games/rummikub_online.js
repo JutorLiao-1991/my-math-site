@@ -1,4 +1,4 @@
-/* 鳩特拉密連線版：大廳、房間、倒數、斷線處理與排行榜畫面。
+/* 鳩特拉密連線版：大廳、房間、倒數與斷線處理畫面（排行榜只有單人模式有，比照鳩特花牌：連線對局不顯示也不記錄排行榜）。
    牌桌、手牌、拖曳與出牌畫面沿用 rummikub_ui.js（透過 JutorRummikub.setOnline／netSync）；
    規則驗證在 rummikub_online_core.js（房間 transaction 內執行），連線在 rummikub_net.js。
    開房方式比照鳩特五子棋／鳩特花牌：先填名字 → 大廳列出三間固定房（空房／等待玩家／已滿／對戰中）→ 按「加入」進房；
@@ -29,7 +29,7 @@
   /* 名字檢查：與站上其他遊戲一致（正規化後比對常見不雅字） */
   function badName(v) { const t = String(v).normalize('NFKC').toLowerCase().replace(/[\s._\-~*+=#^%&/\\,，。．、·'"`()（）[\]{}<>《》「」『』:：;；?？\u200b]/g, ''); return /幹你|幹妳|靠北|靠杯|靠夭|操你|雞巴|雞掰|機掰|智障|白癡|白痴|腦殘|去死|死全家|婊|賤人|他媽|你媽|媽的|三小|北七|王八|廢物|畜生|做愛|強姦|陰莖|陰道|色情|屁眼|fuck|fuk|fck|shit|bitch|cunt|dick|pussy|asshole|bastard|nigg|retard|porn|penis|vagina|stfu|kys/i.test(t); }
 
-  const S = { rid: null, room: null, rooms: {}, roomsReady: false, presAll: {}, pres: {}, presReady: false, conn: true, screen: '', botV: -1, toV: -1, claimAt: 0, asking: -1, overKey: '', rec: new Set(), lastBy: {}, gkey: '', tick: 0, busy: false, using: false, watching: false, auto: false, clean: {}, sig: '' };
+  const S = { rid: null, room: null, rooms: {}, roomsReady: false, presAll: {}, pres: {}, presReady: false, conn: true, screen: '', botV: -1, toV: -1, claimAt: 0, asking: -1, overKey: '', lastBy: {}, gkey: '', tick: 0, busy: false, using: false, watching: false, auto: false, clean: {}, sig: '' };
 
   /* ───────── 小元件 ───────── */
   let toastT = 0;
@@ -134,7 +134,7 @@
       <div class="rooms">${cards}</div>
       <p class="sum">每間最多 ${O.LIMITS.maxSeats} 位真人。第一位進房的人是房主，可以設定 30 點破冰、每人時間與電腦補位；人數不足時由電腦補滿空位。</p>
       <p class="err" id="rkErr" role="alert"></p>
-      <div class="row"><button type="button" data-net="rank">🏆 排行榜</button><button type="button" data-net="home">返回主目錄</button></div>`);
+      <div class="row"><button type="button" data-net="home">返回主目錄</button></div>`);
   }
 
   async function join(rid) {
@@ -197,7 +197,7 @@
       exit(removed ? '你已被房主移出這一局。' : '你已離開這個房間。', false); return;
     }
     S.room = room;
-    if (room.st === 'lobby') { if (S.gkey) { S.gkey = ''; S.screen = ''; UI.setOnline(adapter); } if (S.screen !== 'rank') roomView(); bar(); return; }
+    if (room.st === 'lobby') { if (S.gkey) { S.gkey = ''; S.screen = ''; UI.setOnline(adapter); } roomView(); bar(); return; }
     if (seat < 0) { lobbyWait(); return; }                    /* 房間在對局中、但我不在這局（理論上不會發生） */
     game();
   }
@@ -232,8 +232,7 @@
       <div class="nseats">${seats}</div>
       ${cfgHtml}
       ${host ? `<p class="err">${why}</p>` : ''}
-      <div class="row"><button type="button" data-net="leave">離開房間</button><button type="button" class="${me && me.rd ? '' : 'pri'}" data-net="ready">${me && me.rd ? '取消準備' : '準備'}</button>${host ? `<button type="button" class="pri" data-net="start" ${why ? 'disabled data-off="1"' : ''}>開始對局（${total} 人）</button>` : ''}</div>
-      <div class="row"><button type="button" data-net="rank">🏆 排行榜</button></div>`);
+      <div class="row"><button type="button" data-net="leave">離開房間</button><button type="button" class="${me && me.rd ? '' : 'pri'}" data-net="ready">${me && me.rd ? '取消準備' : '準備'}</button>${host ? `<button type="button" class="pri" data-net="start" ${why ? 'disabled data-off="1"' : ''}>開始對局（${total} 人）</button>` : ''}</div>`);
   }
   function lobbyWait() { S.screen = 'wait'; modal('<h2>對局進行中</h2><p>這局已經開始了，請等下一局。</p><div class="row"><button type="button" data-net="leave">離開房間</button></div>'); }
 
@@ -280,18 +279,17 @@
   }
   function finished(key) {
     const { g, n, seat } = view();
-    if (!S.rec.has(key)) { S.rec.add(key); net.record(S.rid, g).catch(() => {}); }   /* 每台都記：以對局 key 去重 */
     if (S.overKey === key) return;
     S.overKey = key; S.screen = 'over';
     const host = isHost();
     const buttons = (host ? '<button type="button" class="pri" data-net="next">回房間，再來一局</button>' : '<button type="button" disabled data-off="1">等待房主開下一局…</button>')
-      + '<button type="button" data-net="rank">🏆 排行榜</button><button type="button" data-net="leave">離開房間</button>';
+      + '<button type="button" data-net="leave">離開房間</button>';
     if (g.res && g.res.why === 'abort') {
-      modal(`<h2>對局已結束</h2><p>房主結束了這一局，本局不計入排行榜。</p><div class="row">${buttons}</div>`);
+      modal(`<h2>對局已結束</h2><p>房主結束了這一局。</p><div class="row">${buttons}</div>`);
       return;
     }
     const names = Array.from({ length: n }, (_, i) => { const st = g.seats[seat(i)]; return i === 0 ? '你' : st.n + (st.out ? '（已移出）' : ''); });
-    const note = g.res && g.res.why === 'forfeit' ? '其他玩家都已離開，由你獲勝。' : '成績已記入排行榜（積分＝本局得失分累計）。';
+    const note = g.res && g.res.why === 'forfeit' ? '其他玩家都已離開，由你獲勝。' : '';
     UI.over({ deltas: Array.from({ length: n }, (_, i) => g.res ? g.res.deltas[seat(i)] : 0), names, buttons, note });
   }
 
@@ -395,7 +393,7 @@
         <button type="button" class="nopt" data-net="decide" data-c="wait" data-s="${d.seat}"><b>繼續等待</b><span>再保留 30 秒，回來就能接著打</span></button>
         <button type="button" class="nopt" data-net="decide" data-c="bot" data-s="${d.seat}"><b>由電腦接管</b><span>電腦代打（${esc(window.RummikubCore.BOT_STAGES.find((b) => b.id === S.room.cfg.bl).stage)}），他回來可以收回座位</span></button>
         <button type="button" class="nopt" data-net="decide" data-c="remove" data-s="${d.seat}"><b>移除玩家</b><span>他的手牌洗回牌堆，其他人繼續</span></button>
-        <button type="button" class="nopt" data-net="decide" data-c="end" data-s="${d.seat}"><b>結束對局</b><span>本局不計入排行榜</span></button>
+        <button type="button" class="nopt" data-net="decide" data-c="end" data-s="${d.seat}"><b>結束對局</b><span>直接結束這一局</span></button>
       </div>`);
   }
   function claimHostIfNeeded(r, now) {
@@ -406,25 +404,6 @@
     if (first !== uid) return;
     S.claimAt = now + 5000;
     net.act(S.rid, uid, { t: 'claimHost' }).then((x) => { if (x.ok) toast('房主斷線，你暫時接任房主。'); });
-  }
-
-  /* ───────── 排行榜 ───────── */
-  /* 排行榜比照站上其他遊戲的季度榜：只列本季；上方是季別列（第幾季・倒數幾天＋「🏆 歷屆前三」名人堂），
-     上一季前三名在名字前掛 🥇🥈🥉；名次牌面用共用的 rank_medals.css。換季後新的一季從零開始，舊季保留在名人堂。 */
-  /** 排行榜；from='home' 表示從主目錄「戰功彪炳」進來，返回主目錄 */
-  async function showRank(from) {
-    const back = from === 'home' && !S.rid ? 'home' : S.rid ? (S.room && S.room.st === 'play' && S.room.g && S.room.g.status === 'finished' ? 'over' : S.room && S.room.st === 'lobby' ? 'lobby' : 'game') : 'list';
-    S.screen = 'rank';
-    modal(`<h2>🏆 ${back === 'home' ? '戰功彪炳' : '線上對決排行榜'}</h2><p class="sum">積分＝本季每局零和得失分累計（贏家拿走其他人剩牌點數）；同分比勝場。</p><div id="rkRank"><p>讀取中…</p></div><div class="row"><button type="button" class="pri" data-net="back" data-b="${back}">${back === 'home' ? '返回主目錄' : '返回'}</button></div>`, back !== 'game');
-    if (!ready()) { $('#rkRank').innerHTML = '<p>連線元件尚未載入。</p>'; return; }
-    try {
-      const list = await net.top(50), el = $('#rkRank'); if (!el) return;
-      const medal = (i) => 'medal m' + (i < 3 ? i + 1 : i < 5 ? 4 : 5);
-      el.innerHTML = list.length ? `<table class="res rank"><tr><th>#</th><th>玩家</th><th>積分</th><th>勝場</th><th>對局</th><th>勝率</th></tr>${list.map((x, i) => `<tr class="${medal(i)}${x.id === uid ? ' me' : ''}"><td>${i + 1}</td><td class="rk-nm">${esc(O.cleanName(x.n))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.g}</td><td>${O.winRate(x)}%</td></tr>`).join('')}</table>` : '<p>本季還沒有人上榜，打完一局線上對決就能上榜！</p>';
-      if (window.JutorSeason) window.JutorSeason.decorate(el, 'rummikub', 'online');
-    } catch (e) {
-      const el = $('#rkRank'); if (el) el.innerHTML = `<p>${/permission/i.test(String(e && e.message || e)) ? '排行榜尚未開通（資料庫權限）。' : '目前連不上排行榜，請稍後再試。'}</p>`;
-    }
   }
 
   /* ───────── 轉接給 rummikub_ui.js ───────── */
@@ -452,8 +431,6 @@
       case 'rename': return nameForm();
       case 'join': return busy(() => join(b.dataset.r));
       case 'ready': return busy(async () => { const me = S.room && S.room.mem[uid]; const x = await net.ready(S.rid, uid, !(me && me.rd)); if (!x.ok) toast(x.msg); });
-      case 'rank': return showRank();
-      case 'back': { const to = b.dataset.b; S.screen = ''; if (to === 'home') { if (!S.rid) quit(); return UI.showHome(); } if (to === 'list') return list(); if (to === 'lobby' && S.room && S.room.st === 'lobby') return roomView(); if (S.room && S.room.g) { S.overKey = ''; return game(); } return UI.closeModal(); }
       case 'close': return UI.closeModal();
       case 'cfg': { let v; try { v = JSON.parse(b.dataset.v); } catch (_) { return; } const patch = { [b.dataset.k]: v }; return busy(() => setCfg(patch)); }
       case 'fill': { const k = +b.dataset.v; return busy(() => setCfg(k ? { fill: true, bots: k } : { fill: false })); }
@@ -461,7 +438,7 @@
       case 'start': return busy(async () => { const x = await net.start(S.rid, uid); if (!x.ok) toast(x.msg); });
       case 'leave': return busy(() => exit('', false));
       case 'away': return busy(() => exit('已暫時離開，30 秒內在大廳按「回到對局」就能接著打。', true));
-      case 'abort': return modal(`<h2>結束對局？</h2><p>本局不計入排行榜。</p><div class="row"><button type="button" class="pri" data-net="close">繼續對局</button><button type="button" data-net="abortyes">確定結束</button></div>`, false);
+      case 'abort': return modal(`<h2>結束對局？</h2><p>這一局會直接結束。</p><div class="row"><button type="button" class="pri" data-net="close">繼續對局</button><button type="button" data-net="abortyes">確定結束</button></div>`, false);
       case 'abortyes': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'abort' }); if (!x.ok) toast(x.msg); });
       case 'next': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'next' }); if (!x.ok) toast(x.msg); });
       case 'reclaim': return busy(async () => { const x = await net.act(S.rid, uid, { t: 'reclaim' }); toast(x.ok ? '座位收回來了，輪到你時就能出牌。' : x.msg); });
@@ -487,5 +464,5 @@
   window.addEventListener('rknet-ready', () => { net = window.RKNet; if (LS.get(ROOM_KEY) && !UI.online && (!UI.state.G || UI.state.phase === 'idle')) open(true); });
   if (window.RKNet && LS.get(ROOM_KEY)) setTimeout(() => open(true), 0);
 
-  window.JutorRummikubOnline = { open, showRank, get uid() { return uid; }, get state() { return S; }, toast };
+  window.JutorRummikubOnline = { open, badName, get uid() { return uid; }, get state() { return S; }, toast };
 })();

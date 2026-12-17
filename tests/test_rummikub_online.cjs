@@ -262,8 +262,6 @@ test('電腦補位：只有房主能替電腦出牌；整局電腦自動打完�
     assert.equal(room.g.status, 'finished', 'game should finish');
     assert.ok(plays > 3);
     assert.equal(room.g.res.deltas.reduce((a, b) => a + b, 0), 0);
-    const rows = O.rankRows(room.g);
-    assert.equal(rows.length, 1); assert.equal(rows[0].uid, 'u1');
   }
   /* 電腦送出不合法的牌：被拒 */
   let room = lobby(['u1'], { fill: true, bots: 1 });
@@ -322,10 +320,9 @@ test('斷線：30 秒內保留座位、可重連；滿 30 秒才請房主決定�
   fail(O.joinRoom(rm, { uid: 'u2', name: 'x', now: 1 }), 'REMOVED');
   assert.equal(rm.mem.u2, undefined);
 
-  /* 結束對局：不計排行榜 */
+  /* 結束對局 */
   const end = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'end' }, 130000, off(100000)));
   assert.equal(end.g.status, 'finished'); assert.equal(end.g.winner, null); assert.equal(end.g.res.why, 'abort');
-  assert.deepEqual(O.rankRows(end.g), []);
 });
 
 test('移除到剩一人：剩下的人獲勝；回房間時被移出的人不帶回', () => {
@@ -335,8 +332,7 @@ test('移除到剩一人：剩下的人獲勝；回房間時被移出的人不�
   const r = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'remove' }, 40000, P));
   assert.equal(r.g.status, 'finished'); assert.equal(r.g.winner, 0); assert.equal(r.g.res.why, 'forfeit');
   conserved(r.g);
-  const rows = O.rankRows(r.g);
-  assert.deepEqual(rows.map((x) => [x.uid, x.win, x.delta]), [['u1', true, r.g.res.deltas[0]], ['u2', false, 0]]);
+  assert.equal(r.g.res.deltas[1], 0);                                        /* 被移出的人不扣分 */
   fail(O.act(r, 'u2', { t: 'next' }, 1, P), 'NOT_HOST');
   const lb = okr(O.act(r, 'u1', { t: 'next' }, 1, P));
   assert.equal(lb.st, 'lobby'); assert.equal(lb.g, null); assert.deepEqual(O.members(lb), ['u1']);
@@ -371,16 +367,8 @@ test('房主可直接結束對局；離開大廳時房主轉移、最後一人�
   fail(O.act(a, 'u1', { t: 'draw', v: a.g.v }, 1, {}), 'GAME_OVER');
 });
 
-test('排行榜：同一局只記一次；勝場、對局、勝率、積分排序', () => {
-  let rec = O.applyRank(null, { n: '小明', win: true, delta: 40, key: 'k1', now: 1 });
-  assert.deepEqual({ ...rec, lk: undefined }, { n: '小明', w: 1, g: 1, p: 40, t: 1, lk: undefined });
-  assert.equal(O.applyRank(rec, { n: '小明', win: true, delta: 40, key: 'k1', now: 2 }), null);
-  rec = O.applyRank(fbify(rec), { n: '小明', win: false, delta: -12, key: 'k2', now: 3 });
-  assert.equal(rec.g, 2); assert.equal(rec.w, 1); assert.equal(rec.p, 28); assert.equal(O.winRate(rec), 50);
-  for (let i = 3; i < 20; i++) rec = O.applyRank(rec, { n: '小明', win: false, delta: 0, key: 'k' + i, now: i });
-  assert.equal(rec.lk.length, 8);
-  const list = O.sortRank([{ n: 'a', w: 1, g: 2, p: 10 }, { n: 'b', w: 3, g: 5, p: 50 }, { n: 'c', w: 2, g: 2, p: 10 }, { n: 'z', g: 0 }, null]);
-  assert.deepEqual(list.map((x) => x.n), ['b', 'c', 'a']);
+test('連線對局不記排行榜（排行榜只有單人模式，比照鳩特花牌）', () => {
+  for (const k of ['rankRows', 'rankKey', 'applyRank', 'sortRank', 'winRate']) assert.equal(O[k], undefined, k);
 });
 
 test('Firebase 往返：亂資料不當成房間、空手牌與空桌面正常還原', () => {
@@ -397,7 +385,7 @@ test('Firebase 往返：亂資料不當成房間、空手牌與空桌面正常�
   assert.equal(bad.st, 'lobby');                                              /* 壞掉的牌局不會讓畫面當掉 */
 });
 
-test('賽季：對局結束時間記在牌局裡，排行榜紀錄的 t 用它（換季那一刻各裝置都記進同一季）', () => {
+test('對局結束時間記在牌局裡（經過 Firebase 往返還在）', () => {
   let room = lobby(['u1', 'u2'], { fill: false });
   room = okr(start(room, 'u1', { seed: 4, now: 0, pres: on('u1', 'u2') }));
   const end = Date.parse('2026-12-31T23:59:59+08:00');
@@ -408,10 +396,6 @@ test('賽季：對局結束時間記在牌局裡，排行榜紀錄的 t 用它�
   const r2 = duel({ ice: 0 }, { hand0: [T(R, 10), T(R, 11), T(R, 12)] });
   const win = okr(O.act(r2, 'u1', { t: 'play', v: 0, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [] }, 777, on('u1', 'u2')));
   assert.equal(win.g.status, 'finished'); assert.equal(win.g.end, 777);
-  /* 寫入時間晚了（已經跨季）也用對局結束時間 */
-  const rec = O.applyRank(null, { n: 'A', win: true, delta: 5, key: 'k', now: end + 5000, at: end });
-  assert.equal(rec.t, end);
-  assert.equal(O.applyRank(null, { n: 'A', win: true, delta: 5, key: 'k', now: 9 }).t, 9);   /* 舊牌局沒有結束時間：用寫入時間 */
 });
 
 console.log(`Rummikub online checks passed (${tests} tests)`);

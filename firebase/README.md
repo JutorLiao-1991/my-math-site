@@ -27,44 +27,29 @@
 | --- | --- |
 | `rk_rooms/{r1｜r2｜r3}` | 房間（設定、成員與準備狀態、牌局狀態）。大廳整個 `rk_rooms` 一起讀 |
 | `rk_pres/{r1｜r2｜r3}/{uid}` | 在線狀態 `{on, t}`。大廳整個 `rk_pres` 一起讀 |
-| `rk_rank/online/{uid}`（2026 Q4）<br>`ss/{季別}/rk_rank/online/{uid}`（之後各季） | 排行榜 `{n 名字, w 勝場, g 對局, p 積分, t, lk}`，沿用 `season.js` 的季度路徑 |
+| `rk_rank/{分榜}/{推送 id}`（2026 Q4）<br>`ss/{季別}/rk_rank/{分榜}/{推送 id}`（之後各季） | **單人模式**排行榜 `{n 名字, s 點數, t 伺服器時間}`，沿用 `season.js` 的季度路徑；連線對局不記錄 |
 
-## 賽季（比照站上其他遊戲的季度榜）
+## 排行榜：只有單人模式（比照鳩特花牌）
 
-- 共用 `games/season.js`：台灣時間 1/1、4/1、7/1、10/1 零點換季，賽季 id 是 `YYYYQn`。2026Q4 是第一季，沿用 `rk_rank/online`；
-  之後每季寫在 `ss/{季別}/rk_rank/online/{uid}`。換季後新的一季自動從零開始，舊季資料不刪。
-- 結算：對局結束時記下結束時間 `g.end`（伺服器時間）。房內每台裝置都會寫入，寫到 `g.end` 所在的那一季，
-  所以跨季那一刻結束的對局只會進同一季；同一局用 `lk` 去重。紀錄的 `t` 是最近一局的結束時間，
-  讀取時用 `JutorSeason.inSeason` 只承認落在該季內的紀錄。
-- 畫面：線上對決排行榜只列本季，上方是季別列（第幾季・倒數幾天＋「🏆 歷屆前三」名人堂），
-  上一季前三名在名字前掛 🥇🥈🥉，名次牌面用共用的 `rank_medals.css`。
-- 鳩特拉密也登記在 `JutorSeason.GAMES`：全站名人堂（`games/hall.html`）會列出它，新一季開季 14 天內第一次進遊戲會播放頒獎典禮（`ceremony.js`）。
-  名人堂與頒獎典禮用 REST 讀前三名，欄位是積分 `p`（`season.js` 的 `sk: 'p'`），需要現有的 `.indexOn: ["p"]`。
-- 這部分沿用已發布的 `rk_rank` 與 `ss/$season/rk_rank/online` 規則，**規則檔沒有變更**。
+- 比照鳩特花牌（`hanafuda_koikoi.html` 的 `HFRank`／`rkFinal`）：排行榜只記單人模式，**多人對戰（連線）不顯示排行榜、也不把成績記入排行榜**。
+- 分榜＝破冰規則 × 三位對手中最弱的難度：`i30_d3`（標準破冰・全大師）…`i0_d0`（免破冰點數・幼年以上），共 8 個（`RummikubCore.soloBoard`）。
+- 成績 `s`＝單人贏牌時拿到的點數（其他三家剩牌點數總和，最多 788 點），每個分榜取前十名；贏牌且進得了前十，結算畫面可填名字登上排行榜
+  （`rummikub_net.js` 的 `soloTop`／`soloSubmit`，讀寫完就斷線）。主目錄「戰功彪炳」可切換分榜看本季前十。
+- 賽季：共用 `games/season.js`，台灣時間 1/1、4/1、7/1、10/1 零點換季。2026Q4 是第一季，存在 `rk_rank/{分榜}`；之後每季寫在
+  `ss/{季別}/rk_rank/{分榜}`。紀錄的 `t` 是伺服器時間，讀取時用 `JutorSeason.inSeason` 只承認落在該季內的紀錄。
+  名人堂（`games/hall.html`）與開季頒獎典禮（`ceremony.js`）用 REST 讀前三名，欄位是 `s`，需要 `.indexOn: ["s"]`。
+- 規則：只能在合法分榜名稱下**新增**紀錄（`!data.exists() && newData.exists()`），不能改寫或刪除；`t` 必須是伺服器時間、`s` 介於 1～800、名字 1～12 字。
 
-## ⚠️ 正式規則需要更新（尚未執行，等待批准）
+## ⚠️ 正式規則需要更新（排行榜改為單人模式）
 
-正式資料庫的安全規則在 Firebase 主控台管理、不在 repo 裡。依 2026-12-17 的回報，正式規則已併入前一版（房間代碼制，commit `2f17b6d`）的 `rk_rooms`、`rk_pres`、`rk_rank`；
-這份說明不假設之後有任何變更。這一版改成固定三間房，**正式規則要再更新，否則線上對決會顯示「線上對決尚未開通（資料庫權限未設定）」**
-（舊規則只允許 6 碼房號，`r1～r3` 寫不進去，大廳也讀不到整個 `rk_rooms`）。
-
-和前一版（`2f17b6d` 的規則檔）相比要改的地方：
-
-1. `rk_rooms`：加上 `".read": true`（大廳要列出三間房）；`$code` 改成 `$rid`，`.write` 改成 `$rid.matches(/^r[1-3]$/)`；
-   `.validate` 的必要欄位 `code` 改成 `id`，並比對 `newData.child('id').val() === $rid`；`$rid` 底下不再需要自己的 `.read`。
-2. `rk_pres`：`.read` 從 `$code` 那層移到 `rk_pres` 那層；`$code` 改成 `$rid`，`.write` 的房號檢查改成 `$rid.matches(/^r[1-3]$/)`。
-3. `rk_rank/online/$uid` 與 `ss/$season/rk_rank/online/$uid` 兩處的 `.write` 都加上 `&& newData.exists()`
-   （`.validate` 在刪除時不會執行，原本任何人都能刪掉排行榜紀錄）。
-
-舊的 6 碼房號資料不會被新版讀到，可以留著或在主控台刪除 `rk_rooms`、`rk_pres` 底下非 `r1～r3` 的節點。
-
-步驟（**免費**，Spark 方案即可，不需綁卡）：
+正式資料庫的安全規則在 Firebase 主控台管理、不在 repo 裡。這一版把鳩特拉密排行榜從「線上對決」改成「單人模式」，
+**正式規則要更新，否則單人結算按「登上排行榜」會顯示「排行榜尚未開通（資料庫權限）」**：
 
 1. Firebase 主控台 → `element-uno` 專案 → Realtime Database → 規則。
-2. 用 `firebase/rummikub.database.rules.json` 裡 `rules` 底下的 `rk_rooms`、`rk_pres`、`rk_rank` 三個節點**取代**正式規則裡同名的三個節點
-   （只換這三個，不要整份覆蓋，會影響其他遊戲）。
-3. `ss/$season/rk_rank` 這段在正式規則的 `ss` → `$season` 底下，只要在 `.write` 補上 `&& newData.exists()`。
-4. 發布規則。
+2. 用 `firebase/rummikub.database.rules.json` 裡 `rules.rk_rank` 取代正式規則的 `rk_rank` 節點
+   （原本的 `rk_rank/online` 換成 `rk_rank/$board`；只換這個節點，不要整份覆蓋，會影響其他遊戲）。
+3. 正式規則 `ss` → `$season` 底下的 `rk_rank` 也換成規則檔裡 `rules.ss.$season.rk_rank` 的內容。
+4. 發布規則。`rk_rooms`、`rk_pres` 不變。舊的 `rk_rank/online` 資料不再被讀取，可以留著或在主控台刪除。
 
 ## 本機測試（不會連到正式資料庫）
 

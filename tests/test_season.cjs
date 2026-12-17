@@ -29,15 +29,19 @@ assert.equal(S.topOf('gomoku').b, '3_1', '五子棋最高難度是作弊鳩特�
   assert.equal(S.pickMain('xiangqi', data.map(x => ({ B: x.B, list: [] }))), null, '全部從缺時沒有主榜');
   assert.match(S.vacText('xiangqi'), /打贏大師鳩特/);
 }
-{ /* 鳩特拉密：線上對決一個榜，比照其他遊戲進名人堂、頒獎典禮與季度路徑 */
-  const G = S.GAMES.rummikub;
+{ /* 鳩特拉密：只有單人模式有榜（比照花牌），依破冰規則×三位對手中最弱的難度分 8 個榜，進名人堂、頒獎典禮與季度路徑 */
+  const G = S.GAMES.rummikub, RC = require('../games/rummikub_core.js');
   assert.ok(S.ORDER.includes('rummikub'));
-  assert.equal(G.sk, 'p'); assert.equal(G.desc, true);
-  assert.equal(S.path('rk_rank', 'online', '2026Q4'), 'rk_rank/online');
-  assert.equal(S.path('rk_rank', 'online', '2027Q1'), 'ss/2027Q1/rk_rank/online');
-  assert.equal(S.topOf('rummikub').b, 'online');
-  assert.match(S.vacText('rummikub'), /打完一局線上對決/);
-  assert.equal(G.boards[0].f(-12), '-12 分');
+  assert.equal(G.sk, undefined); assert.equal(G.desc, true);
+  assert.deepEqual(G.boards.map(B => B.b), RC.SOLO_BOARDS);
+  assert.ok(!G.boards.some(B => B.b === 'online'), '連線對局不列入排行榜');
+  assert.deepEqual(G.boards.map(B => B.n), RC.SOLO_BOARDS.map(RC.soloBoardName));
+  assert.equal(S.path('rk_rank', 'i30_d3', '2026Q4'), 'rk_rank/i30_d3');
+  assert.equal(S.path('rk_rank', 'i30_d3', '2027Q1'), 'ss/2027Q1/rk_rank/i30_d3');
+  assert.equal(S.topOf('rummikub').b, 'i30_d3');
+  assert.equal(new Set(G.ladder).size, 8);
+  assert.match(S.vacText('rummikub'), /打贏三位大師鳩特/);
+  assert.equal(G.boards[0].f(42), '42 點');
 }
 { /* 名人堂視窗要用的變數有宣告（嚴格模式下未宣告會讓「🏆 歷屆前三」按了出錯） */
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../games/season.js'), 'utf8');

@@ -34,10 +34,11 @@ async function atHome(p) {
 
 (async () => {
   const seed = (p, v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=${NS}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify(v) });
-  await seed('rk_rank/online', {
-    uh1aaaaaaaa: { n: '阿明', w: 4, g: 6, p: 86, t: Date.now() - 864e5 },
-    uh2aaaaaaaa: { n: '小華', w: 2, g: 6, p: 12, t: Date.now() - 864e5 },
-    uh3aaaaaaaa: { n: '小美', w: 1, g: 5, p: -40, t: Date.now() - 864e5 },
+  /* 單人排行榜（比照花牌：只有單人模式有榜）；舊的線上榜資料就算還在也不顯示 */
+  await seed('rk_rank', {
+    i30_d3: { a1: { n: '阿明', s: 86, t: Date.now() - 864e5 }, a2: { n: '小華', s: 12, t: Date.now() - 864e5 } },
+    i0_d1: { b1: { n: '小美', s: 40, t: Date.now() - 864e5 } },
+    online: { uh9aaaaaaaa: { n: '線上老王', w: 4, g: 6, p: 999, t: Date.now() - 864e5 } },
   });
   const browser = await chromium.launch(), errors = [];
   const ctx = await context(browser, { width: 420, height: 860 });
@@ -107,18 +108,45 @@ async function atHome(p) {
   await atHome(p);
   ok('新手教學 → 目標、牌組、組合、30 點破冰、回合流程、計分（含牌面範例）；可返回主目錄');
 
-  /* ④ 戰功彪炳：本季排行榜＋季別列＋歷屆前三 */
+  /* ④ 戰功彪炳：單人模式本季排行榜（依破冰規則×對手難度分榜）＋季別列＋歷屆前三；線上榜不顯示 */
   await p.click('.hbtn[data-do="rank"]');
   await p.waitForSelector('#rkRank table');
   const rk = await p.locator('#modal').innerText();
-  assert.ok(rk.includes('戰功彪炳') && /第 \d 季/.test(rk) && rk.includes('歷屆前三') && rk.includes('阿明'), rk);
+  assert.ok(rk.includes('戰功彪炳') && /第 \d 季/.test(rk) && rk.includes('歷屆前三') && rk.includes('阿明') && rk.includes('多人對戰不列入'), rk);
+  assert.ok(!rk.includes('線上老王') && !rk.includes('勝率'), rk);
   await p.screenshot({ path: path.join(OUT, 'rk_rank_home.png') });
+  await p.click('[data-do="rkopt"][data-k="i"][data-v="0"]');
+  await p.click('[data-do="rkopt"][data-k="d"][data-v="1"]');
+  await p.waitForFunction(() => /小美/.test(document.querySelector('#rkRank').innerText));
+  assert.ok(!(await p.locator('#rkRank').innerText()).includes('阿明'));
   await p.click('[data-js-hall]');
   await p.locator('.js-hall').waitFor();
   await p.click('.js-hall [data-js-close].x');
-  await p.click('[data-net="back"][data-b="home"]');
+  await p.click('#modal [data-do="home"]');
   await atHome(p);
-  ok('戰功彪炳 → 本季排行榜（季別列、歷屆前三）；可返回主目錄');
+  ok('戰功彪炳 → 單人模式本季排行榜（分榜切換、季別列、歷屆前三，不含線上成績）；可返回主目錄');
+
+  /* ⑤ 單人模式贏牌：結算畫面可以填名字登上排行榜（分榜＝破冰規則×最弱對手） */
+  await p.click('.hbtn[data-do="solo"]');
+  await p.click('.opt[data-ice="30"]');
+  await p.click('[data-do="next"]');
+  for (let k = 0; k < 3; k++) await p.click(`.chip[data-lv="${k}:${k === 1 ? 'hard' : 'master'}"]`);
+  await p.click('[data-do="go"]');
+  await p.waitForFunction(() => window.JutorRummikub.state.phase === 'human');
+  await p.evaluate(() => { const R = window.JutorRummikub, G = R.state.G; G.hands[0] = []; G.status = 'finished'; G.winner = 0; R.over(); });
+  await p.waitForSelector('#rkBox [data-do="rksubmit"]');
+  const box = await p.locator('#rkBox').innerText();
+  assert.ok(box.includes('標準破冰・成年以上'), box);
+  await p.fill('#rkSoloName', '單機小明');
+  await p.click('[data-do="rksubmit"]');
+  await p.waitForFunction(() => /已登上排行榜/.test(document.querySelector('#rkBox').innerText));
+  assert.ok((await p.locator('#rkBox tr.me').innerText()).includes('單機小明'));
+  await p.screenshot({ path: path.join(OUT, 'rk_solo_submit.png') });
+  const saved = await (await fetch(`http://127.0.0.1:9000/rk_rank/i30_d2.json?ns=${NS}`, { headers: { Authorization: 'Bearer owner' } })).json();
+  assert.deepEqual(Object.values(saved).map((x) => x.n), ['單機小明']);
+  await p.click('#modal [data-do="home"]');
+  await atHome(p);
+  ok('單人模式贏牌 → 結算畫面登上排行榜（寫到 rk_rank/i30_d2）');
 
   /* 記著的房間已經不存在：留在主目錄，不卡在大廳 */
   await p.evaluate(() => localStorage.setItem('rk_net_room', 'r2'));
