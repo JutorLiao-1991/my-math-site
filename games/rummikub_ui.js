@@ -23,8 +23,10 @@
   const clone = (t) => t.map((m) => m.slice());
   const sig = (m) => m.slice().sort((a, b) => a - b).join(',');
   const snd = (n) => { try { A && A.play(n); } catch (_) { /* */ } };
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   let G = null, view, draft, hist = [], order = [], phase = 'idle', run = 0;
+  let NET = null, netV = -1, netKey = '';                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
   let sel = new Set(), marks = new Set(), markMode = false, sortMode = '789', drawn = new Set();
   let showT = null, showF = [], fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
   let rules = { ice: 30 };
@@ -45,6 +47,7 @@
   /* ───────── 存檔（單局中途續玩）：每次牌局狀態改變就存一份，離開後可接續 ───────── */
   const SAVE = 'rk_save';
   function save() {
+    if (NET) return;                                      /* 連線對局不寫單人存檔 */
     try {
       if (!G || G.status !== 'playing') { localStorage.removeItem(SAVE); return; }
       localStorage.setItem(SAVE, JSON.stringify({ v: 1, t: Date.now(), G, order, marks: [...marks], sortMode, lastAct, bots: bots.map((b) => b.id) }));
@@ -95,9 +98,9 @@
       w.postMessage({ id, view: v, opts });
     });
   }
-  async function chooseMove(p, b) {
+  const chooseMove = (p, b) => pickMove(C.viewOf(G, p), b);
+  async function pickMove(v, b) {
     const level = b.level;
-    const v = C.viewOf(G, p);
     let mv = null;
     try { mv = level === 'hard' ? await hardMove(v, b.opts) : C.aiChooseMove(v, level); } catch (_) { mv = null; }
     if (!mv || (mv.action === 'play' && !C.validateTurn(v, mv).ok)) { try { mv = C.aiChooseMove(v, level === 'hard' ? 'normal' : level); } catch (_) { mv = { action: 'draw' }; } }
@@ -175,17 +178,17 @@
   function render(o = {}) {
     if (!G) return;
     const before = o.noAnim ? new Map() : snapshot();
-    const human = phase === 'human' && draft;
-    const handIds = human ? draft.hand : order.filter((id) => G.hands[0].includes(id));
-    const tableMelds = human ? draft.table : (showT || G.table);
-    const an = human ? C.checkDraft(view, draft) : null;
+    const human = phase === 'human' && draft, shown = (human || phase === 'sending') && draft;   /* sending：連線送出中，畫面保留草稿但不能操作 */
+    const handIds = shown ? draft.hand : order.filter((id) => G.hands[0].includes(id));
+    const tableMelds = shown ? draft.table : (showT || G.table);
+    const an = shown ? C.checkDraft(view, draft) : null;
 
     $('#poolN').textContent = G.pool.length;
     $('#opps').innerHTML = bots.map((b, k) => {
       const p = k + 1, turn = G.status === 'playing' && G.turn === p;
-      return `<div class="opp ${turn ? 'turn' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${b.name}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small></span>${G.iceBroken[p] ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
+      return `<div class="opp ${turn ? 'turn' : ''} ${b.off ? 'off' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${esc(b.name)}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small>${NET ? `<em class="tag" data-tag="${p}">${esc(b.tag || '')}</em>` : ''}</span>${G.iceBroken[p] && (!NET || G.iceBreakPoints) ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
     }).join('');
-    $('#melds').innerHTML = tableMelds.map((m, i) => meldHTML(m, i, an ? an.melds[i].status : showT && showF[i] === 'brk' ? '' : 'valid', human && isLocked(m), showT ? showF[i] : '')).join('');
+    $('#melds').innerHTML = tableMelds.map((m, i) => meldHTML(m, i, an ? an.melds[i].status : showT && showF[i] === 'brk' ? '' : 'valid', shown && isLocked(m), showT ? showF[i] : '')).join('');
     $('#hand').innerHTML = handIds.map((id) => tileHTML(id)).join('');
     $('#hand').classList.toggle('mine', !!human);
     document.body.classList.toggle('hasSel', !!human && sel.size > 0);
@@ -210,6 +213,7 @@
     $('#bMark').classList.toggle('on', markMode); $('#bMark').textContent = markMode ? '停止標註' : '標註';
     $('#bUnmark').disabled = !marks.size;
     $('#bSnd').textContent = A && A.muted ? '🔇' : '🔊';
+    $('#bRestart').textContent = NET ? '離開' : '重開';
   }
 
   /* 手牌固定大尺寸；桌面依牌數自動縮放。直放：手牌區高度由牌數決定；橫放（左右並排）：手牌區吃滿右側高度 */
@@ -395,7 +399,7 @@
   }
   function action(a) {
     if (a === 'rules') return showRules();
-    if (a === 'restart') return showSetup(!!G && phase !== 'over' && phase !== 'idle');
+    if (a === 'restart') return NET ? NET.menu() : showSetup(!!G && phase !== 'over' && phase !== 'idle');
     if (a === 'snd') { A.setMuted(!A.muted); if (!A.muted) snd('tap'); return render({ noAnim: true }); }
     if (!G) return;
     if (a === 'sort') return sortNow();
@@ -409,6 +413,7 @@
   }
   async function submit() {
     const an = C.checkDraft(view, draft); if (!an.canSubmit) return;
+    if (NET) return netSend(() => NET.play({ table: draft.table.filter((m) => m.length), hand: draft.hand.slice() }), view.iceBroken === false ? 'ice' : 'place');
     const r = C.applyPlay(G, { table: draft.table.filter((m) => m.length), hand: draft.hand });
     if (!r.ok) { snd('error'); return; }
     G = r.state; draft = null; sel.clear(); drawn.clear(); fresh = new Set(an.played); syncOrder(); lastAct[0] = '';
@@ -418,6 +423,7 @@
   }
   async function humanDraw() {
     if (!C.checkDraft(view, draft).canDraw) return;
+    if (NET) return netSend(() => NET.draw(), 'draw');
     const my = run, rect = $('#pool').getBoundingClientRect(), t = G.pool.length ? G.pool[G.pool.length - 1] : null;
     G = C.applyDraw(G); draft = null; sel.clear(); drawn.clear(); if (t !== null) drawn.add(t); syncOrder();
     snd('draw');
@@ -519,7 +525,8 @@
         <button type="button" class="opt ${rules.ice === 30 ? 'on' : ''}" data-ice="30"><b>標準破冰</b><span>第一次出牌，自己的牌要組成合計 30 點以上</span></button>
         <button type="button" class="opt ${rules.ice === 0 ? 'on' : ''}" data-ice="0"><b>免破冰點數</b><span>第一次出牌只要全靠自己的牌、不借桌牌，點數不限；之後就能動桌上的牌</span></button>
       </div>
-      <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>`, !inGame);
+      <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>
+      <p class="or">或</p><button type="button" class="wide" data-do="online">🌐 線上對決<small>進大廳選房間，和其他玩家連線對戰、看排行榜</small></button>`, !inGame);
       return;
     }
     const names = C.botNames(su.lv), done = su.lv.filter(Boolean).length, cur = su.lv.findIndex((x) => !x);
@@ -551,13 +558,14 @@
     if (d === 'cancel') closeModal();
     if (d === 'again') showSetup(false);
   });
-  function over() {
+  /** 結算畫面；連線版傳入 net = {deltas, names, buttons, note}（座位已轉成「我」在 0 號） */
+  function over(net) {
     phase = 'over'; render({ noAnim: true }); save();
-    const d = C.scoreRound(G.hands, G.winner), names = ['你', ...bots.map((b) => b.name)];
-    const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${n}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
+    const d = net ? net.deltas : C.scoreRound(G.hands, G.winner), names = net ? net.names : ['你', ...bots.map((b) => b.name)];
+    const rows = names.map((n, i) => `<tr class="${i === G.winner ? 'w' : ''}"><td>${esc(n)}${i === G.winner ? ' 勝' : ''}</td><td>${C.handPoints(G.hands[i])}</td><td class="${d[i] >= 0 ? 'pos' : 'neg'}">${d[i] > 0 ? '+' : ''}${d[i]}</td></tr>`).join('');
     const mine = G.winner === 0;
     snd(mine ? 'win' : 'lose');
-    setTimeout(() => { modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table><div class="row"><button class="pri" data-do="again">再來一局</button><a href="../index.html"><button type="button">回首頁</button></a></div>`); if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); } }, 500);
+    setTimeout(() => { if (net && (!NET || phase !== 'over')) return; modal(`${mine ? '<div class="stamp"><svg viewBox="0 0 956 936"><use href="#jt"/></svg><b>勝</b></div>' : ''}<h2>${mine ? '你贏了' : names[G.winner] + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}${net && net.note ? `<p>${net.note}</p>` : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th></tr>${rows}</table><div class="row">${net ? net.buttons : '<button class="pri" data-do="again">再來一局</button><a href="../index.html"><button type="button">回首頁</button></a>'}</div>`); if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); } }, 500);
   }
   function showRules() {
     modal(`<h2>🦔 鳩特拉密規則</h2><ul>
@@ -566,11 +574,68 @@
       <li><b>破冰</b>：第一次出牌只能用自己手牌組成新牌組，不能動桌上的牌。標準規則要合計 30 點以上；「免破冰點數」規則不限點數。</li>
       <li>破冰後可以拆、併桌上的牌重新排列，但桌上的牌不能收回手裡，結束時每組都要合法。</li>
       <li>不出牌就抽 1 張。先把手牌出完的人獲勝，其他人扣剩牌點數、贏家加總（零和）。</li>
+      ${NET ? '<li><b>線上對決</b>：房主可開關「30 點破冰」（關閉時第一手就能接桌上的牌、不限點數），並設定每人每回合 30 秒、60 秒或無限制；時間到自動抽一張牌並換下一位。</li>' : ''}
       <li><b>操作</b>：拖牌到桌面空白處＝新牌組，拖到牌組上＝加入；也可以點選多張牌，再點牌組右上角的 <b>+</b>。橘色「!」表示那一組還不合法。理牌隨時都能切換。</li></ul>
       <div class="row"><button class="pri" data-do="cancel">知道了</button></div>`);
   }
 
   window.addEventListener('resize', () => { if (G) render({ noAnim: true }); });
-  window.JutorRummikub = { start, showSetup, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render };
+  /* ───────── 連線版轉接：畫面永遠以「我」為 0 號座位；出牌／抽牌送到房間 transaction，由 rummikub_online_core.js 驗證 ───────── */
+  function setOnline(adapter) {
+    run++; killWorker(); endDrag();
+    NET = adapter || null; netV = -1; netKey = '';
+    G = null; draft = null; view = null; phase = 'idle'; showT = null;
+    marks.clear(); sel.clear(); fresh = new Set(); drawn.clear(); lastAct = ['', '', '', ''];
+    if (!NET) { bots = []; $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; }
+  }
+  /** 送出出牌／抽牌：等房間 transaction 結果；失敗（版本過期、逾時、不合規）就恢復可操作並跳出訊息 */
+  async function netSend(fn, sound) {
+    const v = netV;
+    phase = 'sending'; sel.clear(); render({ noAnim: true });
+    let r;
+    try { r = await fn(); } catch (e) { r = { ok: false, msg: '連線失敗，請再試一次。' }; }
+    if (r && r.ok) { snd(sound); return; }
+    snd('error');
+    if (NET && NET.toast) NET.toast((r && r.msg) || '送出失敗。');
+    if (phase === 'sending' && netV === v) { phase = 'human'; render({ noAnim: true }); }
+  }
+  /**
+   * 收到房間最新狀態。Gl：已轉成本機視角的牌局（同 core 的 state 形狀）；o = {key 對局代號, v 版本, opps:[{name, rc, tag, off}], lastAct, mine 是否輪到我操作, last:{p, a}}
+   * 版本沒變時只更新名字旁的狀態字（不重畫，避免打斷拖曳）。
+   */
+  function netSync(Gl, o) {
+    if (!NET) return;
+    bots = o.opps;
+    if (!Gl || (o.key === netKey && o.v === netV && G)) {
+      if (!G) return;
+      if (o.lastAct) lastAct = o.lastAct;
+      document.querySelectorAll('.opp').forEach((el) => { const b = bots[+el.dataset.p - 1]; if (!b) return; el.classList.toggle('off', !!b.off); const t = el.querySelector('.tag'); if (t && t.textContent !== (b.tag || '')) t.textContent = b.tag || ''; });
+      return;
+    }
+    const newGame = o.key !== netKey || !G;
+    const prevHand = newGame ? null : new Set(G.hands[0]), prevTable = newGame ? null : new Set(G.table.flat());
+    if (dg) { const was = dg.active; endDrag(); if (was) snd('error'); }
+    netKey = o.key; netV = o.v; G = Gl; lastAct = o.lastAct; showT = null;
+    sel.clear(); drawn.clear();
+    if (newGame) { order = sortHand(G.hands[0], sortMode); marks.clear(); }
+    else for (const id of G.hands[0]) if (!prevHand.has(id)) drawn.add(id);
+    fresh = prevTable ? new Set(G.table.flat().filter((id) => !prevTable.has(id))) : new Set();
+    syncOrder();
+    const oppEl = o.last && o.last.p > 0 ? document.querySelector(`.opp[data-p="${o.last.p}"]`) : null;
+    const from = newGame || drawn.size ? $('#pool').getBoundingClientRect() : oppEl ? oppEl.getBoundingClientRect() : null;
+    if (G.status === 'finished') { draft = null; phase = 'over'; }
+    else if (G.turn === 0 && o.mine) beginHuman();
+    else { draft = null; phase = 'remote'; }
+    render(newGame ? { from, stagger: true, dur: 420 } : { from, dur: 420 });
+    if (newGame) snd('ident');
+    else if (o.last && o.last.a === 'play') snd(o.last.p === 0 ? 'place' : 'bot');
+    else if (o.last && (o.last.a === 'draw' || o.last.a === 'timeout')) snd('draw');
+    if (G.status === 'playing' && G.turn === 0 && o.mine && !newGame) snd('tap');
+    const f = fresh; setTimeout(() => { if (fresh === f) { fresh = new Set(); document.querySelectorAll('.tile.fresh').forEach((e) => e.classList.remove('fresh')); } }, 1500);
+  }
+  const botMove = (v, lv) => pickMove(v, { id: lv, ...(LEVEL_CFG[lv] || LEVEL_CFG.mid) });
+
+  window.JutorRummikub = { start, showSetup, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
+    setOnline, netSync, botMove, over, modal, closeModal, get online() { return !!NET; } };
   showSetup(false);
 })();

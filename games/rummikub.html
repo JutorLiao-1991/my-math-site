@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>鳩特拉密</title>
 <link rel="icon" href="../logo.png">
+<link rel="stylesheet" href="rank_medals.css">
 <link rel="stylesheet" href="rummikub.css">
 </head>
 <body>
@@ -34,8 +35,9 @@
     <span id="pool" class="pill">牌堆 <span id="poolN">0</span></span>
     <button type="button" data-act="snd" id="bSnd" aria-label="音效開關">🔊</button>
     <button type="button" data-act="rules">規則</button>
-    <button type="button" data-act="restart">重開</button>
+    <button type="button" data-act="restart" id="bRestart">重開</button>
   </header>
+  <div id="netbar" hidden aria-live="polite"></div>
   <section id="opps" aria-label="對手"></section>
   <section id="table"><svg class="wm" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><span class="sig">鳩特數理</span><div id="melds"></div></section>
   <div id="ice"><div class="bar"><i></i></div><span id="iceTxt"></span></div>
@@ -56,5 +58,23 @@
 <script src="rummikub_audio.js"></script>
 <script src="rummikub_hard.js"></script>
 <script src="rummikub_ui.js"></script>
+<script src="season.js"></script>
+<script src="ceremony.js" data-game="rummikub" defer></script>
+<script src="rummikub_online_core.js"></script>
+<script src="rummikub_net.js"></script>
+<script src="rummikub_online.js"></script>
+<script type="module">
+/* 線上對決：沿用元素 JUNO 的 Firebase 即時資料庫（element-uno，與花牌／五子棋連線同一個），不需 Cloud Functions。
+   只在進入線上對決時才連線（rummikub_net.js 的 use／release），單人模式不佔連線數。
+   網址加 ?rk_emu=localhost:9000 會改連本機 Firebase 模擬器（只接受 localhost，開發測試用）。 */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import * as fb from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+const app = initializeApp({ apiKey: "AIzaSyA7TJh1sfGLUVGQgFhdvFLd9Xm5_l447Ug", authDomain: "element-uno.firebaseapp.com", databaseURL: "https://element-uno-default-rtdb.firebaseio.com", projectId: "element-uno", storageBucket: "element-uno.firebasestorage.app", messagingSenderId: "665324599764", appId: "1:665324599764:web:d151cd9014e600fcd53e41" }, "rummikub-online");
+const db = fb.getDatabase(app);
+const emu = new URLSearchParams(location.search).get("rk_emu");
+if (emu && /^(localhost|127\.0\.0\.1):\d{2,5}$/.test(emu)) { const [h, port] = emu.split(":"); fb.connectDatabaseEmulator(db, h, +port); }
+window.RKNet = window.RummikubNetFactory(fb, db);
+dispatchEvent(new Event("rknet-ready"));
+</script>
 </body>
 </html>

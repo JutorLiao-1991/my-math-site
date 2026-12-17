@@ -132,3 +132,65 @@ header button#bSnd{min-width:36px;padding:4px 6px;font-size:16px}
 .sheet button.chip.on{border-color:var(--gold);background:#24402f}
 .sheet button:disabled{opacity:.45}
 .sheet .roster{font-size:13px;color:var(--mut);margin:8px 0 0;text-align:center}
+
+/* ───────── 線上對決 ───────── */
+body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
+#netbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:3px 10px;font-size:12.5px;color:var(--mut);border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;min-height:26px}
+#netbar[hidden]{display:none}
+#netbar .code{color:var(--gold);letter-spacing:.14em;font-size:13px}
+#netbar .clock{color:var(--ink);font-weight:700}
+#netbar .clock.me{color:var(--gold)}
+#netbar .clock.low{color:#ffb38a;animation:rkpulse 1s ease-in-out infinite}
+#netbar .warn{color:#ffd7a8}
+#netbar .warn button{min-height:26px;padding:2px 8px;margin-left:4px;background:var(--gold);color:#241a10;font-weight:700}
+@keyframes rkpulse{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){#netbar .clock.low{animation:none}}
+.opp .tag{display:block;font-style:normal;font-size:10.5px;color:#ffd7a8;overflow:hidden;text-overflow:ellipsis}
+.opp .tag:empty{display:none}
+.opp.off{opacity:.62}
+.sheet .code{letter-spacing:.16em;color:var(--gold);font-variant-numeric:tabular-nums}
+.sheet .nrow{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px}
+.sheet input{font:inherit;font-size:16px;flex:1;min-height:40px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#0e1f18;color:var(--ink);-webkit-user-select:text;user-select:text}
+.sheet .err{color:#ffc58a;min-height:1.2em;margin:4px 0;font-size:13px;text-align:center}
+.sheet .cfgs{display:grid;gap:8px;margin:8px 0}
+.sheet .cf b{display:block;font-size:14px;margin-bottom:4px}
+.sheet .cf small{display:block;color:var(--mut);font-size:12px;margin-top:3px}
+.sheet .seg{display:flex;gap:4px}
+/* 大廳：三間固定房（比照五子棋／花牌） */
+.sheet .rooms{display:grid;gap:8px;margin:8px 0}
+.sheet .rcard{border:1px solid var(--line);border-radius:12px;padding:10px;background:#152820;display:grid;gap:6px}
+.sheet .rcard .rh{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.sheet .rcard .rh b{font:700 17px/1.2 var(--fh);letter-spacing:.06em}
+.sheet .rcard .st{font-size:12px;padding:2px 8px;border-radius:99px;background:#24402f;color:#cfe8d6;white-space:nowrap}
+.sheet .rcard.empty .st{background:#1e3329;color:var(--mut)}.sheet .rcard.full .st{background:#4a3a1c;color:#ffd98a}.sheet .rcard.play .st{background:#4a2a22;color:#ffb59a}
+.sheet .rcard .ri{margin:0;font-size:12px;color:var(--mut)}
+.sheet .rcard .chips{display:flex;flex-wrap:wrap;gap:4px;min-height:24px}
+.sheet .rcard .chips span{font-size:13px;padding:2px 8px;border-radius:99px;background:#0e1f18;border:1px solid var(--line)}
+.sheet .rcard .chips span.off{opacity:.6}.sheet .rcard .chips .none{border:0;background:none;color:var(--mut);padding:2px 0}
+.sheet .rcard .chips i,.sheet .nseat i{font-style:normal;font-size:11px;margin-left:4px;padding:0 5px;border-radius:6px;background:var(--gold);color:#1b2f26}
+.sheet .rcard .chips i.o{background:#6b4a3a;color:#ffd0b8}
+.sheet .rcard button{min-height:40px}
+/* 房間內：四個座位 */
+.sheet .nseats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.sheet .nseat{border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;gap:2px;background:#152820;font-size:13px}
+.sheet .nseat b{font-size:15px}.sheet .nseat.me{border-color:var(--gold)}.sheet .nseat.off{opacity:.6}
+.sheet .nseat.bot{background:#132219;color:#cfe0d4}.sheet .nseat.empty{border-style:dashed;background:none;color:var(--mut)}
+.sheet .nseat i.y{background:#3b78c4;color:#fff}
+.sheet .nseat .rd{color:#9fe0b0}.sheet .nseat .nr{color:var(--mut)}.sheet .nseat .offt{color:#ffc58a}
+.sheet .nseat .lnk{justify-self:start;font-size:12px}
+.sheet .cfgs.ro p{margin:0}.sheet .cfgs .note{color:var(--mut);font-size:12px}
+.sheet .seg button{flex:1;min-height:38px;padding:4px 2px;border-radius:9px;background:#0e1f18;border:2px solid var(--line);white-space:nowrap}
+.sheet .seg button.on{border-color:var(--gold);background:#24402f;color:var(--ink)}
+.sheet .seg button:disabled.on{opacity:1}
+.sheet .row{flex-wrap:wrap}
+.nopt{display:block;width:100%;text-align:left;border-radius:12px;padding:10px 12px;background:#12261e;border:2px solid var(--line);min-height:0;font-size:14px}
+.nopt b{display:block;font-size:15px;color:var(--ink)}.nopt span{display:block;font-size:12.5px;color:var(--mut);margin-top:2px}
+.res.rank td,.res.rank th{font-size:13px;padding:4px 5px}.res.rank td:nth-child(2),.res.rank th:nth-child(2){text-align:left;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rkToast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);z-index:80;max-width:min(92vw,420px);padding:9px 14px;border-radius:10px;background:#0b1712ee;border:1px solid var(--gold);color:var(--ink);font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+#rkToast.on{opacity:1;transform:translate(-50%,0)}
+@media (orientation:landscape) and (max-height:520px){
+ body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "nb nb" "op ic" "tb hn" "tb br"}
+ #netbar{grid-area:nb}
+}
+.res.rank tr.medal td{border-bottom:1px solid #0003}.res.rank tr.me td{font-weight:700}.res.rank tr.me .rk-nm{text-decoration:underline 2px;text-underline-offset:3px}
+#rkRank .js-sbar{color:#dfe8e1}

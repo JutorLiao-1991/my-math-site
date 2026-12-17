@@ -26,6 +26,8 @@
       v: '--bg:#1a0b0b;--bg2:#4a1414;--cur:#b3202a;--cur2:#5e0e14;--trim:#f1d48a;--ink:#fff4e6;--pod:#2b2b2b;--pod2:#0e0e0e;--podink:#e9c46a;--card:#f4ecd6;--cardink:#3a1010;--font:"Noto Serif TC","Hiragino Mincho ProN",serif', hello: '花合わせ表彰' },
     gomoku: { music: 'east', roll: 'taiko', climax: 'luo', num: ['一', '二', '三'], conf: ['#111111', '#f8f8f2', '#d9b26f', '#f8f8f2'], shape: 'stone',
       v: '--bg:#1b130a;--bg2:#4a3518;--cur:#3d5a3a;--cur2:#1f3320;--trim:#e2c37a;--ink:#fbf3df;--pod:#e1b56b;--pod2:#a87a35;--podink:#3a2610;--card:#fffaf0;--cardink:#2a1d0c;--font:"LXGW WenKai TC","Noto Serif TC",serif', hello: '黑白對弈' },
+    rummikub: { music: 'organ', roll: 'snare', climax: 'chime', num: ['1', '2', '3'], conf: ['#d8402f', '#2f6fd8', '#1d1d1d', '#e89a22'], shape: 'rect',
+      v: '--bg:#0f2219;--bg2:#24503a;--cur:#1f5a3c;--cur2:#0f3322;--trim:#e6c46a;--ink:#fdf6e3;--pod:#f6efdc;--pod2:#c9bb94;--podink:#1f5a3c;--card:#fffaf0;--cardink:#14281d;--font:"LXGW WenKai TC","Noto Serif TC",serif', hello: '牌桌封王' },
     minesweeper: { music: 'bugle', roll: 'snare', climax: 'cymbal', num: ['1', '2', '3'], conf: ['#c9e05a', '#e3d27a', '#6b7140', '#f3eccf'], shape: 'star',
       v: '--bg:#151809;--bg2:#3c4322;--cur:#4b5326;--cur2:#2a2f14;--trim:#e3d27a;--ink:#f3eccf;--pod:#6e6e3b;--pod2:#3b3b1d;--podink:#f0dc72;--card:#efe6c8;--cardink:#1d2114;--font:"Bahnschrift","DIN Condensed","PingFang TC",sans-serif', hello: '授勳典禮' },
     sudoku: { music: 'east', roll: 'snare', climax: 'chime', num: ['1', '2', '3'], conf: ['#2c4f86', '#c23b2a', '#b08a3e', '#f4ecda'], shape: 'rect',
