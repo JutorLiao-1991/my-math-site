@@ -89,6 +89,18 @@ class RummikubStaticTest(unittest.TestCase):
         self.assertIn("rk_net_hand", UI)                        # 連線：本機排列記在這台裝置
         self.assertIn('<em class="nw">新</em>', UI)
 
+    def test_thumbnail_red_6_7_and_red_joker(self):
+        # 縮圖：紅 6、紅 7、紅鳩鬼牌三張（原本 7、8、9＋黑色鬼牌四張）
+        svg = (ROOT / "games/thumbs/rummikub.svg").read_text(encoding="utf-8")
+        self.assertEqual(svg.count('fill="#fbf6ea"'), 3)                  # 三張牌
+        nums = re.findall(r'fill="#c62828">(\d+)</text>', svg)
+        self.assertEqual(nums, ["6", "7"])
+        self.assertIn('viewBox="0 0 956 936"', svg)                       # 鬼牌用遊戲裡的鳩特圖案
+        self.assertNotIn("#1b1b1b", svg)                                  # 鬼牌是紅鳩，不是黑色
+        self.assertIn('viewBox="0 0 120 120"', svg)                       # 尺寸比例不變
+        for f in ("data.js", "games/season.js"):
+            self.assertIn("thumbs/rummikub.svg", (ROOT / f).read_text(encoding="utf-8"))
+
     def test_audio_and_font(self):
         audio = (ROOT / "games/rummikub_audio.js").read_text(encoding="utf-8")
         self.assertIn('src="rummikub_audio.js"', PAGE)
