@@ -1,0 +1,44 @@
+{
+  "rules": {
+    "rk_rooms": {
+      "$code": {
+        ".read": true,
+        ".write": "$code.matches(/^[2-9A-HJ-NP-Z]{6}$/)",
+        ".validate": "!newData.exists() || (newData.hasChildren(['code', 'host', 'st', 'cfg', 'mem']) && newData.child('code').val() === $code && (newData.child('st').val() === 'lobby' || newData.child('st').val() === 'play'))"
+      }
+    },
+    "rk_pres": {
+      "$code": {
+        ".read": true,
+        "$uid": {
+          ".write": "$code.matches(/^[2-9A-HJ-NP-Z]{6}$/) && $uid.matches(/^u[a-z0-9]{8,24}$/)",
+          ".validate": "newData.hasChildren(['on', 't']) && newData.child('on').isBoolean() && newData.child('t').isNumber()"
+        }
+      }
+    },
+    "rk_rank": {
+      "online": {
+        ".read": true,
+        ".indexOn": ["p"],
+        "$uid": {
+          ".write": "$uid.matches(/^u[a-z0-9]{8,24}$/)",
+          ".validate": "newData.hasChildren(['n', 'w', 'g', 'p', 't']) && newData.child('n').isString() && newData.child('n').val().length <= 12 && newData.child('g').val() === (data.exists() ? data.child('g').val() + 1 : 1) && newData.child('w').val() >= (data.exists() ? data.child('w').val() : 0) && newData.child('w').val() <= (data.exists() ? data.child('w').val() + 1 : 1) && newData.child('p').isNumber() && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) <= 2000 && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) >= -1000"
+        }
+      }
+    },
+    "ss": {
+      "$season": {
+        "rk_rank": {
+          "online": {
+            ".read": true,
+            ".indexOn": ["p"],
+            "$uid": {
+              ".write": "$uid.matches(/^u[a-z0-9]{8,24}$/)",
+              ".validate": "newData.hasChildren(['n', 'w', 'g', 'p', 't']) && newData.child('n').isString() && newData.child('n').val().length <= 12 && newData.child('g').val() === (data.exists() ? data.child('g').val() + 1 : 1) && newData.child('w').val() >= (data.exists() ? data.child('w').val() : 0) && newData.child('w').val() <= (data.exists() ? data.child('w').val() + 1 : 1) && newData.child('p').isNumber() && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) <= 2000 && newData.child('p').val() - (data.exists() ? data.child('p').val() : 0) >= -1000"
+            }
+          }
+        }
+      }
+    }
+  }
+}

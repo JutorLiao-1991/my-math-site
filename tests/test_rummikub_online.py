@@ -1,0 +1,79 @@
+import json
+import os
+import pathlib
+import re
+import subprocess
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+PAGE = (ROOT / "games/rummikub.html").read_text(encoding="utf-8")
+UI = (ROOT / "games/rummikub_ui.js").read_text(encoding="utf-8")
+ONLINE = (ROOT / "games/rummikub_online.js").read_text(encoding="utf-8")
+NET = (ROOT / "games/rummikub_net.js").read_text(encoding="utf-8")
+CORE = (ROOT / "games/rummikub_online_core.js").read_text(encoding="utf-8")
+
+
+class RummikubOnlineTests(unittest.TestCase):
+    def test_room_state_machine(self):
+        result = subprocess.run(
+            ["node", "tests/test_rummikub_online.cjs"], cwd=ROOT,
+            capture_output=True, text=True, timeout=180,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Rummikub online checks passed", result.stdout)
+
+    @unittest.skipUnless(os.environ.get("RK_EMULATOR"), "需要本機 Firebase 模擬器（設定 RK_EMULATOR=127.0.0.1:9000 與 NODE_PATH）")
+    def test_net_layer_against_emulator(self):
+        result = subprocess.run(
+            ["node", "tests/test_rummikub_net_emulator.cjs"], cwd=ROOT,
+            capture_output=True, text=True, timeout=180,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Rummikub net emulator checks passed", result.stdout)
+
+    def test_page_wiring(self):
+        order = ["rummikub_core.js", "rummikub_ui.js", "season.js", "rummikub_online_core.js", "rummikub_net.js", "rummikub_online.js"]
+        idx = [PAGE.index('src="%s"' % f) for f in order]
+        self.assertEqual(idx, sorted(idx))                       # 依賴順序
+        self.assertIn('id="netbar"', PAGE)
+        self.assertIn("firebasejs/10.7.1/firebase-database.js", PAGE)   # 與其他遊戲同版本 SDK
+        self.assertIn("element-uno-default-rtdb", PAGE)
+        self.assertIn('data-do="online"', UI)                    # 單人開局畫面有線上入口
+
+    def test_no_cloud_functions_or_deploy_config(self):
+        # 本功能不需 Cloud Functions；repo 內不放部署設定，避免誤部署
+        self.assertFalse((ROOT / "functions").exists())
+        self.assertFalse((ROOT / "firebase.json").exists())
+        self.assertFalse((ROOT / ".firebaserc").exists())
+
+    def test_emulator_hook_is_localhost_only(self):
+        self.assertIn("rk_emu", PAGE)
+        self.assertIn(r"/^(localhost|127\.0\.0\.1):\d{2,5}$/.test(emu)", PAGE)
+
+    def test_solo_mode_untouched_by_online(self):
+        self.assertIn("if (NET) return;", UI)                    # 連線時不寫單人存檔
+        self.assertIn("NET ? NET.menu() : showSetup", UI)
+        self.assertEqual(UI.count('class="stamp"'), 1)           # 結算蓋章仍只有一處（連線版共用）
+
+    def test_requirements_present_in_ui(self):
+        for token in ("30 點破冰", "每人時間", "30 秒", "60 秒", "無限制", "電腦補位", "複製房間代碼",
+                      "繼續等待", "由電腦接管", "移除玩家", "結束對局", "收回座位", "排行榜", "勝率"):
+            self.assertIn(token, ONLINE, token)
+        for code in ("NOT_FOUND", "FULL", "STARTED", "BAD_CODE"):
+            self.assertIn(code + ":", CORE)
+
+    def test_all_room_writes_go_through_transactions(self):
+        self.assertNotIn("update(", NET)                          # 房間不做非原子性的部分更新
+        self.assertIn("runTransaction(R(code)", NET)
+        self.assertIn("applyLocally: false", NET)
+
+    def test_rules_file(self):
+        rules = json.loads((ROOT / "firebase/rummikub.database.rules.json").read_text(encoding="utf-8"))["rules"]
+        for k in ("rk_rooms", "rk_pres", "rk_rank", "ss"):
+            self.assertIn(k, rules)
+        self.assertNotIn(".read", rules["rk_rooms"])              # 不能列出所有房間，只能用代碼讀
+        self.assertIn(".indexOn", rules["rk_rank"]["online"])
+
+
+if __name__ == "__main__":
+    unittest.main()
