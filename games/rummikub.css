@@ -216,3 +216,18 @@ body.net #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto}
 .tut .cap{font-size:12.5px;color:var(--mut);margin-top:0}
 .tut .demo{--tw:34px;display:flex;gap:4px;flex-wrap:wrap;margin:6px 0 8px}
 .tut .demo .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;transition:none}
+
+/* 理牌：手牌區內拖曳＝換位置（金色插入線）；手動排列後新抽的牌排在最後、標「新」 */
+#hand{position:relative}
+#hand[data-mode]::before{content:attr(data-mode);position:absolute;top:1px;right:10px;font-size:10px;line-height:12px;color:var(--mut);pointer-events:none;letter-spacing:.04em}
+.tile.insb::before,.tile.insa::after{content:"";position:absolute;top:-6px;bottom:-6px;width:5px;border-radius:2px;background:var(--gold);box-shadow:0 0 8px 2px #f4c430aa;pointer-events:none}
+.tile.insb::before{left:-5px}.tile.insa::after{right:-5px}
+body.dragging.dsort #table{outline:none}
+body.dragging.dsort #hand,body.dragging:not(.dsort) #hand.mine{outline:2px dashed var(--gold);outline-offset:-5px}
+.tile.xtra{outline:2px dashed #5be37d;outline-offset:2px}
+.tile.xtra1{margin-left:18px}
+.tile.xtra1::before{content:"";position:absolute;left:-13px;top:8%;bottom:8%;border-left:2px dashed #5be37d88;pointer-events:none}
+.tile.xtra .nw{position:absolute;top:-8px;right:-6px;font-size:10px;line-height:13px;font-weight:800;padding:0 4px;border-radius:7px;background:#5be37d;color:#06300a;font-style:normal;margin:0}
+#bSort.manual{box-shadow:inset 0 0 0 2px #5be37d}
+/* 非自己回合標記桌上的牌：整張牌外框變金色 */
+.tile.tmk{outline:3px solid var(--gold);outline-offset:1px;box-shadow:0 0 0 1px #000,0 0 12px 4px #f4c430b3;z-index:2}

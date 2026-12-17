@@ -5,10 +5,24 @@
   </defs>
   <rect width="120" height="120" rx="18" fill="url(#bg)"/>
   <g filter="url(#sh)" font-family="Arial,sans-serif" font-weight="800" text-anchor="middle">
-    <g transform="rotate(-14 30 70)"><rect x="12" y="34" width="34" height="50" rx="5" fill="#fbf6ea"/><text x="29" y="66" font-size="26" fill="#c62828">7</text><circle cx="29" cy="75" r="3.5" fill="#c62828"/></g>
-    <g transform="rotate(-4 52 66)"><rect x="34" y="30" width="34" height="50" rx="5" fill="#fbf6ea"/><text x="51" y="62" font-size="26" fill="#c62828">8</text><circle cx="51" cy="71" r="3.5" fill="#c62828"/></g>
-    <g transform="rotate(8 76 66)"><rect x="56" y="30" width="34" height="50" rx="5" fill="#fbf6ea"/><text x="73" y="62" font-size="26" fill="#c62828">9</text><circle cx="73" cy="71" r="3.5" fill="#c62828"/></g>
-    <g transform="rotate(18 98 72)"><rect x="80" y="38" width="34" height="50" rx="5" fill="#fbf6ea"/>
-      <circle cx="97" cy="63" r="14" fill="none" stroke="#1b1b1b" stroke-width="3"/><path d="M89 72l8-14 8 14z M92 66h10" fill="none" stroke="#1b1b1b" stroke-width="2.4" stroke-linejoin="round"/></g>
+    <g transform="rotate(-12 36 68)"><rect x="17" y="38" width="34" height="50" rx="5" fill="#fbf6ea"/><text x="34" y="70" font-size="26" fill="#c62828">6</text><circle cx="34" cy="79" r="3.5" fill="#c62828"/></g>
+    <g transform="rotate(0 60 62)"><rect x="43" y="34" width="34" height="50" rx="5" fill="#fbf6ea"/><text x="60" y="66" font-size="26" fill="#c62828">7</text><circle cx="60" cy="75" r="3.5" fill="#c62828"/></g>
+    <g transform="rotate(12 84 68)"><rect x="69" y="38" width="34" height="50" rx="5" fill="#fbf6ea"/>
+      <svg x="71" y="48" width="30" height="29.4" viewBox="0 0 956 936">
+      <g fill="none" stroke="#c62828" stroke-width="52" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="478" cy="468" r="440" />
+      <path d="M62 492L180 538M80 358L196 428M156 240L256 335M240 160L300 238"/>
+      <path d="M765 188L710 270M855 283L745 350M880 400L765 430M885 522L780 522"/>
+      <path d="M432 190L485 105L535 190"/>
+      <path d="M330 230H672M330 230V325"/>
+      <path d="M500 255V355Q500 392 535 397L640 400V470Q640 487 665 487H718L822 700"/>
+      <path d="M500 318H610M440 395H498M545 430H625"/>
+      <path d="M345 340L140 695H248M505 705H825"/>
+      <path d="M222 432H320M320 432V570Q320 625 372 630"/>
+      <path d="M335 395L372 375M390 410L425 380M340 478L380 452M410 478L450 452M355 550L388 520M425 540L478 512M378 610L435 580M568 575L570 645M630 570L645 632M700 565L735 625"/>
+      <circle cx="250" cy="610" r="12" fill="#c62828" stroke="none"/>
+      <path d="M298 690V732Q298 750 280 750Q264 750 260 738M322 708V732Q322 748 338 748Q352 748 352 732V708M352 708V750M378 692V735Q378 748 392 748M366 708H394M424 728A19 19 0 1 0 462 728A19 19 0 1 0 424 728M486 708V748M486 726Q486 708 506 710" stroke-width="26"/>
+      </g>
+      </svg></g>
   </g>
 </svg>

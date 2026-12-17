@@ -63,9 +63,43 @@ class RummikubStaticTest(unittest.TestCase):
 
     def test_sort_any_time_and_setup_rules_option(self):
         self.assertNotIn("$('#bSort').disabled", UI)       # 理牌不綁回合
-        self.assertIn("else if (G) order = sortHand(order, sortMode)", UI)
+        self.assertIn("if (G) order = sortHand(order, sortMode)", UI)
         self.assertIn('data-ice="0"', UI)
         self.assertIn("免破冰點數", UI)
+
+    def test_hand_arrange_marks_and_auto_place(self):
+        # ① 手牌區內拖曳＝理牌（任何人的回合），拖到桌面＝出牌；別人回合只能理牌／點標記
+        self.assertIn("phase === 'bots' || phase === 'remote'", UI)
+        self.assertIn("kind === 'sort'", UI)
+        self.assertIn("function insertBefore(", UI)
+        self.assertIn("function placeInHand(", UI)
+        self.assertIn("dg.kind !== 'sort'", UI)                 # 連線同步不打斷別人回合的理牌拖曳
+        self.assertIn(".tile.insb::before", CSS)                # 金色插入線
+        # ② 桌牌標記：金框、牌組改變就清除、純本機
+        self.assertIn("function toggleTmark(", UI)
+        self.assertIn("function pruneTmarks(", UI)
+        self.assertIn(".tile.tmk{outline:3px solid var(--gold)", CSS)
+        online = (ROOT / "games/rummikub_online.js").read_text(encoding="utf-8")
+        self.assertNotIn("tmark", online)                       # 不送進房間
+        # ③ 自動歸位／手動排列：狀態只有 handMode 一個，單人存檔、連線本機都記住
+        self.assertIn("let handMode = 'auto', xtra = new Set()", UI)
+        self.assertIn("if (handMode === 'auto') { order = sortHand(hand, sortMode); xtra.clear(); }", UI)
+        self.assertIn("if (handMode === 'auto') sortMode = sortMode === '789' ? '777' : '789';", UI)
+        self.assertIn("handMode, xtra: [...xtra]", UI)          # 單人存檔
+        self.assertIn("rk_net_hand", UI)                        # 連線：本機排列記在這台裝置
+        self.assertIn('<em class="nw">新</em>', UI)
+
+    def test_thumbnail_red_6_7_and_red_joker(self):
+        # 縮圖：紅 6、紅 7、紅鳩鬼牌三張（原本 7、8、9＋黑色鬼牌四張）
+        svg = (ROOT / "games/thumbs/rummikub.svg").read_text(encoding="utf-8")
+        self.assertEqual(svg.count('fill="#fbf6ea"'), 3)                  # 三張牌
+        nums = re.findall(r'fill="#c62828">(\d+)</text>', svg)
+        self.assertEqual(nums, ["6", "7"])
+        self.assertIn('viewBox="0 0 956 936"', svg)                       # 鬼牌用遊戲裡的鳩特圖案
+        self.assertNotIn("#1b1b1b", svg)                                  # 鬼牌是紅鳩，不是黑色
+        self.assertIn('viewBox="0 0 120 120"', svg)                       # 尺寸比例不變
+        for f in ("data.js", "games/season.js"):
+            self.assertIn("thumbs/rummikub.svg", (ROOT / f).read_text(encoding="utf-8"))
 
     def test_audio_and_font(self):
         audio = (ROOT / "games/rummikub_audio.js").read_text(encoding="utf-8")
