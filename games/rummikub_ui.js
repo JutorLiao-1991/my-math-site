@@ -234,7 +234,7 @@
     order = sortHand(G.hands[0], sortMode); marks.clear(); sel.clear(); fresh.clear(); drawn.clear(); lastAct = ['', '', '', ''];
     closeModal();
     const deal = { from: $('#pool').getBoundingClientRect(), stagger: true, dur: 420 };
-    if (G.turn === 0) { beginHuman(); render(deal); }
+    if (G.turn === 0) { beginHuman(); render(deal); const my = run; setTimeout(() => { if (my === run && phase === 'human') snd('turn'); }, reduce ? 300 : 1300); }   /* 開局識別音之後才叮咚 */
     else { draft = null; phase = 'bots'; render(deal); const my = run; setTimeout(() => { if (my === run) runBots(); }, reduce ? 50 : 900); }
     save(); snd('ident');
   }
@@ -633,7 +633,7 @@
     phase = 'bots'; render({ noAnim: true });
     while (G.status === 'playing' && G.turn !== 0) { await botTurn(); if (my !== run) return; }
     if (G.status === 'finished') return over();
-    beginHuman(); render({ noAnim: true });
+    beginHuman(); render({ noAnim: true }); snd('turn');              /* 電腦都下完、輪到自己：叮咚 */
   }
   async function botTurn() {
     const my = run, p = G.turn, b = bots[p - 1];
@@ -1086,12 +1086,13 @@
     if (newGame) snd('ident');
     else if (o.last && o.last.a === 'play') snd(o.last.p === 0 ? 'place' : 'bot');
     else if (o.last && (o.last.a === 'draw' || o.last.a === 'timeout')) snd('draw');
-    if (G.status === 'playing' && G.turn === 0 && o.mine && !newGame) snd('tap');
     const f = fresh; setTimeout(() => { if (fresh === f) { fresh = new Set(); document.querySelectorAll('.tile.fresh').forEach((e) => e.classList.remove('fresh')); } }, 1500);
   }
+  /** 音效（連線版用：叮咚、警告）：遵守同一個靜音設定 */
+  const sound = (n) => snd(n);
   const botMove = (v, lv) => pickMove(v, { id: lv, ...(LEVEL_CFG[lv] || LEVEL_CFG.mid) });
 
   window.JutorRummikub = { get match() { return M ? { rounds: M.rounds, round: M.round, hist: M.hist.map((d) => d.slice()), totals: totals() } : null; }, get tutorial() { return { active: TUT.active, step: TUT.i, shown: TUT.shown, k: TUT.cur.k || '' }; }, startTutorial, newRound, get hand() { return { order: G ? arrange(draft && phase === 'human' ? draft.hand : G.hands[0]) : [], mode: handMode, sortMode, xtra: [...xtra], tmarks: [...tmarks.keys()] }; }, start, showSetup, showHome, showRules, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
-    setOnline, netSync, botMove, over, modal, closeModal, get online() { return !!NET; } };
+    setOnline, netSync, botMove, sound, over, modal, closeModal, get online() { return !!NET; } };
   showHome();                                            /* 開頁先到主目錄；有沒打完的連線對局時，連線元件載入後會直接帶回房間 */
 })();
