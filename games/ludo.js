@@ -5,7 +5,7 @@
   const INFO = ['隨意挑一枚棋走。', '會搶著吃子、進終點和出發。', '還會衡量被追上的風險，保護走得遠的棋。'];
   let G = null, epoch = 0;
   const S = window.BoardShell({
-    key: 'ld', title: '鳩特英國十字戲', defaults: { level: 1, total: 4, humans: 1 }, game: () => G && !G.preview ? G : null, render, pick, action,
+    key: 'ld', title: '鳩特英國十字戲', defaults: { level: 1, total: 4, humans: 1 }, game: () => G && !G.preview ? G : null, render, pick, action, plates: ['plateTop', 'plateBottom'],
     rules: `<ol class="rules"><li>2～4 人，每人四枚棋子，由電腦補足空位；順時針輪流擲一顆骰子。</li>
       <li><b>擲出 6</b> 才能把一枚棋子從基地放到自己的起點，也可以改走場上的棋子。</li>
       <li>棋子<b>順時針</b>繞外圈，快滿一圈時轉進自己顏色的中心路；途中可以越過任何棋子。</li>
@@ -55,6 +55,11 @@
     $('turnName').textContent = st; $('turnTip').textContent = tip; $('turnDot').style.background = COLORS[G.over ? s.winner : t];
     $('dice').disabled = !canRoll(); $('dice').classList.toggle('ready', canRoll()); $('dice').style.setProperty('--c', COLORS[t]); if (!G.rolling) face(s.die || G.lastDie || 6);
     $('modeTag').textContent = G.humans.length > 1 ? '本地多人' : '對戰鳩特'; $('modeLabel').textContent = G.preview ? '擲六出發・步步為營' : `${s.seats.length} 人局・真人 ${G.humans.length}`;
+    for (let k = 0; k < 4; k++) {
+      const el = $('seat' + k), on = !G.preview && s.seats.includes(k); el.classList.toggle('empty', !on); el.classList.toggle('active', on && k === t && !G.over); if (!on) continue;
+      el.querySelector('b').textContent = human(k) ? label(k) : LEVELS[G.level]; el.querySelector('small').textContent = `${NAMES[k]}・到家 ${E.done(s, k)}`;
+    }
+    S.emoji.setPlayers(G.preview ? [] : s.seats.map(k => ({ id: String(k), name: label(k), anchor: $('seat' + k), tip: $('seat' + k).querySelector('.seat-dot'), canSend: human(k) })));
     $('seats').innerHTML = s.seats.map(k => `<li class="${k === t && !G.over ? 'on' : ''}"><span class="seat-dot" style="background:${COLORS[k]}"></span><b>${label(k)}</b><span class="bar"><i style="width:${E.progress(s, k) / (4 * (E.GOAL + 1)) * 100}%;background:${COLORS[k]}"></i></span><small>${E.done(s, k)}／4</small></li>`).join('');
     $('kifu').innerHTML = G.log.map(x => `<li class="b"><span class="log-dot" style="background:${COLORS[x[0]]}"></span>${x[1]}</li>`).join(''); $('kifu').scrollTop = 1e6;
   }
@@ -102,7 +107,7 @@
       <div class="actions"><button data-act="close">查看棋局</button><button class="pri" data-act="again">再玩一局</button><button data-act="menu">選單</button></div></div>`);
   }
   /* 真人座位平均分散：兩人局坐對面 */
-  function newGame(total, humans, level) { epoch++; const s = E.start(total), order = total === 4 ? [0, 2, 1, 3] : s.seats; G = { s, view: copy(s.pos), humans: order.slice(0, humans), level, elapsed: 0, log: [], over: false, busy: false }; S.hideModal(); save(); S.fit(); next(); }
+  function newGame(total, humans, level) { epoch++; S.emoji.clear(); const s = E.start(total), order = total === 4 ? [0, 2, 1, 3] : s.seats; G = { s, view: copy(s.pos), humans: order.slice(0, humans), level, elapsed: 0, log: [], over: false, busy: false }; S.hideModal(); save(); S.fit(); next(); }
   function load() {
     const v = LS.get('save', null); if (!v || v.v !== 1) return null;
     try { E.legal(v.s); return { s: v.s, view: copy(v.s.pos), humans: v.humans, level: v.level, elapsed: +v.elapsed || 0, log: v.log || [], lastDie: v.lastDie, over: false, busy: false }; } catch (e) { LS.del('save'); return null; }

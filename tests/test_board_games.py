@@ -25,6 +25,16 @@ class BoardGamesTests(unittest.TestCase):
     def test_ludo_rules_and_ai(self):
         self.run_engine("ludo")
 
+    def test_shared_emoji_component(self):
+        self.run_engine("emoji")
+        for name in GAMES:
+            page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
+            self.assertIn('src="emoji_reactions.js"', page)
+            self.assertLess(page.index("emoji_reactions.js"), page.index("board_shell.js"))
+        component = (ROOT / "games/emoji_reactions.js").read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", component)  # 外部傳來的內容不得當成 HTML
+        self.assertIn(".je-layer{position:fixed;inset:0;z-index:35;pointer-events:none", component)
+
     def test_home_links_and_assets(self):
         data = (ROOT / "data.js").read_text(encoding="utf-8")
         for name, title in GAMES.items():
@@ -44,7 +54,7 @@ class BoardGamesTests(unittest.TestCase):
                     self.assertIn(need, page)
 
     def test_no_new_backend_or_tracking(self):
-        names = ["board_shell.js", "board_duel.js"] + [f"{n}{s}.js" for n in GAMES for s in ("", "_engine")]
+        names = ["emoji_reactions.js", "board_shell.js", "board_duel.js"] + [f"{n}{s}.js" for n in GAMES for s in ("", "_engine")]
         for name in names:
             js = (ROOT / "games" / name).read_text(encoding="utf-8")
             for bad in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "firebase"):

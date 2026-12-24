@@ -15,6 +15,7 @@
   <script src="../page_views.js" defer></script>
   <script src="xiangqi_audio.js" defer></script>
   <script src="ludo_engine.js" defer></script>
+  <script src="emoji_reactions.js" defer></script>
   <script src="board_shell.js" defer></script>
   <script src="ludo.js" defer></script>
 </head>
@@ -47,12 +48,14 @@
     </header>
     <main>
       <section id="stage" aria-label="英國十字戲棋盤">
+        <div class="plates" id="plateTop"><div class="seat" id="seat1"><span class="seat-dot" style="background:#2f8f52"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat2"><span class="seat-dot" style="background:#e0a92e"></span><div class="who"><b></b><small></small></div></div></div>
         <div id="boardWrap">
           <div id="board" role="group">
             <svg id="boardArt" viewBox="0 0 1500 1500" aria-hidden="true"></svg>
             <div id="points"></div><div id="effects" aria-hidden="true"></div>
           </div>
         </div>
+        <div class="plates" id="plateBottom"><div class="seat" id="seat0"><span class="seat-dot" style="background:#c8372b"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat3"><span class="seat-dot" style="background:#2f6fc4"></span><div class="who"><b></b><small></small></div></div></div>
         <div id="diceBar"><span class="seat-dot" id="turnDot" aria-hidden="true"></span><div class="who"><b id="turnName"></b><small id="turnTip"></small></div><button id="dice" data-act="roll" aria-label="擲骰子"></button></div>
       </section>
       <aside id="panel">

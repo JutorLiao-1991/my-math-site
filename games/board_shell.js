@@ -22,9 +22,10 @@ window.BoardShell = function (cfg) {
     b.className = (s.length > 2 ? 'four' : 'two') + (cls ? ' ' + cls : ''); b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top + r.height / 2 + 'px';
     void b.offsetWidth; b.classList.add('show'); clearTimeout(bannerTimer); bannerTimer = setTimeout(() => b.classList.remove('show'), 1400);
   }
+  const emoji = window.JutorEmoji.create({ muted: () => OPT.muted, audio: () => SND.ctx && SND.ctx(), onSend: cfg.onEmoji });
   const modalOpen = () => !$('modal').hidden, paused = () => modalOpen() || document.hidden;
   function modal(html) {
-    if (!modalOpen()) lastFocus = document.activeElement;
+    emoji.close(); if (!modalOpen()) lastFocus = document.activeElement;
     $('box').innerHTML = html; $('modal').hidden = false; $('app').inert = true; $('box').scrollTop = 0; $('box').focus();
   }
   function hideModal() { $('modal').hidden = true; $('app').inert = false; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
@@ -34,9 +35,10 @@ window.BoardShell = function (cfg) {
   }
   /* 棋盤大小：與象棋相同的算法，扣掉標題列與棋盤上下的資訊列 */
   function fit() {
-    const land = innerWidth > 760 && innerWidth > innerHeight, h = id => $(id) ? $(id).getBoundingClientRect().height : 0;
-    const extra = ['opponent', 'self', 'files', 'diceBar'].reduce((n, id) => n + h(id), 0) + (innerHeight <= 650 ? 34 : 70);
-    const b = land ? Math.min((innerHeight - document.querySelector('header').getBoundingClientRect().height - extra) * .97, innerWidth - 400, 640) : Math.min(innerWidth - 32, 520);
+    const land = innerWidth > 760 && innerWidth > innerHeight, side = !!cfg.plates && land && (innerHeight <= 650 || innerWidth >= 1200), h = id => $(id) ? $(id).getBoundingClientRect().height : 0;
+    if (cfg.plates) $('app').classList.toggle('side', side); // 英國十字戲：寬螢幕或矮螢幕把座位名牌放到棋盤兩側
+    const extra = ['opponent', 'self', 'files', 'diceBar', ...(cfg.plates && !side ? cfg.plates : [])].reduce((n, id) => n + h(id), 0) + (innerHeight <= 650 ? 34 : 70);
+    const b = land ? Math.min((innerHeight - document.querySelector('header').getBoundingClientRect().height - extra) * .97, innerWidth - 400, side ? innerWidth * .67 - 320 : 640, 640) : Math.min(innerWidth - 32, 520);
     document.documentElement.style.setProperty('--board', Math.floor(Math.max(180, b)) + 'px');
   }
   /* 計時：彈窗開著或切到背景時不算 */
@@ -65,5 +67,5 @@ window.BoardShell = function (cfg) {
   const hero = (mark, sub, desc) => `<div class="hero"><div class="brand"><span class="emblem" aria-hidden="true">${mark}</span><div><small>${sub}</small><h2 id="modalTitle">${cfg.title}</h2></div></div><p class="brand-sub">${desc}</p></div>`;
   const levels = (names, cur, rec) => `<div class="level-grid" style="grid-template-columns:repeat(${names.length},1fr)">${names.map((n, i) => { const r = rec[i]; return `<button data-act="set" data-k="level" data-v="${i}" aria-pressed="${cur === i}"><span class="lv" aria-hidden="true">${n[0]}</span><span>${n}</span><span class="stars" aria-hidden="true">${'★'.repeat(i + 1)}</span>${r ? `<small>勝${r.w || 0} 敗${r.l || 0}${r.d ? ' 和' + r.d : ''}</small>` : ''}</button>`; }).join('')}</div>`;
   function record(level, res) { const all = LS.get('record', {}), r = all[level] || (all[level] = { w: 0, l: 0, d: 0 }); r[res]++; LS.set('record', all); }
-  return { $, LS, OPT, RM, sfx, toast, banner, modal, hideModal, modalOpen, paused, savePrefs, sync, fit, fmt, choice, hero, levels, record };
+  return { $, LS, emoji, OPT, RM, sfx, toast, banner, modal, hideModal, modalOpen, paused, savePrefs, sync, fit, fmt, choice, hero, levels, record };
 };

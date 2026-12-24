@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲：規則引擎測試。用法：node tests/test_board_games.cjs [reversi|watermelon|ludo] */
+/* 黑白棋、西瓜棋、英國十字戲：規則引擎測試。用法：node tests/test_board_games.cjs [emoji|reversi|watermelon|ludo] */
 'use strict';
 const assert = require('node:assert/strict'), path = require('node:path');
 const load = n => require(path.join(__dirname, '../games', n + '_engine.js'));
@@ -6,6 +6,12 @@ const load = n => require(path.join(__dirname, '../games', n + '_engine.js'));
 const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 const suites = {
+  emoji() {
+    const J = require(path.join(__dirname, '../games/emoji_reactions.js'));
+    assert.deepEqual(J.EMOJIS, ['😊', '😂', '😡', '😱', '🤔', '❓', '❗️', '👍', '👏', '🎉', '⏰', '🦔']);
+    assert.equal(J.normalize('\u2757'), '❗️'); for (const bad of ['', 'hi', '<b>', '💩', '😊😊', null, undefined, {}]) assert.equal(J.normalize(bad), null);
+    const g = J.limiter(2000); assert.deepEqual([g.hit('a', 0), g.hit('a', 1999), g.hit('b', 1999), g.hit('a', 2000), g.hit('a', 3999)], ['new', 'swap', 'new', 'new', 'swap']); g.clear(); assert.equal(g.hit('a', 4000), 'new');
+  },
   reversi() {
     const E = load('reversi'), p = E.start();
     assert.deepEqual(E.legal(p).map(E.name).sort(), ['c4', 'd3', 'e6', 'f5']);

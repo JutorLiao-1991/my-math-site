@@ -48,7 +48,7 @@ window.BoardDuel = function (cfg) {
     if (p.b[s] === p.side) { sel = sel === s ? -1 : s; S.sfx('select'); if (sel >= 0 && !ms.some(m => E.from(m) === s)) { sel = -1; S.toast('這枚棋旁邊沒有空位'); } return render(); }
     if (sel >= 0) { const m = ms.find(x => E.from(x) === sel && E.to(x) === s); if (m !== undefined) return commit(m); if (!p.b[s]) { S.sfx('wrong'); S.toast('只能沿著線走到相鄰的空點'); } }
   }
-  function newGame(o) { cancel(); const p = E.start(); G = { hist: [p], moves: [], elapsed: 0, over: false, thinking: false, pvp: false, me: 1, level: OPT.level, ...o }; S.hideModal(); save(); render(); S.fit(); settle(); }
+  function newGame(o) { cancel(); S.emoji.clear(); const p = E.start(); G = { hist: [p], moves: [], elapsed: 0, over: false, thinking: false, pvp: false, me: 1, level: OPT.level, ...o }; S.hideModal(); save(); render(); S.fit(); settle(); }
   const startAI = () => newGame({ level: OPT.level, me: OPT.side || (Math.random() < .5 ? 1 : -1) }), startPvp = () => newGame({ pvp: true });
   function save() { if (G && !G.preview && !G.over) LS.set('save', { v: 1, moves: G.moves, pvp: G.pvp, me: G.me, level: G.level, elapsed: G.elapsed }); }
   function load() {
@@ -132,6 +132,7 @@ window.BoardDuel = function (cfg) {
       box.querySelector('small').textContent = SIDE[side] + (side > 0 ? '・先手' : '・後手');
       box.querySelector('.tally').textContent = side > 0 ? c.black : c.white; box.querySelector('.turn-mark').textContent = turn ? (thinking ? '思考中' : '輪到') : '';
     }
+    S.emoji.setPlayers(G.preview ? [] : [['opponent', top], ['self', -top]].map(([id, side]) => ({ id: side > 0 ? 'black' : 'white', name: G.pvp ? SIDE[side] : side === G.me ? '你' : LEVELS[G.level], anchor: $(id), tip: $(id).querySelector('.player-mark'), canSend: G.pvp || side === G.me })));
     $('modeTag').textContent = G.pvp ? '雙人對戰' : '對戰鳩特'; $('modeLabel').textContent = G.preview ? cfg.sub : G.pvp ? '雙人對戰' : LEVELS[G.level];
     $('status').textContent = G.preview ? '選擇模式開始' : over ? (G.result.winner === 0 ? '和棋' : SIDE[G.result.winner] + '獲勝') : thinking ? '鳩特思考中…' : G.pvp ? `輪到${SIDE[p.side]}` : aiSide() ? '輪到鳩特' : '輪到你了';
     $('note').textContent = over ? G.result.reason : cfg.note(p, sel);
