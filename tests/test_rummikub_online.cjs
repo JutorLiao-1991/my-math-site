@@ -185,9 +185,44 @@ test('出牌合法性：非本人回合、舊版本、規則錯誤都被拒絕',
   fail(cheat, 'BAD_MOVE'); assert.equal(cheat.rule, 'MISSING_TILE');
   const r = okr(O.act(room, 'u1', mv, 1, on('u1', 'u2')));
   assert.equal(r.g.turn, 1); assert.equal(r.g.v, 1); assert.equal(r.g.ice[0], true);
-  assert.deepEqual(r.g.last, { s: 0, a: 'play', n: 3, brk: 0, v: 1 });
+  assert.deepEqual(r.g.last, { s: 0, a: 'play', n: 3, brk: 0, v: 1, an: 1900, sm: false });   /* an：其他人看過場動畫的毫秒數（core.netAnim） */
+  assert.equal(r.g.ts, 1 + 1900, '下一位的回合從動畫結束才開始');
   fail(O.act(r, 'u1', mv, 1, on('u1', 'u2')), 'STALE');                    /* 同一手重送：版本已變 */
   conserved(r.g);
+});
+
+test('真人出牌過場動畫：下一位的回合從「提交時間＋動畫時長」開始；動畫期間不能出；抽牌不延後', () => {
+  const room = duel({ ice: 0, tl: 30 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
+  const P = on('u1', 'u2');
+  const r = trip(okr(O.act(room, 'u1', { t: 'play', v: room.g.v, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [T(K, 1)] }, 5000, P)));
+  const an = C.netAnim([], [[T(R, 10), T(R, 11), T(R, 12)]]).ms;
+  assert.equal(r.g.last.an, an); assert.equal(r.g.ts, 5000 + an); assert.equal(r.g.dl, 5000 + an + 30000, '動畫期間不扣下一位的時間');
+  fail(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 5000 + an - O.LIMITS.animEarlyMs - 1, P), 'ANIM');
+  fail(O.act(r, 'u2', { t: 'timeout', v: r.g.v }, 5000 + an + 29999, P), 'NOT_YET');
+  const d = okr(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 5000 + an, P));
+  assert.equal(d.g.ts, 5000 + an, '抽牌沒有過場動畫：下一位立刻開始'); assert.equal(d.g.dl, 5000 + an + 30000);
+  /* 無限時房間：動畫照算（ts 往後），沒有倒數 */
+  const nl = duel({ ice: 0, tl: 0 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
+  const r2 = okr(O.act(nl, 'u1', { t: 'play', v: nl.g.v, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [T(K, 1)] }, 5000, P));
+  assert.equal(r2.g.ts, 5000 + an); assert.equal(r2.g.dl, 0);
+});
+
+test('過場動畫時間表：拆牌重組多組變動都算進去；太複雜改短版高亮，不會卡住', () => {
+  const run = (c, a, b) => Array.from({ length: b - a + 1 }, (_, i) => T(c, a + i));
+  const simple = C.netAnim([], [run(R, 1, 3)]);
+  assert.equal(simple.simple, false); assert.equal(simple.ms, C.animPlan([], [run(R, 1, 3)]).ms + C.ANIM.netLag);
+  /* 拆一組重組成兩組＋接牌：被拆標示＋兩個步驟，比單純新組長 */
+  const oldT = [run(B, 1, 6)], newT = [run(B, 1, 3), [...run(B, 4, 6), T(B, 7)]];
+  const re = C.animPlan(oldT, newT);
+  assert.ok(re.plan.broken.length === 1 && re.plan.steps.length === 2);
+  assert.ok(C.netAnim(oldT, newT).ms > simple.ms);
+  /* 誇張的大重組：逐步動畫超過上限 → 短版 */
+  const bigOld = [0, 1, 2, 3].map((c) => run(c, 1, 13)), bigNew = [];
+  for (let k = 1; k <= 13; k++) bigNew.push([0, 1, 2, 3].map((c) => T(c, k)));
+  const big = C.netAnim(bigOld, bigNew);
+  assert.equal(big.simple, true); assert.equal(big.ms, C.ANIM.netSimple + C.ANIM.netLag);
+  /* 壞資料也不丟例外 */
+  assert.equal(C.netAnim(null, null).simple, true);
 });
 
 test('30 點破冰開啟：不足 30 點不行、破冰前不能接桌上牌組', () => {
@@ -255,7 +290,8 @@ test('電腦補位：只有房主能替電腦出牌；整局電腦自動打完�
       const g = room.g, s = g.turn;
       const mv = C.aiChooseMove({ table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints }, 'normal');
       if (steps === 0) fail(O.act(room, 'u2', { t: 'bot', v: g.v, mv }, steps, P), 'NOT_HOST');
-      room = okr(O.act(room, 'u1', { t: 'bot', v: g.v, mv }, steps * 1000, P));
+      if (g.ts > steps * 1000 + 600) fail(O.act(room, 'u1', { t: 'bot', v: g.v, mv }, steps * 1000, P), 'ANIM');   /* 上一手的過場動畫還沒播完 */
+      room = okr(O.act(room, 'u1', { t: 'bot', v: g.v, mv }, Math.max(steps * 1000, g.ts), P));
       if (mv.action === 'play') plays++;
       conserved(room.g); steps++;
     }
@@ -297,10 +333,14 @@ test('斷線：30 秒內保留座位、可重連；滿 30 秒才請房主決定�
   fail(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'nuke' }, 130000, off(100000)), 'BAD_ARG');
   fail(O.act(room, 'u1', { t: 'decide', seat: 0, choice: 'bot' }, 130000, off(100000)), 'NOT_OFFLINE');
 
-  /* 繼續等待：再等 30 秒才會再問 */
-  const w = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'wait' }, 130000, off(100000)));
-  assert.equal(O.dropInfo(w.g, off(100000), 150000)[0].ask, false);
-  assert.equal(O.dropInfo(w.g, off(100000), 160000)[0].ask, true);
+  /* 擱置等玩家回來（舊版 'wait' 視同擱置）：再等 30 秒才會再問 */
+  for (const choice of ['hold', 'wait']) {
+    const w = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice }, 130000, off(100000)));
+    assert.equal(O.held(w.g, 1), true);
+    assert.equal(O.dropInfo(w.g, off(100000), 150000)[0].ask, false);
+    assert.equal(O.dropInfo(w.g, off(100000), 150000)[0].hl, 10);
+    assert.equal(O.dropInfo(w.g, off(100000), 160000)[0].ask, true);
+  }
 
   /* 由電腦接管，之後本人回來可收回 */
   const b = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'bot' }, 130000, off(100000)));
@@ -323,6 +363,60 @@ test('斷線：30 秒內保留座位、可重連；滿 30 秒才請房主決定�
   /* 結束對局 */
   const end = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'end' }, 130000, off(100000)));
   assert.equal(end.g.status, 'finished'); assert.equal(end.g.winner, null); assert.equal(end.g.res.why, 'abort');
+});
+
+test('擱置等玩家回來：不凍結全桌、輪到他才停且不倒數；回來從完整時間起算；可反覆擱置', () => {
+  let room = lobby(['u1', 'u2', 'u3'], { fill: false, tl: 60 });
+  room = okr(start(room, 'u1', { seed: 11, now: 0, pres: on('u1', 'u2', 'u3') }));
+  room.g.turn = 0; room.g.ts = 100000; room.g.dl = 160000; room = trip(room);
+  const off = (t) => ({ ...on('u1', 'u3'), u2: { on: false, t } }), P = off(100000);
+  /* u2（座位 1）還沒輪到就被擱置：別人的回合照常倒數、照常進行 */
+  let r = okr(O.act(room, 'u1', { t: 'decide', seat: 1, choice: 'hold' }, 130000, P));
+  r = trip(r);
+  assert.equal(O.held(r.g, 1), true); assert.equal(r.g.turn, 0); assert.equal(r.g.dl, 160000);
+  r = trip(okr(O.act(r, 'u1', { t: 'draw', v: r.g.v }, 131000, P)));
+  assert.equal(r.g.turn, 1); assert.equal(r.g.dl, 0, '輪到擱置中的人：不倒數');
+  fail(O.act(r, 'u3', { t: 'timeout', v: r.g.v }, 1e7, P), 'NOT_YET');            /* 不會被逾時抽牌 */
+  /* 30 秒到再提醒；房主可再擱置 30 秒（循環不限次） */
+  assert.equal(O.dropInfo(r.g, P, 159999)[0].ask, false);
+  assert.equal(O.dropInfo(r.g, P, 160000)[0].ask, true);
+  r = trip(okr(O.act(r, 'u1', { t: 'decide', seat: 1, choice: 'hold' }, 170000, P)));
+  assert.equal(O.dropInfo(r.g, P, 190000)[0].ask, false); assert.equal(O.dropInfo(r.g, P, 200000)[0].ask, true);
+  assert.equal(r.g.dl, 0);
+  /* 回來：別人不能在他離線時代為取消；本人取消擱置後從完整 60 秒起算 */
+  fail(O.act(r, 'u3', { t: 'unhold', seat: 1 }, 205000, P), 'NOT_OFFLINE');
+  const back = trip(okr(O.act(r, 'u2', { t: 'unhold' }, 205000, on('u1', 'u2', 'u3'))));
+  assert.equal(O.held(back.g, 1), false); assert.equal(back.g.dl, 265000); assert.equal(back.g.v, r.g.v, '取消擱置不改版本號（不讓他的草稿過期）');
+  fail(O.act(back, 'u2', { t: 'unhold' }, 205000, on('u1', 'u2', 'u3')), 'BAD_ARG');
+  /* 他在線時，房內其他真人可以代送取消擱置 */
+  const back2 = okr(O.act(r, 'u3', { t: 'unhold', seat: 1 }, 205000, on('u1', 'u2', 'u3')));
+  assert.equal(back2.g.dl, 265000);
+  /* 本人直接出牌／抽牌：擱置也自動取消 */
+  const drew = okr(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 205000, on('u1', 'u2', 'u3')));
+  assert.equal(O.held(drew.g, 1), false); assert.equal(drew.g.turn, 2); assert.equal(drew.g.dl, 265000);
+  /* 擱置中轉電腦：取消擱置、回合重新倒數讓電腦接手 */
+  const bot = okr(O.act(r, 'u1', { t: 'decide', seat: 1, choice: 'bot' }, 205000, P));
+  assert.equal(O.held(bot.g, 1), false); assert.equal(bot.g.seats[1].ctl, 'b'); assert.equal(bot.g.dl, 265000);
+  /* 擱置中移除：換下一位、正常倒數 */
+  const rm = okr(O.act(r, 'u1', { t: 'decide', seat: 1, choice: 'remove' }, 205000, P));
+  assert.equal(O.held(rm.g, 1), false); assert.equal(rm.g.turn, 2); assert.equal(rm.g.dl, 265000);
+  /* 擱置時正輪到他：計時立刻停住 */
+  let t2 = trip(okr(O.act(room, 'u1', { t: 'draw', v: room.g.v }, 101000, P)));
+  assert.equal(t2.g.turn, 1); assert.equal(t2.g.dl, 161000);
+  t2 = okr(O.act(t2, 'u1', { t: 'decide', seat: 1, choice: 'hold' }, 135000, P));
+  assert.equal(t2.g.dl, 0);
+  /* 無限時房間：回來也不倒數 */
+  let nl = lobby(['u1', 'u2'], { fill: false, tl: 0 });
+  nl = okr(start(nl, 'u1', { seed: 3, now: 0, pres: on('u1', 'u2') }));
+  nl.g.turn = 1; nl = trip(nl);
+  const Q = { u1: { on: true, t: 0 }, u2: { on: false, t: 0 } };
+  nl = trip(okr(O.act(nl, 'u1', { t: 'decide', seat: 1, choice: 'hold' }, 40000, Q)));
+  assert.equal(okr(O.act(nl, 'u2', { t: 'unhold' }, 50000, on('u1', 'u2'))).g.dl, 0);
+  /* 擱置中房主離開：線上的人接任房主後，擱置狀態（在牌局資料裡）照樣在，新房主會收到提醒 */
+  const hp = { u1: { on: false, t: 140000 }, u2: { on: false, t: 100000 }, u3: { on: true, t: 0 } };
+  const nh = okr(O.act(r, 'u3', { t: 'claimHost' }, 175000, hp));
+  assert.equal(nh.host, 'u3'); assert.equal(O.held(nh.g, 1), true);
+  okr(O.act(nh, 'u3', { t: 'decide', seat: 1, choice: 'hold' }, 205000, hp));
 });
 
 test('移除到剩一人：剩下的人獲勝；回房間時被移出的人不帶回', () => {

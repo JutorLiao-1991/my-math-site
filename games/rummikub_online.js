@@ -7,7 +7,10 @@
    - 輪到的真人自己送出出牌／抽牌。
    - 房主的裝置負責替電腦座位（電腦補位、電腦接管）出牌；房主分頁卡住超過 8 秒，其他真人的裝置會代送。
    - 有時限時，過了期限：本人立即、房主晚 1.5 秒、其他人再晚一點代為送出「逾時」（同一版本只會成功一次）。
-   - 斷線：30 秒內保留座位；滿 30 秒只「提示房主」做決定，不自動處理。房主自己斷線滿 30 秒時，由線上的真人接任房主。 */
+   - 斷線：30 秒內保留座位；滿 30 秒只「提示房主」做決定，不自動處理。房主自己斷線滿 30 秒時，由線上的真人接任房主。
+   - 擱置等玩家回來（房主的選項之一）：座位保留、其他人照常打，輪到他時停在他身上且不倒數；名字旁顯示「擱置中」與 30 秒提醒倒數，
+     30 秒到還沒回來就再提醒房主一次（有提示音），房主也可以隨時點他的名字叫出同一個對話框。他回來時自動取消擱置，正輪到他才開始倒數。
+   - 提示音（rummikub_audio.js 合成、遵守同一個靜音鍵）：輪到自己「叮咚」；自己有時限的回合剩 10 秒「雙嗶」警告；別人的回合不響。 */
 (function () {
   'use strict';
   const O = window.RummikubOnline, UI = window.JutorRummikub;
@@ -29,7 +32,7 @@
   /* 名字檢查：與站上其他遊戲一致（正規化後比對常見不雅字） */
   function badName(v) { const t = String(v).normalize('NFKC').toLowerCase().replace(/[\s._\-~*+=#^%&/\\,，。．、·'"`()（）[\]{}<>《》「」『』:：;；?？\u200b]/g, ''); return /幹你|幹妳|靠北|靠杯|靠夭|操你|雞巴|雞掰|機掰|智障|白癡|白痴|腦殘|去死|死全家|婊|賤人|他媽|你媽|媽的|三小|北七|王八|廢物|畜生|做愛|強姦|陰莖|陰道|色情|屁眼|fuck|fuk|fck|shit|bitch|cunt|dick|pussy|asshole|bastard|nigg|retard|porn|penis|vagina|stfu|kys/i.test(t); }
 
-  const S = { rid: null, room: null, rooms: {}, roomsReady: false, presAll: {}, pres: {}, presReady: false, conn: true, screen: '', botV: -1, toV: -1, claimAt: 0, asking: -1, overKey: '', lastBy: {}, gkey: '', tick: 0, busy: false, using: false, watching: false, auto: false, clean: {}, sig: '' };
+  const S = { rid: null, room: null, rooms: {}, roomsReady: false, presAll: {}, pres: {}, presReady: false, conn: true, screen: '', botV: -1, toV: -1, claimAt: 0, asking: -1, overKey: '', lastBy: {}, gkey: '', tick: 0, busy: false, using: false, watching: false, auto: false, clean: {}, sig: '', dingKey: '', warnKey: '', unholdAt: 0, heldPrev: null };
 
   /* ───────── 小元件 ───────── */
   let toastT = 0;
@@ -252,23 +255,63 @@
   function game() {
     const { g, me, n, loc, seat } = view();
     const key = S.rid + ':' + g.gid + ':' + g.seed;
-    if (S.gkey !== key) { S.gkey = key; S.lastBy = {}; S.botV = -1; S.toV = -1; S.asking = -1; UI.closeModal(); }
+    const fresh = S.gkey !== key;
+    if (fresh) { S.gkey = key; S.lastBy = {}; S.botV = -1; S.toV = -1; S.asking = -1; S.heldPrev = null; UI.closeModal(); }
     if (g.last && g.last.s >= 0) S.lastBy[g.last.s] = actText(g.last);
     const Gl = {
       players: n, hands: Array.from({ length: n }, (_, i) => g.hands[seat(i)]), pool: g.pool, table: g.table,
       iceBroken: Array.from({ length: n }, (_, i) => g.ice[seat(i)]), turn: loc(g.turn), status: g.status,
       winner: g.winner === null ? null : loc(g.winner), stalemate: g.stalemate, iceBreakPoints: g.iceBreakPoints,
     };
+    const now = net.now();
     UI.netSync(Gl, {
       key, v: g.v, opps: opps(), lastAct: Array.from({ length: n }, (_, i) => S.lastBy[seat(i)] || ''),
       mine: g.status === 'playing' && g.turn === me && g.seats[me].ctl === 'h',
+      startIn: g.status === 'playing' ? Math.max(0, g.ts - now) : 0,                  /* 上一手的過場動畫還要多久才結束（＝我的回合開始） */
+      anim: g.last && g.last.a === 'play' && g.last.v === g.v && g.last.an && now < g.ts ? { ms: g.last.an, simple: g.last.sm } : null,
       last: g.last ? { p: loc(g.last.s), a: g.last.a } : null,
       match: S.room.m && S.room.m.rds > 1 ? { round: S.room.m.rd, rounds: S.room.m.rds, tot: O.matchTotals(S.room.m, n)[me] } : null,
     });
     bar();
+    turnDing(g, me, key, fresh);
     if (g.status === 'finished') finished(key);
     else if (S.screen === 'over') { S.screen = 'game'; UI.closeModal(); }
     else S.screen = 'game';
+  }
+  /** 輪到自己（真人操作的座位）時叮咚一次；同一個回合（gid＋回合開始時間）只響一次，別人的回合不響。開局時排在識別音之後 */
+  function turnDing(g, me, key, fresh) {
+    if (g.status !== 'playing' || g.turn !== me || g.seats[me].ctl !== 'h') return;
+    const k = key + ':' + g.ts + ':' + g.turn;
+    if (S.dingKey === k) return;
+    S.dingKey = k;
+    const wait = Math.max(fresh ? 1300 : 0, g.ts - net.now());                    /* 開局識別音之後；上一手的過場動畫播完、回合真的開始才響 */
+    if (wait > 0) setTimeout(() => { if (S.dingKey === k) UI.sound('turn'); }, wait); else UI.sound('turn');
+  }
+  /** 自己有時限的回合倒數到 10 秒整時警告一次（時限 ≤10 秒、無限時、別人的回合都不響；剩不到 9 秒才看到的也不補響） */
+  function warn10(g, me, now) {
+    if (g.status !== 'playing' || g.turn !== me || g.seats[me].ctl !== 'h' || !g.dl || !(g.tl > 10)) return;
+    const rem = g.dl - now, k = S.gkey + ':' + g.dl;
+    if (rem > 10000 || rem <= 9000 || S.warnKey === k) return;
+    S.warnKey = k; UI.sound('warn');
+  }
+  /** 擱置中的玩家回來：本人立即送「取消擱置」；他在線但還沒送到時，房內其他真人過 3 秒代送 */
+  function unholdIfBack(g, me, now) {
+    if (!S.conn || now < S.unholdAt) return;
+    let seat = -1;
+    if (me >= 0 && O.held(g, me)) seat = me;
+    else {
+      const back = g.seats.findIndex((st, i) => O.held(g, i) && st.k === 'h' && !st.out && !O.isOff(S.pres, st.uid, now) && now - ((S.pres[st.uid] || {}).t || 0) >= 3000);
+      if (back >= 0) seat = back;
+    }
+    if (seat < 0) return;
+    S.unholdAt = now + 2000;
+    net.act(S.rid, uid, { t: 'unhold', seat }).catch(() => {});
+  }
+  /** 房主端：擱置中的玩家被取消擱置（回來了、自己出牌）時簡短提示 */
+  function heldWatch(g) {
+    const cur = g.seats.map((_, i) => O.held(g, i));
+    if (S.heldPrev && isHost()) cur.forEach((h, i) => { const st = g.seats[i]; if (S.heldPrev[i] && !h && !st.out && st.ctl === 'h') toast(st.n + ' 回來了！'); });
+    S.heldPrev = cur;
   }
   /** 對手列：名字、斷線倒數、電腦代打等狀態字（每 250ms 更新，不重畫牌桌） */
   function opps() {
@@ -279,6 +322,8 @@
       if (st.out) tag = '已移出';
       else if (st.k === 'b') tag = '電腦';
       else if (st.ctl === 'b') tag = '電腦代打';
+      else if (d && d.hold) tag = d.ask ? '擱置中・等房主決定' : `擱置中・${d.hl} 秒`;
+      else if (O.held(g, s)) tag = '擱置中';
       else if (d) tag = d.ask ? '斷線・等房主決定' : `斷線・保留 ${d.left} 秒`;
       if (st.k === 'h' && st.uid === S.room.host) tag = '👑' + (tag ? ' ' + tag : '');
       return { name: st.n, rc: SEAT_RC[k % 3], tag, off: st.out || !!d };
@@ -338,12 +383,15 @@
       const { g, me } = view();
       if (g.status === 'playing') {
         const who = g.turn === me ? '輪到你' : '輪到 ' + g.seats[g.turn].n;
-        if (g.dl) { const sec = Math.max(0, Math.ceil((g.dl - now) / 1000)); left = `<span class="clock ${sec <= 10 ? 'low' : ''} ${g.turn === me ? 'me' : ''}" id="rkClock">${esc(who)}・⏱ ${sec} 秒</span>`; }
+        if (O.held(g, g.turn)) left = `<span class="clock" id="rkClock">${esc(who)}・擱置中（回來才開始計時）</span>`;
+        else if (g.dl) { const sec = Math.max(0, Math.min(g.tl, Math.ceil((g.dl - now) / 1000)));   /* 過場動畫期間停在完整秒數 */ left = `<span class="clock ${sec <= 10 ? 'low' : ''} ${g.turn === me ? 'me' : ''}" id="rkClock">${esc(who)}・⏱ ${sec} 秒</span>`; }
         else left = `<span class="clock ${g.turn === me ? 'me' : ''}" id="rkClock">${esc(who)}</span>`;
         if (me >= 0 && g.seats[me].ctl === 'b') msg = '<span class="warn">電腦正在幫你代打 <button type="button" data-net="reclaim">收回座位</button></span>';
         else {
           const drops = S.presReady ? O.dropInfo(g, S.pres, now) : [];
-          if (drops.length) msg = '<span class="warn">' + drops.map((d) => d.ask ? `${esc(d.n)} 斷線超過 30 秒，${isHost() ? '請決定怎麼處理' : '等待房主決定'}` : `${esc(d.n)} 斷線，保留座位 ${d.left} 秒`).join('；') + '</span>';
+          const dropTxt = (d) => d.hold ? (d.ask ? `${esc(d.n)} 擱置中，仍未回來，${isHost() ? '請決定怎麼處理' : '等待房主決定'}` : `${esc(d.n)} 擱置中，${d.hl} 秒後再提醒房主${isHost() ? '（點他的名字可以馬上處理）' : ''}`)
+            : d.ask ? `${esc(d.n)} 斷線超過 30 秒，${isHost() ? '請決定怎麼處理' : '等待房主決定'}` : `${esc(d.n)} 斷線，保留座位 ${d.left} 秒`;
+          if (drops.length) msg = '<span class="warn">' + drops.map(dropTxt).join('；') + '</span>';
         }
       }
     }
@@ -372,6 +420,9 @@
     bar();
     if (g.status !== 'playing') { if (S.screen === 'over' && S.gkey) finished(S.gkey); return; }
     UI.netSync(null, { key: S.gkey, v: g.v, opps: opps() });            /* 只更新狀態字 */
+    warn10(g, me, now);
+    unholdIfBack(g, me, now);
+    heldWatch(g);
     if (isHost()) driveBot(g);
     else if (g.seats[g.turn].ctl === 'b') {                               /* 房主卡住時的備援：依座位順序錯開 */
       const order = r.g.seats.filter((s) => s.k === 'h' && !s.out).findIndex((s) => s.uid === uid);
@@ -408,25 +459,34 @@
     const v0 = g.v; S.botV = v0;
     const vw = { table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints };
     let mv;
-    try { [mv] = await Promise.all([UI.botMove(vw, st.lv || 'mid'), sleep(800 + Math.random() * 700)]); } catch (_) { mv = { action: 'draw' }; }
+    const think = Math.max(800 + Math.random() * 700, g.ts - net.now() + 200);     /* 上一手的過場動畫播完才出 */
+    try { [mv] = await Promise.all([UI.botMove(vw, st.lv || 'mid'), sleep(think)]); } catch (_) { mv = { action: 'draw' }; }
     if (!S.room || !S.room.g || S.room.g.v !== v0 || (!backup && !isHost())) return;
     const send = (m) => net.act(S.rid, uid, { t: 'bot', v: v0, mv: m && m.action === 'play' ? { action: 'play', table: m.table, hand: m.hand } : { action: 'draw' } });
     let x = await send(mv);
     if (!x.ok && x.code === 'BAD_MOVE') x = await send({ action: 'draw' });
-    if (!x.ok && x.code === 'NETWORK') { await sleep(1500); if (S.botV === v0) S.botV = -1; }
+    if (!x.ok && (x.code === 'NETWORK' || x.code === 'ANIM')) { await sleep(x.code === 'ANIM' ? 300 : 1500); if (S.botV === v0) S.botV = -1; }
   }
-  /* 斷線滿 30 秒：跳出提示讓房主選，不自動處理 */
+  /* 斷線滿 30 秒：跳出提示讓房主選，不自動處理。擱置中的玩家每 30 秒再提醒一次（有提示音）；房主點擱置中玩家的名字也會叫出同一個對話框 */
   function askHost(g, now) {
     const drops = O.dropInfo(g, S.pres, now), d = drops.find((x) => x.ask);
-    if (S.asking >= 0 && (!d || d.seat !== S.asking)) {                     /* 玩家回來了，或已經處理 */
-      const was = g.seats[S.asking]; S.asking = -1; UI.closeModal();
-      if (was && !was.out && was.ctl === 'h' && !drops.some((x) => x.seat === g.seats.indexOf(was))) toast(was.n + ' 回來了！');
+    if (S.asking >= 0) {
+      const st = g.seats[S.asking];
+      if (!st || st.out || st.ctl !== 'h' || !drops.some((x) => x.seat === S.asking)) {   /* 玩家回來了，或已經處理 */
+        S.asking = -1; UI.closeModal();
+        if (st && !st.out && st.ctl === 'h' && !S.askHold) toast(st.n + ' 回來了！');   /* 擱置中的玩家回來由 heldWatch 提示 */
+      }
     }
     if (!d || S.asking >= 0 || S.screen === 'over') return;
-    S.asking = d.seat;
-    modal(`<h2>${esc(d.n)} 斷線超過 30 秒</h2><p>要怎麼處理這個座位？（只有房主會看到這個選項）</p>
+    if (d.hold) UI.sound('warn');
+    decideDialog(d);
+  }
+  function decideDialog(d) {
+    S.asking = d.seat; S.askHold = !!d.hold;
+    const title = d.hold ? `${esc(d.n)} 擱置中，${d.ask ? '仍未回來' : `還沒回來（${d.hl} 秒後再提醒）`}` : `${esc(d.n)} 斷線超過 30 秒`;
+    modal(`<h2>${title}</h2><p>要怎麼處理這個座位？（只有房主會看到這個選項）</p>
       <div class="opts">
-        <button type="button" class="nopt" data-net="decide" data-c="wait" data-s="${d.seat}"><b>繼續等待</b><span>再保留 30 秒，回來就能接著打</span></button>
+        <button type="button" class="nopt" data-net="decide" data-c="hold" data-s="${d.seat}"><b>擱置等玩家回來</b><span>其他人照常打，輪到他時停在他身上、不倒數；30 秒後再提醒你一次</span></button>
         <button type="button" class="nopt" data-net="decide" data-c="bot" data-s="${d.seat}"><b>由電腦接管</b><span>電腦代打（${esc(window.RummikubCore.BOT_STAGES.find((b) => b.id === S.room.cfg.bl).stage)}），他回來可以收回座位</span></button>
         <button type="button" class="nopt" data-net="decide" data-c="remove" data-s="${d.seat}"><b>移除玩家</b><span>他的手牌洗回牌堆，其他人繼續</span></button>
         <button type="button" class="nopt" data-net="decide" data-c="end" data-s="${d.seat}"><b>結束對局</b><span>直接結束這一局</span></button>
@@ -458,6 +518,14 @@
 
   /* ───────── 按鈕 ───────── */
   document.addEventListener('click', (e) => {
+    const op = e.target.closest('#opps .opp[data-p]');
+    if (op && S.rid && S.room && S.room.g && S.room.g.status === 'playing' && O.seatOf(S.room.g, uid) >= 0 && S.presReady) {   /* 點對手名字／頭像 */
+      const { g, seat } = view(), s = seat(+op.dataset.p), d = O.dropInfo(g, S.pres, net.now()).find((x) => x.seat === s);
+      if (!d || !d.hold) return;
+      if (isHost()) { if (S.asking < 0 && S.screen !== 'over') decideDialog(d); }
+      else toast(`${d.n} 擱置中，等待房主決定。`);                        /* 非房主只看狀態 */
+      return;
+    }
     const b = e.target.closest('[data-do="online"],[data-net]'); if (!b || b.disabled) return;
     const a = b.dataset.do === 'online' ? 'open' : b.dataset.net;
     switch (a) {

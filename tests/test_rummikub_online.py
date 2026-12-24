@@ -58,10 +58,24 @@ class RummikubOnlineTests(unittest.TestCase):
     def test_requirements_present_in_ui(self):
         for token in ("30 點破冰", "每人時間", "30 秒", "60 秒", "無限制", "電腦補位", "電腦難度",
                       "空房", "等待玩家", "已滿", "對戰中", "準備", "取消準備", "離線中", "房主", "你的名字", "修改",
-                      "繼續等待", "由電腦接管", "移除玩家", "結束對局", "收回座位"):
+                      "擱置等玩家回來", "擱置中", "由電腦接管", "移除玩家", "結束對局", "收回座位"):
             self.assertIn(token, ONLINE, token)
+        self.assertNotIn("繼續等待", ONLINE)                     # 「等待」已改為「擱置等玩家回來」
         for code in ("FULL", "STARTED", "REMOVED", "NOT_READY", "BAD_ROOM"):
             self.assertIn(code + ":", CORE)
+
+    def test_turn_ding_warn_and_hold_wiring(self):
+        AUDIO = (ROOT / "games/rummikub_audio.js").read_text(encoding="utf-8")
+        # 音效參數依 Jutor 試聽定案
+        for tok in ("659.25", "523.25", "t + 0.28", "[0.35, 0.12]", "return 1.08", "1046.5", "0.13", "t + 0.22", "0.16", "[0.25]"):
+            self.assertIn(tok, AUDIO, tok)
+        self.assertIn("'pointerdown', 'keydown', 'touchend'", AUDIO)  # 首次互動 resume AudioContext
+        self.assertIn("UI.sound('turn')", ONLINE)
+        self.assertIn("UI.sound('warn')", ONLINE)
+        self.assertIn("snd('turn')", UI)
+        self.assertNotIn("o.mine && !newGame) snd('tap')", UI)
+        self.assertIn("t: 'unhold'", ONLINE)
+        self.assertIn("#opps .opp[data-p]", ONLINE)               # 房主點名字叫出對話框
 
     def test_lobby_matches_gomoku_and_hanafuda(self):
         # 比照五子棋／花牌：固定三間房、大廳列房間、加入即進房；不再有房間代碼

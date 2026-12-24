@@ -37,7 +37,22 @@
       bell(c, o, t + 0.5, 91, 0.8, 0.14); return 1.3;
     },
   };
+  /* 有諧波的單音（正弦＋2、3 倍頻），指數衰減：叮咚、警告共用。h = [2 倍頻比例, 3 倍頻比例] */
+  function chime(c, out, t, f, d, v, h) {
+    [[1, 1], [2, h[0] || 0], [3, h[1] || 0]].forEach(([k, r]) => {
+      if (!r) return;
+      const osc = c.createOscillator(), g = c.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime(f * k, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * r, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      osc.connect(g); g.connect(out); osc.start(t); osc.stop(t + d + 0.03);
+    });
+  }
+  /* 以下兩個音效參數已由 Jutor 試聽定案，請勿任意更動 */
   const SOUNDS = {
+    /* 叮咚（輪到自己）：E5 起音，0.28 秒後接 C5；正弦＋2 倍頻 0.35＋3 倍頻 0.12，指數衰減，總長約 1.08 秒 */
+    turn: (c, o, t) => { chime(c, o, t, 659.25, 0.5, 0.2, [0.35, 0.12]); chime(c, o, t + 0.28, 523.25, 0.8, 0.2, [0.35, 0.12]); return 1.08; },
+    /* 警告（自己倒數 10 秒；也用在房主的擱置提醒）：1046.5Hz 雙嗶，第一聲 0.13 秒、間隔 0.09 秒、第二聲 0.16 秒；正弦＋2 倍頻 0.25 */
+    warn: (c, o, t) => { chime(c, o, t, 1046.5, 0.13, 0.16, [0.25]); chime(c, o, t + 0.22, 1046.5, 0.16, 0.16, [0.25]); return 0.38; },
     tap: (c, o, t) => { tone(c, o, t, 880, { d: 0.05, v: 0.1 }); return 0.1; },
     place: (c, o, t) => { wood(c, o, t, 0.28); return 0.15; },
     draw: (c, o, t) => { noise(c, o, t, { d: 0.16, f: 700, q: 0.8, v: 0.12, sweep: 3 }); tone(c, o, t + 0.12, hz(76), { d: 0.1, v: 0.08 }); return 0.3; },
@@ -90,6 +105,11 @@
       setT(go, 900);                                  /* 保險：animationstart 沒來（動畫被停用）也不會漏掉 */
       return true;
     } catch (_) { return false; }
+  }
+  /* 瀏覽器 autoplay 限制：AudioContext 要在使用者互動中建立／resume，之後輪到自己的提示音才響得出來 */
+  if (root.addEventListener) {
+    const first = () => { if (!muted) ctx(); if (AC && AC.state === 'running') ['pointerdown', 'keydown', 'touchend'].forEach((e) => root.removeEventListener(e, first, true)); };
+    ['pointerdown', 'keydown', 'touchend'].forEach((e) => root.addEventListener(e, first, true));
   }
   const A = {
     play, render, stampOnLand, STAMP_LAND_MS, IDENT, SOUNDS,

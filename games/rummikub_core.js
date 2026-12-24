@@ -411,6 +411,30 @@
     return { broken, steps };
   }
 
+  /* ───────── 出牌過場動畫的時間表（單人電腦動畫與連線版共用同一組數字） ─────────
+     ui 的 animatePlay 照這裡的節奏播放；連線版的權威端用 netAnimMs 算出動畫多長，下一位的回合時間從動畫結束才開始倒數。 */
+  const ANIM = Object.freeze({ broken: 750, target: 420, fly: 420, settle: 250, final: 320, stagMin: 60, stagMax: 170, stagTotal: 2200, netMax: 10000, netSimple: 1500, netLag: 400 });
+  /** 每個步驟實際要飛的牌（同 animatePlay：要接的新牌＋被併進來的其他原牌組） */
+  function stepMoving(oldT, st) {
+    const extra = new Set(st.bases.slice(1).flatMap((i) => oldT[i]));
+    return st.meld.filter((id) => st.moving.includes(id) || extra.has(id));
+  }
+  /** 動畫時間表：{plan, stag 每張牌的間隔, ms 全長}；pre＝已算好的 planTable 結果（可省略） */
+  function animPlan(oldT, newT, pre) {
+    const plan = pre || planTable(oldT, newT);
+    const total = plan.steps.reduce((a, st) => a + st.moving.length, 0) || 1;
+    const stag = Math.max(ANIM.stagMin, Math.min(ANIM.stagMax, ANIM.stagTotal / total));
+    let ms = (plan.broken.length ? ANIM.broken : 0) + ANIM.final;
+    for (const st of plan.steps) ms += (st.bases.length ? ANIM.target : 0) + stepMoving(oldT, st).length * stag + ANIM.fly + ANIM.settle;
+    return { plan, stag, ms: Math.round(ms) };
+  }
+  /** 連線版：這手出牌的過場動畫要多久（含傳輸緩衝）。太複雜（逐步動畫超過 10 秒）就改成「只高亮變動牌組」的短版，simple:true */
+  function netAnim(oldT, newT) {
+    let a; try { a = animPlan(oldT, newT); } catch (_) { a = null; }
+    if (!a || a.ms > ANIM.netMax) return { simple: true, ms: ANIM.netSimple + ANIM.netLag };
+    return { simple: false, ms: a.ms + ANIM.netLag };
+  }
+
   /* ───────── 對手難度與命名：座位固定（小廖／小鳩／小特），顯示名＝難度前綴＋座位名；同難度也不編號 ───────── */
   const BOT_STAGES = [
     { id: 'easy', stage: '幼年' },
@@ -451,7 +475,7 @@
   const RK = {
     RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
-    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, ANIM, stepMoving, animPlan, netAnim, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
     soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName, boardRounds, boardLevel, MATCH_ROUNDS, RANK_ROUNDS, ROUND_NAMES, isMatchRounds,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;
