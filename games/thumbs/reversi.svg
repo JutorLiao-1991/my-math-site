@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="鳩特黑白棋示意圖">
+  <defs><radialGradient id="bk" cx=".35" cy=".28" r=".8"><stop offset="0" stop-color="#7d7a76"/><stop offset=".4" stop-color="#322e2a"/><stop offset="1" stop-color="#12100d"/></radialGradient><radialGradient id="wh" cx=".35" cy=".28" r=".8"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#f5eddb"/><stop offset="1" stop-color="#d2c09c"/></radialGradient><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.4" flood-opacity=".45"/></filter></defs>
+  <rect width="120" height="120" rx="18" fill="#6b3d1a"/><rect x="8" y="8" width="104" height="104" rx="8" fill="#1f6a4a"/>
+  <path d="M34 8v104M60 8v104M86 8v104M8 34h104M8 60h104M8 86h104" stroke="#0d3a27" stroke-width="1.6"/>
+  <g filter="url(#sh)"><circle cx="47" cy="47" r="10.5" fill="url(#wh)"/><circle cx="73" cy="47" r="10.5" fill="url(#bk)"/><circle cx="47" cy="73" r="10.5" fill="url(#bk)"/><circle cx="73" cy="73" r="10.5" fill="url(#wh)"/><circle cx="99" cy="47" r="10.5" fill="url(#bk)"/><circle cx="21" cy="73" r="10.5" fill="url(#bk)"/><circle cx="73" cy="99" r="10.5" fill="url(#bk)"/><circle cx="99" cy="99" r="10.5" fill="url(#wh)"/></g>
+  <circle cx="21" cy="47" r="4" fill="#55c9a9" stroke="#f6e9c9" stroke-width="1.5"/>
+</svg>
