@@ -185,9 +185,44 @@ test('出牌合法性：非本人回合、舊版本、規則錯誤都被拒絕',
   fail(cheat, 'BAD_MOVE'); assert.equal(cheat.rule, 'MISSING_TILE');
   const r = okr(O.act(room, 'u1', mv, 1, on('u1', 'u2')));
   assert.equal(r.g.turn, 1); assert.equal(r.g.v, 1); assert.equal(r.g.ice[0], true);
-  assert.deepEqual(r.g.last, { s: 0, a: 'play', n: 3, brk: 0, v: 1 });
+  assert.deepEqual(r.g.last, { s: 0, a: 'play', n: 3, brk: 0, v: 1, an: 1900, sm: false });   /* an：其他人看過場動畫的毫秒數（core.netAnim） */
+  assert.equal(r.g.ts, 1 + 1900, '下一位的回合從動畫結束才開始');
   fail(O.act(r, 'u1', mv, 1, on('u1', 'u2')), 'STALE');                    /* 同一手重送：版本已變 */
   conserved(r.g);
+});
+
+test('真人出牌過場動畫：下一位的回合從「提交時間＋動畫時長」開始；動畫期間不能出；抽牌不延後', () => {
+  const room = duel({ ice: 0, tl: 30 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
+  const P = on('u1', 'u2');
+  const r = trip(okr(O.act(room, 'u1', { t: 'play', v: room.g.v, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [T(K, 1)] }, 5000, P)));
+  const an = C.netAnim([], [[T(R, 10), T(R, 11), T(R, 12)]]).ms;
+  assert.equal(r.g.last.an, an); assert.equal(r.g.ts, 5000 + an); assert.equal(r.g.dl, 5000 + an + 30000, '動畫期間不扣下一位的時間');
+  fail(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 5000 + an - O.LIMITS.animEarlyMs - 1, P), 'ANIM');
+  fail(O.act(r, 'u2', { t: 'timeout', v: r.g.v }, 5000 + an + 29999, P), 'NOT_YET');
+  const d = okr(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 5000 + an, P));
+  assert.equal(d.g.ts, 5000 + an, '抽牌沒有過場動畫：下一位立刻開始'); assert.equal(d.g.dl, 5000 + an + 30000);
+  /* 無限時房間：動畫照算（ts 往後），沒有倒數 */
+  const nl = duel({ ice: 0, tl: 0 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
+  const r2 = okr(O.act(nl, 'u1', { t: 'play', v: nl.g.v, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [T(K, 1)] }, 5000, P));
+  assert.equal(r2.g.ts, 5000 + an); assert.equal(r2.g.dl, 0);
+});
+
+test('過場動畫時間表：拆牌重組多組變動都算進去；太複雜改短版高亮，不會卡住', () => {
+  const run = (c, a, b) => Array.from({ length: b - a + 1 }, (_, i) => T(c, a + i));
+  const simple = C.netAnim([], [run(R, 1, 3)]);
+  assert.equal(simple.simple, false); assert.equal(simple.ms, C.animPlan([], [run(R, 1, 3)]).ms + C.ANIM.netLag);
+  /* 拆一組重組成兩組＋接牌：被拆標示＋兩個步驟，比單純新組長 */
+  const oldT = [run(B, 1, 6)], newT = [run(B, 1, 3), [...run(B, 4, 6), T(B, 7)]];
+  const re = C.animPlan(oldT, newT);
+  assert.ok(re.plan.broken.length === 1 && re.plan.steps.length === 2);
+  assert.ok(C.netAnim(oldT, newT).ms > simple.ms);
+  /* 誇張的大重組：逐步動畫超過上限 → 短版 */
+  const bigOld = [0, 1, 2, 3].map((c) => run(c, 1, 13)), bigNew = [];
+  for (let k = 1; k <= 13; k++) bigNew.push([0, 1, 2, 3].map((c) => T(c, k)));
+  const big = C.netAnim(bigOld, bigNew);
+  assert.equal(big.simple, true); assert.equal(big.ms, C.ANIM.netSimple + C.ANIM.netLag);
+  /* 壞資料也不丟例外 */
+  assert.equal(C.netAnim(null, null).simple, true);
 });
 
 test('30 點破冰開啟：不足 30 點不行、破冰前不能接桌上牌組', () => {
@@ -255,7 +290,8 @@ test('電腦補位：只有房主能替電腦出牌；整局電腦自動打完�
       const g = room.g, s = g.turn;
       const mv = C.aiChooseMove({ table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints }, 'normal');
       if (steps === 0) fail(O.act(room, 'u2', { t: 'bot', v: g.v, mv }, steps, P), 'NOT_HOST');
-      room = okr(O.act(room, 'u1', { t: 'bot', v: g.v, mv }, steps * 1000, P));
+      if (g.ts > steps * 1000 + 600) fail(O.act(room, 'u1', { t: 'bot', v: g.v, mv }, steps * 1000, P), 'ANIM');   /* 上一手的過場動畫還沒播完 */
+      room = okr(O.act(room, 'u1', { t: 'bot', v: g.v, mv }, Math.max(steps * 1000, g.ts), P));
       if (mv.action === 'play') plays++;
       conserved(room.g); steps++;
     }

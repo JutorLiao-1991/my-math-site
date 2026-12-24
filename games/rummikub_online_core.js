@@ -16,13 +16,15 @@
        iceBreakPoints, tl, turn, ts, dl, passes, status:'playing'|'finished', winner, stalemate, res?, last?, wait?, hold? }
      hold：「擱置等玩家回來」的座位 → 下次提醒房主的伺服器時間（{座位: until}）。被擱置的座位輪到他時 dl＝0（回合不倒數），
        他回來（t:'unhold'）或自己出牌／抽牌時才取消擱置，若正輪到他就從完整回合時間重新起算。wait 是舊版「繼續等待」留下的欄位，只讀不寫。
+     出牌的過場動畫：doPlay 用 core.netAnim 算出其他人看動畫要多久，記在 last.an（毫秒；last.sm＝太複雜改短版高亮），
+       下一位的 ts＝提交時間＋an、dl＝ts＋回合時限（動畫期間不扣他的時間）；ts 之前不能出牌／抽牌／替電腦出（ANIM）。抽牌沒有過場動畫，不延後。
    pres（rk_pres/房間）：{uid:{on:bool, t:最後狀態改變的伺服器時間}}，用來判斷斷線多久。 */
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
 
   /* staleMs：大廳裡離線超過 90 秒的人由看大廳的裝置清掉（同五子棋／花牌）；playStaleMs：對局中全部真人都離線超過 2 分鐘就收掉房間 */
-  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000, roundBackupMs: 20000 });
+  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000, roundBackupMs: 20000, animEarlyMs: 500 });
   /* 房名集中在這裡：只改顯示名稱（id r1～r3 與資料庫規則都不用動），大廳、房內、上方資訊列都從這裡讀 */
   const ROOM_NAMES = { r1: '一號房', r2: '二號房', r3: '三號房' };
   const ROOMS = Object.freeze(['r1', 'r2', 'r3'].map((id) => Object.freeze({ id, name: ROOM_NAMES[id] })));
@@ -49,6 +51,7 @@
     NOT_YOUR_TURN: '還沒輪到你。',
     TIME_UP: '時間到了，這回合已自動抽牌。',
     NOT_YET: '還沒到時間。',
+    ANIM: '上一手的動畫還沒播完，請稍等一下。',
     MATCH_OVER: '整場已經結束了。',
     NOT_OFFLINE: '這位玩家已經回來了。',
     BAD_ARG: '資料格式不正確。',
@@ -103,7 +106,7 @@
     const n = seats.length;
     if (n < LIMITS.minSeats || n > LIMITS.maxSeats) return null;
     const res = isObj(g.res) ? { why: String(g.res.why || ''), deltas: arrN(g.res.deltas, n).map((x) => num(x)) } : null;
-    const last = isObj(g.last) ? { s: num(g.last.s, -1), a: String(g.last.a || ''), n: num(g.last.n), brk: num(g.last.brk), v: num(g.last.v) } : null;
+    const last = isObj(g.last) ? { s: num(g.last.s, -1), a: String(g.last.a || ''), n: num(g.last.n), brk: num(g.last.brk), v: num(g.last.v), an: num(g.last.an), sm: g.last.sm === true } : null;
     const wait = seatMap(g.wait, n), hold = seatMap(g.hold, n);
     return {
       gid: num(g.gid), v: num(g.v), seed: num(g.seed), seats,
@@ -323,11 +326,11 @@
   const held = (g, seat) => !!g.hold && g.hold[seat] !== undefined;
   /** 換人：被擱置的座位不倒數（dl＝0），等他回來才起算 */
   function setTurn(g, seat, now) { g.turn = seat; g.ts = now; g.dl = g.tl && !held(g, seat) ? now + g.tl * 1000 : 0; }
-  /** 取消擱置；正輪到他就從完整回合時間開始倒數（無限時房間不倒數） */
+  /** 取消擱置；正輪到他就從完整回合時間開始倒數（無限時房間不倒數；上一手的動畫還沒播完就從動畫結束起算） */
   function unhold(g, seat, now) {
     if (!held(g, seat)) return false;
     delete g.hold[seat];
-    if (g.turn === seat && g.status === 'playing') g.dl = g.tl ? now + g.tl * 1000 : 0;
+    if (g.turn === seat && g.status === 'playing') g.dl = g.tl ? Math.max(now, g.ts) + g.tl * 1000 : 0;
     return true;
   }
   function nextSeat(g, from) {
@@ -364,19 +367,19 @@
     if (!isObj(next) || !Array.isArray(next.table) || !Array.isArray(next.hand)) return 'BAD_ARG';
     const nt = next.table.filter((m) => Array.isArray(m) && m.length), v = C.validateTurn(view, { table: nt, hand: next.hand });
     if (!v.ok) return v.code;
-    const brk = C.brokenOriginals(g.table, nt).length;
+    const brk = C.brokenOriginals(g.table, nt).length, an = C.netAnim(g.table, nt);
     g.table = nt.map((m) => m.slice());
     g.hands[p] = next.hand.slice().sort((a, b) => a - b);
     g.ice[p] = true; g.passes = 0; g.v++;
-    g.last = { s: p, a: 'play', n: v.played.length, brk, v: g.v };
+    g.last = { s: p, a: 'play', n: v.played.length, brk, v: g.v, an: an.ms, sm: an.simple };
     if (!g.hands[p].length) finish(g, p, 'win', now);
-    else setTurn(g, nextSeat(g, p), now);
+    else setTurn(g, nextSeat(g, p), now + an.ms);          /* 其他人看過場動畫的時間不算下一位的：回合從動畫結束才開始（ts、dl 都往後挪） */
     return null;
   }
 
   /**
    * 牌局動作。a.t：
-   *   play {v, table, hand}｜draw {v}：輪到的真人自己操作
+   *   play {v, table, hand}｜draw {v}：輪到的真人自己操作；上一手出牌的過場動畫（g.ts 之前）還沒結束時不能出（ANIM，容許 0.5 秒時鐘誤差）
    *   bot {v, mv}：房主替電腦座位（含「電腦接管」的座位）送出；房主超過 8 秒沒動作時其他真人可代送；mv = core.aiChooseMove 的結果
    *   timeout {v}：有限時且已過期限，任何人都能代為執行「自動抽一張並結束回合」（同版本只會成功一次）
    *   decide {seat, choice:'hold'|'bot'|'remove'|'end'}：房主處理斷線滿 30 秒的玩家；
@@ -430,6 +433,7 @@
       case 'play': case 'draw': {
         if (a.v !== g.v) return no('STALE');
         if (me < 0 || me !== g.turn || g.seats[me].ctl !== 'h') return no('NOT_YOUR_TURN');
+        if (now < g.ts - LIMITS.animEarlyMs) return no('ANIM');
         if (g.dl && now > g.dl + LIMITS.timeGraceMs) return no('TIME_UP');
         if (held(g, me)) delete g.hold[me];                         /* 本人已經回來操作：擱置自動取消 */
         if (a.t === 'draw') doDraw(g, now, 'draw');
@@ -441,6 +445,7 @@
         /* 平常由房主替電腦出牌；房主的分頁卡住（背景、網路慢）超過 8 秒，房內其他真人也可以代送（一樣要通過驗證） */
         if (r.host !== uid && !(me >= 0 && now - g.ts >= LIMITS.botBackupMs)) return no('NOT_HOST');
         if (g.seats[g.turn].ctl !== 'b') return no('NOT_YOUR_TURN');
+        if (now < g.ts - LIMITS.animEarlyMs) return no('ANIM');
         const mv = a.mv;
         if (isObj(mv) && mv.action === 'play') { const e = doPlay(g, mv, now); if (e) return { ...no('BAD_MOVE'), rule: e }; } else doDraw(g, now, 'draw');
         break;

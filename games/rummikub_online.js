@@ -263,9 +263,12 @@
       iceBroken: Array.from({ length: n }, (_, i) => g.ice[seat(i)]), turn: loc(g.turn), status: g.status,
       winner: g.winner === null ? null : loc(g.winner), stalemate: g.stalemate, iceBreakPoints: g.iceBreakPoints,
     };
+    const now = net.now();
     UI.netSync(Gl, {
       key, v: g.v, opps: opps(), lastAct: Array.from({ length: n }, (_, i) => S.lastBy[seat(i)] || ''),
       mine: g.status === 'playing' && g.turn === me && g.seats[me].ctl === 'h',
+      startIn: g.status === 'playing' ? Math.max(0, g.ts - now) : 0,                  /* 上一手的過場動畫還要多久才結束（＝我的回合開始） */
+      anim: g.last && g.last.a === 'play' && g.last.v === g.v && g.last.an && now < g.ts ? { ms: g.last.an, simple: g.last.sm } : null,
       last: g.last ? { p: loc(g.last.s), a: g.last.a } : null,
       match: S.room.m && S.room.m.rds > 1 ? { round: S.room.m.rd, rounds: S.room.m.rds, tot: O.matchTotals(S.room.m, n)[me] } : null,
     });
@@ -281,7 +284,8 @@
     const k = key + ':' + g.ts + ':' + g.turn;
     if (S.dingKey === k) return;
     S.dingKey = k;
-    if (fresh) setTimeout(() => { if (S.dingKey === k) UI.sound('turn'); }, 1300); else UI.sound('turn');
+    const wait = Math.max(fresh ? 1300 : 0, g.ts - net.now());                    /* 開局識別音之後；上一手的過場動畫播完、回合真的開始才響 */
+    if (wait > 0) setTimeout(() => { if (S.dingKey === k) UI.sound('turn'); }, wait); else UI.sound('turn');
   }
   /** 自己有時限的回合倒數到 10 秒整時警告一次（時限 ≤10 秒、無限時、別人的回合都不響；剩不到 9 秒才看到的也不補響） */
   function warn10(g, me, now) {
@@ -380,7 +384,7 @@
       if (g.status === 'playing') {
         const who = g.turn === me ? '輪到你' : '輪到 ' + g.seats[g.turn].n;
         if (O.held(g, g.turn)) left = `<span class="clock" id="rkClock">${esc(who)}・擱置中（回來才開始計時）</span>`;
-        else if (g.dl) { const sec = Math.max(0, Math.ceil((g.dl - now) / 1000)); left = `<span class="clock ${sec <= 10 ? 'low' : ''} ${g.turn === me ? 'me' : ''}" id="rkClock">${esc(who)}・⏱ ${sec} 秒</span>`; }
+        else if (g.dl) { const sec = Math.max(0, Math.min(g.tl, Math.ceil((g.dl - now) / 1000)));   /* 過場動畫期間停在完整秒數 */ left = `<span class="clock ${sec <= 10 ? 'low' : ''} ${g.turn === me ? 'me' : ''}" id="rkClock">${esc(who)}・⏱ ${sec} 秒</span>`; }
         else left = `<span class="clock ${g.turn === me ? 'me' : ''}" id="rkClock">${esc(who)}</span>`;
         if (me >= 0 && g.seats[me].ctl === 'b') msg = '<span class="warn">電腦正在幫你代打 <button type="button" data-net="reclaim">收回座位</button></span>';
         else {
@@ -455,12 +459,13 @@
     const v0 = g.v; S.botV = v0;
     const vw = { table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints };
     let mv;
-    try { [mv] = await Promise.all([UI.botMove(vw, st.lv || 'mid'), sleep(800 + Math.random() * 700)]); } catch (_) { mv = { action: 'draw' }; }
+    const think = Math.max(800 + Math.random() * 700, g.ts - net.now() + 200);     /* 上一手的過場動畫播完才出 */
+    try { [mv] = await Promise.all([UI.botMove(vw, st.lv || 'mid'), sleep(think)]); } catch (_) { mv = { action: 'draw' }; }
     if (!S.room || !S.room.g || S.room.g.v !== v0 || (!backup && !isHost())) return;
     const send = (m) => net.act(S.rid, uid, { t: 'bot', v: v0, mv: m && m.action === 'play' ? { action: 'play', table: m.table, hand: m.hand } : { action: 'draw' } });
     let x = await send(mv);
     if (!x.ok && x.code === 'BAD_MOVE') x = await send({ action: 'draw' });
-    if (!x.ok && x.code === 'NETWORK') { await sleep(1500); if (S.botV === v0) S.botV = -1; }
+    if (!x.ok && (x.code === 'NETWORK' || x.code === 'ANIM')) { await sleep(x.code === 'ANIM' ? 300 : 1500); if (S.botV === v0) S.botV = -1; }
   }
   /* 斷線滿 30 秒：跳出提示讓房主選，不自動處理。擱置中的玩家每 30 秒再提醒一次（有提示音）；房主點擱置中玩家的名字也會叫出同一個對話框 */
   function askHost(g, now) {

@@ -26,7 +26,7 @@
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   let G = null, view, draft, hist = [], order = [], phase = 'idle', run = 0;
-  let NET = null, netV = -1, netKey = '', netM = null;   /* netM：連線多局賽的 {round, rounds, tot 我的累計}（一局賽為 null） */                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
+  let NET = null, netV = -1, netKey = '', netM = null, netWaitT = 0;   /* netM：連線多局賽的 {round, rounds, tot 我的累計}（一局賽為 null） */                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
   let sel = new Set(), marks = new Set(), markMode = false, sortMode = '789', drawn = new Set();
   /* 手牌排列：handMode 'auto'＝照 sortMode（777／789）自動歸位，抽到的牌插進正確位置；
      'manual'＝玩家自己拖曳排過，排列完全照 order，之後新進手牌的牌放進 xtra（排在最後、標「新」，由玩家自己決定放哪）。
@@ -645,13 +645,13 @@
     const old = new Set(G.table.flat());
     const r = mv.action === 'play' ? C.applyPlay(G, mv) : { ok: false };
     if (r.ok) {
-      const oldT = clone(G.table), handBefore = new Set(G.hands[p]);
+      const oldT = clone(G.table);
       G = r.state;
       fresh = new Set(G.table.flat().filter((id) => !old.has(id)));
       const nb = C.brokenOriginals(oldT, G.table).length;
       lastAct[p] = (nb ? `拆${nb}・` : '') + `出${fresh.size}`;
       save();
-      await animatePlay(my, oldT, G.table, rect, handBefore);
+      await animatePlay(my, oldT, G.table, rect);
       if (my !== run) return;
     } else {
       G = C.applyDraw(G); fresh = new Set(); lastAct[p] = '抽牌'; snd('draw');
@@ -663,38 +663,46 @@
   }
 
   /* 電腦出牌的逐步動畫：①被拆的牌組先標示（橘色虛線）②每個步驟：要接牌的牌組先亮金框，牌依序一張一張飛到位（手牌從電腦頭像飛出、桌牌從原牌組飛出）③新組完成短暫綠框；Joker 發光。
-     最終桌面＝核心驗證過的結果；動畫期間 showT 只是「顯示用的中間桌面」，不影響遊戲狀態。 */
-  async function animatePlay(my, oldT, newT, rect, handBefore) {
-    const plan = C.planTable(oldT, newT), wait = (ms) => sleep(reduce ? 40 : ms), live = () => my === run;
+     最終桌面＝核心驗證過的結果；動畫期間 showT 只是「顯示用的中間桌面」，不影響遊戲狀態。
+     節奏（每段幾毫秒）在 core 的 ANIM／animPlan：連線版權威端用同一份時間表算「動畫結束＝下一位開始倒數」。連線版其他玩家出牌（真人、電腦）也播這段。 */
+  async function animatePlay(my, oldT, newT, rect) {
+    const T = C.ANIM, plan = C.planTable(oldT, newT), { stag } = C.animPlan(oldT, newT, plan), wait = (ms) => sleep(reduce ? 40 : ms), live = () => my === run;
     const ents = oldT.map((m, i) => ({ key: i, ids: m.slice(), flag: '' }));
     const show = () => { showT = ents.map((e) => e.ids); showF = ents.map((e) => e.flag); };
-    const total = plan.steps.reduce((a, st) => a + st.moving.length, 0) || 1;
-    const stag = Math.max(60, Math.min(170, 2200 / total));
     try {
       if (plan.broken.length) {
         plan.broken.forEach((i) => { ents[i].flag = 'brk'; });
-        show(); render({ noAnim: true }); snd('tap'); await wait(750); if (!live()) return;
+        show(); render({ noAnim: true }); snd('tap'); await wait(T.broken); if (!live()) return;
       }
       for (const st of plan.steps) {
-        const extra = st.bases.slice(1).flatMap((i) => oldT[i]);
-        const moving = st.meld.filter((id) => st.moving.includes(id) || extra.includes(id));
+        const moving = C.stepMoving(oldT, st);
         let dest = st.bases.length ? ents.find((e) => e.key === st.bases[0]) : null;
-        if (dest) { dest.flag = 'tgt'; show(); render({ noAnim: true }); await wait(420); if (!live()) return; }
+        if (dest) { dest.flag = 'tgt'; show(); render({ noAnim: true }); await wait(T.target); if (!live()) return; }
         const mset = new Set(moving);
         for (const e of ents) e.ids = e.ids.filter((id) => !mset.has(id));
         if (!dest) { dest = { key: 'n' + ents.length, ids: [], flag: 'new' }; ents.push(dest); }
         dest.ids = dest.ids.concat(moving);
         for (let i = ents.length - 1; i >= 0; i--) if (!ents[i].ids.length) ents.splice(i, 1);
         show(); snd('bot');
-        render({ from: rect, order: moving, stagger: stag, dur: 420 });
+        render({ from: rect, order: moving, stagger: stag, dur: T.fly });
         moving.filter(C.isJoker).forEach((id) => { const el = document.querySelector(`.tile[data-id="${id}"]`); if (el) { el.classList.add('jglow'); setTimeout(() => el.classList.remove('jglow'), 1400); } });
-        await wait(moving.length * stag + 420 + 250); if (!live()) return;
+        await wait(moving.length * stag + T.fly + T.settle); if (!live()) return;
         dest.flag = '';
       }
     } finally {
       showT = null; showF = [];
     }
-    if (live()) { render({ dur: 320 }); }
+    if (live()) { render({ dur: T.final }); }
+  }
+  /** 連線版的短版（重組太複雜、逐步動畫會超過時限時）：直接換成新桌面，所有變動過的牌組亮綠框一下 */
+  async function flashChanged(my, oldT, newT, rect) {
+    const was = new Set(oldT.map(sig));
+    try {
+      showT = newT; showF = newT.map((m) => (was.has(sig(m)) ? '' : 'new'));
+      snd('bot'); render({ from: rect, dur: C.ANIM.fly });
+      await sleep(reduce ? 40 : C.ANIM.netSimple);
+    } finally { if (my === run) { showT = null; showF = []; } }
+    if (my === run) render({ dur: C.ANIM.final });
   }
 
   /* ───────── 開局設定、結算、規則、對話框 ───────── */
@@ -1070,6 +1078,8 @@
     }
     const newGame = o.key !== netKey || !G;
     const prevHand = newGame ? null : new Set(G.hands[0]), prevTable = newGame ? null : new Set(G.table.flat());
+    const oldT = newGame ? null : clone(G.table), seqOk = !newGame && o.v === netV + 1;   /* 只播「剛剛那一手」：重連、跳過版本都不重播 */
+    run++; clearTimeout(netWaitT);
     if (dg && dg.kind !== 'sort') { const was = dg.active; endDrag(); if (was) snd('error'); }   /* 別人回合的理牌拖曳不受同步打斷 */
     netKey = o.key; netV = o.v; G = Gl; netM = o.match || null; lastAct = o.lastAct; showT = null;
     sel.clear(); drawn.clear();
@@ -1079,11 +1089,23 @@
     syncOrder();
     const oppEl = o.last && o.last.p > 0 ? document.querySelector(`.opp[data-p="${o.last.p}"]`) : null;
     const from = newGame || drawn.size ? $('#pool').getBoundingClientRect() : oppEl ? oppEl.getBoundingClientRect() : null;
+    /* 別人（真人或電腦）出的牌：播跟單人電腦一樣的過場動畫；出牌的本人不播。o.anim＝權威端算的動畫還沒結束 */
+    const animate = seqOk && o.anim && o.last && o.last.a === 'play' && o.last.p > 0 && G.status === 'playing' && !!oppEl;
     if (G.status === 'finished') { draft = null; phase = 'over'; }
-    else if (G.turn === 0 && o.mine) beginHuman();
-    else { draft = null; phase = 'remote'; }
-    render(newGame ? { from, stagger: true, dur: 420 } : { from, dur: 420 });
+    else if (G.turn === 0 && o.mine && !(o.startIn > 0)) beginHuman();
+    else {
+      draft = null; phase = 'remote';
+      if (G.turn === 0 && o.mine) {                       /* 輪到我，但上一手的動畫還沒播完：動畫結束、倒數開始後才能出牌（期間仍可理牌） */
+        const my = run;
+        netWaitT = setTimeout(() => { if (my === run && NET && phase === 'remote') { beginHuman(); render({ noAnim: true }); } }, o.startIn);
+      }
+    }
+    if (animate) {
+      const rect = oppEl.getBoundingClientRect(), my = run;
+      if (o.anim.simple) flashChanged(my, oldT, G.table, rect); else animatePlay(my, oldT, G.table, rect);
+    } else render(newGame ? { from, stagger: true, dur: 420 } : { from, dur: 420 });
     if (newGame) snd('ident');
+    else if (animate) { /* 動畫自己會響 */ }
     else if (o.last && o.last.a === 'play') snd(o.last.p === 0 ? 'place' : 'bot');
     else if (o.last && (o.last.a === 'draw' || o.last.a === 'timeout')) snd('draw');
     const f = fresh; setTimeout(() => { if (fresh === f) { fresh = new Set(); document.querySelectorAll('.tile.fresh').forEach((e) => e.classList.remove('fresh')); } }, 1500);
