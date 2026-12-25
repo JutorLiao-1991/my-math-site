@@ -9,19 +9,20 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), errors = [];
   const put = await fetch(`http://${EMU}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: fs.readFileSync(path.join(__dirname, '../firebase/board_games.database.rules.json')) }); assert.equal(put.status, 200);
   const only = process.env.GAME, KEY = { reversi: 'rv', watermelon: 'wm', ludo: 'ld' }; for (const g of only ? [only] : Object.keys(KEY)) for (const t of ['bg_rooms', 'bg_pres']) await fetch(`http://${EMU}/${t}/${KEY[g]}.json?ns=${NS}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
   const browser = await chromium.launch();
-  async function player(game, name, size = [390, 844]) {
-    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', deviceScaleFactor: OUT ? 2 : 1 });
+  async function player(game, name, size = [390, 844], storageState) {
+    const ctx = await browser.newContext({ storageState, viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, reducedMotion: 'reduce', deviceScaleFactor: OUT ? 2 : 1 });
     await ctx.route(/firebaseio\.com|firebasedatabase\.app|googleapis/, r => r.abort()); await ctx.route('https://fonts.gstatic.com/**', r => r.abort());
     await ctx.route('https://www.gstatic.com/firebasejs/10.7.1/*', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(SDK, path.basename(new URL(r.request().url()).pathname))) }));
     const p = await ctx.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => errors.push(`${game} ${name}: ${e.message}`)); await p.goto(`${BASE}/games/${game}.html?bg_emu=${EMU}`); p.name_ = name; return p;
   }
   const act = (p, a, more = '') => p.tap(`#modal [data-act="${a}"]${more}`), tool = (p, a) => p.tap(`.extra [data-act="${a}"]`), shot = (p, n) => OUT ? p.screenshot({ path: `${OUT}/${n}.png` }) : null;
-  const room = async (p, n) => { await act(p, 'netopen'); await p.fill('#netName', n); await act(p, 'netname'); await p.waitForSelector('.room'); assert.equal(await p.locator('.room').count(), 3); };
+  const room = async (p, n) => { await act(p, 'netopen'); await p.fill('#netName', n); await act(p, 'netname'); await p.waitForSelector('.room'); assert.deepEqual(await p.locator('.room b').allTextContents(), ['一號房', '二號房', '三號房']); };
+  const own = (p, method, body) => fetch(`http://${EMU}/${p}.json?ns=${NS}`, { method, headers: { Authorization: 'Bearer owner' }, body: body === undefined ? undefined : JSON.stringify(body) }); // 直接改模擬器的資料，不經過規則
   const inGame = p => p.waitForFunction(() => document.body.classList.contains('net') && document.querySelector('#modal').hidden), kifu = p => p.locator('#kifu li').count(), finish = p => p.waitForSelector('.finish', { timeout: 40000 });
   const board = p => p.evaluate(() => [...document.querySelectorAll('.point')].map(e => +e.dataset.v || 0).join('')), same = async (a, b) => { for (let i = 0; i < 60; i++) { const [x, y] = [await board(a), await board(b)]; if (x === y && await kifu(a) === await kifu(b)) return; await sleep(80); } assert.fail('兩邊棋盤不同'); };
 
   async function duel(game, one) {
-    const A = await player(game, 'A'), B = await player(game, 'B', [375, 553]);
+    const A = await player(game, 'A'), key = KEY[game]; let B = await player(game, 'B', [375, 553]);
     /* 名字過濾、建房、加入、滿房、設定、準備 */
     await act(A, 'netopen'); await A.fill('#netName', '靠北'); await act(A, 'netname'); assert.match(await A.textContent('.warn'), /不適當/); await A.fill('#netName', '小甲'); await A.keyboard.press('Enter'); await A.waitForSelector('.room');
     assert.equal(await A.locator('.room.empty').count(), 3); await act(A, 'netjoin', '[data-rid=r2]'); await A.waitForSelector('.mates'); await room(B, '小乙'); await B.waitForSelector('.room.wait'); assert.match(await B.textContent('.room.wait'), /1／2 人：小甲/); await shot(B, game + '_lobby'); await act(B, 'netjoin', '[data-rid=r2]');
@@ -38,10 +39,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), errors = [];
     await A.tap('.je-btn'); await A.waitForTimeout(100); await A.tap('.je-menu [data-emoji="🦔"]'); await B.waitForSelector('.je-bubble[data-player=black]'); assert.equal(await B.locator('.je-btn').count(), 1, '只有自己能送'); await B.waitForTimeout(200); await shot(B, game + '_net');
     const fits = await B.evaluate(() => document.querySelector('.extra').getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth); assert.ok(fits, '線上對局一屏放完');
     /* 重新整理會自動回到原局 */
-    await same(A, B); await B.reload(); await inGame(B); await same(A, B); let n = 0; for (;;) { const p = await turn(); if (!p) break; if (!one && n >= 24) { await tool(A, 'netresign'); await act(A, 'netresignyes'); break; } n++; await move(p); }
+    await same(A, B); await B.reload(); await inGame(B); await same(A, B);
+    /* 斷線：對手關掉網頁，先顯示倒數；滿 30 秒（把離線時間往前調，不真的等）由留下來的人決定，電腦接手後棋局照走；對手回來就換回本人 */
+    const state = await B.context().storageState(), who = await B.evaluate(() => localStorage.getItem('bg_uid')); await B.context().close(); await A.waitForFunction(() => /小乙 離線，再等 \d+ 秒/.test(document.querySelector('#note').textContent)); assert.equal(await A.locator('#opponent.gone').count(), 1); assert.equal(await A.isVisible('#modal'), false);
+    await own(`bg_pres/${key}/r2/${who}/t`, 'PUT', Date.now() - 31000); await A.waitForSelector('#modal.drop'); assert.deepEqual((await A.locator('#modal [data-act=netdecide]').allTextContents()).map(t => t.slice(0, 2)), ['電腦', '暫停', '結束']); await shot(A, game + '_drop'); await act(A, 'netdecide', '[data-v=bot]'); await A.waitForFunction(() => /電腦代走/.test(document.querySelector('#opponent').textContent));
+    const k0 = await kifu(A); for (let i = 0; i < 2; i++) { for (let j = 0; !await ready(A); j++) { assert.ok(j < 200, '電腦沒有接手走棋'); await sleep(50); } if (!i) await move(A); } assert.ok(await kifu(A) >= k0 + 2, '電腦有走'); await shot(A, game + '_bot');
+    B = await player(game, 'B', [375, 553], state); await inGame(B); await A.waitForFunction(() => !/電腦代走/.test(document.querySelector('#opponent').textContent)); await same(A, B); let n = 0; for (;;) { const p = await turn(); if (!p) break; if (!one && n >= 24) { await tool(A, 'netresign'); await act(A, 'netresignyes'); break; } n++; await move(p); }
     await Promise.all([finish(A), finish(B)]); await A.waitForTimeout(300); await shot(A, game + '_netend'); const [ta, tb] = [await A.textContent('.finish'), await B.textContent('.finish')]; console.log(game, n + 6, '手：', ta.replace(/\s+/g, ' ').slice(0, 60)); assert.ok((/勝利/.test(ta) && /敗北/.test(tb)) || (/敗北/.test(ta) && /勝利/.test(tb)) || (/和棋/.test(ta) && /和棋/.test(tb)));
     /* 回房間再來一局；中途離開算對手獲勝，單機紀錄不受影響 */
-    for (const p of [A, B]) { await act(p, 'netroom'); await act(p, 'netready'); } await A.waitForSelector('[data-act=netstart]:enabled'); await act(A, 'netstart'); await Promise.all([inGame(A), inGame(B)]); assert.equal(await kifu(A), 0); await tool(B, 'netmenu'); await act(B, 'netleaveask'); await act(B, 'netleave'); await B.waitForSelector('.room'); await finish(A); assert.match(await A.textContent('.finish'), /對手離開房間/);
+    for (const p of [A, B]) { await act(p, 'netroom'); await act(p, 'netready'); } await A.waitForSelector('[data-act=netstart]:enabled'); await act(A, 'netstart'); await Promise.all([inGame(A), inGame(B)]); assert.equal(await kifu(A), 0);
+    /* 有人繞過畫面寫進不合規則的一步：兩邊都不照走，這局作廢、回房間，可以再開 */
+    await own(`bg_rooms/${key}/r2/g/log`, 'PUT', 'zz'); await Promise.all([A, B].map(async p => { await p.waitForSelector('#modal.net .mates'); assert.match(await p.textContent('#toast'), /不合規則，這局不算/); })); await A.waitForFunction(() => !document.querySelector('.mates .rd')); assert.equal((await (await own(`bg_rooms/${key}/r2/g/why`, 'GET')).json()), 'void');
+    for (const p of [A, B]) await act(p, 'netready'); await A.waitForSelector('[data-act=netstart]:enabled'); await act(A, 'netstart'); await Promise.all([inGame(A), inGame(B)]); assert.equal(await kifu(A), 0); await tool(B, 'netmenu'); await act(B, 'netleaveask'); await act(B, 'netleave'); await B.waitForSelector('.room'); await finish(A); assert.match(await A.textContent('.finish'), /對手離開房間/);
     await act(A, 'netleave'); await A.waitForFunction(() => document.querySelectorAll('.room.empty').length === 3); await act(A, 'netquit'); await A.waitForSelector('.menu-items'); assert.equal(await A.evaluate(k => localStorage.getItem(k + '_record'), one ? 'rv' : 'wm'), null); console.log(game, 'online ok'); await A.context().close(); await B.context().close();
   }
   async function ludo() {

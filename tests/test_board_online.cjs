@@ -12,7 +12,7 @@ const play = (O, us, cfg, seed = 7) => { let r = lobby(O, us, cfg); for (const u
 for (const key of ['rv', 'wm', 'ld']) {
   const O = C.create(key, ENGINE[key]), duel = key !== 'ld';
   /* 三間固定房；空房的第一位是房主；滿房、錯誤房號、名字清理 */
-  assert.deepEqual(O.ROOMS.map(r => r.id), ['r1', 'r2', 'r3']); assert.equal(new Set(O.ROOMS.map(r => r.name)).size, 3); bad(O.joinRoom(null, { rid: 'r4', uid: 'ua', name: 'x', now: T0 }), 'BAD_ROOM');
+  assert.deepEqual(O.ROOMS.map(r => [r.id, r.name]), [['r1', '一號房'], ['r2', '二號房'], ['r3', '三號房']], '房名與鳩特拉密相同'); bad(O.joinRoom(null, { rid: 'r4', uid: 'ua', name: 'x', now: T0 }), 'BAD_ROOM');
   assert.equal(O.cleanName(' <b>&"阿鳩鳩鳩鳩鳩鳩鳩鳩鳩'), 'b阿鳩鳩鳩鳩鳩鳩'); const full = ['ua', 'ub', 'uc', 'ud'].slice(0, O.max); let r = lobby(O, full); assert.equal(r.host, 'ua'); bad(O.joinRoom(r, { rid: 'r1', uid: 'uz', name: 'z', now: T0 }), 'FULL');
   assert.equal(O.joinRoom(r, { rid: 'r1', uid: 'ub', name: '改名', now: T0 }).rejoin, true);
   /* 準備、設定、開始：只有房主能改；改設定會取消其他人的準備；沒準備好不能開始 */
@@ -34,7 +34,10 @@ for (const key of ['rv', 'wm', 'ld']) {
     if (n < 30) { bad(O.act(r, other, { t: 'move', m, n: at }, now, pres), 'NOT_YOUR_TURN'); bad(O.act(r, s.uid, { t: 'move', m, n: at + 1 }, now, pres), 'STALE'); bad(O.act(r, s.uid, { t: 'move', m: duel ? 'zz' : p.die == null ? '0' : 'r', n: at }, now, pres), 'BAD_MOVE'); bad(O.act(r, other, { t: 'timeout', n: at }, now, pres), 'NOT_YET'); }
     r = good(O, O.act(r, s.uid, { t: 'move', m, n: at }, now, pres)); assert.equal(r.g.log.length, g.log.length + m.length);
   }
-  assert.equal(r.g.status, 'finished'); assert.deepEqual([r.mem.ua.rd, r.mem.ub.rd], [false, false], '再來一局要重新準備'); assert.ok(duel || bots > 0); if (r.g.win >= 0) assert.equal(r.g.why, 'win'); bad(O.act(r, 'ua', { t: 'move', m: 'r', n: 0 }, now, pres), 'NO_GAME');
+  assert.equal(r.g.status, 'finished'); assert.deepEqual([r.mem.ua.rd, r.mem.ub.rd], [false, false], '再來一局要重新準備'); assert.ok(duel || bots > 0); if (r.g.win >= 0) assert.equal(r.g.why, 'win');
+  /* 收到的裝置各自驗證整局：終局後不能再加手，也不能改勝負或假裝還沒結束 */
+  assert.ok(O.verify(r.g)); for (const lie of [{ win: 1 - Math.max(0, r.g.win) }, { why: 'resign', win: 0 }, { status: 'playing', why: '', win: -1 }, { log: r.g.log + (duel ? O.enc(0) : 'r') }, { log: r.g.log.slice(0, -O.enc(0).length) }]) assert.equal(O.verify({ ...r.g, ...lie }), null, JSON.stringify(lie).slice(0, 60));
+  bad(O.act(r, 'ua', { t: 'move', m: 'r', n: 0 }, now, pres), 'NO_GAME');
   /* 再開一局：局號加一、紀錄清空 */
   for (const u of ['ua', 'ub']) r = good(O, O.setReady(r, u, true, now)); const again = good(O, O.startGame(r, 'ua', { seed: 9, now, pres })); assert.deepEqual([again.gid, again.g.log, again.g.status], [2, '', 'playing']);
 
@@ -43,24 +46,33 @@ for (const key of ['rv', 'wm', 'ld']) {
   bad(O.act(r, who, { t: 'move', m: first, n: 0 }, late, pres), 'TIME_UP'); r = good(O, O.act(r, who === 'ua' ? 'ub' : 'ua', { t: 'timeout', n: 0 }, late, pres)); assert.equal(O.steps(r.g), 1); assert.ok(O.replay(r.g));
   bad(O.act(r, 'ua', { t: 'timeout', n: 0 }, late, pres), 'STALE');
 
-  /* 斷線 */
-  const off = ms => ({ ua: { on: true, t: 1 }, ub: { on: false, t: late - ms } });
-  assert.deepEqual(O.dropInfo(r.g, off(1000), late).map(d => [d.uid, d.ask, d.left]), [['ub', false, O.dropMs / 1000 - 1]]);
+  /* 斷線：滿 30 秒才處理。十字戲由房主決定，兩人棋由留下來的人決定；不能替自己決定，旁人也不行 */
+  const off = ms => ({ ua: { on: true, t: 1 }, ub: { on: false, t: late - ms } }), seat = r.g.seats.findIndex(s => s.uid === 'ub'), decide = (choice, by = 'ua', ms = 31000, room = r) => O.act(room, by, { t: 'decide', seat, choice }, late, off(ms));
+  assert.deepEqual([1000, 31000].map(ms => (d => [d.uid, d.ask, d.left])(O.dropInfo(r.g, off(ms), late)[0])), [['ub', false, 29], ['ub', true, 0]]);
+  bad(decide('bot', 'ua', 29000), 'NOT_OFFLINE'); bad(decide('bot', 'ub'), 'BAD_ARG'); bad(decide('bot', 'uz'), 'NOT_HOST'); bad(decide('nope'), 'BAD_ARG'); bad(O.act(r, 'ua', { t: 'decide', seat: 9, choice: 'bot' }, late, off(31000)), 'BAD_ARG');
+  /* 電腦接手：輪到離線的人時由電腦走，本人回來才能自己走 */
+  let x = good(O, decide('bot')); assert.equal(x.g.seats[seat].ctl, 'b'); assert.deepEqual(O.dropInfo(x.g, off(31000), late), []); bad(decide('bot', 'ua', 31000, x), 'BAD_ARG');
+  for (let i = 0; i < 12; i++) { const s = O.replay(x.g).turn, q = { t: 'bot', n: O.steps(x.g) }; if (s === seat) { bad(O.act(x, 'ub', { t: 'move', m: first, n: q.n }, late, pres), 'NOT_YOUR_TURN'); x = good(O, O.act(x, 'ua', q, late, off(31000))); assert.ok(O.verify(x.g)); break; } bad(O.act(x, 'ua', q, late, pres), 'NOT_YOUR_TURN'); x = good(O, O.act(x, 'ua', { t: 'timeout', n: q.n }, x.g.dl + 1, pres)); assert.ok(i < 11, '一直輪不到電腦'); }
+  x = good(O, O.act(x, 'ub', { t: 'reclaim' }, late, pres)); assert.equal(x.g.seats[seat].ctl, 'h'); bad(O.act(x, 'ub', { t: 'reclaim' }, late, pres), 'BAD_ARG');
+  /* 等待：再給 30 秒，輪到他時不倒數；本人回來就取消 */
+  x = good(O, decide('hold')); assert.equal(O.dropInfo(x.g, off(31000), late)[0].left, 30); if (O.replay(x.g).turn === seat) assert.equal(x.g.dl, 0); x = good(O, O.act(x, 'ub', { t: 'unhold' }, late, pres)); assert.equal(O.held(x.g, seat), false);
+  /* 結束：兩人棋算對方離席，十字戲不分勝負 */
+  x = good(O, decide('end')); assert.deepEqual([x.st, x.g.status, x.g.why, x.g.win < 0 ? null : x.g.seats[x.g.win].uid], duel ? ['lobby', 'finished', 'drop', 'ua'] : ['lobby', 'finished', 'abort', null]); if (duel) assert.equal(x.mem.ub, undefined);
   if (duel) {
-    bad(O.act(r, 'ua', { t: 'drop' }, late, off(59000)), 'NOT_OFFLINE'); const w = good(O, O.act(r, 'ua', { t: 'drop' }, late, off(61000))); assert.deepEqual([w.g.why, w.g.seats[w.g.win].uid, w.mem.ub], ['drop', 'ua', undefined]);
     const q = good(O, O.act(r, 'ub', { t: 'resign' }, late, pres)); assert.deepEqual([q.g.why, q.g.seats[q.g.win].uid], ['resign', 'ua']); const l = good(O, O.leaveRoom(r, 'ua', late)); assert.deepEqual([l.g.why, l.g.seats[l.g.win].uid, l.host], ['leave', 'ub', 'ub']);
   } else {
-    const seat = r.g.seats.findIndex(s => s.uid === 'ub'); bad(O.act(r, 'ua', { t: 'decide', seat, choice: 'bot' }, late, off(20000)), 'NOT_OFFLINE'); bad(O.act(r, 'ub', { t: 'decide', seat, choice: 'bot' }, late, off(31000)), 'NOT_HOST');
-    let x = good(O, O.act(r, 'ua', { t: 'decide', seat, choice: 'bot' }, late, off(31000))); assert.equal(x.g.seats[seat].ctl, 'b'); x = good(O, O.act(x, 'ub', { t: 'reclaim' }, late, pres)); assert.equal(x.g.seats[seat].ctl, 'h');
-    x = good(O, O.act(r, 'ua', { t: 'decide', seat, choice: 'hold' }, late, off(31000))); assert.equal(O.dropInfo(x.g, off(31000), late)[0].left, 30); x = good(O, O.act(x, 'ub', { t: 'unhold' }, late, pres)); assert.equal(O.held(x.g, seat), false);
-    assert.deepEqual((g => [g.status, g.why, g.win])(good(O, O.act(r, 'ua', { t: 'decide', seat, choice: 'end' }, late, off(31000))).g), ['finished', 'abort', -1]);
     const l = good(O, O.leaveRoom(r, 'ub', late)); assert.deepEqual([l.st, l.g.seats[seat].k], ['play', 'b'], '離開後由電腦接手'); assert.equal(O.leaveRoom(l, 'ua', late).room, null);
   }
   bad(O.act(r, 'ub', { t: 'claimHost' }, late, pres), 'NOT_OFFLINE'); assert.equal(good(O, O.act(r, 'ub', { t: 'claimHost' }, late, { ub: { on: true, t: 1 }, ua: { on: false, t: late - 31000 } })).host, 'ub');
   bad(O.cleanup(r, late, pres), 'NOT_YET'); assert.equal(O.cleanup(r, late + 130000, { ua: { on: false, t: late }, ub: { on: false, t: late } }).room, null);
 
-  /* 被改壞的紀錄：重播不出來就不接受任何動作；亂七八糟的資料讀成沒有房間 */
-  assert.equal(O.replay({ ...r.g, log: duel ? 'zz' : '9' }), null); for (const x of [null, 1, [], {}, { host: 3 }, { host: '"><b>' }]) assert.equal(O.normRoom(x), null);
+  /* 有人繞過畫面改紀錄：格式不對、不合規則、沒贏卻宣布獲勝，都驗不過；之後不接受任何動作，只能由局內的人宣告作廢。好好的棋局不能作廢 */
+  let six = ''; if (!duel) while (O.replay({ ...r.g, log: six }).s.die == null) six += 'r'; // 擲出 6、有棋可走時不能再擲一次
+  for (const log of duel ? ['zz', '1', ' 1', '1-', r.g.log + 'zz', r.g.log + r.g.log] : ['9', ' ', '0', six + 'r', r.g.log + '9']) assert.equal(O.verify({ ...r.g, log }), null, log); assert.equal(O.verify({ ...r.g, status: 'finished', why: 'win', win: 0 }), null);
+  if (duel) assert.equal(O.verify({ ...r.g, seats: [r.g.seats[0], { ...r.g.seats[1], p: 1 }] }), null);
+  { const evil = { ...r, g: { ...r.g, log: r.g.log + (duel ? 'zz' : '9') } }; for (const t of ['move', 'timeout', 'resign', 'reclaim']) bad(O.act(evil, 'ua', { t, m: first, n: O.steps(evil.g) }, late, pres), 'BAD_LOG'); bad(O.act(evil, 'uz', { t: 'void' }, late, pres), 'BAD_ARG'); bad(O.act(r, 'ua', { t: 'void' }, late, pres), 'BAD_ARG'); const v = good(O, O.act(evil, 'ub', { t: 'void' }, late, pres)); assert.deepEqual([v.st, v.g.status, v.g.why, v.g.win], ['lobby', 'finished', 'void', -1]); }
+  /* 亂七八糟的資料讀成沒有房間 */
+  for (const x of [null, 1, [], {}, { host: 3 }, { host: '"><b>' }]) assert.equal(O.normRoom(x), null);
   /* 代號、名字會放進網頁：格式不符的代號整筆丟掉，名字去掉標籤符號 */
   { const evil = '"><img src=x onerror=x=1>', y = O.normRoom({ host: 'ua', st: evil, cfg: { tl: evil, first: evil, lv: evil }, mem: { [evil]: { n: '甲' }, ua: { n: evil } }, g: { seats: [{ p: 1, k: 'h', uid: evil, n: evil }, { p: evil, uid: 'ua', n: evil }], log: evil, status: evil, win: 99, hold: { [evil]: 5 } } }); assert.deepEqual(Object.keys(y.mem), ['ua']); assert.ok(!/[<>"]/.test(JSON.stringify([y.mem, y.g.seats, y.cfg, y.g.hold]).replace(/"/g, ''))); assert.deepEqual([y.g.win, y.g.seats[0].uid, y.st], [-1, '', 'lobby']); }
 

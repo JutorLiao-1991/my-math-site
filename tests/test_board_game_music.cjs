@@ -32,4 +32,20 @@ for (const name of Object.keys(M.SONGS)) {
   p.music(false); assert.equal(p.playing, false); assert.equal(tick, null);
 }
 globalThis.setInterval = real; globalThis.clearInterval = stop; delete globalThis.AudioContext; assert.doesNotThrow(() => { const p = M.create('ludo'); p.music(true); p.music(false); }, '沒有聲音裝置也不出錯');
+
+/* 「聲音」是總開關：關掉時配樂、音效、表情泡泡聲都停，再打開時配樂恢復；靜音中按配樂會一起打開；重新整理後仍記得 */
+{
+  const stub = () => { const t = {}; return new Proxy(function () { }, { get: (_, k) => k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? function* () { } : k in t ? t[k] : (t[k] = stub()), set: (_, k, v) => { t[k] = v; return true; }, apply: () => stub() }); };
+  const page = store => {
+    const on = {}, s = { bgm: false, muted: null, pop: 0 }, listen = (k, f) => { (on[k] = on[k] || []).push(f); }, ids = {}, doc = { getElementById: id => id === 'menuMusic' ? null : ids[id] || (ids[id] = stub()), createElement: stub, querySelector: stub, querySelectorAll: () => [], body: stub(), documentElement: stub(), addEventListener: listen, hidden: false }; let send;
+    Object.assign(globalThis, { document: doc, matchMedia: () => ({ matches: false }), getComputedStyle: stub, innerHeight: 800, addEventListener: listen, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() { } }, setInterval: () => 0 });
+    globalThis.window = { BoardGameMusic: { create: () => ({ unlock() { }, music(v) { s.bgm = v; } }) }, BoardGameAudio: { create: () => ({ play: n => { if (!s.muted && n === 'pop') s.pop++; }, mute: v => { s.muted = v; }, unlock() { } }) }, JutorEmoji: { limiter: () => ({ hit: () => 'new', clear() { } }), create: c => { send = c.onSend; assert.equal(c.muted(), true); return stub(); } } };
+    delete require.cache[require.resolve('../games/board_shell.js')]; require('../games/board_shell.js'); globalThis.window.BoardShell({ key: 'x', sound: 'ludo', defaults: {}, game: () => null, render() { }, pick() { }, action() { } });
+    const hit = act => ({ target: { closest: q => q.includes('data-act') && (!q.includes('=') || q.includes('=' + act)) ? { dataset: { act }, disabled: false } : null } }); s.tap = act => { if (!s.touched) { s.touched = true; on.pointerdown.forEach(f => f(hit(act))); } on.click.forEach(f => f(hit(act))); }; s.emoji = () => { send('👍', 'a'); return s.pop; }; return s;
+  };
+  const store = {}, p = page(store); assert.deepEqual([p.bgm, p.muted], [false, false], '第一次進來不自動播放'); p.tap('music'); assert.equal(p.bgm, true); assert.equal(p.emoji(), 1);
+  p.tap('sound'); assert.deepEqual([p.bgm, p.muted], [false, true], '靜音連配樂一起停'); assert.equal(p.emoji(), 1, '靜音時泡泡沒有聲音'); p.tap('sound'); assert.deepEqual([p.bgm, p.muted], [true, false], '解除後配樂恢復');
+  p.tap('sound'); const q = page(store); q.tap('rules'); assert.deepEqual([q.bgm, q.muted], [false, true], '重新整理後仍全部靜音'); q.tap('music'); assert.deepEqual([q.bgm, q.muted], [true, false], '靜音中按配樂會一起打開聲音'); q.tap('music'); q.tap('sound'); q.tap('sound'); assert.deepEqual([q.bgm, q.muted], [false, false], '配樂原本關著就不會自己開');
+  const r = page({ x_prefs: '{"music":true}' }); assert.equal(r.bgm, false, '碰到畫面之前不出聲'); r.tap('rules'); assert.equal(r.bgm, true);
+}
 console.log('board game music checks passed'); process.exit(0);

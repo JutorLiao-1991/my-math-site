@@ -87,6 +87,6 @@
     if (root.document) root.document.addEventListener('visibilitychange', () => { if (on) root.document.hidden ? stop() : start(); });
     return { title: S.title, unlock, music(v) { on = !!v; on ? start() : stop(); }, get playing() { return !!timer; } };
   }
-  const api = { LEVEL: .42 /* 配樂要比音效小，兩者同時出現也不爆音 */, SONGS, VOICES, events, create, midi };
+  const api = { LEVEL: .36 /* 配樂最大聲的一瞬間也比主要音效小，兩者同時出現也不爆音 */, SONGS, VOICES, events, create, midi };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BoardGameMusic = api;
 })(typeof self !== 'undefined' ? self : this);

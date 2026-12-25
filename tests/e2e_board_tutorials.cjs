@@ -27,9 +27,23 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2],
     for (;;) { await p.waitForFunction(() => document.querySelector('.finish') || !document.querySelector('[data-act=tutnext]').disabled); if (await p.locator('.finish').count()) break; await p.tap('[data-act=tutnext]'); await p.waitForTimeout(30); }
     console.log(name, size.join('x'), 'tutorial ok，自己動手', plays, '次'); await p.context().close();
   }
+  /* 點錯只給提示、不往下走；可以直接跳到結局，也可以隨時離開 */
+  async function mistakes(name) {
+    const p = await open(name, [320, 568]), say = p.locator('#status'), start = async () => { await p.tap('#modal [data-act=tutmenu]'); await p.tap('#modal [data-act=tutgo][data-v="0"]'); }, hints = [];
+    const wrong = async (sel, want) => { const was = [await say.textContent(), await p.evaluate(() => document.querySelector('#points').innerHTML.replace(/ selected/g, ''))]; await p.evaluate(() => { document.querySelector('#toast').textContent = ''; }); await p.locator(sel).first().tap({ force: true }); const got = await p.textContent('#toast'); assert.match(got, want, `${name} 點 ${sel}`); await p.waitForTimeout(120); assert.deepEqual([await say.textContent(), await p.evaluate(() => document.querySelector('#points').innerHTML.replace(/ selected/g, ''))], was, '點錯不能往下走'); hints.push(got); };
+    const go = () => p.waitForFunction(() => !document.querySelector('[data-act=tutnext]').disabled), any = name === 'ludo' ? '.tok >> nth=9' : '.point >> nth=0';
+    await start(); await wrong(any, /看完說明，再按「下一步」/);
+    const tight = await p.evaluate(() => [...document.querySelectorAll('.extra button')].map(b => { const r = document.createRange(); r.selectNodeContents(b); return [b.textContent, r.getClientRects().length, b.scrollWidth <= b.clientWidth, b.getBoundingClientRect().height >= 44]; })); assert.deepEqual(tight, ['上一步', '下一步', '跳到結局', '離開'].map(t => [t, 1, true, true]), '按鈕放得下、不折行'); await p.tap('[data-act=tutnext]'); await go();
+    if (name === 'reversi') { await wrong('.point:not(.goal)', /請點發亮的 f5/); await wrong('.point.on', /請點發亮的 f5/); await p.locator('.point.goal').tap(); }
+    if (name === 'watermelon') { await wrong('.point.on:not(.goal)', /請先點發亮的 18 號棋子/); await wrong('.point:not(.on)', /請先點發亮的 18 號棋子/); await p.locator('.point.goal').tap(); await wrong('.point.on:not(.selected)', /請點發亮的 15 號空點/); await p.locator('.point.goal').tap(); }
+    if (name === 'ludo') { await wrong('.tok >> nth=0', /請先點骰子/); await wrong('#boardArt', /請先點骰子/); for (let i = 0; i < 2; i++) { await p.tap('#dice.ready'); await go(); } await wrong('#dice', /請點發亮的棋子/); await wrong('.tok:not(.can)', /請點發亮的棋子/); await p.locator('.tok.can').tap({ force: true }); }
+    await go(); await shot(p, name + '_tutorial_step'); await p.tap('[data-act=tutskip]'); assert.match(await say.textContent(), /^結局 1／/); assert.match(await p.textContent('#note'), /^中間省略了 \d+ /); assert.equal(await p.locator('[data-act=tutskip]').count(), 0); await p.tap('[data-act=tutquit]'); await p.waitForSelector('.menu-items'); await start(); assert.match(await say.textContent(), /^開局 1／/);
+    console.log(name, 'tutorial hints ok：', [...new Set(hints)].join('、')); await p.context().close();
+  }
   async function menu(name, size) {
     const p = await open(name, size); await p.waitForTimeout(150);
-    const r = await p.evaluate(() => { const m = document.querySelector('#modal'), out = []; if (m.scrollHeight > m.clientHeight || m.scrollWidth > innerWidth) out.push('捲動 ' + [m.scrollHeight - m.clientHeight, m.scrollWidth - innerWidth]); for (const e of m.querySelectorAll('button,a')) { const q = e.getBoundingClientRect(); if (q.width < 44 || q.height < 43.5 || q.left < 0 || q.right > innerWidth + .5 || q.bottom > innerHeight + .5) out.push(e.textContent.trim() + ' ' + [q.width, q.height].map(Math.round)); } return [m.querySelectorAll('.menu-item').length, out.join('；')]; });
+    const r = await p.evaluate(() => { const m = document.querySelector('#modal'), out = []; if (m.scrollHeight > m.clientHeight || m.scrollWidth > innerWidth) out.push('捲動 ' + [m.scrollHeight - m.clientHeight, m.scrollWidth - innerWidth]); for (const e of m.querySelectorAll('button,a')) { const q = e.getBoundingClientRect(); if (q.width < 44 || q.height < 43.5 || q.left < 0 || q.right > innerWidth + .5 || q.bottom > innerHeight + .5) out.push(e.textContent.trim() + ' ' + [q.width, q.height].map(Math.round)); }
+      for (const e of m.querySelectorAll('.menu-foot>*,.menu-item b,.menu-item small,.cover p,.cover h2')) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), y = []; while (w.nextNode()) { const r = document.createRange(); r.selectNodeContents(w.currentNode); for (const q of r.getClientRects()) y.push(q.top); } if (y.length && Math.max(...y) - Math.min(...y) > 5) out.push('折行：' + e.textContent); } return [m.querySelectorAll('.menu-item').length, out.join('；')]; });
     assert.deepEqual(r, [4, ''], name + size); await shot(p, `${name}_menu_${size[0]}x${size[1]}`); await p.context().close();
   }
   /* 己方兩枚相距 3 格、擲出 3：後面那枚不能走（畫面不亮、點了說明原因），另一枚可以 */
@@ -38,8 +52,9 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2],
     await p.tap('#modal [data-act=resume]'); await p.waitForSelector('.tok.can'); const can = () => p.evaluate(() => [...document.querySelectorAll('.tok')].map((e, i) => e.classList.contains('can') ? i : -1).filter(i => i >= 0));
     assert.deepEqual(await can(), [1]); await p.locator('.tok').nth(0).tap({ force: true }); await p.waitForSelector('#toast.show'); const why = await p.textContent('#toast'); assert.match(why, /自己的棋/); assert.deepEqual(await can(), [1], '沒有走動'); await shot(p, 'ludo_overlap'); await p.locator('.tok').nth(1).tap({ force: true }); await p.waitForFunction(() => !document.querySelector('.tok.can')); console.log('ludo overlap ok：', why); await p.context().close();
   }
-  const only = process.env.PART, run = n => !only || only === n; // PART=menu 或 tutorial 可以分開跑
-  if (run('tutorial')) { await Promise.all([overlap(), ...GAMES.map(g => tutorial(g, [390, 844]))]); for (const z of [[375, 553], [320, 568]]) await Promise.all(GAMES.map(g => tutorial(g, z))); }
-  if (run('menu')) { for (const z of [[390, 844], [390, 664], [360, 640], [375, 553], [320, 568], [320, 480], [844, 390], [667, 375], [1280, 800]]) await Promise.all(GAMES.map(g => menu(g, z))); console.log('menu layout ok'); }
+  const only = process.env.PART, run = n => !only || only === n, sizes = [[390, 844], [375, 553], [320, 568]].filter(z => !process.env.SIZE || process.env.SIZE === z.join('x')); // PART=menu、hints、tutorial 與 SIZE=390x844 可以分開同時跑
+  if (run('hints')) await Promise.all([overlap(), ...GAMES.map(mistakes)]);
+  if (run('tutorial')) for (const z of sizes) await Promise.all(GAMES.map(g => tutorial(g, z)));
+  if (run('menu')) { for (const z of [[390, 844], [390, 664], [360, 640], [375, 553], [320, 568], [320, 480], [844, 390], [667, 375], [568, 320], [1280, 800]]) await Promise.all(GAMES.map(g => menu(g, z))); console.log('menu layout ok'); }
   await browser.close(); assert.deepEqual(errors, []); console.log('board tutorials e2e passed');
 })().catch(e => { console.error(e); process.exit(1); });

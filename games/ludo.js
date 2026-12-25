@@ -80,6 +80,7 @@
   cube.innerHTML = [1, 2, 3, 4, 5, 6].map(n => `<span class="face f${n}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => PIPS[n].includes(i) ? '<i></i>' : '<b></b>').join('')}</span>`).join('');
   const face = n => { const [x, y] = TURN[n]; cube.style.transform = `rotateX(-17deg) rotateY(21deg) rotateX(${x + spins * 360}deg) rotateY(${y + spins * 360}deg)`; };
   const mayAct = () => G && !G.preview && !G.over && !G.busy && human(G.s.turn) && (!G.tut || T.want() !== null) && (!G.net || N.free()), canRoll = () => mayAct() && G.s.die == null, canMove = () => mayAct() && G.s.die != null;
+  const lost = () => T.miss(G.s.die == null ? '請先點骰子' : '請點發亮的棋子'); // 教學時點錯：不推進，說出現在該點什麼
   /* 現在可以走的棋：教學時只有棋譜那一枚 */
   const moves = () => !canMove() ? [] : G.tut ? [+T.want()] : E.legal(G.s);
 
@@ -94,7 +95,7 @@
     const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : canRoll() ? '點骰子擲出點數。' : canMove() ? (ms.length ? `擲出 ${s.die}，點發亮的棋子。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
     $('status').textContent = st; $('note').textContent = G.net && !G.over && N.notice || tip || '擲 6 出發，順時針繞一圈，剛好的點數才能進終點。'; $('say').style.setProperty('--c', COLORS[G.over && s.winner != null ? s.winner : t]);
     if (G.tut && !G.over) { const x = T.text(); $('status').textContent = x.title; $('note').textContent = x.say; }
-    $('dice').disabled = !canRoll(); $('dice').classList.toggle('ready', canRoll()); if (!G.rolling) face(s.die || G.lastDie || 6);
+    $('dice').disabled = !canRoll() && !(G.tut && !G.over); $('dice').classList.toggle('ready', canRoll()); if (!G.rolling) face(s.die || G.lastDie || 6);
     $('modeTag').textContent = G.tut ? '新手教學' : G.net ? '線上對決' : G.humans.length > 1 ? '本地多人' : '對戰鳩特'; $('modeLabel').textContent = G.preview ? '擲六出發・步步為營' : G.tut ? '新手教學' : G.net ? `線上・${s.seats.length} 人局` : `${s.seats.length} 人局・真人 ${G.humans.length}`;
     for (let k = 0; k < 4; k++) { // 基地裡的名牌：名字、到家幾枚；輪到的那一家整塊亮起來
       const el = $('seat' + k), on = !G.preview && s.seats.includes(k), n = on ? E.done(s, k) : 0; el.classList.toggle('empty', !G.preview && !on); el.classList.toggle('plain', !!G.preview); el.classList.toggle('active', on && k === t && !G.over); el.classList.toggle('won', on && G.over && k === s.winner); el.classList.toggle('gone', !!G.net && N.gone.includes(k)); if (!on) continue;
@@ -134,16 +135,16 @@
     }
     const sent = r.cap.map(([k, i]) => TOKS[k * 4 + i]); if (!S.RM) sent.forEach(el => { el.classList.add('fly'); setTimeout(() => el.classList.remove('fly'), 620); });
     g.view = copy(r.s.pos); place();
-    if (r.cap.length) { S.sfx('capture'); S.banner(r.cap.length > 1 ? `擊飛 ${r.cap.length} 枚` : '擊飛！', 'hit'); } else if (r.home) { S.sfx('home'); S.banner('到家'); } else if (r.from >= 0) S.sfx('stop');
+    if (r.cap.length) { S.sfx('knock'); S.banner(r.cap.length > 1 ? `擊飛 ${r.cap.length} 枚` : '擊飛！', 'hit'); } else if (r.home) { S.sfx('home'); S.banner('到家'); } else if (r.from >= 0) S.sfx('stop');
     if (r.s.winner != null) return G.net ? undefined : finish(); // 連線時由伺服器的紀錄決定何時結束
     if (!await hold(r.cap.length || r.home ? 700 : 160, e)) return; return next();
   }
   const hop = i => { const el = TOKS[i].firstElementChild; if (!S.RM && el.animate) el.animate([{ transform: 'none' }, { transform: 'translateY(-32%) scale(1.08)' }, { transform: 'none' }], { duration: 130, easing: 'ease-out' }); };
   /* 手機上棋兵比手指小又常擠在一起：點棋盤時挑離手指最近、可以走的棋（點亮起的落點也算） */
   $('board').addEventListener('click', e => {
-    if (!canMove() || !e.detail || e.target.closest('.seat')) return; let hit = null, best = 34;
+    if (!e.detail || e.target.closest('.seat')) return; let hit = null, best = 34;
     [...TOKS.map((el, i) => [el, i]).filter(x => x[0].classList.contains('can')), ...GOALS.map((el, i) => [el, G.s.turn * 4 + i]).filter(x => !x[0].hidden)].forEach(([el, i]) => { const b = el.getBoundingClientRect(), d = Math.hypot(b.x + b.width / 2 - e.clientX, b.y + b.height / 2 - e.clientY); if (d < best) { best = d; hit = i; } });
-    if (hit !== null) { e.stopPropagation(); pick(hit); }
+    if (hit !== null) { e.stopPropagation(); pick(hit); } else if (G && G.tut && !G.over && !e.target.closest('[data-sq]')) lost();
   });
   /* 不能走的原因，講給玩家聽 */
   function why(t) { const p = G.s.pos[G.s.turn][t], to = E.target(p, G.s.die); return p === E.GOAL ? '這枚已經到終點了' : to === null ? (p < 0 ? '要擲出 6 才能出發' : '點數超過終點，這枚不能走') : p < 0 ? '起點有自己的棋子，先把它走開才能出發' : '落點已經有自己的棋子，不能站在同一格'; }
@@ -154,7 +155,10 @@
   }
   /* 連線與教學共用：演出一個動作。連線的骰子點數由房間種子決定，每台裝置都一樣 */
   function step(a) { G.acts += a; return a === 'r' ? roll(N.O.dieAt(G.seed, G.acts.split('r').length - 2)) : play(+a); }
-  function pick(i) { if (!canMove() || i >> 2 !== G.s.turn) return; const ms = moves(); if (ms.includes(i & 3)) return act(String(i & 3)); if (G.tut) { S.sfx('error'); S.toast('教學中，請先點發亮的棋子'); } else { S.sfx('error'); S.toast(why(i & 3)); } }
+  function pick(i) {
+    const own = canMove() && i >> 2 === G.s.turn; if (own && moves().includes(i & 3)) return act(String(i & 3));
+    if (G && G.tut && !G.over) return lost(); if (own) { S.sfx('error'); S.toast(why(i & 3)); }
+  }
   function finish() {
     G.over = true; G.busy = false; const w = G.s.winner; if (G.humans.length === 1 && !G.tut && !G.net) S.record(G.level, human(w) ? 'w' : 'l'); render(); const g = G;
     setTimeout(() => { if (G !== g) return; S.sfx(human(w) ? 'win' : 'lose'); if (G.net) N.close(); if (!S.modalOpen()) showFinish(); }, S.RM ? 100 : 900);
@@ -193,7 +197,7 @@
       ${bots ? `<h3>電腦程度</h3>${S.levels(LEVELS, OPT.level, party ? {} : LS.get('record', {}))}<p class="note">${INFO[OPT.level]}</p>` : ''}<div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`);
   }
   function action(a, el) {
-    if (a === 'roll') { if (canRoll()) act('r'); return; }
+    if (a === 'roll') { if (canRoll()) act('r'); else if (G.tut && !G.over) lost(); return; }
     if (a === 'menu') return showMenu();
     if (a === 'close') { if (N.active && G.preview) return; if (!G || G.preview) return showMenu(); S.hideModal(); return render(); }
     if (a === 'solo' || a === 'party') { party = a === 'party'; return showSetup(); }

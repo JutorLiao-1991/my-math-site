@@ -1,9 +1,10 @@
 /* 黑白棋、西瓜棋、英國十字戲專用音效：全部用 WebAudio 即時合成，不用音檔。
    三款各有一組音色，事件名稱相同的部分（tap、turn、win…）用各自的樂器演奏：
-   - reversi    鋼琴：黑方翻子彈黑鍵、白方翻子彈白鍵，一子一音往上爬，翻得越多越像滑奏
+   - reversi    鋼琴：黑方從 F、白方從 G 起，一子一音往上爬，翻得越多越像滑奏
    - watermelon 敲西瓜的「咚」、水滴、咬瓜的脆聲與吐籽，旋律用拇指琴
-   - ludo       骰盅與木琴，走幾格就由 Do 往上唱幾個音；到家與獲勝用西敏寺鐘聲
-   共通：輪到你＝E5→C5 的「叮咚」（與鳩特拉密同音程）；獲勝都帶「靈光」五音 C D G A C。
+   - ludo       骰盅與木琴，走幾格就由 Do 往上唱幾個音；擊飛是滑笛往下溜；到家與獲勝用西敏寺鐘聲
+   共通：輪到你＝往下大三度的「叮咚」（與鳩特拉密同音程）；獲勝都帶「靈光」五音 Do Re Sol La Do。
+   調性跟著各款配樂走，配樂開著時才不會打架：黑白棋 D 小調、西瓜棋 F 大調、十字戲 D 大調（所以十字戲整組比 C 高一個全音）。
    每個音效都是排程函式 (c 音訊環境, o 輸出, t 起點, p 參數) => 長度秒數，即時播放、離線量測與測試共用同一份。
    用法：const snd = BoardGameAudio.create('reversi', { context: () => 共用的 AudioContext });
          snd.unlock();（第一次觸控時） snd.play('flip', { n: 3, side: 1 }); snd.mute(true); */
@@ -43,13 +44,13 @@
   const bubble = (c, o, t, f, v, d = .09) => tone(c, o, t, f, { a: .006, d, v, to: f * 2.3, bend: d });
 
   /* ---------- 黑白棋：鋼琴 ---------- */
-  const BLACK = [66, 68, 70, 73, 75, 78, 80, 82, 85, 87, 90], WHITE = [67, 69, 72, 74, 76, 79, 81, 84, 86, 88, 91];
+  const BLACK = [65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89], WHITE = [67, 69, 72, 74, 76, 79, 81, 84, 86, 88, 91];
   const felt = (c, o, t, v = 1) => { tone(c, o, t, 185, { d: .1, v: .4 * v, to: 105 }); noise(c, o, t, { f: 1500, q: .9, d: .034, v: .46 * v }); noise(c, o, t + .004, { type: 'lowpass', f: 480, q: .7, d: .07, v: .42 * v }); };
   const flipGap = n => Math.min(.065, .56 / Math.max(1, n)); // 翻子間隔（秒）：畫面與聲音共用
   const reversi = {
     tap: (c, o, t) => { piano(c, o, t, 84, .1, .12); return .15; },
     /* 落子：棋子放上絨布；佔到角落時多一個明亮的和弦 */
-    place: (c, o, t, p) => { felt(c, o, t); piano(c, o, t, p.side < 0 ? 60 : 54, .13, .3); if (p.corner) chord(c, o, t + .05, piano, p.side < 0 ? [76, 79, 84] : [75, 78, 82], .08, .7); return p.corner ? .8 : .35; },
+    place: (c, o, t, p) => { felt(c, o, t, 1.4); piano(c, o, t, p.side < 0 ? 60 : 53, .17, .3); if (p.corner) chord(c, o, t + .05, piano, p.side < 0 ? [76, 79, 84] : [74, 77, 81], .08, .7); return p.corner ? .8 : .35; },
     /* 翻子：一子一鍵。走到最高音就折返，n 越大單音越輕 */
     flip: (c, o, t, p) => {
       const n = Math.min(24, Math.max(1, p.n | 0)), keys = p.side < 0 ? WHITE : BLACK, gap = flipGap(n), v = .15 * Math.min(1, Math.sqrt(5 / n)), top = keys.length - 1;
@@ -59,11 +60,11 @@
     pass: (c, o, t) => { piano(c, o, t, 55, .2, .3); piano(c, o, t + .2, 48, .2, .5); return .7; },
     error: (c, o, t) => { piano(c, o, t, 47, .24, .2); piano(c, o, t, 48, .22, .2); return .25; },
     undo: (c, o, t) => run(piano, [76, 72, 67], .07, .1, .22)(c, o, t),
-    hint: (c, o, t) => run(piano, [79, 83, 86], .09, .09, .4)(c, o, t),
-    start: (c, o, t) => { felt(c, o, t, .7); return run(piano, [66, 67, 73, 74, 78], .07, .1, .5)(c, o, t + .05) + .05; },
+    hint: (c, o, t) => run(piano, [77, 81, 86], .09, .09, .4)(c, o, t),
+    start: (c, o, t) => { felt(c, o, t, .7); return run(piano, [65, 67, 72, 74, 77], .07, .1, .5)(c, o, t + .05) + .05; },
     turn: (c, o, t) => { piano(c, o, t, 76, .11, .4); piano(c, o, t + .17, 72, .11, .55); return .75; },
     win: (c, o, t) => { run(piano, GLOW, .09, .16, .6)(c, o, t); chord(c, o, t + .52, piano, [60, 67, 76, 84, 88], .11, 1.4); piano(c, o, t + .7, 91, .1, 1); return 2; },
-    lose: (c, o, t) => { run(piano, [67, 63, 60], .24, .15, .7)(c, o, t); piano(c, o, t + .72, 48, .15, 1); return 1.75; },
+    lose: (c, o, t) => { run(piano, [69, 65, 62], .24, .15, .7)(c, o, t); piano(c, o, t + .72, 50, .15, 1); return 1.75; },
     draw: (c, o, t) => { chord(c, o, t, piano, [60, 67, 74], .12, .8); chord(c, o, t + .36, piano, [60, 67, 72], .11, 1); return 1.4; },
     pop: (c, o, t) => { bubble(c, o, t, 380, .22); piano(c, o, t + .05, 88, .1, .25); return .3; }
   };
@@ -74,9 +75,9 @@
   const watermelon = {
     tap: (c, o, t) => { bubble(c, o, t, 520, .2, .06); return .1; },
     select: (c, o, t) => { bubble(c, o, t, 400, .34, .09); return .14; },
-    move: (c, o, t) => { noise(c, o, t, { f: 900, to: 600, q: .8, a: .03, d: .1, v: .05 }); thump(c, o, t + .12, 205, .85); return .35; },
-    /* 圍死擊飛：咬一口，再把籽一顆一顆吐出來 */
-    capture: (c, o, t, p) => { const n = Math.min(6, Math.max(1, p.n | 0)); crunch(c, o, t); for (let i = 0; i < n; i++) { const at = t + .24 + i * .085; noise(c, o, at, { f: 1700, to: 3000, q: 1, d: .03, v: .1, at: i * .09 }); kalimba(c, o, at + .015, [72, 74, 76, 79, 81, 84][i], .14, .35); } return .3 + n * .085 + .35; },
+    move: (c, o, t) => { noise(c, o, t, { f: 900, to: 600, q: .8, a: .03, d: .1, v: .05 }); thump(c, o, t + .12, 205, .46); return .35; },
+    /* 圍死擊飛：先重重一敲再咬下去，把籽一顆一顆吐出來（敲和咬錯開，才不會被限幅器一起壓低） */
+    capture: (c, o, t, p) => { const n = Math.min(6, Math.max(1, p.n | 0)); thump(c, o, t, 160, 1); crunch(c, o, t + .06, 1.1); for (let i = 0; i < n; i++) { const at = t + .3 + i * .085; noise(c, o, at, { f: 1700, to: 3000, q: 1, d: .03, v: .1, at: i * .09 }); kalimba(c, o, at + .015, [72, 74, 76, 79, 81, 84][i], .17, .35); } return .36 + n * .085 + .35; },
     error: (c, o, t) => { thump(c, o, t, 135, .55); thump(c, o, t + .1, 118, .5); return .3; },
     undo: (c, o, t) => run(kalimba, [79, 76, 72], .07, .1, .22)(c, o, t),
     hint: (c, o, t) => run(kalimba, [79, 84, 88], .09, .1, .4)(c, o, t),
@@ -89,26 +90,26 @@
   };
 
   /* ---------- 英國十字戲：骰盅、木琴、西敏寺鐘 ---------- */
-  const SCALE = [60, 62, 64, 65, 67, 69], tick = (c, o, t, f, v) => { noise(c, o, t, { f, q: 3, d: .016, v, at: f / 9000 }); tone(c, o, t, f * .42, { type: 'triangle', d: .026, v: v * .5 }); };
+  const SCALE = [62, 64, 66, 67, 69, 71], tick = (c, o, t, f, v) => { noise(c, o, t, { f, q: 3, d: .016, v, at: f / 9000 }); tone(c, o, t, f * .42, { type: 'triangle', d: .026, v: v * .5 }); };
   const ludo = {
     tap: (c, o, t) => { tick(c, o, t, 2100, .5); return .05; },
     /* 骰盅搖動：約 0.5 秒，間隔越來越長 */
-    roll: (c, o, t) => { [0, .045, .1, .15, .21, .28, .36, .46].forEach((d, i) => tick(c, o, t + d, [2500, 1900, 2900, 2200, 2700, 2000, 2400, 1800][i], [.5, .62, .5, .66, .54, .62, .5, .4][i])); noise(c, o, t, { type: 'lowpass', f: 500, q: .6, a: .05, d: .42, v: .22 }); return .55; },
+    roll: (c, o, t) => { [0, .045, .1, .15, .21, .28, .36, .46].forEach((d, i) => tick(c, o, t + d, [2500, 1900, 2900, 2200, 2700, 2000, 2400, 1800][i], [.8, 1, .8, 1.05, .86, 1, .8, .62][i])); noise(c, o, t, { type: 'lowpass', f: 500, q: .6, a: .05, d: .42, v: .3 }); return .55; },
     /* 骰子停下：點數越大音越高；六點多一聲鐘 */
-    land: (c, o, t, p) => { const n = Math.min(6, Math.max(1, p.n | 0)); tone(c, o, t, 170, { d: .1, v: .4, to: 95 }); tick(c, o, t, 1700, .55); marimba(c, o, t + .05, SCALE[n - 1] + 12, .13, .35); if (n === 6) { bell(c, o, t + .14, 84, .11, .7); return .9; } return .45; },
+    land: (c, o, t, p) => { const n = Math.min(6, Math.max(1, p.n | 0)); tone(c, o, t, 170, { d: .1, v: .4, to: 95 }); tick(c, o, t, 1700, .55); marimba(c, o, t + .05, SCALE[n - 1] + 12, .13, .35); if (n === 6) { bell(c, o, t + .14, 86, .11, .7); return .9; } return .45; },
     /* 一格一音：走幾格就唱幾個音 */
     step: (c, o, t, p) => { marimba(c, o, t, SCALE[Math.max(0, p.n | 0) % 6], .32, .24); return .25; },
-    out: (c, o, t) => { bubble(c, o, t, 260, .2, .07); marimba(c, o, t + .07, 67, .2, .3); marimba(c, o, t + .16, 72, .2, .4); return .6; },
+    out: (c, o, t) => { bubble(c, o, t, 260, .2, .07); marimba(c, o, t + .07, 69, .2, .3); marimba(c, o, t + .16, 74, .2, .4); return .6; },
     stop: (c, o, t) => { tone(c, o, t, 200, { d: .09, v: .42, to: 120 }); tick(c, o, t, 1500, .35); return .12; },
     /* 擊飛：滑笛往下溜，再「咚」一聲回基地 */
-    capture: (c, o, t) => { tick(c, o, t, 1900, .3); tone(c, o, t + .04, 1180, { a: .02, d: .42, v: .15, to: 330 }); tone(c, o, t + .04, 2360, { a: .02, d: .36, v: .025, to: 660 }); tone(c, o, t + .46, 150, { d: .16, v: .42, to: 78 }); marimba(c, o, t + .46, 48, .16, .3); return .8; },
-    home: (c, o, t) => run(bell, [76, 74, 72, 67], .17, .15, .7)(c, o, t),
-    pass: (c, o, t) => { marimba(c, o, t, 57, .17, .18); marimba(c, o, t + .13, 53, .17, .25); return .4; },
-    error: (c, o, t) => { marimba(c, o, t, 48, .2, .12); marimba(c, o, t + .09, 47, .2, .16); return .27; },
-    start: (c, o, t) => { bell(c, o, t, 72, .12, .8); return run(marimba, [60, 64, 67, 72], .08, .16, .35)(c, o, t + .1) + .1; },
-    turn: (c, o, t) => { marimba(c, o, t, 76, .15, .35); marimba(c, o, t + .17, 72, .15, .5); return .7; },
-    win: (c, o, t) => { run(bell, [72, 76, 74, 67, 67, 74, 76, 72], .19, .15, .9)(c, o, t); run(marimba, GLOW, .08, .13, .4)(c, o, t + 1.5); chord(c, o, t + 1.9, bell, [72, 79, 84], .09, 1.1); return 3; },
-    lose: (c, o, t) => { run(marimba, [67, 65, 62, 59], .17, .19, .4)(c, o, t); marimba(c, o, t + .72, 48, .22, .7); return 1.45; },
+    knock: (c, o, t) => { tick(c, o, t, 1900, .3); tone(c, o, t + .04, 1180, { a: .02, d: .42, v: .15, to: 330 }); tone(c, o, t + .04, 2360, { a: .02, d: .36, v: .025, to: 660 }); tone(c, o, t + .46, 150, { d: .16, v: .42, to: 78 }); marimba(c, o, t + .46, 50, .16, .3); return .8; },
+    home: (c, o, t) => run(bell, [78, 76, 74, 69], .17, .15, .7)(c, o, t),
+    pass: (c, o, t) => { marimba(c, o, t, 59, .17, .18); marimba(c, o, t + .13, 55, .17, .25); return .4; },
+    error: (c, o, t) => { marimba(c, o, t, 50, .2, .12); marimba(c, o, t + .09, 49, .2, .16); return .27; },
+    start: (c, o, t) => { bell(c, o, t, 74, .12, .8); return run(marimba, [62, 66, 69, 74], .08, .16, .35)(c, o, t + .1) + .1; },
+    turn: (c, o, t) => { marimba(c, o, t, 78, .15, .35); marimba(c, o, t + .17, 74, .15, .5); return .7; },
+    win: (c, o, t) => { run(bell, [74, 78, 76, 69, 69, 76, 78, 74], .19, .15, .9)(c, o, t); run(marimba, GLOW.map(m => m + 2), .08, .13, .4)(c, o, t + 1.5); chord(c, o, t + 1.9, bell, [74, 81, 86], .09, 1.1); return 3; },
+    lose: (c, o, t) => { run(marimba, [69, 67, 64, 61], .17, .19, .4)(c, o, t); marimba(c, o, t + .72, 50, .22, .7); return 1.45; },
     pop: (c, o, t) => { bubble(c, o, t, 300, .42, .09); tick(c, o, t + .06, 2300, .3); return .16; }
   };
   const PACKS = { reversi, watermelon, ludo };

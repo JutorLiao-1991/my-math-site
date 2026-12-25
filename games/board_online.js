@@ -8,7 +8,7 @@ window.BoardOnline = function (cfg) {
   const O = window.BoardOnlineCore.create(key, engine), { $, LS } = S, duel = O.duel, stepLen = duel ? 2 : 1;
   const store = { get(k) { try { return localStorage.getItem('bg_' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem('bg_' + k, v); } catch (e) { /* 無法儲存就只用這一次 */ } } };
   let uid = store.get('uid'); if (!/^u[a-z0-9]{8,24}$/.test(uid)) { uid = 'u' + Array.from({ length: 16 }, () => Math.floor(Math.random() * 36).toString(36)).join(''); store.set('uid', uid); }
-  let NET = null, active = false, view = '', rid = '', rooms = null, pres = {}, conn = true, seen = null, cur = 0, ended = 0, pending = 0, chain = Promise.resolve(), pumping = false, dirty = false, timer = 0, slow = 0, busy = false, notice = '', html = '', waitDrop = 0, last = {};
+  let NET = null, active = false, view = '', rid = '', rooms = null, pres = {}, conn = true, seen = null, cur = 0, ended = 0, pending = 0, chain = Promise.resolve(), pumping = false, dirty = false, timer = 0, slow = 0, busy = false, notice = '', html = '', waitDrop = 0, asking = -1, last = {};
   function badName(v) { const t = String(v).normalize('NFKC').toLowerCase().replace(/[\s._\-~*+=#^%&/\\,，。．、·'"`()（）[\]{}<>《》「」『』:：;；?？\u200b]/g, ''); return /幹你|幹妳|靠北|靠杯|靠夭|操你|雞巴|雞掰|機掰|智障|白癡|白痴|腦殘|去死|死全家|婊|賤人|他媽|你媽|媽的|三小|北七|王八|廢物|畜生|做愛|強姦|陰莖|陰道|色情|屁眼|fuck|fuk|fck|shit|bitch|cunt|dick|pussy|asshole|bastard|nigg|retard|porn|penis|vagina|stfu|kys/i.test(t); }
   const myName = () => { const n = O.cleanName(store.get('name')); return n && !badName(n) ? n : ''; };
   const room = () => rid && rooms ? rooms[rid] : null, presIn = () => pres[rid] || {};
@@ -16,6 +16,8 @@ window.BoardOnline = function (cfg) {
   const once = (k, ms, fn) => { const t = Date.now(); if (last[k] && t - last[k] < ms) return; last[k] = t; fn(); };
   /* 內容有變才重畫，避免正要按的按鈕被換掉 */
   function box(h) { if (S.modalOpen() && $('modal').className === 'net') { if (h !== html) $('box').innerHTML = html = h; } else { html = h; S.modal(h, 'net'); } }
+  /* 有人繞過畫面送出不合規則的步法（或兩邊網頁版本不同）：這局作廢，回到房間，可以重新開始 */
+  function broken(r) { if (ended === r.g.gid) return; cur = ended = r.g.gid; view = 'room'; notice = ''; S.mode(''); S.clock(null); host.reset(); S.toast('有一步棋不合規則，這局不算。請重新整理後再開一局'); }
   const sorry = msg => { view = 'sorry'; box(`<h2 id="modalTitle">線上對決</h2><p>${msg}</p><div class="actions"><button data-act="netquit">回選單</button><button class="pri" data-act="netretry">再試一次</button></div>`); };
 
   /* ---------- 進出 ---------- */
@@ -36,7 +38,7 @@ window.BoardOnline = function (cfg) {
     if (busy) return; busy = true; const r = await NET.join(id, uid, myName() || '玩家', LS.get('cfg', {})); busy = false; if (!active) return;
     if (!r.ok) { S.toast(r.msg); return lobby(); }
     /* view 要先設好：標記在線會立刻觸發回呼，那時就可能已經進到對局畫面 */
-    rid = id; view = 'room'; rooms[id] = r.room; cur = ended = 0; seen = null; last = {}; waitDrop = 0; LS.set('room', id); NET.presence(id, uid); refresh();
+    rid = id; view = 'room'; rooms[id] = r.room; cur = ended = 0; seen = null; last = {}; waitDrop = 0; asking = -1; LS.set('room', id); NET.presence(id, uid); refresh();
   }
   function out() { const id = rid; rid = ''; cur = 0; notice = ''; LS.del('room'); NET.unpresence(id, uid, true); S.mode(''); S.clock(null); host.reset(); }
   async function leave() { const id = rid; if (!id || busy) return; busy = true; const r = await NET.leave(id, uid); busy = false; if (!r.ok) return S.toast(r.msg); rooms[id] = r.room; out(); lobby(); }
@@ -46,7 +48,7 @@ window.BoardOnline = function (cfg) {
   function saveName() { const v = O.cleanName($('netName').value); if (!v) return form('請輸入名字。'); if (badName(v)) return form('名字含有不適當的字詞，請換一個。'); store.set('name', v); lobby(); }
   function lobby() { view = 'lobby'; refresh(); }
   function paintLobby() {
-    box(`<div class="net-head"><h2 id="modalTitle">線上對決</h2><button data-act="netrename">${myName()}・改名</button></div><p>和朋友約好同一間房。空房先進去的人就是房主。</p>
+    box(`<div class="net-head"><h2 id="modalTitle">線上對決</h2><button data-act="netrename">${myName()}・改名</button></div><p>和朋友約好同一間房，先進去的人當房主。</p>
       <ul class="rooms">${O.ROOMS.map(({ id, name }, i) => { const r = rooms[id], us = r ? O.playersIn(r) : [], full = !!r && us.length >= O.max, mine = isMine(r), st = !r ? ['empty', '空房'] : r.st === 'play' ? ['play', '對戰中'] : full ? ['full', '已滿'] : ['wait', '等人中'], names = us.map(u => r.mem[u] ? r.mem[u].n : (r.g.seats.find(s => s.uid === u) || {}).n).join('、');
       return `<li><button class="room ${st[0]}" data-act="netjoin" data-rid="${id}" ${r && !mine && (full || r.st === 'play') ? 'disabled' : ''}><i class="room-no" aria-hidden="true">${i + 1}</i><b>${name}</b><span class="room-tag">${st[1]}</span><small>${r ? `${us.length}／${O.max} 人：${names}` : '進去就是房主'}</small></button></li>`; }).join('')}</ul>
       <div class="actions"><button data-act="netquit">回選單</button></div>`);
@@ -74,18 +76,19 @@ window.BoardOnline = function (cfg) {
 
   /* ---------- 對局：伺服器上的紀錄是唯一標準，畫面照著一步一步演出 ---------- */
   function game(r) {
-    if (cur !== r.g.gid) { cur = r.g.gid; view = 'game'; dirty = false; S.hideModal(); host.begin(r.g, O.seatOf(r.g, uid)); S.mode('net', `${duel ? '<button data-act="netresign">認輸</button>' : ''}<button data-act="rules">規則</button><button data-act="netmenu">房間</button>`); }
+    if (r.g.why === 'void' || !O.verify(r.g)) return broken(r);
+    if (cur !== r.g.gid) { cur = r.g.gid; view = 'game'; dirty = false; asking = -1; S.hideModal(); host.begin(r.g, O.seatOf(r.g, uid)); S.mode('net', `${duel ? '<button data-act="netresign">認輸</button>' : ''}<button data-act="rules">規則</button><button data-act="netmenu">房間</button>`); }
     pump();
   }
   async function pump() {
     if (pumping) return; pumping = true; const id = cur;
     for (;;) {
-      const r = room(); if (!r || !r.g || cur !== id || r.g.gid !== id) break; const g = r.g, L = host.log();
+      const r = room(); if (!r || !r.g || cur !== id || r.g.gid !== id || view !== 'game' || !O.verify(r.g)) break; const g = r.g, L = host.log();
       if (g.log === L && !dirty) break; if (L.startsWith(g.log) && pending) break; // 自己剛走的一步還在路上
       if (dirty || !g.log.startsWith(L) || g.log.length - L.length > stepLen * 8) { dirty = false; host.load(g); continue; } // 對不上或落後太多：直接擺到最新
       await host.apply(g.log.substr(L.length, stepLen), g);
     }
-    pumping = false; const r = room(); if (!active || !r || !r.g || cur !== id) return; host.render(r.g);
+    pumping = false; const r = room(); if (!active || !r || !r.g || cur !== id || !O.verify(r.g)) return; host.render(r.g);
     if (r.g.status === 'finished' && ended !== id && !pending) { ended = id; S.clock(null); host.end(r.g); }
   }
   /** 自己走了一步：畫面已經先動了，再送出去；伺服器不接受就回到伺服器的局面 */
@@ -103,21 +106,23 @@ window.BoardOnline = function (cfg) {
     if (conn && r.host !== uid && O.offLong(presIn(), r.host, now) && r.mem[uid]) once('claim', 4000, () => act({ t: 'claimHost' }, true));
     let say = conn ? '' : '連線中斷，正在重新連線…';
     if (r.st === 'play' && cur === r.g.gid) {
-      const g = r.g, v = O.replay(g), n = O.steps(g), me = O.seatOf(g, uid), turn = v && g.seats[v.turn]; if (!v) return;
+      const g = r.g, v = O.replay(g), n = O.steps(g), me = O.seatOf(g, uid), turn = v && g.seats[v.turn]; if (!O.verify(g)) return conn && once('void', 3000, () => act({ t: 'void' }, true));
       S.clock(g.dl ? Math.min(g.tl || 999, Math.max(0, Math.ceil((g.dl - now) / 1000))) : null); // 期限含過場動畫的時間，不顯示超過設定的秒數
       if (conn) {
         if (g.dl && now > g.dl + (v.turn === me ? 200 : 1800 + rank * 700)) once('late' + n, 3000, () => act({ t: 'timeout', n }, true));
         if (turn.ctl === 'b' && (r.host === uid ? !pumping && now - g.ts > 700 : now - g.ts > O.LIMITS.botBackupMs + rank * 1200)) once('bot' + n, 3000, () => act({ t: 'bot', n }, true));
-        if (me >= 0 && g.seats[me].ctl === 'b') once('back', 3000, () => act({ t: 'reclaim' }, true)); else if (me >= 0 && O.held(g, me)) once('back', 3000, () => act({ t: 'unhold' }, true));
+        if (me >= 0 && g.seats[me].ctl === 'b') once('back', 3000, () => act({ t: 'reclaim' }, true).then(x => { if (x.ok) S.toast('你離線時由電腦代走，現在換你接手'); })); else if (me >= 0 && O.held(g, me)) once('back', 3000, () => act({ t: 'unhold' }, true));
       }
       const gone = O.dropInfo(g, presIn(), now).filter(d => d.uid !== uid);
+      if (asking >= 0 && !gone.some(d => d.seat === asking)) { if (S.modalOpen() && $('modal').className === 'drop') { S.hideModal(); S.toast(g.seats[asking].n + ' 回來了'); } asking = -1; } // 還沒決定，對方就回來了
       if (gone.length && !say) { const d = gone[0]; say = d.hold ? `${d.n} 離線，先等對方回來。` : d.left ? `${d.n} 離線，再等 ${d.left} 秒。` : `${d.n} 離線太久了。`; if (d.ask && conn && now > waitDrop && !S.modalOpen() && (duel || r.host === uid)) askDrop(d); }
     }
     if (say !== notice) { notice = say; if (view === 'game') host.render(); }
   }
   function askDrop(d) {
-    S.modal(duel ? `<h2 id="modalTitle">對手離線了</h2><p>${d.n} 已經離線超過 ${O.dropMs / 1000} 秒，要繼續等，還是判定離席？</p><div class="actions"><button data-act="netwait">再等 30 秒</button><button class="pri" data-act="netdrop">判定離席，我獲勝</button></div>`
-      : `<h2 id="modalTitle">${d.n} 離線了</h2><p>已經超過 ${O.dropMs / 1000} 秒。你是房主，請決定怎麼做。</p><div class="actions col"><button class="pri" data-act="netdecide" data-seat="${d.seat}" data-v="bot">電腦先幫忙走，回來後再接手</button><button data-act="netdecide" data-seat="${d.seat}" data-v="hold">暫停，再等 30 秒</button><button data-act="netdecide" data-seat="${d.seat}" data-v="end">結束這局</button></div>`);
+    asking = d.seat;
+    const pick = (v, text, cls = '') => `<button class="${cls}" data-act="netdecide" data-seat="${d.seat}" data-v="${v}">${text}</button>`;
+    S.modal(`<h2 id="modalTitle">${d.n} 離線了</h2><p>已經超過 ${O.LIMITS.dropMs / 1000} 秒。${duel ? '' : '你是房主，'}請決定怎麼做。</p><div class="actions col">${pick('bot', '電腦先幫忙走，回來後再接手', 'pri')}${pick('hold', '暫停，再等 30 秒')}${pick('end', duel ? '結束這局，算我獲勝' : '結束這局')}</div>`, 'drop');
   }
   /* ---------- 表情：寫進自己的在線紀錄，每次覆寫同一格 ---------- */
   function emojis() {
@@ -138,7 +143,6 @@ window.BoardOnline = function (cfg) {
     if (a === 'netleaveask') return host.confirm('離開房間', duel ? '離開就算對手獲勝，確定要離開嗎？' : '離開後，你的棋子會交給電腦走，確定要離開嗎？', 'netleave', '確定離開');
     if (a === 'netleave') { S.hideModal(); return leave(); }
     if (a === 'netresign') return host.confirm('認輸', '確定要結束這盤對局嗎？', 'netresignyes', '確定認輸'); if (a === 'netresignyes') { S.hideModal(); return act({ t: 'resign' }); }
-    if (a === 'netwait') { waitDrop = NET.now() + 30000; return S.hideModal(); } if (a === 'netdrop') { S.hideModal(); return act({ t: 'drop' }); }
     if (a === 'netdecide') { S.hideModal(); waitDrop = NET.now() + 3000; return act({ t: 'decide', seat: Number(el.dataset.seat), choice: el.dataset.v }); }
   }
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'netName') saveName(); });

@@ -6,9 +6,9 @@ const GAMES = path.join(__dirname, '../games'), A = require(path.join(GAMES, 'bo
 
 /* 比照 WebAudio 規格檢查參數：時間與數值要有限、指數漸變不能到 0、頻率要在可聽範圍 */
 function fake(state = 'running') {
-  const log = { sources: 0, resumed: 0, spans: [] }, num = (v, what) => assert.ok(Number.isFinite(v), what + ' 不是有限數：' + v);
+  const log = { sources: 0, resumed: 0, spans: [], hz: [] }, num = (v, what) => assert.ok(Number.isFinite(v), what + ' 不是有限數：' + v);
   const param = (value, freq) => {
-    const see = (v, t) => { num(v, '參數'); num(t, '時間'); assert.ok(t >= 0); if (freq) assert.ok(v > 20 && v < 20000, '頻率 ' + v); };
+    const see = (v, t) => { num(v, '參數'); num(t, '時間'); assert.ok(t >= 0); if (freq) { assert.ok(v > 20 && v < 20000, '頻率 ' + v); log.hz.push(v); } };
     return { value, setValueAtTime(v, t) { see(v, t); }, exponentialRampToValueAtTime(v, t) { see(v, t); assert.ok(v > 0, '指數漸變要大於 0'); }, setTargetAtTime(v, t) { num(v); num(t); this.value = v; }, cancelScheduledValues: num };
   };
   const node = extra => ({ connect(to) { assert.ok(to, '要接到下一個節點'); return to; }, ...extra });
@@ -37,6 +37,15 @@ const COMMON = ['tap', 'error', 'start', 'turn', 'win', 'lose', 'pop'];
     }
   }
   for (const n of COMMON) assert.equal(new Set(Object.values(A.PACKS).map(p => String(p[n]))).size, 3, n + ' 三款不該相同');
+
+  /* 有音高的音效都在同款配樂的調內，配樂開著時才不會打架（滑音、鼓聲與泛音不是準音高，不算）；黑白棋的錯誤音故意用半音相撞 */
+  const M = require(path.join(GAMES, 'board_game_music.js'));
+  for (const [game, pack] of Object.entries(A.PACKS)) {
+    const scale = new Set(M.SONGS[game].scale.split(' ').map(n => M.midi(n + '4') % 12)); let heard = 0;
+    for (const n of Object.keys(pack)) if (game + n !== 'reversierror') for (const p of PARAMS) { const c = fake(); pack[n](c, {}, 0, p || {}); for (const f of c.log.hz) { const m = 69 + 12 * Math.log2(f / 440); if (Math.abs(m - Math.round(m)) < 1e-6) { heard++; assert.ok(scale.has(Math.round(m) % 12), `${game}.${n} 有調外音 ${Math.round(m)}`); } } }
+    assert.ok(heard > 100, game + ' ' + heard);
+  }
+  assert.equal(A.PACKS.ludo.capture, undefined); assert.equal(typeof A.PACKS.ludo.knock, 'function', '十字戲的事件叫擊飛');
 
   /* 畫面用到的每個聲音都存在 */
   const src = n => fs.readFileSync(path.join(GAMES, n + '.js'), 'utf8'), used = s => [...s.matchAll(/sfx\('(\w+)'/g)].map(m => m[1]);

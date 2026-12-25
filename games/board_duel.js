@@ -17,10 +17,10 @@ window.BoardDuel = function (cfg) {
     async play(m) { if (pos().side !== 1) await wait(S.RM ? 0 : 550); const ms = commit(m); await wait(S.RM ? 0 : ms + 150); }
   } });
   const N = window.BoardOnline({ S, key: cfg.key, engine: E, host: {
-    log: () => G.moves.map(N.O.enc).join(''), render: () => { if (G.net) render(); }, reset, menu: showMenu, confirm: confirmBox, emojiId: s => s.p > 0 ? 'black' : 'white',
-    begin(g, me) { cancel(); still(); S.clearEmoji(); G = blank({ net: true, me: g.seats[me].p, names: { [g.seats[0].p]: g.seats[0].n, [g.seats[1].p]: g.seats[1].n } }); this.load(g); S.sfx('start'); S.fit(); },
+    log: () => G.moves.map(N.O.enc).join(''), render: g => { if (!G.net) return; if (g) G.bots = g.seats.filter(s => s.ctl === 'b').map(s => s.p); render(); }, reset, menu: showMenu, confirm: confirmBox, emojiId: s => s.p > 0 ? 'black' : 'white',
+    begin(g, me) { cancel(); still(); S.clearEmoji(); G = blank({ net: true, bots: [], me: g.seats[me].p, names: { [g.seats[0].p]: g.seats[0].n, [g.seats[1].p]: g.seats[1].n } }); this.load(g); S.sfx('start'); S.fit(); },
     load(g) { const v = N.O.replay(g); cancel(); still(); G.hist = v.hist; G.moves = v.moves; render(); },
-    async apply(a, g) { await wait(Math.max(0, busyUntil + 60 - performance.now())); const mine = pos().side === G.me, ms = commit(parseInt(a, 36)); if (mine && g.status === 'playing') S.toast('時間到，自動幫你走了一步'); await wait(S.RM ? 0 : ms); },
+    async apply(a, g) { await wait(Math.max(0, busyUntil + 60 - performance.now())); const mine = pos().side === G.me, ms = commit(parseInt(a, 36)); if (mine && g.status === 'playing' && g.seats.find(s => s.p === G.me).ctl === 'h') S.toast('時間到，自動幫你走了一步'); await wait(S.RM ? 0 : ms); },
     end(g) { const w = g.win < 0 ? 0 : g.seats[g.win].p, o = w === G.me ? '對手' : '你'; finish(w, { win: () => N.O.replay(g).over.text, draw: () => N.O.replay(g).over.text, resign: () => `${SIDE[-w]}認輸`, leave: () => `${o}離開房間`, drop: () => `${o}離線太久，判定離席` }[g.why]()); }
   } });
   S.routes.tut = T.action; S.routes.net = N.action;
@@ -68,9 +68,12 @@ window.BoardDuel = function (cfg) {
     return ms;
   }
   function pick(s) {
-    if (!G || G.preview || G.over) return; if (!can()) return S.toast(G.tut ? '看完說明，再按「下一步」' : G.net && !aiSide() ? '連線中，請稍等' : '等對方走完再換你');
+    if (!G || G.preview || G.over) return; if (!can()) return G.tut ? T.miss() : S.toast(G.net && !aiSide() ? '連線中，請稍等' : '等對方走完再換你');
     const p = pos(), ms = moves();
-    if (G.tut && !(cfg.oneTap ? s === ms[0] : [E.from(ms[0]), E.to(ms[0])].includes(s))) { S.sfx('error'); return S.toast('教學中，請先點發亮的位置'); }
+    if (G.tut) { // 教學：點錯不推進，說出該點哪裡
+      const [a, b] = E.name(ms[0]).split('→'), at = cfg.oneTap ? ms[0] : sel < 0 ? E.from(ms[0]) : E.to(ms[0]);
+      if (s !== at && s !== sel) return T.miss(cfg.oneTap ? `請點發亮的 ${a}` : sel < 0 ? `請先點發亮的 ${a} 號棋子` : `請點發亮的 ${b} 號空點`);
+    }
     if (cfg.oneTap) { if (ms.includes(s)) return choose(s); if (!p.b[s]) { S.sfx('error'); S.toast('這裡夾不到對方的棋子，不能下'); } return; }
     if (p.b[s] === p.side) { sel = sel === s ? -1 : s; S.sfx('select'); if (sel >= 0 && !ms.some(m => E.from(m) === s)) { sel = -1; S.toast('這枚棋旁邊沒有空位'); } return render(); }
     if (sel >= 0) { const m = ms.find(x => E.from(x) === sel && E.to(x) === s); if (m !== undefined) return choose(m); if (!p.b[s]) { S.sfx('error'); S.toast('只能沿著線走到相鄰的空點'); } }
@@ -155,7 +158,7 @@ window.BoardDuel = function (cfg) {
       box.classList.toggle('active', turn); box.classList.toggle('thinking', turn && thinking); box.classList.toggle('won', over && G.result.winner === side);
       if (box.dataset.side !== mark) { box.dataset.side = mark; box.querySelector('.player-mark').innerHTML = cfg.piece(side); }
       box.querySelector('b').textContent = nm(side); box.classList.toggle('gone', !!G.net && N.gone.includes(side));
-      box.querySelector('small').innerHTML = turn ? (thinking ? '思考中<i class="dots"></i>' : '輪到') : (G.pvp ? '' : `${SIDE[side]}<i class="opt">・</i>`) + `<i class="${G.pvp ? '' : 'opt'}">${side > 0 ? '先手' : '後手'}</i>`;
+      box.querySelector('small').innerHTML = G.net && G.bots.includes(side) ? '電腦代走' : turn ? (thinking ? '思考中<i class="dots"></i>' : '輪到') : (G.pvp ? '' : `${SIDE[side]}<i class="opt">・</i>`) + `<i class="${G.pvp ? '' : 'opt'}">${side > 0 ? '先手' : '後手'}</i>`;
       const n = box.querySelector('.tally'), was = n.textContent, now = String(side > 0 ? c.black : c.white); n.textContent = now;
       if (was && was !== now && !S.RM) { n.classList.remove('bump'); void n.offsetWidth; n.classList.add('bump'); }
     }

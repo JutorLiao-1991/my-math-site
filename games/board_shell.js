@@ -41,9 +41,12 @@ window.BoardShell = function (cfg) {
     $('box').innerHTML = html; $('modal').className = cls; $('modal').hidden = false; $('app').inert = true; $('box').scrollTop = 0; $('box').focus();
   }
   function hideModal() { $('modal').hidden = true; $('app').inert = false; if (lastFocus && lastFocus.isConnected) lastFocus.focus(); }
+  /* 「聲音」是總開關：關掉時音效、配樂、表情泡泡聲全部安靜，再打開時配樂照原本的設定恢復。「配樂」只管配樂，靜音中按下會把聲音一起打開 */
+  const playing = () => musicOn && !OPT.muted;
   function sync() {
     const set = (id, on, icon) => { const b = $(id); b.setAttribute('aria-pressed', String(on)); b.classList.toggle('off', !on); if (icon) b.querySelector('use').setAttribute('href', icon); };
-    set('sound', !OPT.muted, OPT.muted ? '#i-mute' : '#i-sound'); set('music', musicOn, musicOn ? '#i-music' : '#i-music-off'); set('guides', OPT.guides);
+    set('sound', !OPT.muted, OPT.muted ? '#i-mute' : '#i-sound'); set('music', playing(), playing() ? '#i-music' : '#i-music-off'); set('guides', OPT.guides);
+    const m = $('menuMusic'); if (m) { m.setAttribute('aria-pressed', String(playing())); m.textContent = '配樂：' + (playing() ? '開' : '關'); }
   }
   /* 教學與連線時換成另一排按鈕；倒數顯示在狀態文字旁邊 */
   const extra = document.createElement('div'), tick = document.createElement('span'); extra.className = 'game-tools extra'; extra.hidden = true; document.querySelector('.game-tools').after(extra); tick.id = 'turnClock'; tick.hidden = true; $('status').after(tick);
@@ -64,8 +67,8 @@ window.BoardShell = function (cfg) {
   setInterval(() => { const now = performance.now(), G = cfg.game(); if (G && !G.over && !paused()) G.elapsed += Math.min(now - last, 1500); last = now; if (G) $('clock').textContent = fmt(G.elapsed); }, 500);
 
   function common(a) {
-    if (a === 'sound') { OPT.muted = !OPT.muted; SND.mute(OPT.muted); savePrefs(); sync(); sfx('turn'); return true; }
-    if (a === 'music') { musicOn = !musicOn; OPT.music = musicOn; MUSIC.unlock(); MUSIC.music(musicOn); savePrefs(); sync(); return true; }
+    if (a === 'sound') { OPT.muted = !OPT.muted; SND.mute(OPT.muted); MUSIC.music(playing()); savePrefs(); sync(); sfx('turn'); return true; }
+    if (a === 'music') { musicOn = OPT.music = !playing(); if (musicOn && OPT.muted) { OPT.muted = false; SND.mute(false); } MUSIC.unlock(); MUSIC.music(musicOn); savePrefs(); sync(); return true; }
     if (a === 'guides') { OPT.guides = !OPT.guides; savePrefs(); sync(); cfg.render(); toast(OPT.guides ? '會標出可以走的位置' : '已關閉走法提示'); return true; }
     if (a === 'rules' || a === 'menurules') { modal(`<h2 id="modalTitle">規則說明</h2>${cfg.rules}<div class="actions"><button class="pri" data-act="${a === 'rules' ? 'close' : 'menu'}">我知道了</button></div>`); return true; }
     return false;
@@ -81,15 +84,15 @@ window.BoardShell = function (cfg) {
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && modalOpen()) cfg.action('close'); });
   document.addEventListener('pointerdown', e => {
-    SND.unlock(); if (OPT.music && !musicOn && !(e.target.closest && e.target.closest('[data-act=music]'))) { musicOn = true; MUSIC.music(true); sync(); }
+    SND.unlock(); if (OPT.music && !musicOn && !(e.target.closest && e.target.closest('[data-act=music]'))) { musicOn = true; MUSIC.music(playing()); sync(); }
   }, { once: true });
   SND.mute(OPT.muted); addEventListener('resize', fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit); sync(); fit();
 
   const choice = (name, list, cur) => `<div class="opts">${list.map(([v, t]) => `<button data-act="set" data-k="${name}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${t}</button>`).join('')}</div>`;
   /* 主選單：resume 是未完的對局（沒有就不顯示），items 固定四個 [動作, 名稱, 說明] */
-  const menu = (items, resume) => modal(`<div class="cover">${cfg.cover}</div>${resume ? `<button class="menu-resume" data-act="${resume[0]}"><b>繼續對局</b><small>${resume[1]}</small></button>` : ''}
+  const menu = (items, resume) => { modal(`<div class="cover">${cfg.cover}</div>${resume ? `<button class="menu-resume" data-act="${resume[0]}"><b>繼續對局</b><small>${resume[1]}</small></button>` : ''}
     <div class="menu-items">${items.map(([a, name, note], i) => `<button class="menu-item i${i}" data-act="${a}"><span class="mi-art" aria-hidden="true">${cfg.icon ? cfg.icon(i) : ''}</span><b>${name}</b><small>${note}</small></button>`).join('')}</div>
-    <div class="menu-foot"><button data-act="menurules">規則說明</button><a href="../index.html">回教材首頁</a></div>`, 'menu');
+    <div class="menu-foot"><button data-act="menurules">規則說明</button><button id="menuMusic" data-act="music"></button><a href="../index.html">回教材首頁</a></div>`, 'menu'); sync(); };
   const levels = (names, cur, rec) => `<div class="level-grid" style="grid-template-columns:repeat(${names.length},1fr)">${names.map((n, i) => { const r = rec[i]; return `<button data-act="set" data-k="level" data-v="${i}" aria-pressed="${cur === i}"><span class="lv" aria-hidden="true">${cfg.rank(i)}</span><span>${n}</span>${r ? `<small>勝${r.w || 0} 敗${r.l || 0}${r.d ? ' 和' + r.d : ''}</small>` : ''}</button>`; }).join('')}</div>`;
   function record(level, res) { const all = LS.get('record', {}), r = all[level] || (all[level] = { w: 0, l: 0, d: 0 }); r[res]++; LS.set('record', all); }
   return { $, LS, emoji, clearEmoji, react, routes, mode, clock, menu, OPT, RM, sfx, toast, banner, modal, hideModal, modalOpen, paused, savePrefs, sync, fit, fmt, choice, levels, record };
