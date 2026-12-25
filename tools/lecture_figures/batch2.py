@@ -1,4 +1,4 @@
-"""批次 2 草圖（6 張）。選題理由見 batch2/README.md。"""
+"""批次 2 草圖（6 張，另有 02、04 學生版）。選題理由見 batch2/README.md。"""
 import os
 from figlib import Fig, on, polar
 
@@ -41,22 +41,27 @@ def congruence():
     f.save(f"{OUT}/batch2-01-triangle-congruence-draft.svg")
 
 
-def right_circumcenter():
-    f = Fig("直角三角形的外心", "直角三角形 ABC，C 為直角，外心 O 是斜邊 AB 的中點，OA、OB、OC 都是外接圓半徑。")
+def right_circumcenter(student=False):
+    f = Fig("直角三角形的外心", "直角三角形 ABC，C 為直角，O 為外心，畫出外接圓。" if student else
+            "直角三角形 ABC，C 為直角，外心 O 是斜邊 AB 的中點，OA、OB、OC 都是外接圓半徑。")
     title(f, "直角三角形的外心")
-    O, R = (124, 164), 92
+    O, R = (200 if student else 124, 164), 92
     A, D, C = polar(O, R, 125), polar(O, R, -55), polar(O, R, 235)
     f.arc(O, R, 0, 360, w=1.4, name="外接圓")
     f.line(A, C, D, w=1.8, close=True)
     f.line(O, C, w=1.2, dash="5,4")
     f.right_angle(C, A, D)
-    for p in (A, D, C):
-        f.ticks(O, p)
+    if not student:   # 等長記號等於寫出「斜邊中點」
+        for p in (A, D, C):
+            f.ticks(O, p)
     for n, p in (("A", A), ("B", D), ("C", C)):
         f.dot(p)
         f.text_center(on(O, p, 1 + 14 / R), [(n, BI)])
     f.dot(O)
     f.text_center((O[0] + 14, O[1] - 5), [("O", BI)])
+    if student:
+        f.save(f"{OUT}/batch2-02-right-triangle-circumcenter-student-draft.svg")
+        return
     f.box("說明", 250, 78, 140, 158)
     f.text(262, 102, [("外心 ", B), ("O", BI), (" 的位置", B)], 12, box="說明")
     f.text(262, 124, "斜邊的中點", 12, box="說明")
@@ -92,17 +97,19 @@ def two_cases():
     f.save(f"{OUT}/batch2-03-circumcenter-two-cases-draft.svg")
 
 
-def completing_square():
-    f = Fig("配方法的面積圖", "邊長 x 的正方形加上兩塊 3 乘 x 的長方形，補上邊長 3 的小正方形，拼成邊長 x+3 的大正方形。")
+def completing_square(student=False):
+    f = Fig("配方法的面積圖", "邊長 x 的正方形加上兩塊 3 乘 x 的長方形，右下角缺一塊，學生填寫要補多少。" if student else
+            "邊長 x 的正方形加上兩塊 3 乘 x 的長方形，補上邊長 3 的小正方形，拼成邊長 x+3 的大正方形。")
     title(f, "配方法：補一塊，拼成大正方形")
-    x0, y0, a, b = 48, 78, 118, 50
+    x0, y0, a, b = (123, 66, 118, 50) if student else (48, 78, 118, 50)
     xs, ys = (x0, x0 + a, x0 + a + b), (y0, y0 + a, y0 + a + b)
 
     def rect(i, j):
         return [(xs[i], ys[j]), (xs[i + 1], ys[j]), (xs[i + 1], ys[j + 1]), (xs[i], ys[j + 1])]
     f.fill(rect(1, 0), "/")
     f.fill(rect(0, 1), "/")
-    f.fill(rect(1, 1), ".")
+    if not student:
+        f.fill(rect(1, 1), ".")
     f.line((xs[1], ys[2]), (xs[0], ys[2]), (xs[0], ys[0]), (xs[2], ys[0]), (xs[2], ys[1]), w=1.8)
     f.line((xs[1], ys[0]), (xs[1], ys[2]), w=1.8)
     f.line((xs[0], ys[1]), (xs[2], ys[1]), w=1.8)
@@ -110,11 +117,16 @@ def completing_square():
     f.text_center((x0 + a / 2, y0 + a / 2), [("x", I), ("2", "s")], 17)
     f.text_center((xs[1] + b / 2, y0 + a / 2), [("3", ""), ("x", I)], 15, bg=True)
     f.text_center((x0 + a / 2, ys[1] + b / 2), [("3", ""), ("x", I)], 15, bg=True)
-    f.text_center((xs[1] + b / 2, ys[1] + b / 2), "9", 15, bg=True)
+    f.text_center((xs[1] + b / 2, ys[1] + b / 2), "？" if student else "9", 15, bg=True)
     f.text_center((x0 + a / 2, y0 - 12), [("x", I)])
     f.text_center((xs[1] + b / 2, y0 - 12), "3")
     f.text_center((x0 - 14, y0 + a / 2), [("x", I)])
     f.text_center((x0 - 14, ys[1] + b / 2), "3")
+    if student:
+        f.text(207, 270, [("x", I), ("2", "s"), (" + 6", ""), ("x", I), (" + ＿＿ = (", ""), ("x", I),
+                          (" + ＿＿)", ""), ("2", "s")], 15, "middle")
+        f.save(f"{OUT}/batch2-04-completing-the-square-student-draft.svg")
+        return
     f.box("說明", 246, 72, 144, 180)
     f.text(258, 96, [("例：", B), ("x", BI), ("2", "sb"), (" + 6", B), ("x", BI)], 13, box="說明")
     f.text(258, 122, [("① 6", ""), ("x", I), (" 平分成兩塊 3", ""), ("x", I)], 12, box="說明")
@@ -210,7 +222,8 @@ def two_lines():
 
 if __name__ == "__main__":
     bad = 0
-    for fn in (congruence, right_circumcenter, two_cases, completing_square, pie_to_bar, two_lines):
+    for fn in (congruence, right_circumcenter, lambda: right_circumcenter(True), two_cases,
+               completing_square, lambda: completing_square(True), pie_to_bar, two_lines):
         try:
             fn()
         except SystemExit as e:
