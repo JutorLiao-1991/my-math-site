@@ -60,7 +60,7 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
     await p.waitForSelector('.je-btn'); assert.deepEqual((await p.locator('.je-btn').evaluateAll(b => b.map(x => x.dataset.player))).sort(), [...humans].sort(), '只有真人有按鈕');
     const say = async (id, e) => { await p.tap(`.je-btn[data-player="${id}"]`); await p.waitForTimeout(170); const m = await p.locator('.je-menu').boundingBox(); assert.ok(m.x >= 0 && m.y >= 0 && m.x + m.width <= size[0] && m.y + m.height <= size[1], '選單在畫面內'); await p.tap(`.je-menu [data-emoji="${e}"]`); assert.equal(await p.locator('.je-menu').isVisible(), false); };
     for (const b of await p.locator('.je-btn').all()) { const r = await b.boundingBox(); assert.ok(r.width >= 44 && r.height >= 44); assert.match(await b.getAttribute('aria-label'), /.+送表情$/); assert.ok(r.x >= 0 && r.x + r.width <= size[0]); }
-    await p.tap('.je-btn >> nth=0'); await shot(p, tag + '_emoji_menu'); assert.equal(await n('.je-menu button'), 12); await p.tap('.je-btn >> nth=0');
+    await p.tap('.je-btn >> nth=0'); await shot(p, tag + '_emoji_menu'); assert.equal(await n('.je-menu button'), 14); await p.tap('.je-btn >> nth=0');
     const t0 = Date.now(); await say(humans[0], '👍'); await say(humans[0], '🦔'); assert.ok(Date.now() - t0 < 2000, '操作要在冷卻內完成'); assert.equal(await n('.je-bubble'), 1, '冷卻中不疊加');
     for (const id of humans.slice(1)) await say(id, '👍'); assert.equal(await n('.je-bubble'), humans.length, '不同玩家同時存在'); assert.equal(await bub(humans[0]).textContent(), '🦔'); await p.waitForTimeout(250); await shot(p, tag + '_emoji'); // 等泡泡定位
     /* 泡泡緊鄰自己的座位、尾巴水平對準標記；整層不攔截點擊 */

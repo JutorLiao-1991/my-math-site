@@ -8,8 +8,8 @@ const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(se
 const suites = {
   emoji() {
     const J = require(path.join(__dirname, '../games/emoji_reactions.js'));
-    assert.deepEqual(J.EMOJIS, ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡']);
-    assert.equal(J.normalize('\u2757'), '❗️'); assert.equal(J.normalize('\u2764'), '❤️'); for (const bad of ['', 'hi', '<b>', '💩', '👍👍', '😊', '👏', '🎉', null, undefined, {}]) assert.equal(J.normalize(bad), null);
+    assert.deepEqual(J.EMOJIS, ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡', '😊', '🤷']);
+    assert.equal(J.normalize('\u2757'), '❗️'); assert.equal(J.normalize('\u2764'), '❤️'); assert.deepEqual(['😊', '🤷'].map(J.normalize), ['😊', '🤷']); for (const bad of ['', 'hi', '<b>', '💩', '👍👍', '😱', '👏', '🎉', null, undefined, {}]) assert.equal(J.normalize(bad), null);
     const g = J.limiter(2000); assert.deepEqual([g.hit('a', 0), g.hit('a', 1999), g.hit('b', 1999), g.hit('a', 2000), g.hit('a', 3999)], ['new', 'swap', 'new', 'new', 'swap']); g.clear(); assert.equal(g.hit('a', 4000), 'new');
   },
   reversi() {
