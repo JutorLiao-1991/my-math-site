@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲：規則引擎測試。用法：node tests/test_board_games.cjs [emoji|reversi|watermelon|ludo] */
+/* 黑白棋、西瓜棋、十字戲：規則引擎測試。用法：node tests/test_board_games.cjs [emoji|reversi|watermelon|ludo] */
 'use strict';
 const assert = require('node:assert/strict'), path = require('node:path');
 const load = n => require(path.join(__dirname, '../games', n + '_engine.js'));
@@ -8,8 +8,8 @@ const rng = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(se
 const suites = {
   emoji() {
     const J = require(path.join(__dirname, '../games/emoji_reactions.js'));
-    assert.deepEqual(J.EMOJIS, ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡']);
-    assert.equal(J.normalize('\u2757'), '❗️'); assert.equal(J.normalize('\u2764'), '❤️'); for (const bad of ['', 'hi', '<b>', '💩', '👍👍', '😊', '👏', '🎉', null, undefined, {}]) assert.equal(J.normalize(bad), null);
+    assert.deepEqual(J.EMOJIS, ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡', '😊', '🤷']);
+    assert.equal(J.normalize('\u2757'), '❗️'); assert.equal(J.normalize('\u2764'), '❤️'); assert.deepEqual(['😊', '🤷'].map(J.normalize), ['😊', '🤷']); for (const bad of ['', 'hi', '<b>', '💩', '👍👍', '😱', '👏', '🎉', null, undefined, {}]) assert.equal(J.normalize(bad), null);
     const g = J.limiter(2000); assert.deepEqual([g.hit('a', 0), g.hit('a', 1999), g.hit('b', 1999), g.hit('a', 2000), g.hit('a', 3999)], ['new', 'swap', 'new', 'new', 'swap']); g.clear(); assert.equal(g.hit('a', 4000), 'new');
   },
   reversi() {
@@ -98,6 +98,20 @@ const suites = {
     r = E.move(at({ 0: [55, 56, 56, 56] }, 1), 0); assert.equal(r.s.winner, 0); assert.deepEqual(E.legal({ ...r.s, die: 6 }), []);
     r = E.pass(at({ 0: [56, 56, 56, 52] }, 6)); assert.deepEqual([r.again, r.s.turn], [true, 0]); // 擲 6 沒棋可走仍再擲
     assert.throws(() => E.roll(at({}, 3), 4)); assert.throws(() => E.pass(at({}, 6)));
+    /* 即刻出發：擲 1–5 都沒有棋可動、擲 6 才有，就必擲出 6；其他時候照亂數 */
+    const go = (pos, turn = 0, n = 2, rush = true) => ({ ...at(pos, null, turn, n), rush }), casts = s => [1, 2, 3, 4, 5, 6].map(d => E.cast(s, d)), SIX = [6, 6, 6, 6, 6, 6], FAIR = [1, 2, 3, 4, 5, 6];
+    assert.deepEqual([E.start(4).rush, E.start(4, 1).rush, E.start(4, 0).rush], [false, true, false]);
+    for (let seat = 0; seat < 4; seat++) assert.deepEqual(casts(go({}, seat, 4)), SIX, '四枚都在基地必觸發，每個座位都一樣（電腦也是）');
+    assert.deepEqual(casts(go({ 0: [56, -1, 56, -1] })), SIX, '沒到家的都在基地也觸發'); assert.deepEqual(casts(go({}, 0, 2, false)), FAIR, '關閉不觸發');
+    for (const p of [0, 10, 50]) assert.deepEqual(casts(go({ 0: [p, -1, -1, -1] })), FAIR, '軌道上有棋可動');
+    for (const p of [51, 52, 53, 54, 55]) { assert.deepEqual(casts(go({ 0: [p, 56, 56, 56] })), FAIR, '終點前要恰好點數，擲 6 不能動'); assert.deepEqual(casts(go({ 0: [p, -1, 56, 56] })), FAIR, '基地還有棋，但中心路那枚擲小點能動'); }
+    assert.equal(E.rush({ ...go({ 0: [56, 56, 56, 56] }), winner: 0 }), false, '已分出勝負');
+    /* 擲出 6 之後、走棋之前仍看得出是即刻出發；出發後照常再擲一次，而且恢復隨機 */
+    { let s = E.roll(go({}), 6); assert.equal(E.rush(s), true); const m = E.move(s, 0); assert.deepEqual([m.again, m.s.turn, m.s.rush, E.rush(m.s)], [true, 0, true, false]); assert.deepEqual(casts(m.s), FAIR); }
+    /* 窮舉一方所有站法（不同格）：觸發與否都等於逐點試走的結果，也剛好等於「沒到家的都在基地」 */
+    for (let a = -1; a <= 56; a++) for (let b = a; b <= 56; b++) for (let c = b; c <= 56; c++) for (let d = c; d <= 56; d++) { const p = [a, b, c, d], on = p.filter(x => x >= 0 && x < 56); if (new Set(on).size !== on.length) continue; assert.equal(E.rush(go({ 0: p })), !on.length && a < 0, p.join()); }
+    /* 開著玩完整局：電腦也適用，再也不會有「沒棋可動又不是金骰」的基地空等 */
+    { const r2 = rng(9); let n = 0, s = E.start(4, true), gold = 0; while (s.winner == null) { const f = E.rush(s), base = s.pos[s.turn].every(p => p < 0 || p === 56); assert.equal(f, base); gold += f; s = E.roll(s, E.cast(s, 1 + Math.floor(r2() * 6))); if (f) assert.equal(s.die, 6); const t = E.think(s, s.turn % 3, r2); assert.ok(!f || t !== null); s = t === null ? E.pass(s).s : E.move(s, t).s; assert.ok(++n < 5000); } assert.ok(gold >= 4); }
     const rnd = rng(3), wins = {};
     for (let g = 0; g < 90; g++) {
       let s = E.start(2 + g % 3), n = 0;

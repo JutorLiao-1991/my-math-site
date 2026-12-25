@@ -14,7 +14,7 @@ for (const [key, file] of Object.entries(ENGINE)) {
   }
   /* 逐步重播：每一步都在引擎算出的合法步裡，而且中途沒有提早結束 */
   if (key === 'ld') {
-    let s = E.start(2), hits = 0, blocked = 0;
+    let s = E.start(2), hits = 0, blocked = 0; assert.equal(s.rush, false, '教學照棋譜的點數走，不開即刻出發'); assert.ok(D.parts[0].steps.some(p => p.say.includes('即刻出發')), '教學要介紹這個選項');
     list.forEach((m, i) => {
       assert.equal(s.winner, null); const teach = D.parts.find(p => i >= p.from && i < p.to);
       if (i % 2 === 0) { assert.match(m, /^[1-6]$/); s = E.roll(s, +m); return; }

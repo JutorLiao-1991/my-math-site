@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲連線版：房間與牌局的純函式狀態機（不碰畫面與網路，瀏覽器與 Node 測試共用）。
+/* 黑白棋、西瓜棋、十字戲連線版：房間與牌局的純函式狀態機（不碰畫面與網路，瀏覽器與 Node 測試共用）。
    作法比照鳩特拉密／鳩特花牌：每款固定三間房 r1～r3；第一位進房的人是房主；每位真人按「準備」後房主才能開始。
    兩邊慣例不同的地方一律照拉密：房名用一號房～三號房（花牌是松、梅、櫻之間）；離線滿 30 秒由在場的人決定等待、電腦接手或結束（花牌是滿 60 秒直接判落敗）。
    每個動作都是 (room, 參數…) → {ok:true, room} 或 {ok:false, code, msg}，放在 Firebase transaction 裡執行，
@@ -10,6 +10,7 @@
      p：兩人棋是 1 黑／-1 白；十字戲是座位 0～3。win：贏家在 seats 的位置，-1 和棋或中止。
      log：整局的紀錄字串，局面一律從頭重播出來，不另外存棋盤。
        兩人棋一手兩個字（36 進位）；十字戲一個動作一個字：r 擲骰、0～3 走第幾枚。骰子點數由 seed 決定，誰都不能挑、重新整理也不能重擲。
+     rush：十字戲的「即刻出發」（1 開、0 關），開局時從房主的設定 cfg.rush 抄進來，整局不變；沒有這一欄的舊對局算關。
    步法不靠送出的人自律：送出前在 transaction 裡用規則引擎檢查；收到的每台裝置再從頭重播一次（verify），有一步不合規則或勝負對不上，這局就作廢；
    資料庫規則另外限制 log 只能往後加、一次一步，開局的 seed 不能換。
    在線 bg_pres/{款}/{房間}/{uid}：{on, t, em?:{e, t}}；em 是最後一個表情。 */
@@ -60,16 +61,16 @@
   function ludoRules(E) {
     return {
       max: 4, min: 1, step: 1,
-      normCfg: c => ({ tl: TIME_OPTS.includes(c.tl) ? c.tl : 60, total: [2, 3, 4].includes(c.total) ? c.total : 4, lv: [0, 1, 2].includes(c.lv) ? c.lv : 1 }),
+      normCfg: c => ({ tl: TIME_OPTS.includes(c.tl) ? c.tl : 60, total: [2, 3, 4].includes(c.total) ? c.total : 4, lv: [0, 1, 2].includes(c.lv) ? c.lv : 1, rush: c.rush === 0 ? 0 : 1 }),
       /* 真人分散坐：兩人時坐對面；空位由電腦補。只有一位真人、設定兩人局時就是一對一打電腦 */
       seats(room, uids) { const s = E.start(Math.max(room.cfg.total, uids.length)).seats, order = s.length === 4 ? [0, 2, 1, 3] : s; return s.map(p => { const u = uids[order.indexOf(p)]; return u ? { p, k: 'h', uid: u, n: room.mem[u].n, ctl: 'h' } : { p, k: 'b', uid: '', n: '', ctl: 'b' }; }); },
       replay(g) {
-        let s = E.start(g.seats.length), rolls = 0; if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] };
+        let s = E.start(g.seats.length, g.rush === 1), rolls = 0, last = 6; if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] };
         for (const ch of g.log) {
-          if (ch === 'r') { if (s.die != null || s.winner != null) return null; s = E.roll(s, dieAt(g.seed, rolls++)); if (!E.legal(s).length) s = E.pass(s).s; }
+          if (ch === 'r') { if (s.die != null || s.winner != null) return null; last = E.cast(s, dieAt(g.seed, rolls++)); s = E.roll(s, last); if (!E.legal(s).length) s = E.pass(s).s; }
           else { if (!/[0-3]/.test(ch) || !E.legal(s).includes(+ch)) return null; s = E.move(s, +ch).s; }
         }
-        return { s, rolls, turn: g.seats.findIndex(x => x.p === s.turn), over: s.winner != null ? { win: g.seats.findIndex(x => x.p === s.winner), why: 'win', text: '' } : null };
+        return { s, rolls, last, turn: g.seats.findIndex(x => x.p === s.turn), over: s.winner != null ? { win: g.seats.findIndex(x => x.p === s.winner), why: 'win', text: '' } : null };
       },
       parse: (g, v, a) => a === 'r' ? (v.s.die == null ? 'r' : null) : /^[0-3]$/.test(String(a)) && E.legal(v.s).includes(+a) ? String(a) : null,
       auto: (g, v, lv, seed) => v.s.die == null ? 'r' : String(E.think(v.s, lv, () => hash(seed, g.log.length))),
@@ -89,7 +90,7 @@
       const seats = arr(g.seats).filter(isObj).map(s => ({ p: num(s.p), k: s.k === 'b' ? 'b' : 'h', uid: isUid(s.uid) ? s.uid : '', n: cleanName(s.n), ctl: s.ctl === 'b' ? 'b' : 'h' }));
       if (seats.length < 2 || seats.length > R.max) return null;
       const hold = {}; if (g.hold) for (const k of Object.keys(g.hold)) if (seats[k] && num(g.hold[k])) hold[k] = g.hold[k];
-      return { gid: num(g.gid), seed: num(g.seed), seats, log: typeof g.log === 'string' ? g.log : '', tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, ts: num(g.ts), dl: num(g.dl), status: g.status === 'finished' ? 'finished' : 'playing', win: seats[num(g.win, -1)] ? num(g.win) : -1, why: String(g.why || ''), end: num(g.end), hold };
+      return { gid: num(g.gid), seed: num(g.seed), seats, log: typeof g.log === 'string' ? g.log : '', tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, ts: num(g.ts), dl: num(g.dl), status: g.status === 'finished' ? 'finished' : 'playing', win: seats[num(g.win, -1)] ? num(g.win) : -1, why: String(g.why || ''), end: num(g.end), hold, ...(duel ? {} : { rush: g.rush === 1 ? 1 : 0 }) };
     }
     function normRoom(r) {
       if (!isObj(r) || !isUid(r.host)) return null;
@@ -147,7 +148,7 @@
       const e = hostOnly(room, uid); if (e) return e; const us = members(room);
       if (us.length < R.min) return no('NEED_PLAYERS'); if (pres && us.some(u => isOff(pres, u, now))) return no('OFFLINE_MEMBER'); if (us.some(u => !room.mem[u].rd)) return no('NOT_READY');
       const r = clone(room); r.gid++; r.st = 'play'; r.upd = now;
-      r.g = { gid: r.gid, seed: seed >>> 0, seats: R.seats(r, us, seed >>> 0), log: '', tl: r.cfg.tl, ts: now, dl: r.cfg.tl ? now + 2500 + r.cfg.tl * 1000 : 0, status: 'playing', win: -1, why: '', end: 0, hold: {} };
+      r.g = { gid: r.gid, seed: seed >>> 0, seats: R.seats(r, us, seed >>> 0), log: '', tl: r.cfg.tl, ts: now, dl: r.cfg.tl ? now + 2500 + r.cfg.tl * 1000 : 0, status: 'playing', win: -1, why: '', end: 0, hold: {}, ...(duel ? {} : { rush: r.cfg.rush }) };
       return ok(r);
     }
 

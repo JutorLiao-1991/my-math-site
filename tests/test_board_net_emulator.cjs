@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲連線層：對「本機 Firebase 即時資料庫模擬器」實測（不在 CI 跑，也不會連到正式資料庫）。
+/* 黑白棋、西瓜棋、十字戲連線層：對「本機 Firebase 即時資料庫模擬器」實測（不在 CI 跑，也不會連到正式資料庫）。
    需要：java -jar firebase-database-emulator-*.jar --host 127.0.0.1 --port 9000，以及 npm 的 firebase@10.7.1
    執行：BG_EMULATOR=127.0.0.1:9000 NODE_PATH=…/node_modules node tests/test_board_net_emulator.cjs */
 'use strict';

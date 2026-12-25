@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲音效模組測試：node tests/test_board_game_audio.cjs
+/* 黑白棋、西瓜棋、十字戲音效模組測試：node tests/test_board_game_audio.cjs
    用假的 AudioContext 檢查排程（數值不合法時真瀏覽器會丟例外），不需要真的發聲。 */
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');

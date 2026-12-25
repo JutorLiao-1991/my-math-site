@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲專用樣式。只有這三頁引用，不影響其他遊戲。
+/* 黑白棋、西瓜棋、十字戲專用樣式。只有這三頁引用，不影響其他遊戲。
    一、彈窗與選單（主選單、設定、規則、線上大廳、教學）；二、遊戲畫面共用語彙；三至五、各款材質。 */
 
 /* ==================== 一、彈窗與選單 ====================
@@ -96,7 +96,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 .mini-slice{position:relative;display:flex;align-items:flex-start;justify-content:center;gap:2.5px;width:46px;height:27px;padding-top:6px;border-radius:0 0 46px 46px;background:radial-gradient(ellipse 100% 200% at 50% 0,#f2575c 40%,#fdf0cf 42%,#fdf0cf 44%,#2c6a35 46%)}.mini-slice i{position:static;width:4.5px}
 .watermelon .room-no{border-radius:50%;color:#fffdf2;background:radial-gradient(circle,#f2575c 56%,#fdf0cf 59%,#e6f2bd 65%,#2c6a35 68%)}
 
-/* 英國十字戲：盾徽與四條回家的路 */
+/* 十字戲：盾徽與四條回家的路 */
 .ludo{--m-ink:#26315f;--m-soft:#66709c;--m-head:#22358a;--m-link:#2f55c0;--m-line:#c9ab6d;--m-warn:#b3281a;--m-ok:#1f7f48;--m-cell:#eadfc3;--m-veil:#0b1440d9;--m-bg:linear-gradient(180deg,#fffaf0,#f6e8c8);--m-frame:inset 0 0 0 3px #d9a93f,inset 0 0 0 7px #fffaf0,inset 0 0 0 8.5px #22358a55,0 6px 0 #7d5c22;
   --m-btn:linear-gradient(180deg,#fffef9,#efe4c8);--m-btn-ink:#26315f;--m-btn-edge:#bfa46a;--m-pri:linear-gradient(180deg,#ffdf8f,#e9ae38);--m-pri-ink:#3f2904;--m-pri-edge:#96691a;--m-on:linear-gradient(180deg,#4a66cf,#26388a);--m-on-ink:#fff8e6;--m-on-line:#ffd76b;--menu:var(--page)}
 .ludo #modal.menu{color:#f8f4e6;--m-ink:#f8f4e6;--m-soft:#d5dcf6}
@@ -323,7 +323,7 @@ main{flex:1;display:grid;justify-items:center;align-content:start;gap:8px;paddin
 .plates2 span{display:flex;justify-content:center;gap:6px;padding:10px 4px;border-radius:14px;background:radial-gradient(ellipse at 50% 0,#ff8b83,#ea4a54);box-shadow:inset 0 -4px 0 #2c6a35,inset 0 -8px 0 #dcecb0}
 .plates2 .seed{width:15px;height:21px;margin-bottom:6px;animation:dotIn .25s calc(.5s + var(--i)*70ms) ease-out both}.plates2 .gone{box-shadow:inset 0 0 0 1.5px #ffffff88}
 
-/* ==================== 五、英國十字戲：皇家藍格紋、琺瑯格 ==================== */
+/* ==================== 五、十字戲：皇家藍格紋、琺瑯格 ==================== */
 .ludo{--page:repeating-linear-gradient(90deg,#ffffff0d 0 3px,#0000 3px 30px,#d63c3024 30px 38px,#0000 38px 66px),repeating-linear-gradient(0deg,#ffffff0d 0 3px,#0000 3px 30px,#d63c3024 30px 38px,#0000 38px 66px),linear-gradient(180deg,#2d459f,#1b2b70) #223585;--txt:#f8f4e6;--soft:#c3cdf0;--card:#3a53b4;--edge:#121d52;--bar:#141f57e6;--frame:8px;--log:#0f194a8c;
   --r-bg:linear-gradient(180deg,#fffaf0,#f6e8c8);--r-ink:#26315f;--r-soft:#66709c;--r-line:#d9a93f;--r-edge:#141f57;--r-cell:#e9e3d0}
 .ludo #boardWrap{background:linear-gradient(145deg,#fffaf0,#e6cf9b);box-shadow:inset 0 0 0 2px #d9a93f,0 6px 0 #a9813a,0 8px 0 #7d5c22,0 20px 34px #060c2ecc}
@@ -365,12 +365,21 @@ main{flex:1;display:grid;justify-items:center;align-content:start;gap:8px;paddin
 .face i{border-radius:50%;background:radial-gradient(circle at 40% 35%,#4a4f77,#1d2450)}.f1 i{background:radial-gradient(circle at 40% 35%,#ff7a66,#c72a1c);scale:1.5}.f4 i{background:radial-gradient(circle at 40% 35%,#ff7a66,#c72a1c)}
 .f1{transform:translateZ(calc(var(--s)/2 - 1.5px))}.f2{transform:rotateY(90deg) translateZ(calc(var(--s)/2 - 1.5px))}.f3{transform:rotateX(90deg) translateZ(calc(var(--s)/2 - 1.5px))}.f4{transform:rotateX(-90deg) translateZ(calc(var(--s)/2 - 1.5px))}.f5{transform:rotateY(-90deg) translateZ(calc(var(--s)/2 - 1.5px))}.f6{transform:rotateY(180deg) translateZ(calc(var(--s)/2 - 1.5px))}
 #dice.spin{animation:toss .6s ease-out}
+/* 即刻出發：藍格紋金邊的骰盤、金色骰子，下緣掛一塊小牌 */
+.rush-tag{display:none}
+#dice.gold{--s:41px;padding-bottom:19px;background:repeating-linear-gradient(90deg,#ffffff14 0 2px,#0000 2px 13px,#d63c3040 13px 17px,#0000 17px 26px),repeating-linear-gradient(0deg,#ffffff14 0 2px,#0000 2px 13px,#d63c3040 13px 17px,#0000 17px 26px),linear-gradient(180deg,#3a55bd,#1b2b70)!important;box-shadow:inset 0 0 0 2.5px #e8bb4f,inset 0 0 0 4.5px #16235f}
+#dice.gold.ready{box-shadow:inset 0 0 0 2.5px #e8bb4f,inset 0 0 0 4.5px #16235f,0 0 0 4px #ffcf3f}
+#dice.gold.ready:after{background:radial-gradient(circle,#ffe39c4d 20%,#fff0 70%)}
+#dice.gold .face{padding:6px;background:linear-gradient(145deg,#fff3b8,#ffd24a 42%,#d8930f);box-shadow:inset 0 0 0 1.5px #8a5a0a,inset 0 0 7px #fff9}
+#dice.gold .face i{scale:1;background:radial-gradient(circle at 40% 35%,#8a5414,#4a2705)}
+#dice.gold .rush-tag{display:block;position:absolute;z-index:1;left:4px;right:4px;bottom:3px;border-radius:7px;font:700 13px/19px var(--kai);white-space:nowrap;color:#4a2f05;background:linear-gradient(180deg,#ffe9a6,#e9ae38);box-shadow:inset 0 0 0 1px #fff8,0 1.5px 0 #7d5a1c}
 #seats{list-style:none;margin:0;padding:0;display:grid;gap:5px}
 #seats li{display:flex;align-items:center;gap:9px;padding:4px 8px;border-radius:10px;font-size:14px}#seats li.on{background:#ffffff1f}
 #seats b{width:8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#seats .bar{flex:1;height:8px;border-radius:8px;background:#0006;overflow:hidden}#seats .bar i{display:block;height:100%;border-radius:8px}
 .ludo #kifu{grid-template-columns:1fr;max-height:150px}.ludo #kifu:empty:after{content:"還沒有人擲骰"}
 .ludo #banner.hit span{background:linear-gradient(160deg,#3f63d6,#22358a);box-shadow:inset 0 0 0 3px #ffd97a99,0 5px 0 #121d52,0 18px 40px #0008}
 .ludo #banner span{background:linear-gradient(160deg,#ffd76b,#e2a227);color:#4a2f05;box-shadow:inset 0 0 0 3px #fff8,0 5px 0 #96691a,0 18px 40px #0008}.ludo #banner.hit span{color:#fff6e4}
+.ludo #banner.go span{color:#ffe39c;background:repeating-linear-gradient(45deg,#ffffff14 0 1.5px,#0000 1.5px 12px),repeating-linear-gradient(-45deg,#ffffff14 0 1.5px,#0000 1.5px 12px),linear-gradient(180deg,#3a55bd,#22348a);box-shadow:inset 0 0 0 3px #e8bb4f,inset 0 0 0 5px #16235f,0 5px 0 #96691a,0 18px 40px #0008}
 .podium{display:flex;justify-content:center;align-items:flex-end;gap:5px;margin:2px 0 6px}
 .podium span{display:flex;flex-direction:column;align-items:center;width:74px}.podium .pawn{width:36px;height:49px;margin-bottom:-7px;z-index:1}
 .podium i{display:block;width:100%;border-radius:10px 10px 0 0;font:700 21px/30px var(--kai);color:#fff;background:linear-gradient(180deg,#4a66cf,#26388a)}.podium .p1 i{height:54px;line-height:48px;font-size:27px;color:#4a2f05;background:linear-gradient(180deg,#ffdf8f,#e2a227)}.podium .p2 i{height:38px}.podium .p3 i{height:28px}
@@ -384,7 +393,7 @@ main{flex:1;display:grid;justify-items:center;align-content:start;gap:8px;paddin
 @media(max-width:760px),(orientation:portrait){.subtitle,.icon-btn .lbl{display:none}}
 @media(max-width:380px){.who small .opt{display:none}.who b{font-size:14px}.player{gap:5px}.player-mark{width:32px}.tally{font-size:26px}.game-tools button{font-size:14px;gap:4px}.ludo .title b{font-size:15.5px}}
 @media(max-width:340px){.title b,.ludo .title b{font-size:16px}.ludo .title b{font-size:13px}.icon-btn{min-width:36px;padding:5px}#hud .who small{display:none}.player{gap:4px;padding-inline:5px!important}.player-mark{width:28px;height:28px}.tally{font-size:25px}.who b{font-size:14px}.who b{text-overflow:clip}#hud .je-btn{margin-inline:-4px}.seat{gap:3px}.seat .seat-dot{width:17px;height:17px}}
-@media(orientation:portrait) and (max-height:620px){header{padding-block:2px}main{gap:5px;padding-top:5px}.watermelon header+main{padding-top:10px}#hud{gap:5px 8px}.player{min-height:46px;padding-block:1px!important}#say{min-height:30px;padding-block:0}#status{font-size:18px}#note{font-size:12.5px}.game-tools button{min-height:44px}.pips{padding:0}.ludo #say{min-height:70px;padding-block:3px 4px}#dice{--s:42px;width:74px;height:62px}}
+@media(orientation:portrait) and (max-height:620px){header{padding-block:2px}main{gap:5px;padding-top:5px}.watermelon header+main{padding-top:10px}#hud{gap:5px 8px}.player{min-height:46px;padding-block:1px!important}#say{min-height:30px;padding-block:0}#status{font-size:18px}#note{font-size:12.5px}.game-tools button{min-height:44px}.pips{padding:0}.ludo #say{min-height:70px;padding-block:3px 4px}#dice{--s:42px;width:74px;height:62px}#dice.gold{--s:33px;padding-bottom:17px}#dice.gold .face{padding:5px;border-radius:7px}#dice.gold .rush-tag{bottom:2px;font-size:12px;line-height:16px}}
 
 @media(max-height:620px) and (orientation:portrait){.tut #say{min-height:104px;padding-block:5px}.tut.ludo #say{min-height:108px;padding-block:5px}.tut #note,.tut.ludo #note{font-size:14px;line-height:1.42}}
 @media(max-width:380px){.net.ludo #status{font-size:16px;line-height:1.35}.net.ludo #turnClock{font-size:12.5px;padding:0 8px}}

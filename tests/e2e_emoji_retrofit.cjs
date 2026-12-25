@@ -3,7 +3,7 @@
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_emoji_retrofit.cjs [截圖資料夾] */
 'use strict';
 const assert = require('node:assert/strict'), { chromium } = require('playwright');
-const BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2];
+const BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2], run = (n) => !process.env.PART || process.env.PART === n; // PART=menu、play 可以分開跑
 const act = (a) => `[data-act="${a}"]`, M = (a) => '#modal ' + act(a);
 /* pvp／ai：開局要點的按鈕；move：走一步；moved：已走幾手；snd：音效開關；seats：[上方, 下方] 座位 */
 const GAMES = {
@@ -19,7 +19,7 @@ const GAMES = {
 (async () => {
   const browser = await chromium.launch(), errors = [];
   async function open(name, g, size) {
-    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true });
+    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: OUT ? 2 : 1 });
     await ctx.route(/firebaseio|googleapis|gstatic/, (r) => r.abort());
     await ctx.addInitScript((kv) => {
       for (const [k, v] of Object.entries(kv)) if (localStorage.getItem(k) === null) localStorage.setItem(k, v);
@@ -44,7 +44,7 @@ const GAMES = {
       const b = await p.locator(`${g.plate[id]} .je-btn[data-player="${id}"]`).boundingBox();
       assert.ok(b.width >= 44 && b.height >= 44 && b.x >= 0 && b.x + b.width <= size[0], tag + JSON.stringify(b));
     }
-    assert.equal(await p.locator('.je-menu button').count(), 12);
+    assert.equal(await p.locator('.je-menu button').count(), 14);
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, tag + ' 沒有橫向溢出');
     /* 送出、冷卻中換圖不疊加、兩人同時存在、不攔截點擊、時間到消失 */
     const [top, bot] = g.seats, t0 = Date.now();
@@ -74,7 +74,7 @@ const GAMES = {
     const g = GAMES[name], p = await open(name, g, [390, 844]);
     for (const s of g.ai) await p.tap(s);
     await p.waitForSelector('.je-btn'); assert.deepEqual(await btns(p), [g.human], name + ' 電腦座位沒有按鈕');
-    await say(p, g.human, '😴'); assert.equal(await bub(p, g.human).count(), 1); await shot(p, name + '_ai'); console.log('ok', name, 'ai'); await p.context().close();
+    await say(p, g.human, '🤷'); assert.equal(await bub(p, g.human).textContent(), '🤷'); await shot(p, name + '_ai'); console.log('ok', name, 'ai'); await p.context().close();
   }
   async function rummikub(size) {
     const p = await open('rummikub', {}, size), tag = 'rummikub_' + size[0];
@@ -89,23 +89,27 @@ const GAMES = {
     await p.evaluate(() => window.JutorRummikub.startTutorial()); assert.deepEqual(await btns(p), [], '新手教學不顯示');
     console.log('ok', tag); await p.context().close();
   }
-  /* 小手機直向／橫向：12 個表情都完整在畫面內、互不重疊、順序正確 */
+  /* 八款都開選單：14 個表情完整在畫面內、互不重疊、順序正確、按鈕不小於 44px；一排 7 個，320 寬一排 5 個 */
+  const BOARDS = { reversi: [M('pvp')], watermelon: [M('pvp')], ludo: [M('party'), M('start')] };
   async function menuFits(name, size) {
-    const g = GAMES[name], p = await open(name, g || {}, size), tag = `${name}_menu_${size.join('x')}`;
+    const g = GAMES[name] || (BOARDS[name] && { pvp: BOARDS[name] }), p = await open(name, g || {}, size), tag = `${name}_menu_${size.join('x')}`;
     if (g) for (const s of g.pvp) await p.tap(s);
     else { await p.tap('[data-do="solo"]'); await p.tap('[data-do="next"]'); for (const k of [0, 1, 2]) await p.tap(`[data-lv="${k}:easy"]`); await p.tap('[data-do="go"]'); }
     await p.waitForSelector('.je-btn'); await p.locator('.je-btn').last().tap(); await p.waitForTimeout(250);
     const r = await p.locator('.je-menu button').evaluateAll((b) => b.map((x) => { const q = x.getBoundingClientRect(); return { e: x.textContent, l: q.left, t: q.top, r: q.right, b: q.bottom }; }));
-    assert.deepEqual(r.map((x) => x.e), ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡'], tag);
+    assert.deepEqual(r.map((x) => x.e), ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡', '😊', '🤷'], tag);
+    const rows = {}; for (const x of r) { rows[Math.round(x.t)] = (rows[Math.round(x.t)] || 0) + 1; assert.ok(x.r - x.l >= 44 && x.b - x.t >= 44, tag + ' 按鈕太小'); }
+    assert.deepEqual(Object.values(rows), size[0] < 352 ? [5, 5, 4] : [7, 7], tag);
     for (const [i, x] of r.entries()) {
       assert.ok(x.l >= 0 && x.t >= 0 && x.r <= size[0] && x.b <= size[1], tag + JSON.stringify(x));
       assert.ok(r.slice(i + 1).every((y) => y.l >= x.r || y.r <= x.l || y.t >= x.b || y.b <= x.t), tag + ' 重疊');
     }
     await shot(p, tag); console.log('ok', tag); await p.context().close();
   }
-  for (const z of [[320, 568], [360, 640], [568, 320]]) await Promise.all([...Object.keys(GAMES), 'rummikub'].map((n) => menuFits(n, z)));
+  for (const z of [[320, 568], [360, 640], [375, 667], [390, 844], [568, 320]]) if (run('menu')) for (const set of [Object.keys(GAMES), [...Object.keys(BOARDS), 'rummikub']]) await Promise.all(set.map((n) => menuFits(n, z)));
+  if (run('play')) {
   await Promise.all([...Object.keys(GAMES).map((n) => pvp(n, [390, 844])), rummikub([390, 844])]);
   await Promise.all([...Object.keys(GAMES).map((n) => pvp(n, [844, 390])), rummikub([844, 390])]);
-  await Promise.all(Object.keys(GAMES).map(ai));
+  await Promise.all(Object.keys(GAMES).map(ai)); }
   await browser.close(); assert.deepEqual(errors, []); console.log('emoji retrofit e2e passed');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -91,13 +91,15 @@ const seatOn = (p, uid) => p.evaluate((u) => { const g = window.JutorRummikubOnl
   await pb.waitForTimeout(1200); assert.deepEqual(await seen(pb), []);
   await pa.waitForTimeout(1000); await say(pa, '🙏'); await bub(pb, aOnB).waitFor(); assert.deepEqual(await seen(pb), [aOnB + '🙏']);
   ok('重新整理回到對局：舊的不重播，新的照常顯示'); await gone(pb);
+  for (const e of ['😊', '🤷']) { await pb.waitForTimeout(300); await say(pb, e); await bub(pa, bOnA).waitFor(); assert.equal(await bub(pa, bOnA).textContent(), e); await gone(pa); await gone(pb); }
+  ok('新加的 😊、🤷 也會同步');
 
   /* 直接寫房間資料：清單外內容、不認識的玩家、過期的都不顯示，也不會變成 HTML */
   const put = (u, e, t) => fetch(`${DB}/rk_pres/r1/${u}.json?${NS}`, { method: 'PATCH', headers: owner, body: JSON.stringify({ on: true, t: Date.now(), em: { e, t } }) });
   await put(ua, '<img src=x onerror="window.__xss=1">', Date.now()); await pb.waitForTimeout(300);
   await put(ua, '哈囉', Date.now()); await pb.waitForTimeout(300); await put('ustranger000', '👍', Date.now()); await pb.waitForTimeout(300);
   await put(ua, '👍', Date.now() - 60000); await pb.waitForTimeout(300);
-  assert.deepEqual(await seen(pb), [aOnB + '🙏']); assert.equal(await pb.evaluate(() => window.__xss), undefined); assert.equal(await pb.locator('#opps img').count(), 0);
+  assert.deepEqual(await seen(pb), [aOnB + '🙏', 'p0😊', 'p0🤷']); assert.equal(await pb.evaluate(() => window.__xss), undefined); assert.equal(await pb.locator('#opps img').count(), 0);
   ok('清單外內容、不認識的玩家、過期的表情一律忽略');
 
   /* 靜音（rk_mute）：照樣顯示但不響 */

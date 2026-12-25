@@ -1,7 +1,7 @@
-/* 鳩特英國十字戲（Ludo）：規則與電腦（頁面與 Node 測試共用）。
+/* 鳩特十字戲（Ludo）：規則與電腦（頁面與 Node 測試共用）。
    座位 0 紅（左下）1 綠（左上）2 黃（右上）3 藍（右下），順時針輪流。
    每枚棋的進度 pos：-1 在基地；0 起點；0–50 外圈；51–55 自己的中心路；56 終點。
-   局面 s={seats:[參加的座位], pos:{座位:[四枚進度]}, turn:座位, die:null 或 1–6, winner:null 或座位} */
+   局面 s={seats:[參加的座位], pos:{座位:[四枚進度]}, turn:座位, die:null 或 1–6, winner:null 或座位, rush:是否開啟「即刻出發」} */
 (function (root) {
   'use strict';
   const LOOP = 52, HOME_IN = 51, GOAL = 56, START = [0, 13, 26, 39];
@@ -21,12 +21,17 @@
     return [[7.95, 7], [7, 6.05], [6.05, 7], [7, 7.95]][seat];
   }
   const seatsFor = n => n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3];
-  function start(n) { const seats = seatsFor(n), pos = {}; for (const s of seats) pos[s] = [-1, -1, -1, -1]; return { seats, pos, turn: seats[0], die: null, winner: null }; }
+  function start(n, rush = false) { const seats = seatsFor(n), pos = {}; for (const s of seats) pos[s] = [-1, -1, -1, -1]; return { seats, pos, turn: seats[0], die: null, winner: null, rush: !!rush }; }
   const nextSeat = s => s.seats[(s.seats.indexOf(s.turn) + 1) % s.seats.length];
   const target = (p, die) => p < 0 ? (die === 6 ? 0 : null) : p + die <= GOAL && p < GOAL ? p + die : null;
   /* 落點有自己的棋就不能走：外圈與中心路每格最多一枚，只有終點可以都站上去 */
   const blocked = (s, tok, to) => to !== GOAL && s.pos[s.turn].some((p, i) => i !== tok && p === to);
   function legal(s) { if (s.die == null || s.winner != null) return []; return [0, 1, 2, 3].filter(t => { const to = target(s.pos[s.turn][t], s.die); return to !== null && !blocked(s, t, to); }); }
+  /* 即刻出發：逐點試走，擲 1–5 都沒有棋可動、擲 6 才有，這一回合就必擲出 6。
+     只看棋子位置，擲出 6 之後、走棋之前仍然成立，所以重新整理或連線重播都算得出骰子該不該是金色 */
+  const rush = s => !!s.rush && [1, 2, 3, 4, 5, 6].every(die => legal({ ...s, die }).length > 0 === (die === 6));
+  /* 這次擲出的點數：平常就是亂數給的 die */
+  const cast = (s, die) => rush(s) ? 6 : die;
   function roll(s, die) { if (s.die != null || s.winner != null) throw new Error('already rolled'); return { ...s, die }; }
   /* 無棋可動：擲 6 仍可再擲，否則換人 */
   function pass(s) { if (s.die == null || legal(s).length) throw new Error('cannot pass'); const again = s.die === 6; return { s: { ...s, die: null, turn: again ? s.turn : nextSeat(s) }, again }; }
@@ -70,6 +75,6 @@
     }
     return best;
   }
-  const api = { LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, blocked, target, roll, pass, move, done, progress, ranking, threats, think };
+  const api = { LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, blocked, target, rush, cast, roll, pass, move, done, progress, ranking, threats, think };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LudoEngine = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -16,16 +16,16 @@
    冷卻中換圖仍會呼叫 onSend，連線版請用「覆寫同一欄位」的方式同步，不要一直新增。 */
 (function (root) {
   'use strict';
-  const LIST = [['👍', '讚'], ['😂', '大笑'], ['😢', '難過'], ['🤔', '思考'], ['😴', '想睡'], ['🔥', '火熱'], ['❤️', '愛心'], ['🙏', '拜託'], ['🦔', '刺蝟'], ['❓', '疑問'], ['❗️', '驚嘆'], ['😡', '生氣']];
+  const LIST = [['👍', '讚'], ['😂', '大笑'], ['😢', '難過'], ['🤔', '思考'], ['😴', '想睡'], ['🔥', '火熱'], ['❤️', '愛心'], ['🙏', '拜託'], ['🦔', '刺蝟'], ['❓', '疑問'], ['❗️', '驚嘆'], ['😡', '生氣'], ['😊', '微笑'], ['🤷', '攤手']];
   const bare = s => String(s).replace(/\uFE0F/g, '');
-  /* 只接受清單內的 12 個；回傳標準寫法，否則 null */
+  /* 只接受清單內的表情；回傳標準寫法，否則 null */
   const normalize = e => { const hit = LIST.find(x => bare(x[0]) === bare(e)); return hit ? hit[0] : null; };
   /* 每位玩家各自冷卻：回傳 'new' 新泡泡、'swap' 冷卻中只換圖 */
   function limiter(cooldown) { const last = new Map(); return { hit(id, now) { const t = last.get(id); if (t !== undefined && now - t < cooldown) return 'swap'; last.set(id, now); return 'new'; }, clear() { last.clear(); } }; }
   const CSS = `
 .je-btn{display:grid!important;place-items:center;flex:none;width:44px;height:44px;min-width:44px;min-height:44px!important;padding:0!important;border-radius:50%!important;font-size:22px!important;line-height:1!important;cursor:pointer;touch-action:manipulation}
 .je-btn[aria-expanded=true]{outline:2px solid #f3d18a;outline-offset:1px}
-.je-menu{position:fixed;z-index:28;display:grid;grid-template-columns:repeat(6,46px);gap:4px;padding:8px;border-radius:16px;background:#2a1d13;border:1px solid #8c6c44;box-shadow:0 12px 34px #000c;animation:jeMenu .16s ease-out}
+.je-menu{position:fixed;z-index:28;display:grid;grid-template-columns:repeat(7,46px);gap:4px;padding:8px;border-radius:16px;background:#2a1d13;border:1px solid #8c6c44;box-shadow:0 12px 34px #000c;animation:jeMenu .16s ease-out}
 .je-menu[hidden]{display:none}
 .je-menu button{width:46px;height:46px;min-height:0;padding:0;border:0;border-radius:12px;background:#ffffff12;box-shadow:none;font-size:27px;line-height:1;cursor:pointer;touch-action:manipulation}
 .je-menu button:hover,.je-menu button:focus-visible{background:#ffffff33;outline:2px solid #f3d18a;outline-offset:0}
@@ -39,7 +39,9 @@
 @keyframes jePop{0%{transform:scale(0)}55%{transform:scale(1.25)}78%{transform:scale(.92)}100%{transform:scale(1)}}
 @keyframes jeMenu{from{opacity:0;transform:scale(.9)}}
 @media(prefers-reduced-motion:reduce){.je-menu,.je-bubble>span{animation:none}.je-bubble.bye{transition:none}}
-@media(max-width:340px){.je-menu{grid-template-columns:repeat(4,46px)}}`;
+/* 14 個排成 7×2；窄手機把間距縮一點，再窄就改成一排 5 個，按鈕都不小於 44px */
+@media(max-width:379px){.je-menu{grid-template-columns:repeat(7,44px);gap:3px;padding:6px}.je-menu button{width:44px;height:44px}}
+@media(max-width:351px){.je-menu{grid-template-columns:repeat(5,46px);gap:4px;padding:8px}.je-menu button{width:46px;height:46px}}`;
 
   function create(cfg = {}) {
     const doc = root.document, FADE = 300, duration = cfg.duration || 2500, gate = limiter(cfg.cooldown ?? 2000), players = new Map(), bubbles = new Map();

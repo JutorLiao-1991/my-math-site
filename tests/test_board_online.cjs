@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲連線版：房間與牌局狀態機測試（純函式，不連網路）。node tests/test_board_online.cjs */
+/* 黑白棋、西瓜棋、十字戲連線版：房間與牌局狀態機測試（純函式，不連網路）。node tests/test_board_online.cjs */
 'use strict';
 const assert = require('node:assert/strict'), path = require('node:path'), load = n => require(path.join(__dirname, '../games', n + '.js'));
 const C = load('board_online_core'), ENGINE = { rv: load('reversi_engine'), wm: load('watermelon_engine'), ld: load('ludo_engine') };
@@ -83,4 +83,16 @@ for (const key of ['rv', 'wm', 'ld']) {
 /* 十字戲：連線的骰子由種子決定、六面平均；連線局裡己方棋子永遠不會同格 */
 const count = Array(7).fill(0); for (let i = 0; i < 12000; i++) count[C.dieAt(12345, i)]++; assert.ok(count.slice(1).every(n => n > 1800 && n < 2200), count.join());
 { const O = C.create('ld', ENGINE.ld); for (let seed = 1; seed <= 12; seed++) { let r = play(O, ['ua'], { total: 2 + seed % 3, lv: seed % 3 }, seed), now = T0; while (r.st === 'play') { const v = O.replay(r.g), s = r.g.seats[v.turn]; now += 100000; for (const k of v.s.seats) { const q = v.s.pos[k].filter(p => p >= 0 && p < 56); assert.equal(new Set(q).size, q.length); } r = O.act(r, 'ua', { t: s.ctl === 'b' ? 'bot' : 'timeout', n: O.steps(r.g) }, now, on('ua')).room; } assert.equal(r.g.why, 'win'); } }
+/* 即刻出發：房主在大廳決定，預設開；開局後抄進 g.rush，不能再改，客人從頭到尾都不能改 */
+{ const O = C.create('ld', ENGINE.ld), E = ENGINE.ld; let r = lobby(O, ['ua', 'ub'], { total: 3 }); assert.equal(r.cfg.rush, 1); assert.equal(lobby(O, ['ua'], { rush: 0 }).cfg.rush, 0, '記住上次的選擇');
+  bad(O.setCfg(r, 'ub', { rush: 0 }, T0), 'NOT_HOST'); bad(O.setCfg(r, 'ua', { rush: 2 }, T0), 'BAD_ARG'); r = good(O, O.setReady(r, 'ub', true, T0)); r = good(O, O.setCfg(r, 'ua', { rush: 0 }, T0)); assert.deepEqual([r.cfg.rush, r.mem.ub.rd], [0, false], '改了要重新準備');
+  for (const rush of [1, 0]) for (let seed = 1; seed <= 8; seed++) {
+    let r = play(O, ['ua', 'ub'], { total: 4, lv: seed % 3, rush }, seed), now = T0, gold = 0, bot = 0, wait = 0, i = 0; assert.equal(r.g.rush, rush); bad(O.setCfg(r, 'ua', { rush: 1 - rush }, T0), 'NOT_LOBBY'); bad(O.setCfg(r, 'ub', { rush: 1 - rush }, T0), 'NOT_HOST');
+    while (r.st === 'play') { const v = O.replay(r.g), s = r.g.seats[v.turn], roll = v.s.die == null, f = roll && E.rush(v.s); now += 1e5; r = good(O, O.act(r, 'ua', { t: s.ctl === 'b' ? 'bot' : 'timeout', n: O.steps(r.g) }, now, on('ua', 'ub'))); if (!roll) continue;
+      const w = O.replay(r.g); assert.equal(w.last, f ? 6 : C.dieAt(seed, i), '點數'); i++; if (f) { gold++; bot += s.ctl === 'b'; assert.deepEqual([w.s.die, w.turn, E.rush(w.s)], [6, v.turn, true]); } else if (v.s.pos[v.s.turn].every(p => p < 0) && w.last !== 6) wait++; }
+    assert.equal(r.g.why, 'win'); assert.ok(rush ? gold >= 4 && bot >= 2 && !wait : !gold && wait > 0, [rush, gold, bot, wait].join());
+  }
+  /* 改版前開的局沒有 rush：照舊規則重播，不會變成作廢 */
+  { const old = play(O, ['ua'], { rush: 0 }, 5); let x = old; for (let k = 0; k < 40; k++) x = good(O, O.act(x, 'ua', { t: O.replay(x.g).turn === 0 ? 'timeout' : 'bot', n: O.steps(x.g) }, T0 + 1e5 * (k + 1), on('ua'))); const g = { ...x.g }; delete g.rush; const y = O.normRoom({ ...x, g }); assert.equal(y.g.rush, 0); assert.ok(O.verify(y.g)); }
+  assert.equal('rush' in play(C.create('rv', ENGINE.rv), ['ua', 'ub'], {}).g, false, '兩人棋沒有這個欄位'); }
 console.log('board online checks passed');
