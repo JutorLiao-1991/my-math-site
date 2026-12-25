@@ -121,7 +121,7 @@ const lessonData = [
         desc: "沿著西瓜紋路走棋的童玩，21 個棋點、雙方各六子，把對方圍住就能擊飛，可線上對決，附新手教學。"
     },
     {
-        title: "鳩特英國十字戲",
+        title: "鳩特十字戲",
         category: "games",
         url: "games/ludo.html",
         thumb: "games/thumbs/ludo.svg",

@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲共用的線上對決畫面：取名字 → 大廳三間房 → 房間準備 → 對局 → 回房間再來一局。
+/* 黑白棋、西瓜棋、十字戲共用的線上對決畫面：取名字 → 大廳三間房 → 房間準備 → 對局 → 回房間再來一局。
    作法比照鳩特拉密與鳩特花牌；規則與房間狀態機在 board_online_core.js，連線在 board_net.js。
    host（各遊戲提供）：begin(g, 我的位置)、load(g) 直接擺到最新局面、apply(一步) 演出一步並回傳 Promise、log() 目前畫面上的紀錄、
         end(g) 顯示結算、reset() 回到選單前的空棋盤、render() 重畫、emojiId(座位)、menu() 主選單、confirm(標題, 內文, 動作, 按鈕)。 */
@@ -57,12 +57,12 @@ window.BoardOnline = function (cfg) {
   function paintRoom(r) {
     const us = O.members(r), host1 = r.host === uid, now = NET.now(), c = r.cfg, me = r.mem[uid] || {}, on = u => u === uid || !O.isOff(presIn(), u, now), all = us.length >= (duel ? 2 : 1) && us.every(u => r.mem[u].rd), bots = duel ? 0 : Math.max(0, c.total - us.length);
     const pick = (k, list) => `<div class="opts">${list.map(([v, t]) => `<button data-act="netset" data-k="${k}" data-v="${v}" aria-pressed="${String(c[k]) === String(v)}">${t}</button>`).join('')}</div>`;
-    const FIRST = { r: '隨機', h: '房主先', g: '對手先' }, LV = ['嬰兒', '青年', '大師'];
+    const RUSH = '沒有棋子可動時，該回合必擲出 6。', FIRST = { r: '隨機', h: '房主先', g: '對手先' }, LV = ['嬰兒', '青年', '大師'];
     box(`<div class="net-head"><h2 id="modalTitle">${O.roomName(rid)}</h2><span class="room-tag">${us.length}／${O.max} 人</span></div>
       <ul class="mates">${us.map(u => `<li class="${r.mem[u].rd ? 'rd' : ''}"><b>${r.mem[u].n}</b>${u === r.host ? '<em>房主</em>' : ''}${u === uid ? '<em>你</em>' : ''}<span>${!on(u) ? '離線' : r.mem[u].rd ? '準備好了' : '還沒準備'}</span>${host1 && u !== uid ? `<button data-act="netkick" data-u="${u}">移出</button>` : ''}</li>`).join('')}
         ${us.length < O.max ? `<li class="none">${duel ? '等對手加入，請朋友進「' + O.roomName(rid) + '」' : bots ? `空位由 ${bots} 位電腦補上，朋友也可以再加入` : '朋友還可以加入'}</li>` : ''}</ul>
-      ${host1 ? `${duel ? `<h3>誰先手</h3>${pick('first', Object.entries(FIRST))}` : `<h3>這局幾人</h3>${pick('total', [2, 3, 4].map(n => [n, n + ' 人']))}<h3>電腦程度</h3>${pick('lv', LV.map((t, i) => [i, t]))}`}<h3>每步時間</h3>${pick('tl', O.TIME_OPTS.map(t => [t, t ? t + ' 秒' : '不限']))}`
-        : `<p class="note">房主設定：${duel ? FIRST[c.first] + (c.first === 'r' ? '先手' : '手') : `${Math.max(c.total, us.length)} 人局、電腦${LV[c.lv]}`}・${TL(c.tl)}。設定一改，就要重新按準備。</p>`}
+      ${host1 ? `${duel ? `<h3>誰先手</h3>${pick('first', Object.entries(FIRST))}` : `<h3>這局幾人</h3>${pick('total', [2, 3, 4].map(n => [n, n + ' 人']))}<h3>電腦程度</h3>${pick('lv', LV.map((t, i) => [i, t]))}<h3>即刻出發</h3>${pick('rush', [[1, '開'], [0, '關']])}<p class="note">${RUSH}</p>`}<h3>每步時間</h3>${pick('tl', O.TIME_OPTS.map(t => [t, t ? t + ' 秒' : '不限']))}`
+        : `<p class="note">房主設定：${duel ? FIRST[c.first] + (c.first === 'r' ? '先手' : '手') : `${Math.max(c.total, us.length)} 人局、電腦${LV[c.lv]}`}・${TL(c.tl)}。設定一改，就要重新按準備。</p>${duel ? '' : `<p class="note">即刻出發：${c.rush ? '開。' + RUSH : '關。'}</p>`}`}
       <div class="actions"><button data-act="netleave">離開房間</button><button class="${me.rd ? '' : 'pri'}" data-act="netready">${me.rd ? '取消準備' : '準備'}</button>${host1 ? `<button class="pri" data-act="netstart" ${all ? '' : 'disabled'}>開始對局</button>` : ''}</div>
       <p class="note">${all ? (host1 ? '大家都準備好了，可以開始。' : '等房主開始。') : host1 ? '大家都按「準備」後，房主就能開始。' : ''}</p>`);
   }

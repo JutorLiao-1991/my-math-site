@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲連線版：Firebase 即時資料庫連線層。
+/* 黑白棋、西瓜棋、十字戲連線版：Firebase 即時資料庫連線層。
    沿用元素 JUNO／花牌／五子棋／拉密同一個資料庫 element-uno，不需要 Cloud Functions，也不需要付費方案。
    - 房間：bg_rooms/{rv|wm|ld}/{r1～r3}，所有變動都在 transaction 裡跑 board_online_core.js 的純函式
    - 在線：bg_pres/{款}/{房間}/{uid} = {on, t, em}，斷線由伺服器自動寫入離線時間；em 是最後一個表情，每次覆寫

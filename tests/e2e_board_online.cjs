@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲線上對決：多個獨立瀏覽器＋本機 Firebase 模擬器（不在 CI 跑，不連正式資料庫）。
+/* 黑白棋、西瓜棋、十字戲線上對決：多個獨立瀏覽器＋本機 Firebase 模擬器（不在 CI 跑，不連正式資料庫）。
    前置：python3 -m http.server 8123；模擬器同 test_board_net_emulator.cjs；FIREBASE_SDK 指到 npm 的 node_modules/firebase
    執行：FIREBASE_SDK=… [GAME=reversi|watermelon|ludo] node tests/e2e_board_online.cjs [截圖資料夾] */
 'use strict';

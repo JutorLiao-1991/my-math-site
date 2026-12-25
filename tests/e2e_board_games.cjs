@@ -40,7 +40,7 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
   }
   /* 十字戲一局很長：前段用真實觸控，之後改在頁面內連點到結束 */
   async function ludo(name, menu, seats, bots, resume) {
-    const p = await open('ludo', '鳩特英國十字戲'); await p.emulateMedia({ reducedMotion: 'reduce' });
+    const p = await open('ludo', '鳩特十字戲'); await p.emulateMedia({ reducedMotion: 'reduce' });
     const taps = async n => {
       for (let i = 0; i < n; i++) {
         await p.waitForFunction(() => document.querySelector('#dice.ready') || document.querySelector('.tok.can'));
@@ -126,9 +126,9 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
   }
   const party = ['party', [['humans', 4], ['total', 4]], 'start'], mixed = ['party', [['humans', 2], ['total', 4]], 'start'];
   const only = process.env.PART, run = n => !only || only === n;
-  if (run('emoji')) { for (const z of [[390, 844], [844, 390]]) await Promise.all([emoji('reversi', '鳩特黑白棋', ['pvp'], ['white', 'black'], 0, z), emoji('watermelon', '鳩特西瓜棋', ['pvp'], ['white', 'black'], 0, z), emoji('ludo', '鳩特英國十字戲', z[0] < 400 ? party : mixed, z[0] < 400 ? ['0', '1', '2', '3'] : ['0', '2'], z[0] < 400 ? 0 : 2, z)]);
+  if (run('emoji')) { for (const z of [[390, 844], [844, 390]]) await Promise.all([emoji('reversi', '鳩特黑白棋', ['pvp'], ['white', 'black'], 0, z), emoji('watermelon', '鳩特西瓜棋', ['pvp'], ['white', 'black'], 0, z), emoji('ludo', '鳩特十字戲', z[0] < 400 ? party : mixed, z[0] < 400 ? ['0', '1', '2', '3'] : ['0', '2'], z[0] < 400 ? 0 : 2, z)]);
   await emoji('reversi', '鳩特黑白棋', ['setup', [], 'startai'], ['black'], 1, [391, 844]); }
-  const three = [['reversi', '鳩特黑白棋', ['pvp'], 'rv'], ['watermelon', '鳩特西瓜棋', ['pvp'], 'wm'], ['ludo', '鳩特英國十字戲', ['party', 'start'], 'ld']];
+  const three = [['reversi', '鳩特黑白棋', ['pvp'], 'rv'], ['watermelon', '鳩特西瓜棋', ['pvp'], 'wm'], ['ludo', '鳩特十字戲', ['party', 'start'], 'ld']];
   if (run('layout')) for (const z of [[390, 844], [390, 664], [375, 553], [360, 640], [320, 568]]) await Promise.all(three.map(([n, t, m]) => layout(n, t, m, z)));
   if (run('sound')) { await Promise.all(three.map(g => sound(...g))); await Promise.all(three.map(g => mute(...g))); }
   if (run('play')) await Promise.all([duel('reversi', '鳩特黑白棋', true), duel('watermelon', '鳩特西瓜棋', false), 

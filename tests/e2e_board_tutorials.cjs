@@ -1,4 +1,4 @@
-/* 真瀏覽器端對端測試（不在 CI 跑，需要 playwright）：三款遊戲的新手教學、主選單版面、英國十字戲己方不能同格。
+/* 真瀏覽器端對端測試（不在 CI 跑，需要 playwright）：三款遊戲的新手教學、主選單版面、十字戲己方不能同格。
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_board_tutorials.cjs [截圖資料夾] */
 'use strict';
 const assert = require('node:assert/strict'), { chromium } = require('playwright');

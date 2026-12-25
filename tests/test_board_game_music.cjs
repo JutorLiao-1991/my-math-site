@@ -1,4 +1,4 @@
-/* 黑白棋、西瓜棋、英國十字戲配樂測試：node tests/test_board_game_music.cjs
+/* 黑白棋、西瓜棋、十字戲配樂測試：node tests/test_board_game_music.cjs
    檢查樂譜（小節完整、音在調內、三首不同、同時發聲數）與播放器（開始、停止、背景凍結後不補播）。 */
 'use strict';
 globalThis.self = globalThis; // 和瀏覽器一樣從全域拿 AudioContext，測試才能換成假的

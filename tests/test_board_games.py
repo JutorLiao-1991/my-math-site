@@ -5,7 +5,7 @@ import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-GAMES = {"reversi": "鳩特黑白棋", "watermelon": "鳩特西瓜棋", "ludo": "鳩特英國十字戲"}
+GAMES = {"reversi": "鳩特黑白棋", "watermelon": "鳩特西瓜棋", "ludo": "鳩特十字戲"}
 
 
 class BoardGamesTests(unittest.TestCase):
@@ -93,6 +93,26 @@ class BoardGamesTests(unittest.TestCase):
             page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
             order = [page.index(f'src="{n}.js"') for n in ("board_shell", "board_tutorials", "board_online_core", "board_net", "board_online")]
             self.assertEqual(order, sorted(order))
+
+    def test_ludo_renamed_everywhere(self):
+        """十字戲已改名：站上任何檔案都不再出現舊名（規則依據的維基百科網址是編碼過的，不算）。"""
+        old = "英國" + "十字戲"
+        for folder, pattern in ((ROOT, "*.*"), (ROOT / "games", "**/*.*")):
+            for path in folder.glob(pattern):
+                if path.is_file() and path.suffix in {".js", ".html", ".css", ".svg", ".json"}:
+                    self.assertNotIn(old, path.read_text(encoding="utf-8"), path.name)
+        board = (ROOT / "games/leaderboard_config.js").read_text(encoding="utf-8")
+        self.assertRegex(board, r"ld: \{\s+name: '鳩特十字戲'")  # 代號不變，排行榜資料才接得上
+
+    def test_ludo_rush_option(self):
+        """即刻出發：三種模式的開局設定都有開關與說明，預設開啟；畫面不自己判斷觸發，一律問規則引擎。"""
+        page, online = ((ROOT / f"games/{n}.js").read_text(encoding="utf-8") for n in ("ludo", "board_online"))
+        for js in (page, online):
+            self.assertIn("沒有棋子可動時，該回合必擲出 6", js)
+        self.assertIn("humans: 1, rush: 1 }", page)
+        self.assertIn("S.choice('rush', [[1, '開'], [0, '關']]", page)
+        self.assertIn("pick('rush', [[1, '開'], [0, '關']])", online)
+        self.assertEqual(page.count("E.cast("), 2)
 
     def test_theme_and_audio_wiring(self):
         """三款共用同一份主題與音效檔；不載入別款遊戲的樣式，也不帶外部音檔。"""

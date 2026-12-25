@@ -1,4 +1,4 @@
-/* 鳩特棋盤遊戲共用外殼（黑白棋、西瓜棋、英國十字戲）：彈窗、提示、橫幅、音效、配樂、計時與本機存檔。
+/* 鳩特棋盤遊戲共用外殼（黑白棋、西瓜棋、十字戲）：彈窗、提示、橫幅、音效、配樂、計時與本機存檔。
    外觀在 board_game_theme.css，音效在 board_game_audio.js、配樂在 board_game_music.js，都由 cfg.sound 選自己的一套。
    排行榜（主選單底部的戰功牌匾、結算登榜）是共用元件 leaderboard.js，計分設定在 leaderboard_config.js。
    主選單由 menu() 組出來，插圖與按鈕材質各款不同：cfg.cover 是標題區，cfg.icon(第幾個) 是按鈕上的圖。 */
