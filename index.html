@@ -101,6 +101,28 @@
         .views { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--text-sub); font-size: .8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
         .views svg { opacity: .8; }
         .card:hover .arrow { transform: translateX(5px); }
+
+        /* 「遊戲」分類：同一批卡片改排成圖示網格（.icon-grid 由 home_menu.js 加上），其他分類不受影響 */
+        .icon-size { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: min(100%, 260px); margin: 0 auto 1rem; padding: 4px; border: 1px solid #334155; border-radius: 14px; background: #0b1324; }
+        .icon-size button { font: inherit; font-size: .92rem; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--text-sub); cursor: pointer; }
+        .icon-size button[aria-pressed="true"] { background: var(--accent); color: #0f172a; font-weight: 700; }
+        .thumb-fallback { display: none; }
+        .no-anim * { transition: none !important; }
+        .icon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 18px 14px; max-width: 520px; margin: 0 auto; }
+        .icon-grid.small { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 8px; }
+        .icon-grid .card { background: none; border: 0; border-radius: 16px; overflow: visible; }
+        .icon-grid .card:hover { transform: none; box-shadow: none; }
+        .icon-grid .card-body { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; padding: 0; }
+        .icon-grid .card-main { flex: none; }
+        .icon-grid .tags, .icon-grid .card-desc, .icon-grid .card-footer { display: none; }
+        .icon-grid .card-thumb, .icon-grid .thumb-fallback { order: -1; width: 100%; height: auto; aspect-ratio: 1; border-radius: 18%; }
+        .icon-grid .card:hover .card-thumb { transform: none; }
+        @media (hover: hover) { .icon-grid .card:hover .card-thumb, .icon-grid .card:hover .thumb-fallback { transform: scale(1.05); } }
+        .icon-grid .no-thumb .card-thumb { display: none; }
+        .icon-grid .no-thumb .thumb-fallback { display: grid; place-items: center; font-size: 2.6rem; line-height: 1; background: linear-gradient(160deg, #334155, #1e293b); border: 1px solid #475569; transition: var(--transition); }
+        .icon-grid.small .no-thumb .thumb-fallback { font-size: 1.6rem; }
+        .icon-grid .card-title { margin: 0; font-size: .95rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+        .icon-grid.small .card-title { font-size: .75rem; }
         footer { text-align: center; padding: 2rem; color: var(--text-sub); font-size: 0.8rem; border-top: 1px solid #334155; margin-top: 3rem; background: #0f172a; }
         [hidden] { display: none !important; }
         .grade-menu { padding: 6px 0; }
@@ -141,6 +163,10 @@
     <section class="grade-menu" id="grade-menu" hidden aria-label="年級次選單"><p id="grade-menu-label"></p><div class="grade-nav" id="grade-nav"></div></section>
 
     <div class="container">
+        <div class="icon-size" id="icon-size" role="group" aria-label="遊戲圖示大小" hidden>
+            <button type="button" data-icon-size="large" aria-pressed="true">大圖示</button>
+            <button type="button" data-icon-size="small" aria-pressed="false">小圖示</button>
+        </div>
         <div class="grid" id="card-container"></div>
         <p class="empty-state" id="empty-state" hidden role="status">這個年級目前還沒有教材，之後會陸續新增。</p>
     </div>
