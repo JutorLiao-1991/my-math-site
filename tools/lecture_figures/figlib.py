@@ -50,6 +50,7 @@ class Fig:
         self.ink = []      # (名稱, 折線點列)：檢查文字有沒有壓到線
         self.labels = []   # (文字, bbox, 所屬框)
         self.boxes = {}
+        self.hatch = []    # 網底線段：文字放在網底上必須加白底
 
     # ---- 圖形 ----
     def _path(self, d, pts, w, name, dash=None):
@@ -95,9 +96,55 @@ class Fig:
         B = (v[0] + s * math.cos(b), v[1] - s * math.sin(b))
         self.line(A, (A[0] + B[0] - v[0], A[1] + B[1] - v[1]), B, w=1.2, name="直角記號")
 
-    def dot(self, p, r=3):
-        self.shapes.append(f'<circle cx="{fmt(p[0])}" cy="{fmt(p[1])}" r="{r}"/>')
+    def dot(self, p, r=3, hollow=False):
+        style = ' fill="#fff" stroke="#000" stroke-width="1.4"' if hollow else ""
+        self.shapes.append(f'<circle cx="{fmt(p[0])}" cy="{fmt(p[1])}" r="{r}"{style}/>')
         self.ink.append(("點", [(p[0] - r, p[1]), (p[0] + r, p[1])]))
+
+    def ticks(self, p, q, n=1, s=4, t=.5):
+        """等長記號：線段 pq 上 n 條短線。"""
+        a = math.radians(direction(p, q))
+        ux, uy = math.cos(a), -math.sin(a)
+        mx, my = on(p, q, t)
+        for k in range(n):
+            o = (k - (n - 1) / 2) * 3
+            x, y = mx + ux * o, my + uy * o
+            self.line((x - uy * s, y + ux * s), (x + uy * s, y - ux * s), w=1.2, name="等長記號")
+
+    def axis(self, p, q, s=6):
+        """帶箭頭的座標軸，箭頭在 q。"""
+        a = math.radians(direction(p, q))
+        ux, uy = math.cos(a), -math.sin(a)
+        self.line(p, q, w=1.4, name="座標軸")
+        self.line((q[0] - s * ux - s * .5 * uy, q[1] - s * uy + s * .5 * ux), q,
+                  (q[0] - s * ux + s * .5 * uy, q[1] - s * uy - s * .5 * ux), w=1.4, name="座標軸")
+
+    def fill(self, poly, kind, gap=6):
+        """多邊形網底：'/' 或 '\\\\' 斜線、'.' 點。直接算出線段，不用 pattern，避免 Word 不支援。"""
+        edges = list(zip(poly, poly[1:] + poly[:1]))
+        k = 1 if kind == "/" else -1 if kind == "\\" else 0
+        vals = [y + k * x for x, y in poly]
+        c = math.floor(min(vals) / gap) * gap + gap / 2
+        d = []
+        while c < max(vals):
+            hit = []
+            for (x0, y0), (x1, y1) in edges:
+                f0, f1 = y0 + k * x0 - c, y1 + k * x1 - c
+                if (f0 < 0) != (f1 < 0):
+                    hit.append(on((x0, y0), (x1, y1), f0 / (f0 - f1)))
+            hit.sort()
+            for p, q in zip(hit[::2], hit[1::2]):
+                self.hatch.append((p, q))
+                if k:
+                    d.append(f"M{fmt(p[0])},{fmt(p[1])}L{fmt(q[0])},{fmt(q[1])}")
+                else:
+                    x = math.ceil((p[0] + 2) / gap) * gap
+                    while x < q[0] - 2:
+                        d.append(f"M{fmt(x)},{fmt(c)}h0")
+                        x += gap
+            c += gap
+        self.shapes.append(f'<path d="{"".join(d)}" fill="none" stroke="#000" '
+                           f'stroke-width="{.7 if k else 1.4}" stroke-linecap="round"/>')
 
     def parallel_mark(self, p, q, n=1, s=5):
         """線段 pq 中點的平行記號（n 個箭頭）。"""
@@ -152,18 +199,21 @@ class Fig:
                 grow(rx0, y - 4, rx1, y)
         return out, bb
 
-    def text(self, x, y, runs, size=12, anchor="start", box=None):
+    def text(self, x, y, runs, size=12, anchor="start", box=None, bg=False):
         """基線在 y；anchor 依實際墨色寬度對齊。"""
         parts, bb = self._layout(runs, size)
         ox = {"start": x - bb[0], "middle": x - (bb[0] + bb[2]) / 2, "end": x - bb[2]}[anchor]
         plain = runs if isinstance(runs, str) else "".join(t for t, _ in runs)
+        if bg:   # 白底，蓋掉後面的網底
+            self.texts.append(f'<rect x="{fmt(bb[0] + ox - 2.5)}" y="{fmt(bb[1] + y - 2.5)}" '
+                              f'width="{fmt(bb[2] - bb[0] + 5)}" height="{fmt(bb[3] - bb[1] + 5)}" fill="#fff"/>')
         self.texts.append(f'<g transform="translate({fmt(ox)} {fmt(y)})" '
                           f'aria-label="{escape(plain, True)}">{"".join(parts)}</g>')
-        self.labels.append((plain, (bb[0] + ox, bb[1] + y, bb[2] + ox, bb[3] + y), box))
+        self.labels.append((plain, (bb[0] + ox, bb[1] + y, bb[2] + ox, bb[3] + y), box, bg))
 
-    def text_center(self, c, runs, size=15, box=None):
+    def text_center(self, c, runs, size=15, box=None, bg=False):
         _, bb = self._layout(runs, size)
-        self.text(c[0], c[1] - (bb[1] + bb[3]) / 2, runs, size, "middle", box)
+        self.text(c[0], c[1] - (bb[1] + bb[3]) / 2, runs, size, "middle", box, bg)
 
     def frac(self, x, y, num, den, size=12, box=None):
         """分數，左緣 x、分數線在 y；回傳右緣。"""
@@ -177,19 +227,21 @@ class Fig:
     # ---- 檢查與輸出 ----
     def problems(self):
         out = []
-        for i, (t, b, box) in enumerate(self.labels):
+        for i, (t, b, box, bg) in enumerate(self.labels):
             lim = (MARGIN, MARGIN, W - MARGIN, H - MARGIN)
             if box:
                 bx = self.boxes[box]
                 lim = (bx[0] + PAD, bx[1] + PAD, bx[2] - PAD, bx[3] - PAD)
             if b[0] < lim[0] - .01 or b[1] < lim[1] - .01 or b[2] > lim[2] + .01 or b[3] > lim[3] + .01:
                 out.append(f"「{t}」超出{'說明框' if box else '畫布'}安全範圍")
-            for u, c, _ in self.labels[i + 1:]:
+            for u, c, _, _ in self.labels[i + 1:]:
                 if b[0] < c[2] and c[0] < b[2] and b[1] < c[3] and c[1] < b[3]:
                     out.append(f"「{t}」與「{u}」重疊")
             for name, pts in self.ink:
                 if any(_hits(p, q, b) for p, q in zip(pts, pts[1:])):
                     out.append(f"「{t}」壓到{name}")
+            if not bg and any(_hits(p, q, b) for p, q in self.hatch):
+                out.append(f"「{t}」壓到網底")
             if not box:
                 for bn, c in self.boxes.items():
                     if b[0] < c[2] and c[0] < b[2] and b[1] < c[3] and c[1] < b[3]:
