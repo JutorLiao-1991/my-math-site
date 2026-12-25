@@ -1,6 +1,6 @@
 /* 兩人棋共用流程（黑白棋、西瓜棋）：對戰鳩特／同機雙人／線上對決／新手教學，悔棋、提示、認輸、重開、續局與結算。
    cfg：engine 規則引擎、worker 引擎檔名、points 棋點座標、piece 一枚棋子的 HTML、balance 比分條、
-        after 走完一步後的演出與音效（回傳演出毫秒數）、paint 每次重畫後的補充、tally 結算圖，其餘是文字。 */
+        after 走完一步後的演出與音效（回傳演出毫秒數）、paint 每次重畫後的補充、tally 結算圖、margin 登榜紀錄的附加數字，其餘是文字。 */
 window.BoardDuel = function (cfg) {
   'use strict';
   const E = cfg.engine, LEVELS = ['嬰兒鳩特', '幼年鳩特', '青年鳩特', '成年鳩特', '大師鳩特'];
@@ -80,24 +80,24 @@ window.BoardDuel = function (cfg) {
   }
   function newGame(o) { cancel(); S.clearEmoji(); still(); G = blank(o); S.hideModal(); S.sfx('start'); save(); render(); S.fit(); settle(); }
   const startAI = () => newGame({ level: OPT.level, me: OPT.side || (Math.random() < .5 ? 1 : -1) }), startPvp = () => newGame({ pvp: true });
-  function save() { if (local()) LS.set('save', { v: 1, moves: G.moves, pvp: G.pvp, me: G.me, level: G.level, elapsed: G.elapsed }); }
+  function save() { if (local()) LS.set('save', { v: 1, moves: G.moves, pvp: G.pvp, me: G.me, level: G.level, elapsed: G.elapsed, help: G.help }); }
   function load() {
     const s = LS.get('save', null); if (!s || s.v !== 1) return null;
-    try { const hist = [E.start()]; for (const m of s.moves) hist.push(E.play(hist[hist.length - 1], m)); return { hist, moves: s.moves, pvp: !!s.pvp, me: s.me === -1 ? -1 : 1, level: Math.min(4, Math.max(0, s.level | 0)), elapsed: +s.elapsed || 0, over: false, thinking: false }; } catch (e) { LS.del('save'); return null; }
+    try { const hist = [E.start()]; for (const m of s.moves) hist.push(E.play(hist[hist.length - 1], m)); return { hist, moves: s.moves, pvp: !!s.pvp, me: s.me === -1 ? -1 : 1, level: Math.min(4, Math.max(0, s.level | 0)), elapsed: +s.elapsed || 0, help: !!s.help, over: false, thinking: false }; } catch (e) { LS.del('save'); return null; }
   }
   /* 悔棋：雙人收回一步；對電腦收回到你上一次落子之前 */
   function undo() {
     if (!local() || G.thinking) return;
     let n = G.moves.length - 1; if (!G.pvp) while (n >= 0 && G.hist[n].side !== G.me) n--;
-    if (n < 0) return S.toast('還沒有可以悔的棋'); cancel(); G.moves.length = n; G.hist.length = n + 1; still(); save(); S.sfx('undo'); settle();
+    if (n < 0) return S.toast('還沒有可以悔的棋'); cancel(); G.moves.length = n; G.hist.length = n + 1; G.help = true; still(); save(); S.sfx('undo'); settle();
   }
   async function hint() {
     if (!can() || !local()) return; const g = G, e = ++epoch; S.toast('想一想…');
     const m = await ask(pos(), { level: 3, history: G.hist.slice(0, -1), time: 900 }); if (e !== epoch || G !== g || !can()) return;
-    tip = m; sel = cfg.oneTap ? -1 : E.from(m); render(); S.sfx('hint'); S.toast('建議：' + E.name(m));
+    tip = m; G.help = true; save(); sel = cfg.oneTap ? -1 : E.from(m); render(); S.sfx('hint'); S.toast('建議：' + E.name(m));
   }
-  function finish(winner, reason) {
-    if (G.over) return; cancel(); G.over = true; G.result = { winner, reason };
+  function finish(winner, reason, quit) {
+    if (G.over) return; cancel(); G.over = true; G.result = { winner, reason }; if (!G.pvp && !G.tut && !G.net) G.rank = { r: winner === 0 ? 'd' : winner === G.me ? 'w' : 'l', l: G.level, x: cfg.margin(cfg.score(pos()), G.me), quit, help: G.help }; // 只有對電腦的對局能登榜
     if (!G.tut && !G.net) LS.del('save'); if (!G.pvp && !G.tut && !G.net) S.record(G.level, winner === 0 ? 'd' : winner === G.me ? 'w' : 'l');
     render(); const g = G, hold = Math.max(1000, busyUntil + 450 - performance.now()), good = winner === 0 ? 'draw' : G.pvp || winner === G.me ? 'win' : 'lose';
     setTimeout(() => { if (G !== g) return; S.sfx(good); if (G.net) N.close(); if (!S.modalOpen()) showFinish(); }, S.RM ? 100 : hold);
@@ -108,8 +108,9 @@ window.BoardDuel = function (cfg) {
     const say = w === 0 ? '旗鼓相當，誰也不讓誰！' : G.pvp ? '這一盤下得精彩，換邊再來？' : w === G.me ? cfg.cheer[0] : cfg.cheer[1];
     S.modal(`<div class="finish ${cls}"><small class="eyebrow">${cfg.title}・對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2>
       <div class="hog"><span aria-hidden="true">🦔</span><p>${say}</p></div>${cfg.tally(pos(), c)}<p class="reason">${G.result.reason}</p>
-      <div class="stats"><div class="stat"><b>${c.black}：${c.white}</b><small>黑子：白子</small></div><div class="stat"><b>${G.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${S.fmt(G.elapsed)}</b><small>對局用時</small></div></div>
+      <div class="stats"><div class="stat"><b>${c.black}：${c.white}</b><small>黑子：白子</small></div><div class="stat"><b>${G.moves.length}</b><small>雙方合計手數</small></div><div class="stat"><b>${S.fmt(G.elapsed)}</b><small>對局用時</small></div></div><div id="lbClaim"></div>
       <div class="actions"><button data-act="close">查看棋局</button>${G.net ? '<button class="pri" data-act="netroom">回房間再來一局</button><button data-act="netleave">離開房間</button>' : '<button class="pri" data-act="again">再下一局</button><button data-act="menu">選單</button>'}</div></div>`, 'result');
+    if (G.rank) S.claim(G.rank);
   }
   function showMenu() {
     if (N.active) return N.menu(); if (T.on) { T.stop(); reset(); }
@@ -135,7 +136,7 @@ window.BoardDuel = function (cfg) {
     if (a === 'again') return G.pvp ? startPvp() : startAI();
     if (a === 'restart') { if (!G || G.preview) return showMenu(); return playing && G.moves.length ? confirmBox('重新開始', '目前這盤不會保留，確定要重開嗎？', 'again', '重開一局') : action('again'); }
     if (a === 'resign' && playing) return confirmBox('認輸', '確定要結束這盤對局嗎？', 'resignyes', '確定認輸');
-    if (a === 'resignyes') { S.hideModal(); if (playing) finish(G.pvp ? -pos().side : -G.me, `${SIDE[G.pvp ? pos().side : G.me]}認輸`); }
+    if (a === 'resignyes') { S.hideModal(); if (playing) finish(G.pvp ? -pos().side : -G.me, `${SIDE[G.pvp ? pos().side : G.me]}認輸`, true); }
   }
 
   /* ---------- 畫面 ---------- */

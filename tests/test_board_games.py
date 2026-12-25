@@ -88,7 +88,7 @@ class BoardGamesTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"https://[\w.-]+", net)), {"https://www.gstatic.com", "https://element-uno-default-rtdb.firebaseio.com"})
         self.assertNotRegex(net, r"getFunctions|httpsCallable|firebase-functions")
         rules = json.loads((ROOT / "firebase/board_games.database.rules.json").read_text(encoding="utf-8"))["rules"]
-        self.assertEqual(set(rules), {"bg_rooms", "bg_pres"})
+        self.assertEqual(set(rules), {"bg_rooms", "bg_pres", "bg_rank"})
         for name in GAMES:
             page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
             order = [page.index(f'src="{n}.js"') for n in ("board_shell", "board_tutorials", "board_online_core", "board_net", "board_online")]

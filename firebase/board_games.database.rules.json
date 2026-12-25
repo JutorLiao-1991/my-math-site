@@ -30,6 +30,44 @@
           }
         }
       }
+    },
+    "bg_rank": {
+      "$game": {
+        "$season": {
+          ".read": "$game.matches(/^(rv|wm|ld)$/) && $season.matches(/^20[0-9][0-9]-(0[1-9]|1[0-2])$/)",
+          ".indexOn": [
+            "t"
+          ],
+          "$id": {
+            ".write": "$game.matches(/^(rv|wm|ld)$/) && $season.matches(/^20[0-9][0-9]-(0[1-9]|1[0-2])$/) && $id.matches(/^[a-z0-9-]{12,40}$/) && !data.exists() && newData.exists()",
+            ".validate": "newData.hasChildren(['n', 's', 'r', 'l', 'o', 'x', 't'])",
+            "n": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().contains('<') && !newData.val().contains('>')"
+            },
+            "s": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 500"
+            },
+            "r": {
+              ".validate": "newData.isString() && newData.val().matches(/^[wdl]$/)"
+            },
+            "l": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 4"
+            },
+            "o": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 1 && newData.val() <= 3"
+            },
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 64"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
     }
   }
 }
