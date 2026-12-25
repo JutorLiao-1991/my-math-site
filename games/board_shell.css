@@ -1,0 +1,79 @@
+/* 黑白棋、西瓜棋、英國十字戲：外殼沿用 xiangqi.css，這裡只補棋盤、棋子與骰子。 */
+#board{aspect-ratio:1}
+.reversi .point{width:12.5%;height:12.5%}
+.reversi .files{grid-template-columns:repeat(8,1fr);padding:0}
+.watermelon .point{width:12%;height:12%}
+.watermelon #board,.watermelon #board:after,.watermelon #boardArt{border-radius:22px}
+/* 黑白棋子 */
+.stone{position:relative;display:block;width:80%;aspect-ratio:1;border-radius:50%;pointer-events:none;transition:transform .14s cubic-bezier(.3,1.4,.5,1)}
+.stone.black{background:radial-gradient(circle at 34% 26%,#7d7a76 0,#37332f 30%,#15120f 75%);box-shadow:inset 0 -2px 4px #0009,0 2px 0 #050403,0 4px 6px #0008}
+.stone.white{background:radial-gradient(circle at 34% 26%,#fff 0,#f7f0e0 45%,#d6c6a6 100%);box-shadow:inset 0 -2px 4px #8a6d3f55,0 2px 0 #a48c62,0 4px 6px #0007}
+.stone.flip{animation:stoneFlip .34s ease-out both}
+@keyframes stoneFlip{from{transform:rotateY(180deg) scale(1.12)}50%{transform:rotateY(90deg) scale(1.18)}to{transform:none}}
+.point.selected .stone{transform:translateY(-9%) scale(1.08);outline:3px solid #2fa287;outline-offset:2px}
+.point.last:has(.stone):before{width:98%;border:0;background:radial-gradient(circle,#ffd86a 45%,#ffd86a00 72%);opacity:.8}
+.player-mark .stone{width:78%}
+.who{flex:1}
+.tally{min-width:1.6em;text-align:right;font:700 26px/1 var(--kai);color:var(--gold2)}
+.game-tools.four{grid-template-columns:repeat(4,1fr)}
+.linkish{display:inline-flex;align-items:center;gap:6px}
+.level-grid small{font-size:11px;line-height:1.2}
+.level-grid button[aria-pressed=true] small{color:#5d4210}
+.rules{margin:0}
+/* 英國十字戲 */
+.ludo #points{z-index:3}
+.tok{position:absolute;width:6.2%;height:6.2%;min-height:0;padding:0;border:0;border-radius:50%;background:none!important;box-shadow:none;transform:translate(-50%,-50%);transition:left .12s linear,top .12s linear;pointer-events:none;overflow:visible}
+.tok:active:not(:disabled){transform:translate(-50%,-50%)}
+.tok i{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 34% 26%,#fff 0,#fff0 34%),var(--c);border:2px solid #fff6dc;box-shadow:0 0 0 1.5px #3a200d,0 3px 5px #0008}
+.tok.small i{inset:14%}
+.tok.can{pointer-events:auto;cursor:pointer;z-index:4}
+.tok.can:before{content:"";position:absolute;inset:-28%}
+.tok.ring:after{content:"";position:absolute;inset:-22%;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #2a1a0a,0 0 12px #ffe08a;animation:tokRing .7s ease-in-out infinite alternate}
+@keyframes tokRing{to{scale:.84;opacity:.6}}
+.tok-goal{position:absolute;width:3%;height:3%;border-radius:50%;transform:translate(-50%,-50%);background:#176b57;box-shadow:0 0 0 3px #f6e9c9;pointer-events:none;z-index:5}
+.seat-dot{width:20px;height:20px;flex:none;border-radius:50%;border:2px solid #fff6dc;box-shadow:0 0 0 1px #0008}
+#diceBar{display:flex;align-items:center;gap:12px;width:var(--board);max-width:100%;padding:8px 12px;margin-top:10px;border-radius:14px;border:1px solid #e0b25a40;background:linear-gradient(90deg,#e0b25a1f,#e0b25a05)}
+#diceBar .who small{line-height:1.35;min-height:1.35em}
+#dice{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:3px;width:62px;height:62px;flex:none;padding:9px;border-radius:14px;background:linear-gradient(145deg,#fffdf4,#e6d3aa);border:2px solid #b88f51;box-shadow:0 3px 0 #87562a,0 6px 10px #0008}
+#dice i{border-radius:50%;background:#2a1a0a}
+#dice:disabled{opacity:.85}
+#dice.ready{border-color:var(--c);box-shadow:0 3px 0 #87562a,0 0 0 4px #f3d18a,0 0 18px #f3d18a}
+#dice.spin{animation:diceSpin .22s linear infinite}
+@keyframes diceSpin{50%{rotate:14deg;scale:1.1}to{rotate:-8deg}}
+#seats,.places{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#seats li{display:flex;align-items:center;gap:9px;padding:6px 9px;border-radius:10px;border:1px solid transparent;font-size:14px}
+#seats li.on{border-color:#e0b25a66;background:#e0b25a1a}
+#seats b{width:8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#seats .bar{flex:1;height:7px;border-radius:7px;background:#00000066;overflow:hidden}
+#seats .bar i{display:block;height:100%}
+.ludo #kifu{grid-template-columns:1fr}
+.ludo #kifu li{white-space:normal}
+.log-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;border:1px solid #0005}
+.places{max-width:360px;margin:12px auto}
+.places li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#00000033;font-size:15px}
+.places li>b{font:700 18px/1 var(--kai);color:var(--gold2)}
+.places small{margin-left:auto}
+@media(max-width:760px),(orientation:portrait){#diceBar{max-width:520px}}
+@media(max-width:400px){.ludo .title b{font-size:17px;letter-spacing:.03em}}
+.watermelon #boardWrap,.ludo #boardWrap{margin-block:8px}
+@media(orientation:landscape) and (min-width:761px) and (max-height:650px){
+  .player small,.move-guide{display:none}.tally{font-size:20px}#stage{justify-content:flex-start}
+  #diceBar{padding:3px 10px;margin-top:4px}#dice{width:48px;height:48px;padding:7px}}
+.finish .stat{padding:12px 6px}.finish .stat b{white-space:nowrap;font-size:24px}.finish .stat small{white-space:nowrap;font-size:12px}
+#diceBar .who{flex-direction:column}#diceBar .who b{white-space:nowrap}
+/* 英國十字戲座位名牌：直向在棋盤上下，寬或矮的橫向畫面在棋盤兩側 */
+.plates{display:flex;justify-content:space-between;gap:10px;width:var(--board);max-width:100%}
+.seat{display:flex;align-items:center;gap:8px;width:calc(50% - 5px);min-height:48px;padding:1px 4px 1px 9px;border-radius:14px;border:1px solid transparent}
+.seat.active{background:linear-gradient(90deg,#e0b25a2e,#e0b25a0a);border-color:#e0b25a55}
+.seat.empty{visibility:hidden}
+.seat b{font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.seat small{font-size:12px;line-height:1.3;white-space:nowrap}
+.ludo #stage{gap:4px}.ludo #boardWrap{margin-block:6px}
+.side #stage{display:grid;grid-template-columns:minmax(120px,1fr) auto minmax(120px,1fr);grid-template-rows:auto auto;align-content:center;justify-items:center;column-gap:16px}
+.side .plates{display:contents}
+.side #boardWrap{grid-area:1/2}.side #diceBar{grid-area:2/2}
+.side .seat{width:100%;max-width:190px;align-self:start;margin-top:14px}
+.side #seat1{grid-area:1/1;justify-self:end}.side #seat2{grid-area:1/3;justify-self:start}
+.side #seat0,.side #seat3{align-self:end;margin:0 0 14px}.side #seat0{grid-area:1/1;justify-self:end}.side #seat3{grid-area:1/3;justify-self:start}
+@media(orientation:landscape) and (min-width:761px) and (max-height:650px){
+  .side #stage{align-content:start}.seat .who{flex-direction:column}.seat small{margin:0}.player .turn-mark{font-size:0;gap:0}.je-btn{margin-block:-2px}}
+.seat small{overflow:hidden;text-overflow:ellipsis}

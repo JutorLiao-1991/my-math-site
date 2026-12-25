@@ -102,6 +102,33 @@ const lessonData = [
         desc: "榧木棋盤上的五子棋，可選連幾條與棋盤大小，還有會擲骰作弊的鳩特，也能進三間線上對戰房和同學對決。"
     },
     {
+        title: "鳩特黑白棋",
+        category: "games",
+        url: "games/reversi.html",
+        thumb: "games/thumbs/reversi.svg",
+        tagClass: "game",
+        tagName: "益智遊戲",
+        desc: "夾住就翻面的黑白棋，五級電腦或雙人同機對戰，可看合法步提示、悔棋，終局自動數子。"
+    },
+    {
+        title: "鳩特西瓜棋",
+        category: "games",
+        url: "games/watermelon.html",
+        thumb: "games/thumbs/watermelon.svg",
+        tagClass: "game",
+        tagName: "益智遊戲",
+        desc: "沿著西瓜紋路走棋的童玩，21 個棋點、雙方各六子，把對方圍死就能吃掉。"
+    },
+    {
+        title: "鳩特英國十字戲",
+        category: "games",
+        url: "games/ludo.html",
+        thumb: "games/thumbs/ludo.svg",
+        tagClass: "game",
+        tagName: "益智遊戲",
+        desc: "擲 6 出發、繞圈回家的 Ludo，二到四人同樂，人數不夠由鳩特補位。"
+    },
+    {
         title: "鳩特模擬股市",
         category: "games",
         url: "games/stock.html",

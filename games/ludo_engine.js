@@ -1,0 +1,73 @@
+/* 鳩特英國十字戲（Ludo）：規則與電腦（頁面與 Node 測試共用）。
+   座位 0 紅（左下）1 綠（左上）2 黃（右上）3 藍（右下），順時針輪流。
+   每枚棋的進度 pos：-1 在基地；0 起點；0–50 外圈；51–55 自己的中心路；56 終點。
+   局面 s={seats:[參加的座位], pos:{座位:[四枚進度]}, turn:座位, die:null 或 1–6, winner:null 或座位} */
+(function (root) {
+  'use strict';
+  const LOOP = 52, HOME_IN = 51, GOAL = 56, START = [0, 13, 26, 39];
+  /* 15×15 棋盤的外圈 52 格，由紅色起點開始順時針 [列, 行] */
+  const TRACK = [];
+  const run = (r1, c1, r2, c2) => { const dr = Math.sign(r2 - r1), dc = Math.sign(c2 - c1); let r = r1, c = c1; for (;;) { TRACK.push([r, c]); if (r === r2 && c === c2) return; r += dr; c += dc; } };
+  run(13, 6, 9, 6); run(8, 5, 8, 0); run(7, 0, 7, 0); run(6, 0, 6, 5); run(5, 6, 0, 6); run(0, 7, 0, 7); run(0, 8, 5, 8);
+  run(6, 9, 6, 14); run(7, 14, 7, 14); run(8, 14, 8, 9); run(9, 8, 14, 8); run(14, 7, 14, 7); run(14, 6, 14, 6);
+  const HOMEWAY = [i => [13 - i, 7], i => [7, 1 + i], i => [1 + i, 7], i => [7, 13 - i]];
+  const YARD = [[9, 0], [0, 0], [0, 9], [9, 9]]; // 6×6 基地左上角
+  const abs = (seat, p) => p >= 0 && p < HOME_IN ? (START[seat] + p) % LOOP : -1;
+  /* 某座位某進度的格子中心（單位：格；可為小數） */
+  function cell(seat, p, tok = 0) {
+    if (p < 0) { const [r, c] = YARD[seat]; return [r + 1.5 + (tok >> 1) * 2, c + 1.5 + (tok & 1) * 2]; }
+    if (p < HOME_IN) return TRACK[abs(seat, p)];
+    if (p < GOAL) return HOMEWAY[seat](p - HOME_IN);
+    return [[7.95, 7], [7, 6.05], [6.05, 7], [7, 7.95]][seat];
+  }
+  const seatsFor = n => n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+  function start(n) { const seats = seatsFor(n), pos = {}; for (const s of seats) pos[s] = [-1, -1, -1, -1]; return { seats, pos, turn: seats[0], die: null, winner: null }; }
+  const nextSeat = s => s.seats[(s.seats.indexOf(s.turn) + 1) % s.seats.length];
+  const target = (p, die) => p < 0 ? (die === 6 ? 0 : null) : p + die <= GOAL && p < GOAL ? p + die : null;
+  function legal(s) { if (s.die == null || s.winner != null) return []; return [0, 1, 2, 3].filter(t => target(s.pos[s.turn][t], s.die) !== null); }
+  function roll(s, die) { if (s.die != null || s.winner != null) throw new Error('already rolled'); return { ...s, die }; }
+  /* 無棋可動：擲 6 仍可再擲，否則換人 */
+  function pass(s) { if (s.die == null || legal(s).length) throw new Error('cannot pass'); const again = s.die === 6; return { s: { ...s, die: null, turn: again ? s.turn : nextSeat(s) }, again }; }
+  /* 走一枚：回傳新局面與發生的事（吃子、進終點、是否再得一回合） */
+  function move(s, tok) {
+    if (!legal(s).includes(tok)) throw new Error('illegal move');
+    const seat = s.turn, from = s.pos[seat][tok], to = target(from, s.die), pos = {}, cap = [];
+    for (const k of s.seats) pos[k] = s.pos[k].slice();
+    pos[seat][tok] = to;
+    const a = abs(seat, to);
+    if (a >= 0) for (const k of s.seats) if (k !== seat) pos[k].forEach((p, i) => { if (abs(k, p) === a) { pos[k][i] = -1; cap.push([k, i]); } });
+    const home = to === GOAL, winner = pos[seat].every(p => p === GOAL) ? seat : null, again = winner == null && (s.die === 6 || cap.length > 0 || home);
+    return { s: { ...s, pos, die: null, winner, turn: again || winner != null ? seat : nextSeat(s) }, from, to, cap, home, again };
+  }
+  const done = (s, seat) => s.pos[seat].filter(p => p === GOAL).length;
+  const progress = (s, seat) => s.pos[seat].reduce((n, p) => n + p + 1, 0);
+  const ranking = s => s.seats.slice().sort((a, b) => (b === s.winner) - (a === s.winner) || done(s, b) - done(s, a) || progress(s, b) - progress(s, a));
+
+  /* ---------- 電腦 ---------- */
+  /* 這枚棋下一輪可能被幾枚敵棋一次擲中 */
+  function threats(s, seat, p) {
+    const a = abs(seat, p); if (a < 0) return 0; let n = 0;
+    for (const k of s.seats) if (k !== seat) for (const q of s.pos[k]) { if (q < 0) { if (a === START[k]) n++; } else for (let d = 1; d <= 6; d++) if (abs(k, q + d) === a) n++; }
+    return n;
+  }
+  /* level：0 嬰兒（隨機）1 青年（會吃子、進終點）2 大師（還會比較被吃的風險與吃子價值） */
+  function think(s, level = 1, rnd = Math.random) {
+    const ms = legal(s); if (!ms.length) return null;
+    if (level === 0) return ms[Math.floor(rnd() * ms.length)];
+    let best = ms[0], bv = -Infinity;
+    for (const t of ms) {
+      const r = move(s, t); let v = rnd() * .5;
+      if (level === 1) v += (r.home ? 60 : 0) + r.cap.length * 50 + (r.from < 0 ? 40 : 0) + r.to / 10;
+      else {
+        const after = { ...r.s, die: null };
+        v += (r.home ? 30 : 0) + (r.again && s.die !== 6 ? 10 : 0) + (r.from < 0 ? 18 : 0) + (r.from < HOME_IN && r.to >= HOME_IN ? 14 : 0) + (r.to - Math.max(r.from, 0)) * .5;
+        for (const [k, i] of r.cap) v += 14 + s.pos[k][i] * .8;
+        for (const p of after.pos[s.turn]) v -= threats(after, s.turn, p) * (p + 8) / 6;
+      }
+      if (v > bv) { bv = v; best = t; }
+    }
+    return best;
+  }
+  const api = { LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, target, roll, pass, move, done, progress, ranking, threats, think };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LudoEngine = api;
+})(typeof self !== 'undefined' ? self : this);
