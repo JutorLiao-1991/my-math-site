@@ -48,7 +48,7 @@ const code = RID;
   await test('大廳：看得到三間房；空房由第一位加入者建立當房主；其他人加入；已滿', async () => {
     const list = await rest('rk_rooms', 'GET'); assert.equal(list.status, 200);      /* 大廳可以整包讀房間清單 */
     await until(() => A.rooms && 'r1' in A.rooms && A.rooms.r1 === null, 5000, 'empty lobby');
-    const r = await A.net.join(RID, A.uid, '阿房', { ice: 30, tl: 30, fill: true, bots: 1, bl: 'easy' });
+    const r = await A.net.join(RID, A.uid, '阿房', { ice: 30, tl: 60, fill: true, bots: 1, bl: 'easy' });
     assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.created, true);
     A.net.presence(RID, A.uid);
     const bad = await B.net.join('r9', B.uid, '小B'); assert.equal(bad.code, 'BAD_ROOM');
@@ -67,8 +67,8 @@ const code = RID;
     const no = await B.net.setCfg(code, B.uid, { ice: 0 }); assert.equal(no.code, 'NOT_HOST');
     assert.equal((await B.net.ready(code, B.uid, true)).ok, true);
     await until(() => A.room.mem[B.uid].rd === true, 5000, 'ready sync');
-    const yes = await A.net.setCfg(code, A.uid, { ice: 0, tl: 30 }); assert.equal(yes.ok, true);
-    await until(() => B.room.cfg.ice === 0 && C.room.cfg.ice === 0 && C.room.cfg.tl === 30 && E.room.cfg.ice === 0, 5000, 'cfg sync');
+    const yes = await A.net.setCfg(code, A.uid, { ice: 0, tl: 120 }); assert.equal(yes.ok, true);
+    await until(() => B.room.cfg.ice === 0 && C.room.cfg.ice === 0 && C.room.cfg.tl === 120 && E.room.cfg.ice === 0, 5000, 'cfg sync');
     assert.equal(B.room.mem[B.uid].rd, false);
   });
 
@@ -103,7 +103,7 @@ const code = RID;
     const g = A.room.g;
     const wrong = await A.net.act(code, A.uid, { t: 'draw', v: g.v }); assert.equal(wrong.code, 'NOT_YOUR_TURN');
     const early = await A.net.act(code, A.uid, { t: 'timeout', v: g.v }); assert.equal(early.code, 'NOT_YET');
-    skew += 31000;
+    skew += 121000;                                               /* 這間房設 120 秒 */
     const [x, y] = await Promise.all([A.net.act(code, A.uid, { t: 'timeout', v: g.v }), B.net.act(code, B.uid, { t: 'timeout', v: g.v })]);
     assert.equal([x, y].filter((r) => r.ok).length, 1, JSON.stringify([x.code, y.code]));
     assert.equal([x, y].find((r) => !r.ok).code, 'STALE');

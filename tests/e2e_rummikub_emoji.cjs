@@ -64,17 +64,17 @@ const seatOn = (p, uid) => p.evaluate((u) => { const g = window.JutorRummikubOnl
   await say(pa, '👍'); await bub(pb, aOnB).waitFor(); assert.equal(await bub(pb, aOnB).textContent(), '👍');
   await say(pa, '🦔'); await pb.waitForFunction((id) => document.querySelector(`.je-bubble[data-player="${id}"]`).textContent === '🦔', aOnB);
   await pb.screenshot({ path: path.join(OUT, 'rk_emoji_remote.png') }); await pa.screenshot({ path: path.join(OUT, 'rk_emoji_own.png') });
-  await say(pb, '🎉'); await bub(pa, bOnA).waitFor();
+  await say(pb, '🔥'); await bub(pa, bOnA).waitFor();
   assert.equal(await pa.locator('.je-bubble').count(), 2);
   ok('送出即時出現在對方畫面的正確座位；冷卻中換圖同步；兩人同時顯示');
   await gone(pa); await gone(pb);
-  assert.deepEqual(await seen(pa), ['p0👍', bOnA + '🎉']); assert.deepEqual(await seen(pb), [aOnB + '👍', 'p0🎉']);
+  assert.deepEqual(await seen(pa), ['p0👍', bOnA + '🔥']); assert.deepEqual(await seen(pb), [aOnB + '👍', 'p0🔥']);
   assert.equal(await pa.evaluate(() => window.__pop), 2); assert.equal(await pb.evaluate(() => window.__pop), 2);
   ok('自己送的不重播；時間到都消失');
 
   const pres = await (await fetch(`${DB}/rk_pres/r1.json?${NS}`, { headers: owner })).json(), room = await (await fetch(`${DB}/rk_rooms/r1.json?${NS}`, { headers: owner })).text();
   assert.deepEqual(Object.keys(pres[ua]).sort(), ['em', 'on', 't']); assert.deepEqual(Object.keys(pres[ua].em).sort(), ['e', 't']); assert.equal(pres[ua].em.e, '🦔');
-  assert.ok(!room.includes('🦔') && !room.includes('🎉'));
+  assert.ok(!room.includes('🦔') && !room.includes('🔥'));
   ok('資料庫只留最後一個（誰＋emoji＋時間），房間節點沒有表情紀錄');
 
   /* 泡泡還在時牌局推進：同步重畫不會清掉 */
@@ -87,9 +87,9 @@ const seatOn = (p, uid) => p.evaluate((u) => { const g = window.JutorRummikubOnl
   await gone(pa); await gone(pb);
 
   /* 重新整理：剛剛（5 秒內）送的也不重播，之後的新表情照常 */
-  await say(pa, '😱'); await bub(pb, aOnB).waitFor(); await pb.reload(); await inGame(pb);
+  await say(pa, '😢'); await bub(pb, aOnB).waitFor(); await pb.reload(); await inGame(pb);
   await pb.waitForTimeout(1200); assert.deepEqual(await seen(pb), []);
-  await pa.waitForTimeout(1000); await say(pa, '👏'); await bub(pb, aOnB).waitFor(); assert.deepEqual(await seen(pb), [aOnB + '👏']);
+  await pa.waitForTimeout(1000); await say(pa, '🙏'); await bub(pb, aOnB).waitFor(); assert.deepEqual(await seen(pb), [aOnB + '🙏']);
   ok('重新整理回到對局：舊的不重播，新的照常顯示'); await gone(pb);
 
   /* 直接寫房間資料：清單外內容、不認識的玩家、過期的都不顯示，也不會變成 HTML */
@@ -97,12 +97,12 @@ const seatOn = (p, uid) => p.evaluate((u) => { const g = window.JutorRummikubOnl
   await put(ua, '<img src=x onerror="window.__xss=1">', Date.now()); await pb.waitForTimeout(300);
   await put(ua, '哈囉', Date.now()); await pb.waitForTimeout(300); await put('ustranger000', '👍', Date.now()); await pb.waitForTimeout(300);
   await put(ua, '👍', Date.now() - 60000); await pb.waitForTimeout(300);
-  assert.deepEqual(await seen(pb), [aOnB + '👏']); assert.equal(await pb.evaluate(() => window.__xss), undefined); assert.equal(await pb.locator('#opps img').count(), 0);
+  assert.deepEqual(await seen(pb), [aOnB + '🙏']); assert.equal(await pb.evaluate(() => window.__xss), undefined); assert.equal(await pb.locator('#opps img').count(), 0);
   ok('清單外內容、不認識的玩家、過期的表情一律忽略');
 
   /* 靜音（rk_mute）：照樣顯示但不響 */
   await pb.click('#bSnd'); assert.equal(await pb.evaluate(() => localStorage.getItem('rk_mute')), '1');
-  const c = await pb.evaluate(() => window.__pop); await say(pa, '⏰'); await bub(pb, aOnB).waitFor(); assert.equal(await pb.evaluate(() => window.__pop), c);
+  const c = await pb.evaluate(() => window.__pop); await say(pa, '😴'); await bub(pb, aOnB).waitFor(); assert.equal(await pb.evaluate(() => window.__pop), c);
   ok('音效跟隨 rk_mute');
 
   assert.deepEqual([...A.errors, ...B.errors], []); await browser.close(); console.log('Rummikub emoji e2e passed');

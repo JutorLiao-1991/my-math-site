@@ -32,7 +32,7 @@ class EmojiRetrofitTests(unittest.TestCase):
 
     def test_fixed_emoji_list(self):
         out = subprocess.run(["node", "-p", "JSON.stringify(require('./games/emoji_reactions.js').EMOJIS)"], cwd=ROOT, capture_output=True, text=True, timeout=30)
-        self.assertEqual(json.loads(out.stdout), ["😊", "😂", "😡", "😱", "🤔", "❓", "❗️", "👍", "👏", "🎉", "⏰", "🦔"])
+        self.assertEqual(json.loads(out.stdout), ["👍", "😂", "😢", "🤔", "😴", "🔥", "❤️", "🙏", "🦔", "❓", "❗️", "😡"])
 
     def test_nameplates_are_kept_between_renders(self):
         """名牌元素若被 innerHTML 重建，按鈕與泡泡會被清掉。"""

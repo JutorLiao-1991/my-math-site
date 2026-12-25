@@ -54,12 +54,12 @@ test('固定三間房（同五子棋／花牌）：空房由第一位加入者�
   assert.equal(new Set(O.ROOMS.map((r) => r.name)).size, 3);
   assert.ok(O.isRoomId('r3')); assert.ok(!O.isRoomId('r4')); assert.ok(!O.isRoomId('ABC234'));
   fail(O.joinRoom(null, { rid: 'r9', uid: 'u1', name: 'x', now: 0 }), 'BAD_ROOM');
-  const made = O.joinRoom(null, { rid: 'r2', uid: 'u1', name: '小明', now: 5, cfg: { ice: 0, tl: 30 } });
+  const made = O.joinRoom(null, { rid: 'r2', uid: 'u1', name: '小明', now: 5, cfg: { ice: 0, tl: 120 } });
   assert.equal(made.created, true);
   const room = okr(made);
   assert.equal(room.id, 'r2'); assert.equal(room.host, 'u1'); assert.equal(room.st, 'lobby');
   assert.deepEqual(room.mem.u1, { n: '小明', j: 0, rd: false, at: 5 });
-  assert.equal(room.cfg.ice, 0); assert.equal(room.cfg.tl, 30);               /* 房主上次用的設定 */
+  assert.equal(room.cfg.ice, 0); assert.equal(room.cfg.tl, 120);              /* 房主上次用的設定 */
   assert.equal(O.humans(room), 1);
 });
 
@@ -85,7 +85,7 @@ test('準備：全員準備且在線房主才能開始；房主改設定會取�
   fail(O.startGame(room, 'u1', { seed: 1, now: 0, pres: P }), 'NOT_READY');   /* 房主自己也要準備 */
   room = okr(O.setReady(room, 'u1', true, 1));
   fail(O.setReady(room, 'u9', true, 1), 'NOT_IN_ROOM');
-  const changed = okr(O.setCfg(room, 'u1', { tl: 30 }, 2));
+  const changed = okr(O.setCfg(room, 'u1', { tl: 120 }, 2));
   assert.equal(changed.mem.u1.rd, true); assert.equal(changed.mem.u2.rd, false);
   const same = okr(O.setCfg(room, 'u1', { tl: room.cfg.tl }, 2));             /* 沒有實際改變：不取消 */
   assert.equal(same.mem.u2.rd, true);
@@ -126,11 +126,12 @@ test('房主設定：只有房主、只在大廳、只接受合法值', () => {
   let room = lobby(['u1', 'u2']);
   assert.deepEqual(room.cfg, O.DEFAULT_CFG);
   fail(O.setCfg(room, 'u2', { ice: 0 }, 1), 'NOT_HOST');
-  room = okr(O.setCfg(room, 'u1', { ice: 0, tl: 30 }, 1));
-  assert.equal(room.cfg.ice, 0); assert.equal(room.cfg.tl, 30);
+  room = okr(O.setCfg(room, 'u1', { ice: 0, tl: 120 }, 1));
+  assert.equal(room.cfg.ice, 0); assert.equal(room.cfg.tl, 120);
   room = okr(O.setCfg(room, 'u1', { tl: 0, fill: false }, 1));
   assert.equal(room.cfg.tl, 0); assert.equal(room.cfg.fill, false);
   fail(O.setCfg(room, 'u1', { tl: 45 }, 1), 'BAD_ARG');
+  fail(O.setCfg(room, 'u1', { tl: 30 }, 1), 'BAD_ARG');                       /* 30 秒已取消 */
   fail(O.setCfg(room, 'u1', { ice: 20 }, 1), 'BAD_ARG');
   fail(O.setCfg(room, 'u1', { bots: 4 }, 1), 'BAD_ARG');
   fail(O.setCfg(room, 'u1', { bl: 'god' }, 1), 'BAD_ARG');
@@ -192,15 +193,15 @@ test('出牌合法性：非本人回合、舊版本、規則錯誤都被拒絕',
 });
 
 test('真人出牌過場動畫：下一位的回合從「提交時間＋動畫時長」開始；動畫期間不能出；抽牌不延後', () => {
-  const room = duel({ ice: 0, tl: 30 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
+  const room = duel({ ice: 0, tl: 120 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
   const P = on('u1', 'u2');
   const r = trip(okr(O.act(room, 'u1', { t: 'play', v: room.g.v, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [T(K, 1)] }, 5000, P)));
   const an = C.netAnim([], [[T(R, 10), T(R, 11), T(R, 12)]]).ms;
-  assert.equal(r.g.last.an, an); assert.equal(r.g.ts, 5000 + an); assert.equal(r.g.dl, 5000 + an + 30000, '動畫期間不扣下一位的時間');
+  assert.equal(r.g.last.an, an); assert.equal(r.g.ts, 5000 + an); assert.equal(r.g.dl, 5000 + an + 120000, '動畫期間不扣下一位的時間');
   fail(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 5000 + an - O.LIMITS.animEarlyMs - 1, P), 'ANIM');
-  fail(O.act(r, 'u2', { t: 'timeout', v: r.g.v }, 5000 + an + 29999, P), 'NOT_YET');
+  fail(O.act(r, 'u2', { t: 'timeout', v: r.g.v }, 5000 + an + 119999, P), 'NOT_YET');
   const d = okr(O.act(r, 'u2', { t: 'draw', v: r.g.v }, 5000 + an, P));
-  assert.equal(d.g.ts, 5000 + an, '抽牌沒有過場動畫：下一位立刻開始'); assert.equal(d.g.dl, 5000 + an + 30000);
+  assert.equal(d.g.ts, 5000 + an, '抽牌沒有過場動畫：下一位立刻開始'); assert.equal(d.g.dl, 5000 + an + 120000);
   /* 無限時房間：動畫照算（ts 往後），沒有倒數 */
   const nl = duel({ ice: 0, tl: 0 }, { hand0: [T(R, 10), T(R, 11), T(R, 12), T(K, 1)] });
   const r2 = okr(O.act(nl, 'u1', { t: 'play', v: nl.g.v, table: [[T(R, 10), T(R, 11), T(R, 12)]], hand: [T(K, 1)] }, 5000, P));
@@ -247,22 +248,44 @@ test('30 點破冰關閉：第一手不限點數，也可以直接接桌上牌�
 });
 
 test('抽牌、每人時間：倒數到了才可代為逾時，逾時＝自動抽一張並換人，只會執行一次', () => {
-  const room = duel({ tl: 30 });
+  const room = duel({ tl: 60 });
   const g = room.g, P = on('u1', 'u2'), h0 = g.hands[0].length;
-  assert.equal(g.dl, 30000);
-  fail(O.act(room, 'u2', { t: 'timeout', v: 0 }, 29999, P), 'NOT_YET');
-  const r = okr(O.act(room, 'u2', { t: 'timeout', v: 0 }, 30000, P));
+  assert.equal(g.dl, 60000);
+  fail(O.act(room, 'u2', { t: 'timeout', v: 0 }, 59999, P), 'NOT_YET');
+  const r = okr(O.act(room, 'u2', { t: 'timeout', v: 0 }, 60000, P));
   assert.equal(r.g.hands[0].length, h0 + 1); assert.equal(r.g.turn, 1); assert.equal(r.g.last.a, 'timeout');
-  assert.equal(r.g.dl, 30000 + 30000);
-  fail(O.act(r, 'u1', { t: 'timeout', v: 0 }, 40000, P), 'STALE');          /* 第二台裝置也想代為逾時：版本已變，被拒 */
+  assert.equal(r.g.dl, 60000 + 60000);
+  fail(O.act(r, 'u1', { t: 'timeout', v: 0 }, 70000, P), 'STALE');          /* 第二台裝置也想代為逾時：版本已變，被拒 */
   /* 時間過了（超過寬限）才按出牌：拒絕 */
-  fail(O.act(room, 'u1', { t: 'draw', v: 0 }, 30000 + O.LIMITS.timeGraceMs + 1, P), 'TIME_UP');
-  const d = okr(O.act(room, 'u1', { t: 'draw', v: 0 }, 30000 + O.LIMITS.timeGraceMs, P));
+  fail(O.act(room, 'u1', { t: 'draw', v: 0 }, 60000 + O.LIMITS.timeGraceMs + 1, P), 'TIME_UP');
+  const d = okr(O.act(room, 'u1', { t: 'draw', v: 0 }, 60000 + O.LIMITS.timeGraceMs, P));
   assert.equal(d.g.last.a, 'draw');
   /* 無限制：永遠不會逾時 */
   const inf = duel({ tl: 0 });
   assert.equal(inf.g.dl, 0);
   fail(O.act(inf, 'u2', { t: 'timeout', v: 0 }, 1e12, P), 'NOT_YET');
+});
+
+test('時限三檔 60／120／無限制；改版前的 30 秒資料相容', () => {
+  assert.deepEqual(O.TIME_OPTS, [60, 120, 0]); assert.equal(O.DEFAULT_CFG.tl, 60);
+  const P = on('u1', 'u2'), two = duel({ tl: 120 });
+  assert.equal(two.g.dl, 120000);
+  fail(O.act(two, 'u2', { t: 'timeout', v: 0 }, 119999, P), 'NOT_YET');
+  assert.equal(okr(O.act(two, 'u2', { t: 'timeout', v: 0 }, 120000, P)).g.dl, 240000);
+  /* 等待中的舊房：30 秒讀成預設 60 秒，其他設定不變，房主改別的設定也不會被擋 */
+  const wait = O.toDb(lobby(['u1', 'u2'], { ice: 0, bots: 1 })); wait.cfg.tl = 30;
+  const old = trip(O.normRoom(fbify(wait)));
+  assert.deepEqual(old.cfg, { ...O.DEFAULT_CFG, ice: 0, bots: 1 });
+  assert.equal(okr(O.setCfg(old, 'u1', { ice: 30 }, 1)).cfg.tl, 60);
+  /* 進行中的舊對局：照原本 30 秒打完（逾時照舊），不會變成無限制；回房間後是 60 秒 */
+  const play = O.toDb(duel({ tl: 60 })); play.cfg.tl = 30; play.g.tl = 30; play.g.dl = 30000;
+  const g30 = trip(O.normRoom(fbify(play)));
+  assert.equal(g30.g.tl, 30);
+  fail(O.act(g30, 'u2', { t: 'timeout', v: 0 }, 29999, P), 'NOT_YET');
+  const t30 = okr(O.act(g30, 'u2', { t: 'timeout', v: 0 }, 30000, P));
+  assert.equal(t30.g.last.a, 'timeout'); assert.equal(t30.g.dl, 60000);
+  const next = okr(O.act(okr(O.act(t30, 'u1', { t: 'abort' }, 40000, P)), 'u1', { t: 'next' }, 40000, P));
+  assert.equal(next.st, 'lobby'); assert.equal(next.cfg.tl, 60);
 });
 
 test('牌堆空了：抽牌改為跳過，全員連續跳過＝僵局，剩牌點數低者勝', () => {
@@ -663,9 +686,9 @@ test('表情同步：進房先記時間不重播、只播新的、自己不重�
   const T = 1e12, P = (o) => Object.fromEntries(Object.entries(o).map(([u, em]) => [u, { on: true, t: T, ...(em ? { em } : {}) }]));
   let r = O.newReactions(P({ me: { e: '👍', t: T }, a: { e: '👍', t: T }, b: null }), null, 'me', T + 100);
   assert.deepEqual(r, { seen: { a: T }, show: [] });                       /* 重新整理／中途加入：不重播 */
-  r = O.newReactions(P({ me: { e: '😂', t: T + 200 }, a: { e: '👍', t: T }, b: { e: '🎉', t: T + 300 } }), r.seen, 'me', T + 400);
-  assert.deepEqual(r.show, [{ uid: 'b', e: '🎉' }]);                       /* 自己的、看過的都不播 */
-  r = O.newReactions(P({ a: { e: '🦔', t: T + 500 }, b: { e: '🎉', t: T + 300 } }), r.seen, 'me', T + 600);
+  r = O.newReactions(P({ me: { e: '😂', t: T + 200 }, a: { e: '👍', t: T }, b: { e: '🔥', t: T + 300 } }), r.seen, 'me', T + 400);
+  assert.deepEqual(r.show, [{ uid: 'b', e: '🔥' }]);                       /* 自己的、看過的都不播 */
+  r = O.newReactions(P({ a: { e: '🦔', t: T + 500 }, b: { e: '🔥', t: T + 300 } }), r.seen, 'me', T + 600);
   assert.deepEqual(r.show, [{ uid: 'a', e: '🦔' }]);
   r = O.newReactions(P({ a: { e: '😡', t: T + 1000 } }), r.seen, 'me', T + 1000 + O.LIMITS.emojiFreshMs + 1);
   assert.deepEqual(r.show, []); assert.equal(r.seen.a, T + 1000);           /* 斷線回來才看到的舊表情 */
