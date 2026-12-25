@@ -81,11 +81,18 @@ const suites = {
     let r = E.move(at({}, 6), 1); assert.deepEqual([r.to, r.again, r.s.turn, r.s.die], [0, true, 0, null]);
     assert.deepEqual(E.legal(at({ 0: [10, -1, -1, -1] }, 6)), [0, 1, 2, 3]); assert.deepEqual(E.legal(at({ 0: [10, -1, -1, -1] }, 3)), [0]);
     r = E.move(at({ 0: [10, -1, -1, -1] }, 3), 0); assert.deepEqual([r.to, r.again, r.s.turn], [13, false, 2]);
-    /* 吃子：黃方進度 4 = 外圈第 30 格；同格多子全部送回；出發時也能吃 */
+    /* 擊飛：黃方進度 4 = 外圈第 30 格；同格多子全部送回；出發時也能擊飛 */
     r = E.move(at({ 0: [27, -1, -1, -1], 2: [4, 4, 9, -1] }, 3), 0); assert.deepEqual(r.s.pos[2], [-1, -1, 9, -1]); assert.deepEqual([r.cap.length, r.again, r.s.turn], [2, true, 0]);
     r = E.move(at({ 2: [26, -1, -1, -1] }, 6), 0); assert.equal(r.s.pos[2][0], -1);
-    /* 中心路不會被吃，自己的棋可以疊 */
-    r = E.move(at({ 0: [50, 53, -1, -1], 2: [27, 53, -1, -1] }, 3), 0); assert.deepEqual([r.to, r.cap.length, r.s.pos[0][1]], [53, 0, 53]);
+    /* 中心路不會被擊飛 */
+    r = E.move(at({ 0: [50, 54, -1, -1], 2: [27, 53, -1, -1] }, 3), 0); assert.deepEqual([r.to, r.cap.length, r.s.pos[2][1]], [53, 0, 53]);
+    /* 自己的棋不能站在同一格：外圈、中心路、起點都一樣；只擋落點，可以越過；終點可以都站上去 */
+    assert.deepEqual(E.legal(at({ 0: [10, 13, -1, -1] }, 3)), [1]); assert.throws(() => E.move(at({ 0: [10, 13, -1, -1] }, 3), 0), /illegal/);
+    assert.deepEqual(E.legal(at({ 0: [50, 53, -1, -1] }, 3)), [1]); assert.deepEqual(E.legal(at({ 0: [10, 13, -1, -1] }, 4)), [0, 1]);
+    assert.deepEqual(E.legal(at({ 0: [0, 20, -1, -1] }, 6)), [0, 1]); assert.throws(() => E.move(at({ 0: [0, 20, -1, -1] }, 6), 2), /illegal/); assert.deepEqual(E.legal(at({ 0: [55, 56, 50, 54] }, 1)), [0, 2]);
+    r = E.pass(at({ 0: [49, 53, 56, 56] }, 4)); assert.deepEqual([r.again, r.s.turn], [false, 2], '兩枚都被擋住就換人');
+    /* 舊版存檔可能已經疊在一起：照樣能讀、能把其中一枚走開 */
+    assert.deepEqual(E.legal(at({ 0: [10, 10, -1, -1] }, 3)), [0, 1]); r = E.move(at({ 0: [10, 10, -1, -1] }, 3), 0); assert.deepEqual(r.s.pos[0].slice(0, 2), [13, 10]);
     /* 剛好的點數才能進終點；進終點再一回合；到終點的棋不能再走 */
     assert.deepEqual(E.legal(at({ 0: [54, 56, -1, -1] }, 3)), []); r = E.move(at({ 0: [54, 56, -1, -1] }, 2), 0); assert.deepEqual([r.home, r.again, r.s.winner], [true, true, null]);
     r = E.move(at({ 0: [55, 56, 56, 56] }, 1), 0); assert.equal(r.s.winner, 0); assert.deepEqual(E.legal({ ...r.s, die: 6 }), []);
@@ -96,7 +103,7 @@ const suites = {
       let s = E.start(2 + g % 3), n = 0;
       while (s.winner == null) {
         s = E.roll(s, 1 + Math.floor(rnd() * 6)); const t = E.think(s, g % 3 === 0 ? 2 : s.turn % 3, rnd); s = t === null ? E.pass(s).s : E.move(s, t).s; assert.ok(++n < 5000);
-        const seen = {}; for (const k of s.seats) for (const p of s.pos[k]) { assert.ok(p >= -1 && p <= 56); const a = E.abs(k, p); if (a >= 0) { assert.ok(seen[a] === undefined || seen[a] === k, '不同顏色不會同格'); seen[a] = k; } }
+        const seen = {}; for (const k of s.seats) { const on = s.pos[k].filter(p => p >= 0 && p < 56); assert.equal(new Set(on).size, on.length, '自己的棋不會同格'); } for (const k of s.seats) for (const p of s.pos[k]) { assert.ok(p >= -1 && p <= 56); const a = E.abs(k, p); if (a >= 0) { assert.ok(seen[a] === undefined || seen[a] === k, '不同顏色不會同格'); seen[a] = k; } }
       }
       wins[s.winner] = (wins[s.winner] || 0) + 1; assert.equal(E.ranking(s)[0], s.winner); assert.equal(E.done(s, s.winner), 4);
     }

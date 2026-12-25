@@ -41,7 +41,7 @@ const COMMON = ['tap', 'error', 'start', 'turn', 'win', 'lose', 'pop'];
   /* 畫面用到的每個聲音都存在 */
   const src = n => fs.readFileSync(path.join(GAMES, n + '.js'), 'utf8'), used = s => [...s.matchAll(/sfx\('(\w+)'/g)].map(m => m[1]);
   for (const g of ['reversi', 'watermelon', 'ludo']) {
-    const duel = g !== 'ludo', list = [...used(src(g)), ...used(src('board_shell')), ...(duel ? [...used(src('board_duel')), 'win', 'lose', 'draw'] : ['win', 'lose'])]; assert.ok(list.length > 8);
+    const duel = g !== 'ludo', list = [...used(src(g)), ...used(src('board_shell')), ...used(src('board_online')), ...used(src('board_tutorials')), ...(duel ? [...used(src('board_duel')), 'win', 'lose', 'draw'] : ['win', 'lose'])]; assert.ok(list.length > 8);
     for (const n of list) if (!(g === 'reversi' && n === 'select')) assert.ok(A.PACKS[g][n], `${g} 用到不存在的聲音 ${n}`); // 黑白棋一點就下，沒有「選子」
   }
 

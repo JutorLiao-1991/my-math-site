@@ -1,0 +1,201 @@
+/* 黑白棋、西瓜棋、英國十字戲連線版：房間與牌局的純函式狀態機（不碰畫面與網路，瀏覽器與 Node 測試共用）。
+   作法比照鳩特拉密／鳩特花牌：每款固定三間房 r1～r3；第一位進房的人是房主；每位真人按「準備」後房主才能開始。
+   每個動作都是 (room, 參數…) → {ok:true, room} 或 {ok:false, code, msg}，放在 Firebase transaction 裡執行，
+   同一時間只有一個動作寫得進去；動作要附上「我看到第幾手」(n)，對不上就回 STALE，所以兩邊不會分岔。
+   房間 bg_rooms/{款}/{r1～r3}：
+     { id, host, st:'lobby'|'play', seq, upd, cfg, mem:{uid:{n 名字, j 加入順序, rd 已準備, at 加入時間}}, gid, g? }
+   一局 g：
+     { gid, seed, seats:[{p, k:'h'|'b', uid, n, ctl:'h'|'b'}], log, tl, ts, dl, status:'playing'|'finished', win, why, end, hold? }
+     p：兩人棋是 1 黑／-1 白；十字戲是座位 0～3。win：贏家在 seats 的位置，-1 和棋或中止。
+     log：整局的紀錄字串，局面一律從頭重播出來，不另外存棋盤。
+       兩人棋一手兩個字（36 進位）；十字戲一個動作一個字：r 擲骰、0～3 走第幾枚。骰子點數由 seed 決定，誰都不能挑、重新整理也不能重擲。
+   在線 bg_pres/{款}/{房間}/{uid}：{on, t, em?:{e, t}}；em 是最後一個表情。 */
+(function (root) {
+  'use strict';
+  const LIMITS = Object.freeze({ nameMax: 8, graceMs: 1500, botBackupMs: 8000, staleMs: 90000, playStaleMs: 120000, hostMs: 30000, emojiFreshMs: 5000 });
+  const TIME_OPTS = [30, 60, 0];
+  const ROOM_NAMES = { rv: ['墨玉之間', '白玉之間', '翡翠之間'], wm: ['大玉瓜田', '小玉瓜田', '黃金瓜田'], ld: ['白金漢廳', '大笨鐘廳', '倫敦塔廳'] };
+  const ERR = {
+    NOT_FOUND: '這個房間已經關閉了。', BAD_ROOM: '沒有這個房間。', FULL: '房間已滿。', STARTED: '這個房間的對局已經開始了。',
+    NOT_HOST: '只有房主可以這麼做。', NOT_IN_ROOM: '你不在這個房間裡。', NEED_PLAYERS: '還要再一位玩家才能開始。', NOT_READY: '還有玩家沒按「準備」。',
+    OFFLINE_MEMBER: '有玩家目前離線，請等他回來或先移出房間。', NOT_LOBBY: '對局進行中，不能修改。', NO_GAME: '目前沒有進行中的對局。',
+    STALE: '棋局已經更新，請看最新的盤面。', NOT_YOUR_TURN: '還沒輪到你。', TIME_UP: '時間到了，已經自動幫你走。', NOT_YET: '還沒到時間。',
+    NOT_OFFLINE: '這位玩家已經回來了。', BAD_ARG: '資料格式不正確。', BAD_MOVE: '這一步不合規則。'
+  };
+  const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+  const num = (x, d = 0) => typeof x === 'number' && isFinite(x) ? x : d;
+  const arr = x => Array.isArray(x) ? x.slice() : isObj(x) ? Object.keys(x).filter(k => /^\d$/.test(k)).sort().map(k => x[k]) : []; // Firebase 可能把陣列讀回成物件
+  const clone = x => x ? JSON.parse(JSON.stringify(x)) : x;
+  const isUid = u => typeof u === 'string' && /^u[a-z0-9]{1,24}$/.test(u); // 代號會放進網頁，格式不符一律不收
+  const cleanName = s => [...String(s == null ? '' : s).replace(/[\u0000-\u001f<>&"'`]/g, '').trim()].slice(0, LIMITS.nameMax).join('');
+  const no = code => ({ ok: false, code, msg: ERR[code] || code }), ok = (room, extra) => ({ ok: true, room, ...extra });
+  /* 種子亂數：第 i 次擲骰的點數，各裝置算出來都一樣 */
+  function hash(seed, i) { let t = (seed + Math.imul(i + 1, 0x6D2B79F5)) | 0; t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  const dieAt = (seed, i) => 1 + Math.floor(hash(seed, i) * 6);
+
+  /* ---------- 兩類規則：都從 log 重播，並檢查每一步合法 ---------- */
+  function duelRules(E) {
+    const enc = m => m.toString(36).padStart(2, '0');
+    return {
+      max: 2, min: 2, dropMs: 60000, step: 2,
+      normCfg: c => ({ tl: TIME_OPTS.includes(c.tl) ? c.tl : 60, first: ['h', 'g', 'r'].includes(c.first) ? c.first : 'r' }),
+      seats(room, uids, seed) { const f = room.cfg.first, hostBlack = f === 'h' || (f === 'r' && hash(seed, 99) < .5), other = uids.find(u => u !== room.host); return (hostBlack ? [room.host, other] : [other, room.host]).map((u, i) => ({ p: i ? -1 : 1, k: 'h', uid: u, n: room.mem[u].n, ctl: 'h' })); },
+      replay(g) {
+        const hist = [E.start()], moves = [];
+        for (let i = 0; i < g.log.length; i += 2) { const m = parseInt(g.log.slice(i, i + 2), 36), p = hist[hist.length - 1]; if (!E.legal(p).includes(m)) return null; moves.push(m); hist.push(E.play(p, m)); }
+        const p = hist[hist.length - 1], s = E.status(p, hist);
+        return { hist, moves, turn: g.seats.findIndex(x => x.p === p.side), over: s.over ? { win: s.winner === 0 ? -1 : g.seats.findIndex(x => x.p === s.winner), why: s.winner === 0 ? 'draw' : 'win', text: s.reason } : null };
+      },
+      parse: (g, v, a) => /^[0-9a-z]{2}$/.test(String(a)) && E.legal(v.hist[v.hist.length - 1]).includes(parseInt(a, 36)) ? a : null,
+      auto: (g, v) => enc(E.think(v.hist[v.hist.length - 1], { level: 1, history: v.hist.slice(0, -1), rnd: () => .5 })),
+      enc
+    };
+  }
+  function ludoRules(E) {
+    return {
+      max: 4, min: 1, dropMs: 30000, step: 1,
+      normCfg: c => ({ tl: TIME_OPTS.includes(c.tl) ? c.tl : 60, total: [2, 3, 4].includes(c.total) ? c.total : 4, lv: [0, 1, 2].includes(c.lv) ? c.lv : 1 }),
+      /* 真人分散坐：兩人時坐對面；空位由電腦補。只有一位真人、設定兩人局時就是一對一打電腦 */
+      seats(room, uids) { const s = E.start(Math.max(room.cfg.total, uids.length)).seats, order = s.length === 4 ? [0, 2, 1, 3] : s; return s.map(p => { const u = uids[order.indexOf(p)]; return u ? { p, k: 'h', uid: u, n: room.mem[u].n, ctl: 'h' } : { p, k: 'b', uid: '', n: '', ctl: 'b' }; }); },
+      replay(g) {
+        let s = E.start(g.seats.length), rolls = 0; if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] };
+        for (const ch of g.log) {
+          if (ch === 'r') { if (s.die != null || s.winner != null) return null; s = E.roll(s, dieAt(g.seed, rolls++)); if (!E.legal(s).length) s = E.pass(s).s; }
+          else { if (!E.legal(s).includes(+ch)) return null; s = E.move(s, +ch).s; }
+        }
+        return { s, rolls, turn: g.seats.findIndex(x => x.p === s.turn), over: s.winner != null ? { win: g.seats.findIndex(x => x.p === s.winner), why: 'win', text: '' } : null };
+      },
+      parse: (g, v, a) => a === 'r' ? (v.s.die == null ? 'r' : null) : /^[0-3]$/.test(String(a)) && E.legal(v.s).includes(+a) ? String(a) : null,
+      auto: (g, v, lv, seed) => v.s.die == null ? 'r' : String(E.think(v.s, lv, () => hash(seed, g.log.length))),
+      enc: String
+    };
+  }
+
+  function create(key, engine) {
+    const R = key === 'ld' ? ludoRules(engine) : duelRules(engine), names = ROOM_NAMES[key], duel = key !== 'ld';
+    const ROOMS = ['r1', 'r2', 'r3'].map((id, i) => ({ id, name: names[i] })), isRoomId = s => /^r[1-3]$/.test(String(s));
+    const roomName = id => (ROOMS.find(r => r.id === id) || { name: '房間' }).name;
+    const steps = g => g.log.length / R.step;
+
+    /* ---------- 讀寫資料庫前後的整理 ---------- */
+    function normGame(g) {
+      if (!isObj(g)) return null;
+      const seats = arr(g.seats).filter(isObj).map(s => ({ p: num(s.p), k: s.k === 'b' ? 'b' : 'h', uid: isUid(s.uid) ? s.uid : '', n: cleanName(s.n), ctl: s.ctl === 'b' ? 'b' : 'h' }));
+      if (seats.length < 2 || seats.length > R.max) return null;
+      const hold = {}; if (g.hold) for (const k of Object.keys(g.hold)) if (seats[k] && num(g.hold[k])) hold[k] = g.hold[k];
+      return { gid: num(g.gid), seed: num(g.seed), seats, log: typeof g.log === 'string' ? g.log : '', tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, ts: num(g.ts), dl: num(g.dl), status: g.status === 'finished' ? 'finished' : 'playing', win: seats[num(g.win, -1)] ? num(g.win) : -1, why: String(g.why || ''), end: num(g.end), hold };
+    }
+    function normRoom(r) {
+      if (!isObj(r) || !isUid(r.host)) return null;
+      const mem = {}; if (isObj(r.mem)) for (const u of Object.keys(r.mem)) { const m = r.mem[u]; if (isUid(u) && isObj(m)) mem[u] = { n: cleanName(m.n) || '玩家', j: num(m.j), rd: m.rd === true, at: num(m.at) }; }
+      const g = normGame(r.g);
+      return { id: String(r.id || ''), host: r.host, st: r.st === 'play' && g && g.status === 'playing' ? 'play' : 'lobby', seq: num(r.seq), upd: num(r.upd), cfg: R.normCfg(isObj(r.cfg) ? r.cfg : {}), mem, gid: num(r.gid), g };
+    }
+    /* Firebase 不收 undefined；null 代表刪除 */
+    function toDb(x) { if (Array.isArray(x)) return x.map(toDb); if (isObj(x)) { const o = {}; for (const k of Object.keys(x)) if (x[k] !== undefined && x[k] !== null) o[k] = toDb(x[k]); return o; } return x; }
+
+    /* ---------- 在線判斷 ---------- */
+    const isOff = (pres, uid, now) => { const p = pres && pres[uid]; return !p || p.on !== true ? { ms: now - (p ? num(p.t) : 0) } : null; };
+    const offLong = (pres, uid, now, ms = LIMITS.hostMs) => { const o = isOff(pres, uid, now); return !!o && o.ms >= ms; };
+    const offMs = (pres, uid, now, since = 0) => { const p = pres && pres[uid]; return p && p.on === true ? 0 : Math.max(0, now - Math.max(p ? num(p.t) : 0, since)); }; // 剛加入、在線紀錄還沒寫上去的不算離線
+    const members = room => Object.keys(room.mem).sort((a, b) => room.mem[a].j - room.mem[b].j);
+    const seatOf = (g, uid) => g ? g.seats.findIndex(s => s.k === 'h' && s.uid === uid) : -1;
+    const playersIn = room => room.st === 'play' ? room.g.seats.filter(s => s.k === 'h').map(s => s.uid) : members(room);
+    const unready = (r, keep) => { for (const u of Object.keys(r.mem)) if (u !== keep) r.mem[u].rd = false; };
+
+    /* ---------- 房間 ---------- */
+    function joinRoom(room, { rid, uid, name, now, cfg }) {
+      const n = cleanName(name) || '玩家';
+      if (!room) return isRoomId(rid) ? ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: R.normCfg(isObj(cfg) ? cfg : {}), mem: { [uid]: { n, j: 0, rd: false, at: now } }, gid: 0, g: null }, { created: true }) : no('BAD_ROOM');
+      const r = clone(room); r.upd = now;
+      if (r.mem[uid]) { r.mem[uid].n = n; r.mem[uid].at = now; return ok(r, { rejoin: true }); }
+      if (r.st === 'play') { if (seatOf(r.g, uid) < 0) return no('STARTED'); r.mem[uid] = { n, j: r.seq++, rd: false, at: now }; return ok(r, { rejoin: true }); }
+      if (members(r).length >= R.max) return no('FULL');
+      r.mem[uid] = { n, j: r.seq++, rd: false, at: now }; return ok(r);
+    }
+    const heir = r => { const left = members(r); if (left.length && !r.mem[r.host]) r.host = left[0]; return left; };
+    /** 離開房間。對局中離開：兩人棋由對方獲勝；十字戲由電腦接手他的棋子。最後一個人離開就刪掉房間 */
+    function leaveRoom(room, uid, now) {
+      if (!room) return ok(null);
+      const r = clone(room), me = r.st === 'play' ? seatOf(r.g, uid) : -1; delete r.mem[uid]; r.upd = now;
+      if (!heir(r).length) return ok(null);
+      if (me >= 0) { if (duel) finish(r, 1 - me, 'leave', now); else { const s = r.g.seats[me]; Object.assign(s, { k: 'b', uid: '', ctl: 'b' }); unhold(r.g, me, now); if (!r.g.seats.some(x => x.k === 'h')) return ok(null); } }
+      return ok(r);
+    }
+    function setReady(room, uid, on, now) { if (!room) return no('NOT_FOUND'); if (room.st !== 'lobby') return no('NOT_LOBBY'); if (!room.mem[uid]) return no('NOT_IN_ROOM'); const r = clone(room); r.mem[uid].rd = on === true; r.upd = now; return ok(r); }
+    function hostOnly(room, uid) { return !room ? no('NOT_FOUND') : room.host !== uid ? no('NOT_HOST') : room.st !== 'lobby' ? no('NOT_LOBBY') : null; }
+    function setCfg(room, uid, patch, now) {
+      const e = hostOnly(room, uid); if (e) return e; if (!isObj(patch)) return no('BAD_ARG');
+      const c = R.normCfg({ ...room.cfg, ...patch }); for (const k of Object.keys(patch)) if (c[k] !== patch[k]) return no('BAD_ARG');
+      const r = clone(room); if (JSON.stringify(c) !== JSON.stringify(room.cfg)) unready(r, uid); r.cfg = c; r.upd = now; return ok(r);
+    }
+    function kick(room, uid, target, now) { const e = hostOnly(room, uid); if (e) return e; if (target === uid || !room.mem[target]) return no('BAD_ARG'); const r = clone(room); delete r.mem[target]; r.upd = now; return ok(r); }
+    /** 看大廳的裝置負責清理：大廳離線超過 90 秒的人移出、沒人就刪房；對局中所有真人都離線超過 2 分鐘才收房 */
+    function cleanup(room, now, pres) {
+      if (!room) return no('NOT_FOUND'); const r = clone(room), at = u => r.mem[u] ? r.mem[u].at : 0;
+      if (r.st === 'play') return playersIn(r).every(u => offMs(pres, u, now, at(u)) >= LIMITS.playStaleMs) ? ok(null) : no('NOT_YET');
+      const drop = members(r).filter(u => offMs(pres, u, now, at(u)) >= LIMITS.staleMs); if (!drop.length) return no('NOT_YET');
+      for (const u of drop) delete r.mem[u]; if (!heir(r).length) return ok(null); r.upd = now; return ok(r);
+    }
+    function startGame(room, uid, { seed, now, pres }) {
+      const e = hostOnly(room, uid); if (e) return e; const us = members(room);
+      if (us.length < R.min) return no('NEED_PLAYERS'); if (pres && us.some(u => isOff(pres, u, now))) return no('OFFLINE_MEMBER'); if (us.some(u => !room.mem[u].rd)) return no('NOT_READY');
+      const r = clone(room); r.gid++; r.st = 'play'; r.upd = now;
+      r.g = { gid: r.gid, seed: seed >>> 0, seats: R.seats(r, us, seed >>> 0), log: '', tl: r.cfg.tl, ts: now, dl: r.cfg.tl ? now + 2500 + r.cfg.tl * 1000 : 0, status: 'playing', win: -1, why: '', end: 0, hold: {} };
+      return ok(r);
+    }
+
+    /* ---------- 對局 ---------- */
+    const held = (g, i) => !!g.hold && g.hold[i] !== undefined;
+    function clock(g, turn, now) { g.ts = now; g.dl = g.tl && !held(g, turn) ? now + g.tl * 1000 : 0; }
+    function unhold(g, i, now) { if (!held(g, i)) return; delete g.hold[i]; const v = R.replay(g); if (v && v.turn === i) clock(g, i, now); }
+    function finish(r, win, why, now) { Object.assign(r.g, { status: 'finished', win, why, end: now, dl: 0, hold: {} }); r.st = 'lobby'; unready(r); }
+    function push(r, v, a, now) { const g = r.g; g.log += a; const w = R.replay(g); if (w.over) finish(r, w.over.win, w.over.why, now); else clock(g, w.turn, now); }
+    /**
+     * 對局動作 a.t：
+     *   move {n, m}：輪到的真人走一步（m 是紀錄字串的一步）
+     *   bot {n}：替電腦座位走（十字戲）；平常由房主送，房主卡住超過 8 秒其他人可以代送。走哪一步在這裡算，送的人不能挑
+     *   timeout {n}：超過時限，任何人都能代為執行「自動走一步」
+     *   resign：認輸（兩人棋）；drop：對手離線滿 60 秒，判定離席（兩人棋）
+     *   decide {seat, choice:'hold'|'bot'|'end'}：十字戲房主處理離線滿 30 秒的人；unhold／reclaim：本人回來
+     *   claimHost：房主離線滿 30 秒，由線上的人接任
+     */
+    function act(room, uid, a, now, pres) {
+      if (!room) return no('NOT_FOUND'); if (!isObj(a)) return no('BAD_ARG'); const r = clone(room), g = r.g; r.upd = now;
+      if (a.t === 'claimHost') { if (r.host === uid) return no('BAD_ARG'); if (!r.mem[uid] || isOff(pres, uid, now)) return no('NOT_IN_ROOM'); if (!offLong(pres, r.host, now)) return no('NOT_OFFLINE'); r.host = uid; return ok(r); }
+      if (r.st !== 'play' || !g) return no('NO_GAME');
+      const v = R.replay(g), me = seatOf(g, uid); if (!v) return no('NO_GAME'); const turn = g.seats[v.turn];
+      if (['move', 'bot', 'timeout'].includes(a.t) && a.n !== steps(g)) return no('STALE');
+      if (a.t === 'move') {
+        if (me < 0 || me !== v.turn || turn.ctl !== 'h') return no('NOT_YOUR_TURN'); if (g.dl && now > g.dl + LIMITS.graceMs) return no('TIME_UP');
+        const m = R.parse(g, v, a.m); if (m === null) return no('BAD_MOVE'); if (held(g, me)) delete g.hold[me]; push(r, v, m, now); return ok(r);
+      }
+      if (a.t === 'bot') { if (turn.ctl !== 'b') return no('NOT_YOUR_TURN'); if (r.host !== uid && !(me >= 0 && now - g.ts >= LIMITS.botBackupMs)) return no('NOT_HOST'); push(r, v, R.auto(g, v, r.cfg.lv, g.seed ^ 0x51ab), now); return ok(r); }
+      if (a.t === 'timeout') { if (!g.dl || now < g.dl) return no('NOT_YET'); push(r, v, R.auto(g, v, 1, g.seed), now); return ok(r); }
+      if (a.t === 'resign') { if (!duel || me < 0) return no('BAD_ARG'); finish(r, 1 - me, 'resign', now); return ok(r); }
+      if (a.t === 'drop') { if (!duel || me < 0) return no('BAD_ARG'); const o = g.seats[1 - me].uid; if (!offLong(pres, o, now, R.dropMs)) return no('NOT_OFFLINE'); finish(r, me, 'drop', now); delete r.mem[o]; heir(r); return ok(r); }
+      if (a.t === 'decide') {
+        const s = g.seats[a.seat]; if (duel || !s || s.k !== 'h' || s.ctl !== 'h') return no('BAD_ARG'); if (r.host !== uid) return no('NOT_HOST'); if (!offLong(pres, s.uid, now, R.dropMs)) return no('NOT_OFFLINE');
+        if (a.choice === 'hold') { g.hold[a.seat] = now + R.dropMs; if (v.turn === a.seat) g.dl = 0; } else if (a.choice === 'bot') { s.ctl = 'b'; if (held(g, a.seat)) delete g.hold[a.seat]; if (v.turn === a.seat) clock(g, a.seat, now); } else if (a.choice === 'end') finish(r, -1, 'abort', now); else return no('BAD_ARG');
+        return ok(r);
+      }
+      if (a.t === 'unhold') { if (me < 0 || !held(g, me)) return no('BAD_ARG'); unhold(g, me, now); return ok(r); }
+      if (a.t === 'reclaim') { if (me < 0 || g.seats[me].ctl !== 'b') return no('BAD_ARG'); g.seats[me].ctl = 'h'; if (v.turn === me) clock(g, me, now); return ok(r); }
+      return no('BAD_ARG');
+    }
+    /** 對局中離線的真人：left 保留秒數、ask 該處理了、hold 擱置中 */
+    function dropInfo(g, pres, now) {
+      if (!g || g.status !== 'playing') return [];
+      return g.seats.map((s, seat) => ({ s, seat, o: s.k === 'h' && s.ctl === 'h' ? isOff(pres, s.uid, now) : null })).filter(x => x.o).map(({ s, seat, o }) => { const until = held(g, seat) ? g.hold[seat] : now + R.dropMs - o.ms; return { seat, uid: s.uid, n: s.n, hold: held(g, seat), left: Math.max(0, Math.ceil((until - now) / 1000)), ask: until <= now }; });
+    }
+    /** 這次在線名單裡該播哪些表情。seen 傳 null＝剛進房，已經在的只記時間不播；自己的、過舊的略過 */
+    function newReactions(pres, seen, me, now) {
+      const next = { ...(seen || {}) }, show = [];
+      for (const u of Object.keys(pres || {})) { const em = pres[u] && pres[u].em; if (u === me || !isObj(em) || typeof em.t !== 'number' || em.t > now + LIMITS.emojiFreshMs || em.t <= (next[u] || 0)) continue; next[u] = em.t; if (seen && now - em.t <= LIMITS.emojiFreshMs) show.push({ uid: u, e: String(em.e) }); }
+      return { seen: next, show };
+    }
+    return { key, duel, LIMITS, ROOMS, TIME_OPTS, ERR, max: R.max, dropMs: R.dropMs, isRoomId, roomName, normCfg: R.normCfg, normRoom, toDb, cleanName, members, playersIn, seatOf, steps, replay: R.replay, enc: R.enc, dieAt, isOff, offLong, held, dropInfo, newReactions, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act };
+  }
+  const api = { LIMITS, ERR, ROOM_NAMES, create, dieAt, cleanName };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BoardOnlineCore = api;
+})(typeof self !== 'undefined' ? self : this);

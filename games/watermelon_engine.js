@@ -1,6 +1,6 @@
 /* 鳩特西瓜棋：規則與電腦（頁面、背景執行緒、Node 測試共用）。
    棋盤 21 點：圓心 1、中心小圓 4、四個半圓弧各 4（弧頂、直徑端點、弧與大圓的兩個交點）。
-   局面 p={b:長度 21 的陣列（1 黑、-1 白、0 空）, side:輪到誰, quiet:連續幾步沒有吃子} */
+   局面 p={b:長度 21 的陣列（1 黑、-1 白、0 空）, side:輪到誰, quiet:連續幾步沒有擊飛} */
 (function (root) {
   'use strict';
   const N = 21, QUIET_LIMIT = 60, EDGES = [];
@@ -50,7 +50,7 @@
   /* history：含目前局面在內、從開局起的所有局面 */
   function status(p, history = []) {
     for (const s of [1, -1]) if (count(p, s) <= 2) return { over: true, winner: -s, reason: `${s > 0 ? '黑' : '白'}方只剩 ${count(p, s)} 子` };
-    if (p.quiet >= QUIET_LIMIT) return { over: true, winner: 0, reason: `連續 ${QUIET_LIMIT} 步沒有吃子，判和` };
+    if (p.quiet >= QUIET_LIMIT) return { over: true, winner: 0, reason: `連續 ${QUIET_LIMIT} 步沒有擊飛，判和` };
     const k = key(p); if (history.filter(h => key(h) === k).length >= 3) return { over: true, winner: 0, reason: '同一個局面出現三次，判和' };
     return { over: false };
   }

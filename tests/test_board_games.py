@@ -1,3 +1,4 @@
+import json
 import pathlib
 import re
 import subprocess
@@ -43,6 +44,56 @@ class BoardGamesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("board game audio checks passed", result.stdout)
 
+    def run_script(self, name, expected):
+        result = subprocess.run(
+            ["node", f"tests/{name}"], cwd=ROOT, capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(expected, result.stdout)
+
+    def test_music_module(self):
+        self.run_script("test_board_game_music.cjs", "board game music checks passed")
+
+    def test_tutorial_scripts(self):
+        self.run_script("test_board_tutorials.cjs", "board tutorial checks passed")
+
+    def test_online_state_machine(self):
+        self.run_script("test_board_online.cjs", "board online checks passed")
+
+    def test_own_menu_and_music(self):
+        """主選單與配樂各款自己一套，不再借用象棋的；四個入口都在。"""
+        shared = "".join((ROOT / "games" / n).read_text(encoding="utf-8") for n in ("board_shell.js", "board_duel.js", "ludo.js"))
+        for act in ("netopen", "tutmenu", "setup", "pvp", "solo", "party"):
+            self.assertIn(f"['{act}', '", shared)
+        theme = (ROOT / "games/board_game_theme.css").read_text(encoding="utf-8")
+        for name in GAMES:
+            page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
+            self.assertNotIn("xiangqi", page.lower())
+            self.assertIn('src="board_game_music.js"', page)
+            self.assertIn(f".{name} .menu h2", theme)
+            self.assertIn(f".{name} .menu-items", theme)
+        self.assertNotRegex(shared + theme, r"[Xx]iangqi|象棋")
+
+    def test_wording_uses_send_flying(self):
+        """把對方棋子敲走一律寫「擊飛」。"""
+        names = [p for p in (ROOT / "games").glob("board_*.*")] + [ROOT / f"games/{n}{s}" for n in GAMES for s in (".js", ".html", "_engine.js")]
+        for path in names:
+            self.assertNotIn("吃", path.read_text(encoding="utf-8"), path.name)
+        for name in ("ludo", "watermelon"):
+            self.assertIn("擊飛", (ROOT / f"games/{name}.js").read_text(encoding="utf-8"))
+
+    def test_online_wiring(self):
+        """連線只走 board_net.js 這一支，沿用同一個資料庫，不需要雲端函式；規則檔涵蓋用到的路徑。"""
+        net = (ROOT / "games/board_net.js").read_text(encoding="utf-8")
+        self.assertEqual(set(re.findall(r"https://[\w.-]+", net)), {"https://www.gstatic.com", "https://element-uno-default-rtdb.firebaseio.com"})
+        self.assertNotRegex(net, r"getFunctions|httpsCallable|firebase-functions")
+        rules = json.loads((ROOT / "firebase/board_games.database.rules.json").read_text(encoding="utf-8"))["rules"]
+        self.assertEqual(set(rules), {"bg_rooms", "bg_pres"})
+        for name in GAMES:
+            page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
+            order = [page.index(f'src="{n}.js"') for n in ("board_shell", "board_tutorials", "board_online_core", "board_net", "board_online")]
+            self.assertEqual(order, sorted(order))
+
     def test_theme_and_audio_wiring(self):
         """三款共用同一份主題與音效檔；不載入別款遊戲的樣式，也不帶外部音檔。"""
         for name in GAMES:
@@ -79,7 +130,7 @@ class BoardGamesTests(unittest.TestCase):
                     self.assertIn(need, page)
 
     def test_no_new_backend_or_tracking(self):
-        names = ["emoji_reactions.js", "board_game_audio.js", "board_shell.js", "board_duel.js"] + [f"{n}{s}.js" for n in GAMES for s in ("", "_engine")]
+        names = ["emoji_reactions.js", "board_game_audio.js", "board_game_music.js", "board_shell.js", "board_duel.js", "board_tutorials.js", "board_online_core.js", "board_online.js"] + [f"{n}{s}.js" for n in GAMES for s in ("", "_engine")]
         for name in names:
             js = (ROOT / "games" / name).read_text(encoding="utf-8")
             for bad in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "firebase"):

@@ -13,8 +13,10 @@
   /* 棋子：一面黑一面白，底緣看得到另一面的顏色 */
   const piece = v => `<span class="disc"><span class="stone ${v > 0 ? 'black' : 'white'}"><i></i><i></i></span></span>`;
   window.BoardDuel({
-    key: 'rv', title: '鳩特黑白棋', engine: E, worker: 'reversi_engine.js', sound: 'reversi', oneTap: true, mark: '翻', sub: '一子落定・黑白翻轉',
-    desc: '夾住對方的棋子，就能翻成自己的顏色。佔住角落，最後子多的一方獲勝。',
+    key: 'rv', title: '鳩特黑白棋', engine: E, worker: 'reversi_engine.js', sound: 'reversi', oneTap: true, sub: '一子落定・黑白翻轉',
+    /* 主選單：棋盤正中央的四枚開局棋子，每一枚就是一個入口 */
+    cover: '<h2 id="modalTitle">鳩特黑白棋</h2><p>夾住就翻面，最後子多的一方獲勝</p>',
+    rank: i => `<span class="mini-row">${[0, 1, 2, 3, 4].map(k => `<i class="${k <= i ? 'black' : 'white'}"></i>`).join('')}</span>`,
     levelInfo: ['隨意下，適合第一次玩。', '每次都挑能翻最多子的地方，不看後果。', '會往前看兩步，開始懂得搶角。', '往前推算四步，最後幾手會算到底。', '限時深入推算，殘局算到最後一子。每步約 2 秒。'],
     rules: `<ol class="rules"><li>8×8 棋盤，中央先交叉放好黑白各兩子，<b>黑方先下</b>。</li>
       <li>下子必須在橫、直、斜任一方向<b>夾住</b>對方至少一子；所有被夾住的棋子都翻成自己的顏色。</li>

@@ -82,7 +82,7 @@
     }
     return best;
   }
-  /* level：0 嬰兒（隨機）1 幼年（只看眼前吃最多）2 青年 3 成年 4 大師（限時加深，殘局算到底） */
+  /* level：0 嬰兒（隨機）1 幼年（只看眼前翻最多）2 青年 3 成年 4 大師（限時加深，殘局算到底） */
   function think(p, opt = {}) {
     const level = opt.level ?? 2, rnd = opt.rnd || Math.random, ms = legal(p);
     if (!ms.length) return null;

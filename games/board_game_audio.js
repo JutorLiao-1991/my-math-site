@@ -15,7 +15,7 @@
   function tone(c, o, t, f, { type = 'sine', a = .003, d = .3, v = .2, to = 0, bend = 0 } = {}) {
     const osc = c.createOscillator(), g = c.createGain(); osc.type = type; osc.frequency.setValueAtTime(f, t);
     if (to) osc.frequency.exponentialRampToValueAtTime(to, t + (bend || a + d));
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d);
+    g.gain.value = .0001; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d);
     osc.connect(g); g.connect(o); osc.start(t); osc.stop(t + a + d + .03);
   }
   const buffers = new WeakMap();
@@ -24,10 +24,11 @@
     for (let i = 0, s = 12345; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = s / 2147483648 - 1; }
     buffers.set(c, b); return b;
   }
+  /* 增益要先壓到接近 0：預設值是 1，雜訊在排定時間前漏出一個取樣點就會「喀」一聲 */
   function noise(c, o, t, { type = 'bandpass', f = 1800, to = 0, q = 1, a = .002, d = .05, v = .2, at = 0 } = {}) {
     const s = c.createBufferSource(), k = c.createBiquadFilter(), g = c.createGain(); s.buffer = hiss(c); k.type = type; k.frequency.setValueAtTime(f, t); k.Q.value = q;
     if (to) k.frequency.exponentialRampToValueAtTime(to, t + a + d);
-    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d);
+    g.gain.value = .0001; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d);
     s.connect(k); k.connect(g); g.connect(o); s.start(t, at % .6); s.stop(t + a + d + .02);
   }
   /* 樂器：泛音表 [倍頻, 音量, 長度比例] 加上一點敲擊聲 */
@@ -74,7 +75,7 @@
     tap: (c, o, t) => { bubble(c, o, t, 520, .2, .06); return .1; },
     select: (c, o, t) => { bubble(c, o, t, 400, .34, .09); return .14; },
     move: (c, o, t) => { noise(c, o, t, { f: 900, to: 600, q: .8, a: .03, d: .1, v: .05 }); thump(c, o, t + .12, 205, .85); return .35; },
-    /* 圍死吃子：咬一口，再把籽一顆一顆吐出來 */
+    /* 圍死擊飛：咬一口，再把籽一顆一顆吐出來 */
     capture: (c, o, t, p) => { const n = Math.min(6, Math.max(1, p.n | 0)); crunch(c, o, t); for (let i = 0; i < n; i++) { const at = t + .24 + i * .085; noise(c, o, at, { f: 1700, to: 3000, q: 1, d: .03, v: .1, at: i * .09 }); kalimba(c, o, at + .015, [72, 74, 76, 79, 81, 84][i], .14, .35); } return .3 + n * .085 + .35; },
     error: (c, o, t) => { thump(c, o, t, 135, .55); thump(c, o, t + .1, 118, .5); return .3; },
     undo: (c, o, t) => run(kalimba, [79, 76, 72], .07, .1, .22)(c, o, t),
@@ -99,7 +100,7 @@
     step: (c, o, t, p) => { marimba(c, o, t, SCALE[Math.max(0, p.n | 0) % 6], .32, .24); return .25; },
     out: (c, o, t) => { bubble(c, o, t, 260, .2, .07); marimba(c, o, t + .07, 67, .2, .3); marimba(c, o, t + .16, 72, .2, .4); return .6; },
     stop: (c, o, t) => { tone(c, o, t, 200, { d: .09, v: .42, to: 120 }); tick(c, o, t, 1500, .35); return .12; },
-    /* 吃子：滑笛往下溜，再「咚」一聲回基地 */
+    /* 擊飛：滑笛往下溜，再「咚」一聲回基地 */
     capture: (c, o, t) => { tick(c, o, t, 1900, .3); tone(c, o, t + .04, 1180, { a: .02, d: .42, v: .15, to: 330 }); tone(c, o, t + .04, 2360, { a: .02, d: .36, v: .025, to: 660 }); tone(c, o, t + .46, 150, { d: .16, v: .42, to: 78 }); marimba(c, o, t + .46, 48, .16, .3); return .8; },
     home: (c, o, t) => run(bell, [76, 74, 72, 67], .17, .15, .7)(c, o, t),
     pass: (c, o, t) => { marimba(c, o, t, 57, .17, .18); marimba(c, o, t + .13, 53, .17, .25); return .4; },
@@ -143,6 +144,7 @@
     function mute(on) { muted = !!on; if (bus) { bus.gain.cancelScheduledValues(c.currentTime); bus.gain.setTargetAtTime(muted ? 0 : LEVEL, c.currentTime, .015); } }
     return { play, unlock, mute, ctx: () => c, names: Object.keys(pack) };
   }
-  const api = { PACKS, create, chain, flipGap };
+  const INST = { tone, noise, piano, kalimba, marimba, bell }; // 配樂（board_game_music.js）用同一組樂器
+  const api = { PACKS, INST, create, chain, flipGap };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BoardGameAudio = api;
 })(typeof self !== 'undefined' ? self : this);

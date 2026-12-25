@@ -34,41 +34,43 @@
   const piece = v => `<span class="seed ${v > 0 ? 'black' : 'white'}"></span>`;
 
   window.BoardDuel({
-    key: 'wm', title: '鳩特西瓜棋', engine: E, worker: 'watermelon_engine.js', sound: 'watermelon', oneTap: false, mark: '瓜', sub: '沿線一步・圍而吃之',
-    desc: '沿著西瓜紋路一次走一格，把對方圍到動彈不得就能吃掉。',
-    levelInfo: ['隨意走，適合第一次玩。', '只看眼前這一步，有得吃就吃。', '會往前看三步，開始設陷阱。', '往前推算五步，不輕易被圍。', '限時深入推算，很難占到便宜。每步約 2 秒。'],
+    key: 'wm', title: '鳩特西瓜棋', engine: E, worker: 'watermelon_engine.js', sound: 'watermelon', oneTap: false, sub: '沿線一步・圍住擊飛',
+    /* 主選單：一顆西瓜切成四片，每一片就是一個入口；標題掛在野餐的三角旗上 */
+    cover: `<h2 id="modalTitle" aria-label="鳩特西瓜棋">${[...'鳩特西瓜棋'].map(x => `<span aria-hidden="true">${x}</span>`).join('')}</h2><p>沿著瓜紋走一步，把對方圍住就擊飛</p>`,
+    icon: () => '<i></i><i></i><i></i>', rank: i => `<span class="mini-slice">${'<i></i>'.repeat(i + 1)}</span>`,
+    levelInfo: ['隨意走，適合第一次玩。', '只看眼前這一步，能擊飛就擊飛。', '會往前看三步，開始設陷阱。', '往前推算五步，不輕易被圍。', '限時深入推算，很難占到便宜。每步約 2 秒。'],
     rules: `<ol class="rules"><li>棋盤共 21 個棋點，雙方各六子，放在離自己最近的六個點，<b>黑方先走</b>。</li>
       <li>每次把一枚棋子<b>沿線走到相鄰的空點</b>，不能跳、不能疊、不能不走。</li>
-      <li>走完後，對方的棋如果被<b>圍死</b>就要拿掉。相連的同色棋算一塊，整塊旁邊都沒有空點才算圍死。</li>
+      <li>走完後，對方的棋如果被<b>圍死</b>就會被<b>擊飛</b>出場。相連的同色棋算一塊，整塊旁邊都沒有空點才算圍死。</li>
       <li>對方<b>剩兩子以下</b>，你就獲勝。</li>
-      <li>同一個局面出現三次，或連續 ${E.QUIET_LIMIT} 步沒有吃子，判為和棋（本站補充，避免下不完）。</li></ol>
+      <li>同一個局面出現三次，或連續 ${E.QUIET_LIMIT} 步沒有擊飛，判為和棋（本站補充，避免下不完）。</li></ol>
       <p class="note">操作：先點自己的棋子，再點亮起的空點。點上的小數字是棋譜用的編號。</p>
       <p class="note">規則依據：<a href="https://zh.wikipedia.org/wiki/%E8%A5%BF%E7%93%9C%E6%A3%8B" target="_blank" rel="noopener">維基百科〈西瓜棋〉</a></p>`,
     points: E.POS.map(([x, y]) => [x / 10, y / 10]), pointName: i => '第 ' + E.LABEL[i] + ' 點', piece,
     cheer: ['圍得好，這片西瓜歸你！', '被圍住了，下次先留一條退路。'],
     score: p => ({ black: E.count(p, 1), white: E.count(p, -1) }),
-    /* 比分條：每方六顆籽，被吃掉的變空殼；剩兩顆就輸，所以剩三顆時標紅提醒 */
+    /* 比分條：每方六顆籽，被擊飛的變空殼；剩兩顆就輸，所以剩三顆時標紅提醒 */
     balance: (n, left) => [left, -left].map(v => { const k = v > 0 ? 'black' : 'white'; return `<div class="pips${n[k] <= 3 ? ' few' : ''}">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < n[k] ? k : 'gone'}"></i>`).join('')}</div>`; }).join(''),
     tally: (p, n) => `<div class="plates2" aria-hidden="true">${['black', 'white'].map(k => `<span>${[0, 1, 2, 3, 4, 5].map(i => `<i class="seed ${i < n[k] ? k : 'gone'}" style="--i:${i}"></i>`).join('')}</span>`).join('')}</div>`,
-    note: (p, sel) => sel >= 0 ? '再點亮起的空點，把棋子移過去。' : p.cap && p.cap.length ? `剛才圍死吃掉 ${p.cap.length} 子！` : '點一枚棋子，再沿線走到相鄰的空點。',
-    tag: p => p.cap.length ? `<span class="check-tag">吃${p.cap.length}</span>` : '',
+    note: (p, sel) => sel >= 0 ? '再點亮起的空點，把棋子移過去。' : p.cap && p.cap.length ? `剛才圍死，擊飛 ${p.cap.length} 子！` : '點一枚棋子，再沿線走到相鄰的空點。',
+    tag: p => p.cap.length ? `<span class="check-tag">飛${p.cap.length}</span>` : '',
     paint({ sel, goals }) { paths.innerHTML = sel < 0 ? '' : goals.map(t => { const g = line(route(sel, t)); return `<path d="${g}" stroke="#7a1220" stroke-width="20" stroke-opacity=".5"/><path d="${g}" stroke="#ffe27a" stroke-width="11"/>`; }).join(''); },
     after({ S, after, m, side, el }) {
       const f = E.from(m), t = E.to(m), n = after.cap.length, box = S.$('effects'), W = S.$('board').clientWidth / 1000; S.sfx('move');
-      const eat = () => {
-        S.sfx('capture', { n }); S.banner('吃 ' + n + ' 子', 'eat'); if (S.RM) return;
+      const fling = () => {
+        S.sfx('capture', { n }); S.banner('擊飛 ' + n + ' 子', 'hit'); if (S.RM) return;
         after.cap.forEach((s, i) => {
           const g = document.createElement('span'); g.className = 'ghost-seed'; g.style.cssText = `left:${P(s)[0] / 10}%;top:${P(s)[1] / 10}%;--gx:${(P(s)[0] - c) * W * .5}px;--gy:${side > 0 ? -34 : 34}px;--d:${160 + i * 85}ms`; g.innerHTML = piece(-side); box.appendChild(g); setTimeout(() => g.remove(), 1100 + i * 85);
           for (let k = 0; k < 7; k++) { const j = document.createElement('i'), z = k / 7 * 6.28 + s; j.className = 'juice'; j.style.cssText = `left:${P(s)[0] / 10}%;top:${P(s)[1] / 10}%;--gx:${Math.cos(z) * 58 * W * 1.6}px;--gy:${Math.sin(z) * 58 * W * 1.6}px`; box.appendChild(j); setTimeout(() => j.remove(), 700); }
         });
       };
-      if (S.RM) { if (n) eat(); return 0; }
-      /* 沿著瓜紋滑過去；被圍死的棋先留在原地，走子到位後才吃掉 */
-      const seed = el[t].firstElementChild, end = P(t); if (!seed || !seed.animate) { if (n) eat(); return 0; }
+      if (S.RM) { if (n) fling(); return 0; }
+      /* 沿著瓜紋滑過去；被圍死的棋先留在原地，走子到位後才擊飛 */
+      const seed = el[t].firstElementChild, end = P(t); if (!seed || !seed.animate) { if (n) fling(); return 0; }
       seed.animate(route(f, t).map(([x, y]) => ({ translate: `${(x - end[0]) * W}px ${(y - end[1]) * W}px` })), { duration: 230, easing: 'cubic-bezier(.4,0,.3,1)' });
       if (!n) return 260;
       const wait = after.cap.map(s => { const g = document.createElement('span'); g.className = 'ghost-seed still'; g.style.cssText = `left:${P(s)[0] / 10}%;top:${P(s)[1] / 10}%`; g.innerHTML = piece(-side); box.appendChild(g); return g; });
-      setTimeout(() => { wait.forEach(g => g.remove()); eat(); }, 270); return 1000 + n * 85;
+      setTimeout(() => { wait.forEach(g => g.remove()); fling(); }, 270); return 1000 + n * 85;
     }
   });
 })();
