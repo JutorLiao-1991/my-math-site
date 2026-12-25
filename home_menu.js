@@ -17,6 +17,10 @@ function jutorUpdatedText(value, now) {
   };
   const $ = id => document.getElementById(id);
   let selected = { category: 'all', grade: 'all' };
+  /* 「遊戲」分類的圖示大小：large 一列 3 個、small 一列 5 個；記在這台裝置，無法儲存時只在這次開啟有效 */
+  const ICON_SIZE_KEY = 'jutor-game-icon-size';
+  let iconSize = 'large';
+  try { if (localStorage.getItem(ICON_SIZE_KEY) === 'small') iconSize = 'small'; } catch (_) { /* 讀不到就用大圖示 */ }
   const today = new Date();
   const updated = jutorUpdatedText(typeof siteConfig === 'undefined' ? '' : siteConfig.lastUpdated, today);
   $('last-updated').textContent = updated; $('last-updated').hidden = !updated;
@@ -26,6 +30,13 @@ function jutorUpdatedText(value, now) {
     const a = document.createElement('a'); a.href = lesson.url; a.className = 'card'; a.dataset.category = lesson.category;
     const main = `<div class="tags"><span class="tag ${lesson.tagClass}">${lesson.tagName}</span></div><h3 class="card-title">${lesson.title}</h3><p class="card-desc">${lesson.desc}</p><div class="card-footer">開始互動 <span class="arrow">→</span><span class="views" data-views-key="${window.JutorViews ? JutorViews.keyOf(lesson.url) : ''}" hidden></span></div>`;
     a.innerHTML = lesson.thumb ? `<div class="card-body has-thumb"><div class="card-main">${main}</div><img class="card-thumb" src="${lesson.thumb}" alt="${lesson.title}示意圖" loading="lazy" width="104" height="104"></div>` : `<div class="card-body">${main}</div>`;
+    if (lesson.category === 'games') {
+      /* 沒有圖示或圖示載入失敗時，圖示網格改用這個佔位 */
+      const fallback = document.createElement('span'), img = a.querySelector('.card-thumb');
+      fallback.className = 'thumb-fallback'; fallback.textContent = '🎮'; fallback.setAttribute('aria-hidden', 'true');
+      a.firstElementChild.append(fallback); a.classList.toggle('no-thumb', !img);
+      if (img) img.addEventListener('error', () => a.classList.add('no-thumb'));
+    }
     $('card-container').append(a);
   });
   /* 分類列可以左右滑時，把目前的分類捲進畫面 */
@@ -40,6 +51,15 @@ function jutorUpdatedText(value, now) {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
   }
+  function applyIconSize() {
+    const games = selected.category === 'games', grid = $('card-container');
+    $('icon-size').hidden = !games;
+    grid.classList.add('no-anim'); // 換版面時直接到位，不播卡片的過場
+    grid.classList.toggle('icon-grid', games); grid.classList.toggle('small', games && iconSize === 'small');
+    void grid.offsetWidth; grid.classList.remove('no-anim');
+    $('icon-size').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.iconSize === iconSize)));
+    [...grid.children].forEach((card, i) => { if (games) card.setAttribute('aria-label', lessons[i].title); else card.removeAttribute('aria-label'); });
+  }
   function apply() {
     const menu = menus[selected.category], group = menu && menu.groups.find(g => g.key === selected.grade);
     let count = 0;
@@ -48,6 +68,7 @@ function jutorUpdatedText(value, now) {
       card.classList.toggle('hidden', !visible); if (visible) count++;
     });
     $('empty-state').hidden = count > 0;
+    applyIconSize();
     document.querySelectorAll('.filter-btn').forEach(button => {
       const active = button.dataset.category === selected.category; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active));
       if (menus[button.dataset.category]) button.setAttribute('aria-expanded', String(active));
@@ -66,6 +87,10 @@ function jutorUpdatedText(value, now) {
     try { sessionStorage.setItem('jutor-lesson-filter', JSON.stringify(selected)); } catch (_) { /* Storage is optional. */ }
   }
   document.querySelectorAll('.filter-btn').forEach(button => button.addEventListener('click', () => { selected = { category: button.dataset.category, grade: 'all' }; apply(); showGradeRow(); }));
+  $('icon-size').querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+    iconSize = button.dataset.iconSize; applyIconSize();
+    try { localStorage.setItem(ICON_SIZE_KEY, iconSize); } catch (_) { /* 無法儲存時這次仍有效 */ }
+  }));
   try {
     const saved = JSON.parse(sessionStorage.getItem('jutor-lesson-filter'));
     if (saved && ['all', 'language', 'games', ...Object.keys(menus)].includes(saved.category)) {
