@@ -77,7 +77,7 @@ for (const key of ['rv', 'wm', 'ld']) {
   { const evil = '"><img src=x onerror=x=1>', y = O.normRoom({ host: 'ua', st: evil, cfg: { tl: evil, first: evil, lv: evil }, mem: { [evil]: { n: '甲' }, ua: { n: evil } }, g: { seats: [{ p: 1, k: 'h', uid: evil, n: evil }, { p: evil, uid: 'ua', n: evil }], log: evil, status: evil, win: 99, hold: { [evil]: 5 } } }); assert.deepEqual(Object.keys(y.mem), ['ua']); assert.ok(!/[<>"]/.test(JSON.stringify([y.mem, y.g.seats, y.cfg, y.g.hold]).replace(/"/g, ''))); assert.deepEqual([y.g.win, y.g.seats[0].uid, y.st], [-1, '', 'lobby']); }
 
   /* 表情同步：第一次只記錄，自己的、過舊的、重複的不顯示 */
-  const P = (e, t) => ({ ub: { on: true, t: 1, em: { e, t } }, ua: { on: true, t: 1, em: { e: '👍', t } } }); let y = O.newReactions(P('😊', 5000), null, 'ua', 5000); assert.deepEqual(y.show, []);
+  const P = (e, t) => ({ ub: { on: true, t: 1, em: { e, t } }, ua: { on: true, t: 1, em: { e: '👍', t } } }); let y = O.newReactions(P('😢', 5000), null, 'ua', 5000); assert.deepEqual(y.show, []);
   y = O.newReactions(P('🦔', 6000), y.seen, 'ua', 6100); assert.deepEqual(y.show, [{ uid: 'ub', e: '🦔' }]); assert.deepEqual(O.newReactions(P('🦔', 6000), y.seen, 'ua', 6200).show, []); assert.deepEqual(O.newReactions(P('😂', 7000), y.seen, 'ua', 13000).show, []);
 }
 /* 十字戲：連線的骰子由種子決定、六面平均；連線局裡己方棋子永遠不會同格 */

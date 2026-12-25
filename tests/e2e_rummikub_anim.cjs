@@ -45,7 +45,7 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   const pa = await A.open(), pb = await B.open();
   for (const [p, nm] of [[pa, '阿房'], [pb, '小B']]) { await p.click('[data-do="online"]'); await p.fill('#rkName', nm); await p.click('[data-net="name"]'); await p.waitForFunction(() => document.querySelectorAll('.rcard').length === 3); }
   await pa.click('[data-net="join"][data-r="r1"]'); await pa.waitForSelector('.nseats');
-  await pa.click('[data-net="cfg"][data-k="tl"][data-v="30"]');
+  await pa.click('[data-net="cfg"][data-k="tl"][data-v="60"]');
   await pa.click('[data-net="cfg"][data-k="ice"][data-v="0"]');
   await pa.click('[data-net="fill"][data-v="0"]'); await pa.waitForSelector('[data-net="fill"][data-v="0"].on');
   await pb.waitForFunction(() => /真人 1\/4/.test(document.querySelector('.rcard[data-room="r1"]').innerText));
@@ -53,7 +53,7 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   await pb.click('[data-net="ready"]'); await pa.click('[data-net="ready"]');
   await pa.waitForSelector('[data-net="start"]:not([disabled])'); await pa.click('[data-net="start"]');
   for (const p of [pa, pb]) await p.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && document.querySelector('#modal').hidden);
-  ok('開局：兩位真人，每人 30 秒、不限破冰');
+  ok('開局：兩位真人，每人 60 秒、不限破冰');
   /* 動畫偵測：牌組出現「被拆／目標／新組」標示就算有播 */
   for (const p of [pa, pb]) await p.evaluate(() => { window.__anim = 0; new MutationObserver(() => { if (document.querySelector('#melds .meld.brk, #melds .meld.tgt, #melds .meld.new')) window.__anim++; }).observe(document.querySelector('#melds'), { childList: true, subtree: true, attributes: true }); });
 
@@ -77,20 +77,20 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   assert.ok(played, 'A 出了一手牌');
   const g = await pb.evaluate(() => { const g = window.JutorRummikubOnline.state.room.g; return { ts: g.ts, dl: g.dl, an: g.last.an, now: window.RKNet.now() }; });
   assert.ok(g.an > 1000);
-  assert.equal(g.dl - g.ts, 30000, '回合時間從動畫結束才開始');
+  assert.equal(g.dl - g.ts, 60000, '回合時間從動畫結束才開始');
   ok(`A 出牌：權威端記下動畫 ${g.an} ms，B 的回合從提交＋動畫後開始`);
-  /* 動畫期間：B 看到過場動畫、時間停在 30 秒、還不能抽牌（理牌照常可以） */
+  /* 動畫期間：B 看到過場動畫、時間停在 60 秒、還不能抽牌（理牌照常可以） */
   await pb.waitForFunction(() => window.__anim > 0, null, { timeout: 3000 });
-  assert.ok((await text(pb, '#rkClock')).includes('30 秒'));
+  assert.ok((await text(pb, '#rkClock')).includes('60 秒'));
   assert.equal(await pb.locator('#bDraw').isDisabled(), true);
   await pb.click('#bSort');
   await pb.screenshot({ path: path.join(OUT, 'rk_anim_b.png') });
-  ok('B 看到過場動畫；動畫期間倒數停在 30 秒、不能出牌，但可以理牌');
+  ok('B 看到過場動畫；動畫期間倒數停在 60 秒、不能出牌，但可以理牌');
   /* 動畫結束：B 開始倒數、可以出牌；A 本人沒播動畫 */
   await pb.waitForSelector('#bDraw:not([disabled])', { timeout: g.an + 3000 });
   const after = await pb.evaluate(() => { const g = window.JutorRummikubOnline.state.room.g; return { now: window.RKNet.now(), ts: g.ts }; });
   assert.ok(after.now >= after.ts - 600, '動畫結束、倒數開始後才能出牌');
-  await pb.waitForFunction(() => /2\d 秒/.test(document.querySelector('#rkClock').innerText), null, { timeout: 3000 });
+  await pb.waitForFunction(() => /5\d 秒/.test(document.querySelector('#rkClock').innerText), null, { timeout: 3000 });
   assert.equal(await pa.evaluate(() => window.__anim), 0, '出牌方本人不播');
   ok('動畫結束 B 才開始倒數並能出牌；A 本人沒有播動畫');
 

@@ -51,7 +51,7 @@ const GAMES = {
     await say(p, bot, '👍'); await say(p, bot, '🦔'); assert.ok(Date.now() - t0 < 1900, '要在冷卻內完成');
     assert.equal(await p.locator('.je-bubble').count(), 1); assert.equal(await bub(p, bot).textContent(), '🦔');
     assert.equal(await p.evaluate(() => window.__pop), 1, '冷卻中換圖不再響');
-    await say(p, top, '🎉'); assert.equal(await p.locator('.je-bubble').count(), 2); await shot(p, tag);
+    await say(p, top, '🔥'); assert.equal(await p.locator('.je-bubble').count(), 2); await shot(p, tag);
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.je-bubble')].some((b) => { const r = b.getBoundingClientRect(), h = document.elementFromPoint(r.x + 30, r.y + 30); return h && h.closest('.je-layer'); })), false, '泡泡不攔截點擊');
     /* 泡泡還在時走一步：名牌重畫後泡泡與按鈕都還在 */
     for (const s of g.move) await p.tap(s);
@@ -74,7 +74,7 @@ const GAMES = {
     const g = GAMES[name], p = await open(name, g, [390, 844]);
     for (const s of g.ai) await p.tap(s);
     await p.waitForSelector('.je-btn'); assert.deepEqual(await btns(p), [g.human], name + ' 電腦座位沒有按鈕');
-    await say(p, g.human, '⏰'); assert.equal(await bub(p, g.human).count(), 1); await shot(p, name + '_ai'); console.log('ok', name, 'ai'); await p.context().close();
+    await say(p, g.human, '😴'); assert.equal(await bub(p, g.human).count(), 1); await shot(p, name + '_ai'); console.log('ok', name, 'ai'); await p.context().close();
   }
   async function rummikub(size) {
     const p = await open('rummikub', {}, size), tag = 'rummikub_' + size[0];
@@ -85,10 +85,25 @@ const GAMES = {
     await say(p, 'p0', '🤔'); assert.equal(await bub(p, 'p0').textContent(), '🤔'); await shot(p, tag);
     await p.waitForSelector('#bDraw:not([disabled])'); await p.tap('#bDraw'); assert.equal(await bub(p, 'p0').count(), 1, '抽牌重畫後泡泡還在');
     await p.waitForFunction(() => !document.querySelector('.je-bubble'));
-    const c = await p.evaluate(() => window.__pop); assert.equal(c, 1); await p.tap('#bSnd'); await say(p, 'p0', '👏'); assert.equal(await bub(p, 'p0').count(), 1); assert.equal(await p.evaluate(() => window.__pop), c, '跟 rk_mute');
+    const c = await p.evaluate(() => window.__pop); assert.equal(c, 1); await p.tap('#bSnd'); await say(p, 'p0', '🙏'); assert.equal(await bub(p, 'p0').count(), 1); assert.equal(await p.evaluate(() => window.__pop), c, '跟 rk_mute');
     await p.evaluate(() => window.JutorRummikub.startTutorial()); assert.deepEqual(await btns(p), [], '新手教學不顯示');
     console.log('ok', tag); await p.context().close();
   }
+  /* 小手機直向／橫向：12 個表情都完整在畫面內、互不重疊、順序正確 */
+  async function menuFits(name, size) {
+    const g = GAMES[name], p = await open(name, g || {}, size), tag = `${name}_menu_${size.join('x')}`;
+    if (g) for (const s of g.pvp) await p.tap(s);
+    else { await p.tap('[data-do="solo"]'); await p.tap('[data-do="next"]'); for (const k of [0, 1, 2]) await p.tap(`[data-lv="${k}:easy"]`); await p.tap('[data-do="go"]'); }
+    await p.waitForSelector('.je-btn'); await p.locator('.je-btn').last().tap(); await p.waitForTimeout(250);
+    const r = await p.locator('.je-menu button').evaluateAll((b) => b.map((x) => { const q = x.getBoundingClientRect(); return { e: x.textContent, l: q.left, t: q.top, r: q.right, b: q.bottom }; }));
+    assert.deepEqual(r.map((x) => x.e), ['👍', '😂', '😢', '🤔', '😴', '🔥', '❤️', '🙏', '🦔', '❓', '❗️', '😡'], tag);
+    for (const [i, x] of r.entries()) {
+      assert.ok(x.l >= 0 && x.t >= 0 && x.r <= size[0] && x.b <= size[1], tag + JSON.stringify(x));
+      assert.ok(r.slice(i + 1).every((y) => y.l >= x.r || y.r <= x.l || y.t >= x.b || y.b <= x.t), tag + ' 重疊');
+    }
+    await shot(p, tag); console.log('ok', tag); await p.context().close();
+  }
+  for (const z of [[320, 568], [360, 640], [568, 320]]) await Promise.all([...Object.keys(GAMES), 'rummikub'].map((n) => menuFits(n, z)));
   await Promise.all([...Object.keys(GAMES).map((n) => pvp(n, [390, 844])), rummikub([390, 844])]);
   await Promise.all([...Object.keys(GAMES).map((n) => pvp(n, [844, 390])), rummikub([844, 390])]);
   await Promise.all(Object.keys(GAMES).map(ai));

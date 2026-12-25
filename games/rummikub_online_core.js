@@ -29,7 +29,8 @@
   const ROOM_NAMES = { r1: '一號房', r2: '二號房', r3: '三號房' };
   const ROOMS = Object.freeze(['r1', 'r2', 'r3'].map((id) => Object.freeze({ id, name: ROOM_NAMES[id] })));
   const ROOM_RE = /^r[1-3]$/;
-  const ICE_OPTS = [30, 0], TIME_OPTS = [30, 60, 0], ROUND_OPTS = C.MATCH_ROUNDS.slice();   /* 一／三／五局，與單人模式同一組 */
+  const ICE_OPTS = [30, 0], TIME_OPTS = [60, 120, 0], ROUND_OPTS = C.MATCH_ROUNDS.slice();   /* 一／三／五局，與單人模式同一組 */
+  const OLD_TIME = [30];   /* 已取消的檔位：新設定不能選，但改版前開的對局仍照原時限打完（不會變成無限制） */
   const BOT_LV = C.BOT_STAGES.map((b) => b.id);
   const DEFAULT_CFG = Object.freeze({ ice: 30, tl: 60, fill: true, bots: 3, bl: 'mid', rds: 1 });
 
@@ -112,7 +113,7 @@
       gid: num(g.gid), v: num(g.v), seed: num(g.seed), seats,
       hands: arrN(g.hands, n).map(tiles), pool: tiles(g.pool), table: arr(g.table).map(tiles).filter((m) => m.length),
       ice: arrN(g.ice, n).map((x) => x === true), iceBreakPoints: ICE_OPTS.includes(g.iceBreakPoints) ? g.iceBreakPoints : 30,
-      tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, turn: num(g.turn), ts: num(g.ts), dl: num(g.dl), passes: num(g.passes),
+      tl: TIME_OPTS.includes(g.tl) || OLD_TIME.includes(g.tl) ? g.tl : 0, turn: num(g.turn), ts: num(g.ts), dl: num(g.dl), passes: num(g.passes),
       status: g.status === 'finished' ? 'finished' : 'playing', winner: Number.isInteger(g.winner) ? g.winner : null,
       stalemate: g.stalemate === true, res, last, wait, hold, end: num(g.end),
     };

@@ -78,9 +78,9 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
     const api = await p.evaluate(async () => {
       const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:150px;top:300px'; box.innerHTML = '<div>A</div><div>B</div>'; document.body.appendChild(box); const log = [], e = JutorEmoji.create({ muted: () => true, cooldown: 100, duration: 500, onSend: (...a) => log.push(a) });
       e.setPlayers([{ id: 'me', name: '甲', anchor: box.children[0], canSend: true }, { id: 'far', name: '乙', anchor: box.children[1], canSend: false }]);
-      const r = [e.send('me', '😊'), e.send('far', '😊'), e.showReaction('far', '⏰'), e.showReaction('me', '😡'), e.showReaction('far', '<b>x</b>'), e.showReaction('none', '😊')], shown = [...document.querySelectorAll('.je-bubble')].map(b => b.dataset.player + b.textContent); e.destroy(); box.remove(); return { r, log, shown, left: document.querySelectorAll('.je-layer').length };
+      const r = [e.send('me', '👍'), e.send('far', '👍'), e.showReaction('far', '😴'), e.showReaction('me', '😡'), e.showReaction('far', '<b>x</b>'), e.showReaction('none', '👍')], shown = [...document.querySelectorAll('.je-bubble')].map(b => b.dataset.player + b.textContent); e.destroy(); box.remove(); return { r, log, shown, left: document.querySelectorAll('.je-layer').length };
     });
-    assert.deepEqual(api, { r: [true, false, true, true, false, false], log: [['😊', 'me']], shown: ['me😡', 'far⏰'], left: 1 });
+    assert.deepEqual(api, { r: [true, false, true, true, false, false], log: [['👍', 'me']], shown: ['me😡', 'far😴'], left: 1 });
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); console.log(tag, 'emoji ok, bots without button:', bots);
   }
   /* 進行畫面：常見手機尺寸（含工具列佔掉高度、最小的 320 寬）核心區一屏放完、按鈕夠大、表情按鈕沒被蓋住 */

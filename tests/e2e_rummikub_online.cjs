@@ -63,8 +63,11 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   assert.ok((await text(pa, '.nseat.me')).includes('房主'));
   ok('加入空房「' + R1 + '」，成為房主');
 
-  /* 房主設定：30 秒、30 點破冰開、補 1 位電腦 */
-  await pa.click('[data-net="cfg"][data-k="tl"][data-v="30"]');
+  /* 房主設定：時限三檔、預設 60 秒；先改 120 秒、30 點破冰開、補 1 位電腦 */
+  const tl = pa.locator('[data-net="cfg"][data-k="tl"]');
+  assert.deepEqual(await tl.allInnerTexts(), ['60 秒', '120 秒', '無限制']);
+  assert.equal(await pa.locator('[data-net="cfg"][data-k="tl"].on').innerText(), '60 秒');
+  await pa.click('[data-net="cfg"][data-k="tl"][data-v="120"]');
   await pa.click('[data-net="fill"][data-v="1"]');
   await pa.waitForSelector('[data-net="fill"][data-v="1"].on');
   assert.equal(await pa.locator('.nseat.bot').count(), 1);
@@ -76,7 +79,7 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pb.click('[data-net="name"]');
   await pb.waitForFunction(() => /等待玩家・真人 1\/4/.test(document.querySelector('.rcard[data-room="r1"]').innerText));
   const card = await text(pb, '.rcard[data-room="r1"]');
-  assert.ok(card.includes('阿房') && card.includes('房主') && card.includes('每人 30 秒') && card.includes('電腦補位最多 1 位'), card);
+  assert.ok(card.includes('阿房') && card.includes('房主') && card.includes('每人 120 秒') && card.includes('電腦補位最多 1 位'), card);
   ok('大廳房間卡片：狀態、真人人數、房主、設定都即時顯示');
   await pb.screenshot({ path: path.join(OUT, 'rk_lobby_list.png') });
   await pb.click('[data-net="join"][data-r="r1"]');
@@ -95,6 +98,8 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pb.waitForFunction(() => /30 點破冰：關/.test(document.querySelector('.cfgs.ro').innerText) && /準備$/.test(document.querySelector('[data-net="ready"]').innerText) && !/取消/.test(document.querySelector('[data-net="ready"]').innerText));
   ok('房主設定同步給玩家，且改設定會取消玩家的準備');
   await pa.click('[data-net="cfg"][data-k="ice"][data-v="30"]');
+  await pa.click('[data-net="cfg"][data-k="tl"][data-v="60"]');
+  await pb.waitForFunction(() => /每人 60 秒/.test(document.querySelector('.cfgs.ro').innerText));
   await pb.waitForFunction(() => /30 點破冰：開/.test(document.querySelector('.cfgs.ro').innerText));
   await pb.click('[data-net="ready"]');
   await pa.click('[data-net="ready"]');
@@ -107,7 +112,7 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.click('[data-net="start"]');
   for (const p of [pa, pb]) await p.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && document.querySelector('#modal').hidden);
   const bar = await text(pa, '#netbar');
-  assert.ok(bar.includes(R1) && bar.includes('30 點破冰：開') && bar.includes('每人 30 秒'), bar);
+  assert.ok(bar.includes(R1) && bar.includes('30 點破冰：開') && bar.includes('每人 60 秒'), bar);
   assert.equal(await pa.locator('#opps .opp').count(), 2);
   ok('開局：雙方 14 張、房間資訊顯示規則與倒數');
   await pa.screenshot({ path: path.join(OUT, 'rk_game_host.png') });
@@ -162,10 +167,10 @@ const text = (p, sel) => p.locator(sel).first().innerText();
   await pa.waitForFunction(() => !/電腦代打/.test(document.querySelector('#opps').innerText), null, { timeout: 10000 });
   ok('B 重新開啟頁面自動回到原房間的對局，並收回座位');
 
-  /* 逾時：等到輪到 B 且 B 不動，30 秒後自動抽牌並換人 */
-  await pb.waitForFunction(() => { const s = window.JutorRummikubOnline.state, g = s.room.g; return g.seats[g.turn].uid === window.JutorRummikubOnline.uid; }, null, { timeout: 60000 });
+  /* 逾時：等到輪到 B 且 B 不動，60 秒後自動抽牌並換人 */
+  await pb.waitForFunction(() => { const s = window.JutorRummikubOnline.state, g = s.room.g; return g.seats[g.turn].uid === window.JutorRummikubOnline.uid; }, null, { timeout: 90000 });
   const before = await st(pb);
-  await pb.waitForFunction((v) => { const g = window.JutorRummikubOnline.state.room.g; return g.v > v && g.last.a === 'timeout'; }, before.v, { timeout: 40000 });
+  await pb.waitForFunction((v) => { const g = window.JutorRummikubOnline.state.room.g; return g.v > v && g.last.a === 'timeout'; }, before.v, { timeout: 70000 });
   ok('B 逾時：自動抽一張並換下一位');
 
   /* 房主結束對局 → 回房間 */

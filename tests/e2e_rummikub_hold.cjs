@@ -45,14 +45,14 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   const pa = await A.open(); let pb = await B.open();
   for (const [p, nm] of [[pa, '阿房'], [pb, '小B']]) { await p.click('[data-do="online"]'); await p.fill('#rkName', nm); await p.click('[data-net="name"]'); await p.waitForFunction(() => document.querySelectorAll('.rcard').length === 3); }
   await pa.click('[data-net="join"][data-r="r1"]'); await pa.waitForSelector('.nseats');
-  await pa.click('[data-net="cfg"][data-k="tl"][data-v="30"]');
+  await pa.click('[data-net="cfg"][data-k="tl"][data-v="60"]');
   await pa.click('[data-net="fill"][data-v="1"]'); await pa.waitForSelector('[data-net="fill"][data-v="1"].on');
   await pb.waitForFunction(() => /真人 1\/4/.test(document.querySelector('.rcard[data-room="r1"]').innerText));
   await pb.click('[data-net="join"][data-r="r1"]'); await pb.waitForSelector('.nseats');
   await pb.click('[data-net="ready"]'); await pa.click('[data-net="ready"]');
   await pa.waitForSelector('[data-net="start"]:not([disabled])'); await pa.click('[data-net="start"]');
   for (const p of [pa, pb]) await p.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && document.querySelector('#modal').hidden);
-  ok('開局：兩位真人＋一位電腦，每人 30 秒');
+  ok('開局：兩位真人＋一位電腦，每人 60 秒');
 
   /* 叮咚只在輪到自己時響：等到輪到某位真人，看那台響了 turn、另一台沒有 */
   const who = async () => { const s = await st(pa); return s.turn === s.me ? pa : (await st(pb)).turn === (await st(pb)).me ? pb : null; };
@@ -63,7 +63,7 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   assert.equal(await oth.evaluate(() => window.__snd.includes('turn')), false, '別人的回合不響');
   ok('輪到自己才叮咚，別人的回合不響');
   /* 倒數到 10 秒：自己那台響 warn，另一台不響 */
-  await cur.waitForFunction(() => window.__snd.includes('warn'), null, { timeout: 25000 });
+  await cur.waitForFunction(() => window.__snd.includes('warn'), null, { timeout: 55000 });
   const left = (await st(cur)).dl;
   assert.ok(left <= 10000 && left > 8500, String(left));
   assert.equal(await oth.evaluate(() => window.__snd.includes('warn')), false);
@@ -110,11 +110,11 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   ok('房主點擱置中玩家的名字，立刻叫出決策對話框');
   await pa.click('[data-net="decide"][data-c="hold"]');
 
-  /* B 回來：自動取消擱置，從完整 30 秒開始倒數，房主端提示已回來 */
+  /* B 回來：自動取消擱置，從完整 60 秒開始倒數，房主端提示已回來 */
   pb = await B.open();
   await pb.waitForFunction(() => { const g = window.JutorRummikubOnline.state.room && window.JutorRummikubOnline.state.room.g; return g && !g.seats.some((_, i) => window.RummikubOnline.held(g, i)) && g.dl > 0; }, null, { timeout: 20000 });
   s = await st(pb);
-  assert.equal(s.turn, s.me); assert.ok(s.dl > 25000 && s.dl <= 30000, String(s.dl));
+  assert.equal(s.turn, s.me); assert.ok(s.dl > 55000 && s.dl <= 60000, String(s.dl));
   await pa.waitForFunction(() => /回來了/.test((document.querySelector('#rkToast') || {}).textContent || ''), null, { timeout: 5000 });
   await pb.waitForFunction(() => window.__snd.includes('turn'), null, { timeout: 5000 });
   ok('B 回來：擱置自動取消、從完整回合時間倒數（剩 ' + Math.round(s.dl / 1000) + ' 秒）、房主看到「回來了」、B 聽到叮咚');

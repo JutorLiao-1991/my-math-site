@@ -232,7 +232,7 @@
     const cfgHtml = host ? `<div class="cfgs">
         <div class="cf"><b>局數</b>${seg('rds', O.ROUND_OPTS.map((k) => [k, RN[k]]))}<small>${c.rds > 1 ? `連打 ${c.rds} 局，每局零和計分累計，先手每局輪替；打完 ${c.rds} 局看總分排名` : '打一局定勝負'}</small></div>
         <div class="cf"><b>30 點破冰</b>${seg('ice', [[30, '開'], [0, '關']])}<small>${c.ice ? '第一次出牌要用自己的牌組成合計 30 點以上，破冰前不能接桌上的牌' : '不限點數，第一手就能接桌上的牌'}</small></div>
-        <div class="cf"><b>每人時間</b>${seg('tl', [[30, '30 秒'], [60, '60 秒'], [0, '無限制']])}<small>${c.tl ? '時間到自動抽一張牌並結束回合' : '不倒數'}</small></div>
+        <div class="cf"><b>每人時間</b>${seg('tl', [[60, '60 秒'], [120, '120 秒'], [0, '無限制']])}<small>${c.tl ? '時間到自動抽一張牌並結束回合' : '不倒數'}</small></div>
         <div class="cf"><b>電腦補位</b>${fillSeg}<small>${c.fill ? `真人 ${mem.length} 位，開局時電腦補 ${nb} 位；真人進房會先占用空位` : '只有真人玩家'}</small></div>
         ${c.fill ? `<div class="cf"><b>電腦難度</b>${lvSeg}</div>` : ''}
         <small class="note">改設定會取消其他玩家的「準備」。</small>

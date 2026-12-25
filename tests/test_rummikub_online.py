@@ -56,7 +56,7 @@ class RummikubOnlineTests(unittest.TestCase):
         self.assertEqual(UI.count('class="stamp"'), 1)           # 結算蓋章仍只有一處（連線版共用）
 
     def test_requirements_present_in_ui(self):
-        for token in ("30 點破冰", "每人時間", "30 秒", "60 秒", "無限制", "電腦補位", "電腦難度",
+        for token in ("30 點破冰", "每人時間", "[60, '60 秒'], [120, '120 秒'], [0, '無限制']", "電腦補位", "電腦難度",
                       "空房", "等待玩家", "已滿", "對戰中", "準備", "取消準備", "離線中", "房主", "你的名字", "修改",
                       "擱置等玩家回來", "擱置中", "由電腦接管", "移除玩家", "結束對局", "收回座位"):
             self.assertIn(token, ONLINE, token)
