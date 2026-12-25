@@ -1,5 +1,6 @@
 /* 鳩特棋盤遊戲共用外殼（黑白棋、西瓜棋、英國十字戲）：彈窗、提示、橫幅、音效、配樂、計時與本機存檔。
    外觀在 board_game_theme.css，音效在 board_game_audio.js、配樂在 board_game_music.js，都由 cfg.sound 選自己的一套。
+   排行榜（主選單底部的戰功牌匾、結算登榜）是共用元件 leaderboard.js，計分設定在 leaderboard_config.js。
    主選單由 menu() 組出來，插圖與按鈕材質各款不同：cfg.cover 是標題區，cfg.icon(第幾個) 是按鈕上的圖。 */
 window.BoardShell = function (cfg) {
   'use strict';
@@ -35,6 +36,10 @@ window.BoardShell = function (cfg) {
   /* 線上對手送來的表情：只顯示並出聲，不再送出去 */
   const react = (id, e) => { if (emoji.showReaction(id, e) && popGate.hit(id, performance.now()) === 'new') sfx('pop'); };
   function clearEmoji() { emoji.clear(); popGate.clear(); }
+  /* 排行榜：元件沒載入或出錯時整個略過，不影響主選單與對局 */
+  let ranks = null; try { ranks = window.JutorLeaderboard.create(k, { onTap: () => sfx('tap') }); } catch (e) { /* 沒有排行榜也能玩 */ }
+  /* 對電腦的一局結束：在結算畫面的 #lbClaim 顯示得分與登榜表單 */
+  const claim = res => { if (ranks && $('lbClaim')) ranks.claim($('lbClaim'), res); };
   const modalOpen = () => !$('modal').hidden, paused = () => modalOpen() || document.hidden;
   function modal(html, cls = '') {
     emoji.close(); if (cls === 'result') $('toast').classList.remove('show'); if (!modalOpen()) lastFocus = document.activeElement;
@@ -92,8 +97,8 @@ window.BoardShell = function (cfg) {
   /* 主選單：resume 是未完的對局（沒有就不顯示），items 固定四個 [動作, 名稱, 說明] */
   const menu = (items, resume) => { modal(`<div class="cover">${cfg.cover}</div>${resume ? `<button class="menu-resume" data-act="${resume[0]}"><b>繼續對局</b><small>${resume[1]}</small></button>` : ''}
     <div class="menu-items">${items.map(([a, name, note], i) => `<button class="menu-item i${i}" data-act="${a}"><span class="mi-art" aria-hidden="true">${cfg.icon ? cfg.icon(i) : ''}</span><b>${name}</b><small>${note}</small></button>`).join('')}</div>
-    <div class="menu-foot"><button data-act="menurules">規則說明</button><button id="menuMusic" data-act="music"></button><a href="../index.html">回教材首頁</a></div>`, 'menu'); sync(); };
+    <div class="menu-foot"><button data-act="menurules">規則說明</button><button id="menuMusic" data-act="music"></button><a href="../index.html">回教材首頁</a></div>`, 'menu'); sync(); try { if (ranks) ranks.plaque(document.querySelector('.menu-foot')); } catch (e) { /* 牌匾出錯也不影響選單 */ } };
   const levels = (names, cur, rec) => `<div class="level-grid" style="grid-template-columns:repeat(${names.length},1fr)">${names.map((n, i) => { const r = rec[i]; return `<button data-act="set" data-k="level" data-v="${i}" aria-pressed="${cur === i}"><span class="lv" aria-hidden="true">${cfg.rank(i)}</span><span>${n}</span>${r ? `<small>勝${r.w || 0} 敗${r.l || 0}${r.d ? ' 和' + r.d : ''}</small>` : ''}</button>`; }).join('')}</div>`;
   function record(level, res) { const all = LS.get('record', {}), r = all[level] || (all[level] = { w: 0, l: 0, d: 0 }); r[res]++; LS.set('record', all); }
-  return { $, LS, emoji, clearEmoji, react, routes, mode, clock, menu, OPT, RM, sfx, toast, banner, modal, hideModal, modalOpen, paused, savePrefs, sync, fit, fmt, choice, levels, record };
+  return { $, LS, emoji, clearEmoji, react, routes, mode, clock, menu, OPT, RM, sfx, toast, banner, modal, hideModal, modalOpen, paused, savePrefs, sync, fit, fmt, choice, levels, record, claim };
 };

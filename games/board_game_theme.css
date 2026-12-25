@@ -49,7 +49,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 #netName{width:100%;min-height:52px;padding:8px 15px;border:0;border-radius:14px;font-size:19px;color:var(--m-ink);background:var(--m-cell);box-shadow:inset 0 2px 4px #0004,inset 0 0 0 1.5px var(--m-line)}
 
 /* ---------- 主選單：整頁，沒有框 ---------- */
-#modal.menu{overflow:hidden auto;padding:max(14px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));background:var(--menu)}
+#modal.menu{overflow:hidden auto;scrollbar-width:none;padding:max(14px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));background:var(--menu)}
 .menu .box{display:flex;flex-direction:column;align-items:center;gap:clamp(10px,2.2vh,20px);width:min(520px,100%);padding:0;border-radius:0;background:none;box-shadow:none;text-align:center}
 .menu h2{margin:0}.menu .cover p{margin:6px 0 0;font-size:14.5px;line-height:1.5;color:var(--m-soft)}
 .menu-resume{display:flex;align-items:center;justify-content:center;gap:12px;width:min(400px,100%);min-height:54px;color:var(--m-pri-ink);background:var(--m-pri);box-shadow:inset 0 1px 0 #fff8,0 4px 0 var(--m-pri-edge)}.menu-resume b{font:700 20px/1.2 var(--kai);letter-spacing:.08em}.box .menu-resume small{font-size:13px;font-weight:400;color:inherit}

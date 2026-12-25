@@ -160,7 +160,8 @@
     if (G && G.tut && !G.over) return lost(); if (own) { S.sfx('error'); S.toast(why(i & 3)); }
   }
   function finish() {
-    G.over = true; G.busy = false; const w = G.s.winner; if (G.humans.length === 1 && !G.tut && !G.net) S.record(G.level, human(w) ? 'w' : 'l'); render(); const g = G;
+    G.over = true; G.busy = false; const w = G.s.winner; if (G.humans.length === 1 && !G.tut && !G.net) { S.record(G.level, human(w) ? 'w' : 'l'); G.rank = { r: human(w) ? 'w' : 'l', l: G.level, o: G.s.seats.length - 1, x: E.ranking(G.s).indexOf(G.humans[0]) + 1 }; } render(); // 只有一位真人對電腦能登榜，依名次與對手數計分
+    const g = G;
     setTimeout(() => { if (G !== g) return; S.sfx(human(w) ? 'win' : 'lose'); if (G.net) N.close(); if (!S.modalOpen()) showFinish(); }, S.RM ? 100 : 900);
   }
   function showFinish() {
@@ -171,8 +172,9 @@
       <div class="hog"><span aria-hidden="true">🦔</span><p>${say}</p></div>
       <div class="podium" aria-hidden="true">${[1, 0, 2].map(i => rank[i] === undefined ? '' : `<span class="p${i + 1}">${pawn(rank[i])}<i>${i + 1}</i></span>`).join('')}</div>
       <p class="reason">${label(w)}最先讓四枚棋子全部到達終點，用時 ${S.fmt(G.elapsed)}。</p>
-      <ol class="places">${rank.map((k, i) => `<li><b>${i + 1}</b><span class="seat-dot" style="--c:${COLORS[k]}"></span><span>${label(k)}</span><small>到終點 ${E.done(G.s, k)} 枚</small></li>`).join('')}</ol>
+      <ol class="places">${rank.map((k, i) => `<li><b>${i + 1}</b><span class="seat-dot" style="--c:${COLORS[k]}"></span><span>${label(k)}</span><small>到終點 ${E.done(G.s, k)} 枚</small></li>`).join('')}</ol><div id="lbClaim"></div>
       <div class="actions"><button data-act="close">查看棋局</button>${G.net ? '<button class="pri" data-act="netroom">回房間再來一局</button><button data-act="netleave">離開房間</button>' : '<button class="pri" data-act="again">再玩一局</button><button data-act="menu">選單</button>'}</div></div>`, 'result');
+    if (G.rank) S.claim(G.rank);
   }
   function confirmBox(title, text, a, name) { S.modal(`<h2 id="modalTitle">${title}</h2><p>${text}</p><div class="actions"><button data-act="close">繼續玩</button><button class="danger" data-act="${a}">${name}</button></div>`); }
   function showAbort() { S.modal('<h2 id="modalTitle">這局結束了</h2><p>有玩家離線太久，房主結束了這局，不分勝負。</p><div class="actions"><button data-act="netleave">離開房間</button><button class="pri" data-act="netroom">回房間</button></div>'); }

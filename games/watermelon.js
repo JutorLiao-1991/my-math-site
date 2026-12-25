@@ -48,7 +48,7 @@
       <p class="note">規則依據：<a href="https://zh.wikipedia.org/wiki/%E8%A5%BF%E7%93%9C%E6%A3%8B" target="_blank" rel="noopener">維基百科〈西瓜棋〉</a></p>`,
     points: E.POS.map(([x, y]) => [x / 10, y / 10]), pointName: i => '第 ' + E.LABEL[i] + ' 點', piece,
     cheer: ['圍得好，這片西瓜歸你！', '被圍住了，下次先留一條退路。'],
-    score: p => ({ black: E.count(p, 1), white: E.count(p, -1) }),
+    margin: (c, me) => me > 0 ? c.black : c.white, score: p => ({ black: E.count(p, 1), white: E.count(p, -1) }),
     /* 比分條：每方六顆籽，被擊飛的變空殼；剩兩顆就輸，所以剩三顆時標紅提醒 */
     balance: (n, left) => [left, -left].map(v => { const k = v > 0 ? 'black' : 'white'; return `<div class="pips${n[k] <= 3 ? ' few' : ''}">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < n[k] ? k : 'gone'}"></i>`).join('')}</div>`; }).join(''),
     tally: (p, n) => `<div class="plates2" aria-hidden="true">${['black', 'white'].map(k => `<span>${[0, 1, 2, 3, 4, 5].map(i => `<i class="seed ${i < n[k] ? k : 'gone'}" style="--i:${i}"></i>`).join('')}</span>`).join('')}</div>`,
