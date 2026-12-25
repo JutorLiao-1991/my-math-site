@@ -74,10 +74,13 @@
   })}
   const paused=()=>$('modal').hidden===false||document.hidden;
   function hideModal(){$('modal').hidden=true;$('app').inert=false}
-  function modal(html){lastFocus=document.activeElement;tick();$('box').innerHTML=html;$('modal').hidden=false;$('app').inert=true;$('box').focus();lastTick=performance.now()}
+  /* emoji 互動（emoji_reactions.js）：真人座位才有按鈕；教學、殘局等模式不顯示 */
+  const emo=window.JutorEmoji?JutorEmoji.create({muted:()=>muted,audio:()=>SND.ctx&&SND.ctx()}):null;
+  function syncEmoji(name){if(emo)emo.setPlayers(G.mode!=='game'||G.preview?[]:[['opponent',-G.view],['self',G.view]].map(([id,s])=>({id:s===1?'red':'black',name:name(s),anchor:$(id),tip:$(id).querySelector('.player-mark'),canSend:G.pvp||s===G.me})))}
+  function modal(html){emo?.close();lastFocus=document.activeElement;tick();$('box').innerHTML=html;$('modal').hidden=false;$('app').inert=true;$('box').focus();lastTick=performance.now()}
   function closeModal(){if(G?.preview)return showMenu();tick();hideModal();lastTick=performance.now();if(lastFocus?.isConnected)lastFocus.focus();if(G?.pending){const fn=G.pending;G.pending=null;fn()}else if(G?.mode==='game'&&!G.over&&!G.thinking)settle()}
   function tick(){const now=performance.now();if(G?.mode==='game'&&!G.preview&&!G.over&&!G.arranging&&!paused())G.elapsed+=Math.min(now-lastTick,1500);lastTick=now;if(G)$('clock').textContent=fmt(G.elapsed||0)}
-  function state(pos,mode='game',extra={}){cancelJobs();clearAnim();SND.tension(false);document.querySelectorAll?.('.petal').forEach(e=>e.remove());G={p:X.clone(pos),initial:X.clone(pos),mode,moves:[],history:[{key:X.key(pos)}],elapsed:0,me:1,pvp:false,view:1,level:OPT.level,hc:'none',over:false,thinking:false,hinted:false,undid:false,...extra};selected=-1;lastTick=performance.now();$('tipBox').hidden=true;return G}
+  function state(pos,mode='game',extra={}){cancelJobs();emo?.clear();clearAnim();SND.tension(false);document.querySelectorAll?.('.petal').forEach(e=>e.remove());G={p:X.clone(pos),initial:X.clone(pos),mode,moves:[],history:[{key:X.key(pos)}],elapsed:0,me:1,pvp:false,view:1,level:OPT.level,hc:'none',over:false,thinking:false,hinted:false,undid:false,...extra};selected=-1;lastTick=performance.now();$('tipBox').hidden=true;return G}
   function fx(cls,x,y,life,setup){const e=document.createElement('i');e.className=cls;e.style.left=x+'%';e.style.top=y+'%';if(setup)setup(e);$('effects').appendChild(e);setTimeout(()=>e.remove(),life||600);return e}
   const animWait=()=>G&&G.anim?Math.max(0,G.anim.end-performance.now()):0;
   function later(fn,ms=0){const g=G;setTimeout(()=>{if(G===g)fn()},animWait()+ms)}
@@ -204,7 +207,7 @@
     const ib=(id,icon,label,on,state)=>{$(id).innerHTML=`<svg class="ic"><use href="#${icon}"/></svg><span class="lbl">${label}</span>`;$(id).setAttribute('aria-pressed',String(on));$(id).setAttribute('aria-label',label+state);$(id).classList.toggle('off',!on)};
     ib('guides','i-guide','走法',guides,guides?'提示開啟':'提示關閉');ib('sound',muted?'i-mute':'i-sound','音效',!muted,muted?'已關閉':'已開啟');ib('music',musicOn?'i-music':'i-music-off','配樂',musicOn,musicOn?'已開啟':'已關閉');
     $('hintBtn').disabled=G.over||G.thinking||G.busy||G.mode==='lesson'||G.mode==='study'&&!G.swait;$('undoBtn').disabled=!G.moves.length||G.over||G.thinking||G.busy||G.mode!=='game';$('resignBtn').hidden=G.mode!=='game';const gt=document.querySelector('.game-tools');if(gt)gt.hidden=G.mode==='study';$('resignBtn').disabled=G.over||G.thinking;$('exportBtn').disabled=!G.moves.length;
-    const rec=LS.get('xq_record',{}),r=rec[G.level]||{w:0,l:0,d:0};$('battleRecord').textContent=G.mode==='game'&&!G.pvp?`對${LEVELS[G.level]}：${r.w} 勝 ${r.l} 敗 ${r.d} 和`:'每一手，都是下一步的伏筆。';renderStudy();renderEval();$('clock').textContent=fmt(G.elapsed||0);boardSize();draw3D(targets,checked,hint,fallen);
+    const rec=LS.get('xq_record',{}),r=rec[G.level]||{w:0,l:0,d:0};$('battleRecord').textContent=G.mode==='game'&&!G.pvp?`對${LEVELS[G.level]}：${r.w} 勝 ${r.l} 敗 ${r.d} 和`:'每一手，都是下一步的伏筆。';renderStudy();renderEval();$('clock').textContent=fmt(G.elapsed||0);syncEmoji(name);boardSize();draw3D(targets,checked,hint,fallen);
   }
   function canPlay(){return G&&!G.preview&&!G.over&&!G.thinking&&!G.busy&&!G.arranging&&!(G.anim&&performance.now()<G.anim.end)&&(G.mode==='game'?(G.pvp||G.p.side===G.me):G.mode==='lesson'?!G.lessonDone:G.mode==='study'?G.swait&&G.p.side===1:G.p.side===1)}
   function onSquare(sq){if(!canPlay()||!$('modal').hidden)return;const p=G.p,c=p.b[sq];if(c*p.side>0){const keep=G.tip&&X.from(G.tip)===sq;selected=selected===sq&&!keep?-1:sq;if(!keep)G.tip=null;sfx('tap');return render()}

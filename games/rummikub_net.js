@@ -1,6 +1,7 @@
 /* 鳩特拉密連線版：Firebase 即時資料庫連線層（沿用元素 JUNO／花牌／五子棋同一個 element-uno 資料庫，不需 Cloud Functions）。
    - 房間：rk_rooms/r1～r3（固定三間房，比照五子棋／花牌；整個房間一個節點，所有變動都走 transaction ＋ rummikub_online_core.js 的純函式驗證）
    - 在線狀態：rk_pres/房間/uid = {on, t}（onDisconnect 自動標成離線並記下伺服器時間，用來算「保留座位 30 秒」）
+   - 表情：rk_pres/房間/uid/em = {e, t}（只留最後一個、每次覆寫；離線或離開時跟著在線紀錄一起清掉，不留聊天紀錄）
    - 排行榜（只有單人模式，比照鳩特花牌；連線對局不記錄）：JutorSeason 季度路徑下的 rk_rank/{分榜}/{推送 id} = {n, s, t}
    這支檔案只定義工廠 RummikubNetFactory(fb, db)；fb 是 firebase-database 的函式集合，瀏覽器由 rummikub.html 的 module 注入，
    Node 測試則傳入 npm 版 firebase，直接對 Firebase 模擬器跑同一份程式。 */
@@ -108,6 +109,8 @@
           set(P(rid, uid), { on: true, t: serverTimestamp() }).catch(() => {});
         });
       },
+      /** 送表情：覆寫自己在線紀錄裡的同一欄位（t＝伺服器時間，收的人用來分辨新舊）。失敗就算了，不影響牌局 */
+      react: (rid, uid, e) => set(ref(db, `rk_pres/${rid}/${uid}/em`), { e, t: serverTimestamp() }).then(() => true, () => false),
       /** 停止在線狀態；gone=true（離開房間）連紀錄一起刪，否則（對局中暫離）標成離線，讓房主看得到斷線時間 */
       async unpresence(rid, uid, gone) {
         if (subs.me) { subs.me(); delete subs.me; }
