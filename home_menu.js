@@ -1,13 +1,26 @@
+/* 頁尾「最近更新」：格式不對、晚於今天或超過 60 天就不顯示，免得舊日期讓人以為網站沒在維護。
+ * value 是 data.js 的 lastUpdated（YYYY-MM-DD），一律用當地日期計算。 */
+function jutorUpdatedText(value, now) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+  if (!m) return '';
+  const year = +m[1], month = +m[2], day = +m[3], date = new Date(year, month - 1, day);
+  if (date.getMonth() !== month - 1 || date.getDate() !== day) return '';
+  const age = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - date) / 86400000);
+  return age < 0 || age > 60 ? '' : `最近更新：${year} 年 ${month} 月 ${day} 日`;
+}
 (function () {
   'use strict';
   const menus = {
     elementary: { label: '國小區・選擇年級', groups: [{ key: 'lower', label: '低年級', grades: [1, 2] }, { key: 'middle', label: '中年級', grades: [3, 4] }, { key: 'upper', label: '高年級', grades: [5, 6] }] },
-    junior: { label: '國中區・選擇年級', groups: [{ key: '7', label: '國一（國七）', grades: [7] }, { key: '8', label: '國二（國八）', grades: [8] }, { key: '9', label: '國三（國九）', grades: [9] }] },
+    junior: { label: '國中區・選擇年級', groups: [{ key: '7', label: '國一', grades: [7] }, { key: '8', label: '國二', grades: [8] }, { key: '9', label: '國三', grades: [9] }] },
     senior: { label: '高中區・選擇年級', groups: [{ key: '10', label: '高一', grades: [10] }, { key: '11', label: '高二', grades: [11] }, { key: '12', label: '高三', grades: [12] }] }
   };
   const $ = id => document.getElementById(id);
   let selected = { category: 'all', grade: 'all' };
-  if (typeof siteConfig !== 'undefined') $('last-updated').textContent = siteConfig.lastUpdated ? `最近更新：${siteConfig.lastUpdated}` : '';
+  const today = new Date();
+  const updated = jutorUpdatedText(typeof siteConfig === 'undefined' ? '' : siteConfig.lastUpdated, today);
+  $('last-updated').textContent = updated; $('last-updated').hidden = !updated;
+  $('copyright-year').textContent = today.getFullYear();
   const lessons = typeof lessonData === 'undefined' ? [] : lessonData;
   lessons.forEach(lesson => {
     const a = document.createElement('a'); a.href = lesson.url; a.className = 'card'; a.dataset.category = lesson.category;
@@ -15,6 +28,18 @@
     a.innerHTML = lesson.thumb ? `<div class="card-body has-thumb"><div class="card-main">${main}</div><img class="card-thumb" src="${lesson.thumb}" alt="${lesson.title}示意圖" loading="lazy" width="104" height="104"></div>` : `<div class="card-body">${main}</div>`;
     $('card-container').append(a);
   });
+  /* 分類列可以左右滑時，把目前的分類捲進畫面 */
+  function showActiveCategory() {
+    const nav = $('filter-nav'), button = nav.querySelector(`[data-category="${selected.category}"]`);
+    nav.scrollLeft = button.offsetLeft - nav.offsetLeft - (nav.clientWidth - button.offsetWidth) / 2;
+  }
+  /* 往下看到一半才換分類：回到清單開頭，年級列與第一張卡片剛好在分類列下面 */
+  function showGradeRow() {
+    const top = $('topbar').offsetHeight;
+    if (window.scrollY <= top) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
+  }
   function apply() {
     const menu = menus[selected.category], group = menu && menu.groups.find(g => g.key === selected.grade);
     let count = 0;
@@ -27,6 +52,7 @@
       const active = button.dataset.category === selected.category; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active));
       if (menus[button.dataset.category]) button.setAttribute('aria-expanded', String(active));
     });
+    showActiveCategory();
     $('grade-menu').hidden = !menu;
     $('grade-nav').replaceChildren();
     if (menu) {
@@ -39,7 +65,7 @@
     }
     try { sessionStorage.setItem('jutor-lesson-filter', JSON.stringify(selected)); } catch (_) { /* Storage is optional. */ }
   }
-  document.querySelectorAll('.filter-btn').forEach(button => button.addEventListener('click', () => { selected = { category: button.dataset.category, grade: 'all' }; apply(); }));
+  document.querySelectorAll('.filter-btn').forEach(button => button.addEventListener('click', () => { selected = { category: button.dataset.category, grade: 'all' }; apply(); showGradeRow(); }));
   try {
     const saved = JSON.parse(sessionStorage.getItem('jutor-lesson-filter'));
     if (saved && ['all', 'language', 'games', ...Object.keys(menus)].includes(saved.category)) {

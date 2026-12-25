@@ -40,11 +40,32 @@
 .jsp-cv{position:absolute;left:22px;top:0;right:0;bottom:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:crosshair}
 .jsp-cv canvas{position:absolute;inset:0;width:100%;height:100%}
 .jsp-hint{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:99px;background:rgba(15,23,42,.7);color:#fff;font:600 14px/1.4 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;pointer-events:none;transition:opacity .4s;white-space:nowrap}
-@media (max-width:640px){.jsp-bar{flex-wrap:wrap;gap:5px}.jsp-bar b,.jsp-sep{display:none}.jsp-b{min-width:38px;height:38px;padding:0 8px}.jsp-b.close{margin-left:auto}}
+.jsp-top{position:relative;flex:none;z-index:3}
+.jsp-m,.jsp-more{display:none}
+.jsp-t{white-space:pre;margin-left:-4px}
+@media (max-width:900px){
+.jsp-bar{gap:6px;padding:5px 8px;overflow:visible}
+.jsp-bar b,.jsp-sep,.jsp-bar .jsp-d{display:none}
+.jsp-bar .jsp-m{display:inline-flex}
+.jsp-bar .jsp-b{flex:1 1 0;min-width:44px;height:44px;padding:0 4px;white-space:nowrap}
+.jsp-bar .jsp-b.close{margin-left:0}
+.jsp-more.show{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;position:absolute;top:100%;left:8px;right:8px;max-width:420px;margin:6px 0 0 auto;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,.22);font-family:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+.jsp-more .jsp-b{min-width:44px;height:44px;padding:0 4px;font-size:13px;white-space:nowrap}}
+@media (max-width:600px){.jsp-bar .jsp-t{display:none}}
+@media (max-width:359px){.jsp-bar{gap:3px;padding:5px 4px}}
 @media (prefers-reduced-motion:reduce){.jsp-panel,.jsp{transition:none}}
 @media print{.jsp,.jsp-tab{display:none!important}}`;
 
-  let tab, wrap, panel, body, cvBox, canvas, ctx, hint;
+  /* 寬螢幕整排放在工具列；900px 以下收進「更多」面板，所以同一組按鈕會畫兩次 */
+  const TOOLS = {
+    color: cls => COLORS.map((x, i) => `<button type="button" class="jsp-b ${cls}" data-c="${i}" aria-label="${x.n}色筆"><span class="jsp-sw" style="background:${x.c}"></span></button>`).join('') +
+      `<button type="button" class="jsp-b ${cls}" data-w aria-label="切換粗細">細</button>`,
+    shape: cls => `<button type="button" class="jsp-b ${cls}" data-act="line" aria-label="畫直線：從起點拖到終點，接近水平、垂直或 45 度會自動吸附">╱ 直線</button>
+        <button type="button" class="jsp-b ${cls}" data-act="circle" aria-label="畫圓：從圓心往外拖出半徑">◯ 圓</button>`,
+    paper: cls => `<button type="button" class="jsp-b ${cls}" data-act="alpha" aria-label="切換底色深淺">底色：中</button>
+        <button type="button" class="jsp-b ${cls}" data-act="grid" aria-label="方格開關">方格</button>`
+  };
+  let tab, wrap, panel, more, moreBtn, body, cvBox, canvas, ctx, hint;
   let strokes = ss.get(KEY, []), undoStack = [], cur = null, mode = 'pen', sawPen = false;
   let W = 0, H = 0, dpr = 1;
   const isOpen = () => wrap && wrap.classList.contains('open');
@@ -55,33 +76,33 @@
     tab.innerHTML = '✎<small>計算紙</small><span class="dot"></span>';
     wrap = doc.createElement('div'); wrap.className = 'jsp'; wrap.setAttribute('aria-hidden', 'true');
     wrap.innerHTML = `<div class="jsp-panel" role="dialog" aria-label="計算紙">
-      <div class="jsp-bar">
+      <div class="jsp-top"><div class="jsp-bar">
         <b>計算紙</b>
-        ${COLORS.map((x, i) => `<button type="button" class="jsp-b" data-c="${i}" aria-label="${x.n}色筆"><span class="jsp-sw" style="background:${x.c}"></span></button>`).join('')}
-        <button type="button" class="jsp-b" data-w aria-label="切換粗細">細</button>
+        <button type="button" class="jsp-b jsp-m" data-act="pen" aria-label="畫筆"><span class="jsp-sw"></span></button>
+        ${TOOLS.color('jsp-d')}
         <span class="jsp-sep"></span>
-        <button type="button" class="jsp-b" data-act="line" aria-label="畫直線：從起點拖到終點，接近水平、垂直或 45 度會自動吸附">╱ 直線</button>
-        <button type="button" class="jsp-b" data-act="circle" aria-label="畫圓：從圓心往外拖出半徑">◯ 圓</button>
-        <button type="button" class="jsp-b" data-act="eraser" aria-label="橡皮擦（整筆擦掉）">⌫ 橡皮擦</button>
+        ${TOOLS.shape('jsp-d')}
+        <button type="button" class="jsp-b" data-act="eraser" aria-label="橡皮擦（整筆擦掉）">⌫<span class="jsp-t"> 橡皮擦</span></button>
         <span class="jsp-sep"></span>
-        <button type="button" class="jsp-b" data-act="undo" aria-label="復原">↶ 復原</button>
+        <button type="button" class="jsp-b" data-act="undo" aria-label="復原">↶<span class="jsp-t"> 復原</span></button>
         <button type="button" class="jsp-b" data-act="clear" aria-label="全部清除">清除</button>
         <span class="jsp-sep"></span>
-        <button type="button" class="jsp-b" data-act="alpha" aria-label="切換底色深淺">底色：中</button>
-        <button type="button" class="jsp-b" data-act="grid" aria-label="方格開關">方格</button>
+        ${TOOLS.paper('jsp-d')}
+        <button type="button" class="jsp-b jsp-m" data-act="more" aria-expanded="false" aria-controls="jsp-more">更多</button>
         <button type="button" class="jsp-b close" data-act="close" aria-label="推回計算紙">推回 ›</button>
       </div>
+      <div class="jsp-more" id="jsp-more" role="group" aria-label="更多工具">${TOOLS.color('')}${TOOLS.shape('')}${TOOLS.paper('')}</div></div>
       <div class="jsp-body"><div class="jsp-grip" aria-label="推回計算紙" role="button">›</div><div class="jsp-cv"><canvas></canvas><div class="jsp-hint">用手指寫算式，推回去作答也不會消失</div></div></div>
     </div>`;
     doc.body.append(tab, wrap);
-    panel = wrap.querySelector('.jsp-panel'); body = wrap.querySelector('.jsp-body'); cvBox = wrap.querySelector('.jsp-cv');
+    panel = wrap.querySelector('.jsp-panel'); more = wrap.querySelector('.jsp-more'); moreBtn = wrap.querySelector('[data-act=more]'); body = wrap.querySelector('.jsp-body'); cvBox = wrap.querySelector('.jsp-cv');
     canvas = cvBox.querySelector('canvas'); ctx = canvas.getContext('2d'); hint = cvBox.querySelector('.jsp-hint');
     placeTab(); paintBar(); markTab();
     bindTab(); bindPanel(); bindDraw();
-    window.addEventListener('resize', () => { placeTab(); if (isOpen()) resize(); });
+    window.addEventListener('resize', () => { placeTab(); if (innerWidth > 900) showMore(false); if (isOpen()) resize(); });
     doc.addEventListener('keydown', e => {
       if (!isOpen()) return;
-      if (e.key === 'Escape') { close(); e.stopPropagation(); }
+      if (e.key === 'Escape') { if (moreOpen()) { showMore(false); moreBtn.focus(); } else close(); e.stopPropagation(); }
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { undo(); e.preventDefault(); e.stopPropagation(); }
     }, true);
   }
@@ -116,20 +137,27 @@
   function flashHint() { clearTimeout(hintTimer); hint.style.opacity = 1; hintTimer = setTimeout(() => { hint.style.opacity = 0; }, 1800); }
   function close() {
     if (!isOpen()) return;
-    cur = null; wrap.classList.remove('open'); wrap.setAttribute('aria-hidden', 'true');
+    cur = null; showMore(false); wrap.classList.remove('open'); wrap.setAttribute('aria-hidden', 'true');
     setTimeout(() => { tab.style.visibility = ''; }, 280); markTab();
   }
   function markTab() { tab.classList.toggle('has', strokes.length > 0); tab.setAttribute('aria-label', strokes.length ? '拉出計算紙（上面有你的算式）' : '拉出計算紙'); }
 
   /* ---------- 工具列 ---------- */
+  const moreOpen = () => more.classList.contains('show');
+  function showMore(on) { more.classList.toggle('show', on); moreBtn.setAttribute('aria-expanded', String(on)); }
   function paintBar() {
-    panel.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', mode !== 'eraser' && +b.dataset.c === opt.color));
-    panel.querySelector('[data-act=line]').classList.toggle('on', mode === 'line');
-    panel.querySelector('[data-act=circle]').classList.toggle('on', mode === 'circle');
-    panel.querySelector('[data-w]').textContent = opt.width ? '粗' : '細';
+    const all = (sel, f) => panel.querySelectorAll(sel).forEach(f);
+    const pen = panel.querySelector('[data-act=pen]');
+    pen.classList.toggle('on', mode === 'pen'); pen.firstElementChild.style.background = COLORS[opt.color].c;
+    pen.setAttribute('aria-label', `畫筆（目前${COLORS[opt.color].n}色）`);
+    moreBtn.classList.toggle('on', mode === 'line' || mode === 'circle');
+    all('[data-c]', b => b.classList.toggle('on', mode !== 'eraser' && +b.dataset.c === opt.color));
+    all('[data-act=line]', b => b.classList.toggle('on', mode === 'line'));
+    all('[data-act=circle]', b => b.classList.toggle('on', mode === 'circle'));
+    all('[data-w]', b => { b.textContent = opt.width ? '粗' : '細'; });
     panel.querySelector('[data-act=eraser]').classList.toggle('on', mode === 'eraser');
-    panel.querySelector('[data-act=alpha]').textContent = '底色：' + ALPHAS[opt.alpha].n;
-    panel.querySelector('[data-act=grid]').classList.toggle('on', !!opt.grid);
+    all('[data-act=alpha]', b => { b.textContent = '底色：' + ALPHAS[opt.alpha].n; });
+    all('[data-act=grid]', b => b.classList.toggle('on', !!opt.grid));
     panel.querySelector('[data-act=undo]').disabled = !undoStack.length;
     body.style.background = `rgba(255,255,255,${ALPHAS[opt.alpha].a})`;
     cvBox.style.backgroundImage = opt.grid ? 'linear-gradient(rgba(100,116,139,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(100,116,139,.22) 1px,transparent 1px)' : 'none';
@@ -138,13 +166,16 @@
     hint.textContent = mode === 'line' ? '從起點拖到終點畫直線' : mode === 'circle' ? '從圓心往外拖，放開就畫好圓' : '用手指寫算式，推回去作答也不會消失';
   }
   function bindPanel() {
-    panel.querySelector('.jsp-bar').addEventListener('click', e => {
+    panel.querySelector('.jsp-top').addEventListener('click', e => {
       const b = e.target.closest('.jsp-b'); if (!b) return;
       /* 換顏色、粗細時保留目前的直線／圓工具；只有從橡皮擦切回來才變回畫筆 */
       if (b.dataset.c != null) { opt.color = +b.dataset.c; if (mode === 'eraser') mode = 'pen'; saveOpt(); }
       else if (b.dataset.w != null) { opt.width = opt.width ? 0 : 1; if (mode === 'eraser') mode = 'pen'; saveOpt(); }
       else {
         const a = b.dataset.act;
+        if (a === 'more') { showMore(!moreOpen()); return; }
+        if (a === 'pen') mode = 'pen';
+        if ((a === 'line' || a === 'circle') && moreOpen()) showMore(false);
         if (a === 'eraser' || a === 'line' || a === 'circle') { mode = mode === a ? 'pen' : a; if (mode === 'line' || mode === 'circle') { paintBar(); flashHint(); } }
         else if (a === 'undo') undo();
         else if (a === 'clear') { if (strokes.length) { undoStack.push({ t: 'clear', s: strokes }); strokes = []; commit(); } }
@@ -154,6 +185,8 @@
       }
       paintBar();
     });
+    /* 點面板以外的地方就收起；不攔事件，點在紙上的那一筆照樣畫得出來 */
+    doc.addEventListener('pointerdown', e => { if (moreOpen() && !more.contains(e.target) && !moreBtn.contains(e.target)) showMore(false); }, true);
     /* 左邊的把手：點一下或往右滑推回；工具列往右滑也可以推回 */
     const grip = panel.querySelector('.jsp-grip');
     let gx = null;
