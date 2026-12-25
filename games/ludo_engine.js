@@ -1,7 +1,7 @@
 /* 鳩特十字戲（Ludo）：規則與電腦（頁面與 Node 測試共用）。
    座位 0 紅（左下）1 綠（左上）2 黃（右上）3 藍（右下），順時針輪流。
    每枚棋的進度 pos：-1 在基地；0 起點；0–50 外圈；51–55 自己的中心路；56 終點。
-   局面 s={seats:[參加的座位], pos:{座位:[四枚進度]}, turn:座位, die:null 或 1–6, winner:null 或座位, rush:是否開啟「即刻出發」} */
+   局面 s={seats:[參加的座位], pos:{座位:[四枚進度]}, turn:座位, die:null 或 1–6, winner:null 或座位, rush:是否開啟「即刻出發」, rushAgain:即刻出發後是否照舊規則再擲一次（只有改版前開的連線局才是 true）} */
 (function (root) {
   'use strict';
   const LOOP = 52, HOME_IN = 51, GOAL = 56, START = [0, 13, 26, 39];
@@ -21,7 +21,7 @@
     return [[7.95, 7], [7, 6.05], [6.05, 7], [7, 7.95]][seat];
   }
   const seatsFor = n => n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3];
-  function start(n, rush = false) { const seats = seatsFor(n), pos = {}; for (const s of seats) pos[s] = [-1, -1, -1, -1]; return { seats, pos, turn: seats[0], die: null, winner: null, rush: !!rush }; }
+  function start(n, rush = false, rushAgain = false) { const seats = seatsFor(n), pos = {}; for (const s of seats) pos[s] = [-1, -1, -1, -1]; return { seats, pos, turn: seats[0], die: null, winner: null, rush: !!rush, ...(rush && rushAgain ? { rushAgain: true } : {}) }; }
   const nextSeat = s => s.seats[(s.seats.indexOf(s.turn) + 1) % s.seats.length];
   const target = (p, die) => p < 0 ? (die === 6 ? 0 : null) : p + die <= GOAL && p < GOAL ? p + die : null;
   /* 落點有自己的棋就不能走：外圈與中心路每格最多一枚，只有終點可以都站上去 */
@@ -35,15 +35,17 @@
   function roll(s, die) { if (s.die != null || s.winner != null) throw new Error('already rolled'); return { ...s, die }; }
   /* 無棋可動：擲 6 仍可再擲，否則換人 */
   function pass(s) { if (s.die == null || legal(s).length) throw new Error('cannot pass'); const again = s.die === 6; return { s: { ...s, die: null, turn: again ? s.turn : nextSeat(s) }, again }; }
-  /* 走一枚：回傳新局面與發生的事（擊飛、進終點、是否再得一回合） */
+  /* 走一枚：回傳新局面與發生的事（擊飛、進終點、是否再得一回合）。
+     即刻出發保證的 6 只管出發：棋子停在起點就換人，出發時擊飛對方也不再擲；自然擲出的 6 照舊再得一回合。
+     要在動棋之前用 rush(s) 分辨，走完棋子就不在基地了 */
   function move(s, tok) {
     if (!legal(s).includes(tok)) throw new Error('illegal move');
-    const seat = s.turn, from = s.pos[seat][tok], to = target(from, s.die), pos = {}, cap = [];
+    const seat = s.turn, from = s.pos[seat][tok], to = target(from, s.die), pos = {}, cap = [], ends = rush(s) && !s.rushAgain;
     for (const k of s.seats) pos[k] = s.pos[k].slice();
     pos[seat][tok] = to;
     const a = abs(seat, to);
     if (a >= 0) for (const k of s.seats) if (k !== seat) pos[k].forEach((p, i) => { if (abs(k, p) === a) { pos[k][i] = -1; cap.push([k, i]); } });
-    const home = to === GOAL, winner = pos[seat].every(p => p === GOAL) ? seat : null, again = winner == null && (s.die === 6 || cap.length > 0 || home);
+    const home = to === GOAL, winner = pos[seat].every(p => p === GOAL) ? seat : null, again = winner == null && !ends && (s.die === 6 || cap.length > 0 || home);
     return { s: { ...s, pos, die: null, winner, turn: again || winner != null ? seat : nextSeat(s) }, from, to, cap, home, again };
   }
   const done = (s, seat) => s.pos[seat].filter(p => p === GOAL).length;

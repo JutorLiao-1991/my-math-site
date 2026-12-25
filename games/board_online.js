@@ -57,7 +57,7 @@ window.BoardOnline = function (cfg) {
   function paintRoom(r) {
     const us = O.members(r), host1 = r.host === uid, now = NET.now(), c = r.cfg, me = r.mem[uid] || {}, on = u => u === uid || !O.isOff(presIn(), u, now), all = us.length >= (duel ? 2 : 1) && us.every(u => r.mem[u].rd), bots = duel ? 0 : Math.max(0, c.total - us.length);
     const pick = (k, list) => `<div class="opts">${list.map(([v, t]) => `<button data-act="netset" data-k="${k}" data-v="${v}" aria-pressed="${String(c[k]) === String(v)}">${t}</button>`).join('')}</div>`;
-    const RUSH = '沒有棋子可動時，該回合必擲出 6。', FIRST = { r: '隨機', h: '房主先', g: '對手先' }, LV = ['嬰兒', '青年', '大師'];
+    const RUSH = '沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰。', FIRST = { r: '隨機', h: '房主先', g: '對手先' }, LV = ['嬰兒', '青年', '大師'];
     box(`<div class="net-head"><h2 id="modalTitle">${O.roomName(rid)}</h2><span class="room-tag">${us.length}／${O.max} 人</span></div>
       <ul class="mates">${us.map(u => `<li class="${r.mem[u].rd ? 'rd' : ''}"><b>${r.mem[u].n}</b>${u === r.host ? '<em>房主</em>' : ''}${u === uid ? '<em>你</em>' : ''}<span>${!on(u) ? '離線' : r.mem[u].rd ? '準備好了' : '還沒準備'}</span>${host1 && u !== uid ? `<button data-act="netkick" data-u="${u}">移出</button>` : ''}</li>`).join('')}
         ${us.length < O.max ? `<li class="none">${duel ? '等對手加入，請朋友進「' + O.roomName(rid) + '」' : bots ? `空位由 ${bots} 位電腦補上，朋友也可以再加入` : '朋友還可以加入'}</li>` : ''}</ul>

@@ -108,11 +108,14 @@ class BoardGamesTests(unittest.TestCase):
         """即刻出發：三種模式的開局設定都有開關與說明，預設開啟；畫面不自己判斷觸發，一律問規則引擎。"""
         page, online = ((ROOT / f"games/{n}.js").read_text(encoding="utf-8") for n in ("ludo", "board_online"))
         for js in (page, online):
-            self.assertIn("沒有棋子可動時，該回合必擲出 6", js)
+            self.assertIn("沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰", js)
         self.assertIn("humans: 1, rush: 1 }", page)
         self.assertIn("S.choice('rush', [[1, '開'], [0, '關']]", page)
         self.assertIn("pick('rush', [[1, '開'], [0, '關']])", online)
         self.assertEqual(page.count("E.cast("), 2)
+        self.assertIn("<b>出發後停在起點，這回合就結束</b>，換下一位，不再擲骰", page)
+        self.assertNotIn("照樣再得一回合", page)
+        self.assertIn("出發後就換人、不再擲骰", (ROOT / "games/board_tutorials.js").read_text(encoding="utf-8"))
 
     def test_theme_and_audio_wiring(self):
         """三款共用同一份主題與音效檔；不載入別款遊戲的樣式，也不帶外部音檔。"""
