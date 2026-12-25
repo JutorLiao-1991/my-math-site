@@ -35,6 +35,31 @@ class BoardGamesTests(unittest.TestCase):
         self.assertNotIn("innerHTML", component)  # 外部傳來的內容不得當成 HTML
         self.assertIn(".je-layer{position:fixed;inset:0;z-index:35;pointer-events:none", component)
 
+    def test_audio_module(self):
+        result = subprocess.run(
+            ["node", "tests/test_board_game_audio.cjs"], cwd=ROOT,
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("board game audio checks passed", result.stdout)
+
+    def test_theme_and_audio_wiring(self):
+        """三款共用同一份主題與音效檔；不載入別款遊戲的樣式，也不帶外部音檔。"""
+        for name in GAMES:
+            with self.subTest(name):
+                page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^":]+)"', page), ["board_game_theme.css"])
+                self.assertIn(f'<body class="{name}', page)
+                self.assertLess(page.index("board_game_audio.js"), page.index("board_shell.js"))
+                script = (ROOT / f"games/{name}.js").read_text(encoding="utf-8")
+                self.assertRegex(script, rf"sound: '{name}'")
+                self.assertNotRegex(page + script, r"\.(?:mp3|wav|ogg|m4a)\b")
+        theme = (ROOT / "games/board_game_theme.css").read_text(encoding="utf-8")
+        self.assertIn("@media(prefers-reduced-motion:reduce)", theme)
+        self.assertNotRegex(theme, r"url\(['\"]?https?:")
+        shell = (ROOT / "games/board_shell.js").read_text(encoding="utf-8")
+        self.assertIn("SND.mute(OPT.muted)", shell)  # 靜音偏好在載入時就套用
+
     def test_home_links_and_assets(self):
         data = (ROOT / "data.js").read_text(encoding="utf-8")
         for name, title in GAMES.items():
@@ -54,7 +79,7 @@ class BoardGamesTests(unittest.TestCase):
                     self.assertIn(need, page)
 
     def test_no_new_backend_or_tracking(self):
-        names = ["emoji_reactions.js", "board_shell.js", "board_duel.js"] + [f"{n}{s}.js" for n in GAMES for s in ("", "_engine")]
+        names = ["emoji_reactions.js", "board_game_audio.js", "board_shell.js", "board_duel.js"] + [f"{n}{s}.js" for n in GAMES for s in ("", "_engine")]
         for name in names:
             js = (ROOT / "games" / name).read_text(encoding="utf-8")
             for bad in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "firebase"):

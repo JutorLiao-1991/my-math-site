@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#17110d">
+  <meta name="theme-color" content="#0c2b26">
   <meta name="description" content="鳩特黑白棋（Reversi／Othello）：8×8 棋盤夾子翻面，五級電腦與同機雙人對戰，附合法步提示、悔棋與規則說明。">
   <title>鳩特黑白棋</title>
   <link rel="icon" href="../logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap">
-  <link rel="stylesheet" href="xiangqi.css">
-  <link rel="stylesheet" href="board_shell.css">
+  <link rel="stylesheet" href="board_game_theme.css">
   <script src="../page_views.js" defer></script>
   <script src="xiangqi_audio.js" defer></script>
+  <script src="board_game_audio.js" defer></script>
   <script src="reversi_engine.js" defer></script>
   <script src="emoji_reactions.js" defer></script>
   <script src="board_shell.js" defer></script>
@@ -48,27 +48,28 @@
       <button id="menu" class="icon-btn menu-btn" data-act="menu" aria-label="選單"><svg class="ic"><use href="#i-menu"/></svg><span class="lbl">選單</span></button>
     </header>
     <main>
-      <section id="stage" aria-label="八乘八黑白棋盤">
-        <div class="player" id="opponent"><span class="player-mark"></span><div class="who"><b></b><small></small></div><span class="turn-mark"></span><span class="tally" aria-label="棋子數"></span></div>
-        <div id="boardWrap">
-          <div id="board" role="group">
-            <svg id="boardArt" viewBox="0 0 800 800" aria-hidden="true"><rect width="800" height="800" fill="#1f6a4a"/><path d="M100 0V800M0 100H800M200 0V800M0 200H800M300 0V800M0 300H800M400 0V800M0 400H800M500 0V800M0 500H800M600 0V800M0 600H800M700 0V800M0 700H800" stroke="#0d3a27" stroke-width="3" fill="none"/><g fill="#0d3a27"><circle cx="200" cy="200" r="8"/><circle cx="600" cy="200" r="8"/><circle cx="200" cy="600" r="8"/><circle cx="600" cy="600" r="8"/></g></svg>
-            <div id="points"></div><div id="effects" aria-hidden="true"></div>
-          </div>
-          <div id="files" class="files" aria-hidden="true"><span>a</span><span>b</span><span>c</span><span>d</span><span>e</span><span>f</span><span>g</span><span>h</span></div>
-        </div>
-        <div class="player" id="self"><span class="player-mark"></span><div class="who"><b></b><small></small></div><span class="turn-mark"></span><span class="tally" aria-label="棋子數"></span></div>
+      <section id="hud" aria-label="雙方比分">
+        <div class="player" id="self"><span class="player-mark"></span><div class="who"><b></b><small></small></div><span class="tally" aria-label="棋子數"></span></div>
+        <div class="player" id="opponent"><span class="player-mark"></span><div class="who"><b></b><small></small></div><span class="tally" aria-label="棋子數"></span></div>
+        <div id="balance" aria-hidden="true"></div>
       </section>
+      <div id="boardWrap">
+        <div id="board" role="group" aria-label="八乘八黑白棋盤">
+          <svg id="boardArt" aria-hidden="true"></svg>
+          <div id="points"></div><div id="effects" aria-hidden="true"></div>
+        </div>
+      </div>
+      <section id="say">
+        <div class="say-text"><div id="status" role="status" aria-live="polite">選擇模式開始</div><p id="note"></p></div>
+      </section>
+      <div class="game-tools">
+        <button data-act="hint" id="hintBtn"><svg class="ic"><use href="#i-hint"/></svg><span>提示</span></button>
+        <button data-act="undo" id="undoBtn"><svg class="ic"><use href="#i-undo"/></svg><span>悔棋</span></button>
+        <button data-act="restart" id="restartBtn"><svg class="ic"><use href="#i-again"/></svg><span>重開</span></button>
+        <button data-act="resign" id="resignBtn"><svg class="ic"><use href="#i-flag"/></svg><span>認輸</span></button>
+      </div>
       <aside id="panel">
         <div class="panel-top"><span class="eyebrow" id="modeTag">鳩特黑白棋</span><span id="clock">00:00</span></div>
-        <div id="status" role="status" aria-live="polite">選擇模式開始</div>
-        <p class="move-guide" id="note"></p>
-        <div class="game-tools four">
-          <button data-act="hint" id="hintBtn"><svg class="ic"><use href="#i-hint"/></svg><span>提示</span></button>
-          <button data-act="undo" id="undoBtn"><svg class="ic"><use href="#i-undo"/></svg><span>悔棋</span></button>
-          <button data-act="restart" id="restartBtn"><svg class="ic"><use href="#i-again"/></svg><span>重開</span></button>
-          <button data-act="resign" id="resignBtn"><svg class="ic"><use href="#i-flag"/></svg><span>認輸</span></button>
-        </div>
         <div class="record-head"><b>棋譜</b></div>
         <ol id="kifu" aria-label="棋譜紀錄"></ol>
         <div class="panel-foot"><button class="linkish" data-act="rules"><svg class="ic"><use href="#i-book"/></svg>規則說明</button><span class="seal-small" aria-hidden="true">鳩特<br>數理</span></div>

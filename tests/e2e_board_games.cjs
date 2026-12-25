@@ -61,7 +61,7 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
     for (const b of await p.locator('.je-btn').all()) { const r = await b.boundingBox(); assert.ok(r.width >= 44 && r.height >= 44); assert.match(await b.getAttribute('aria-label'), /.+送表情$/); assert.ok(r.x >= 0 && r.x + r.width <= size[0]); }
     await p.tap('.je-btn >> nth=0'); await shot(p, tag + '_emoji_menu'); assert.equal(await n('.je-menu button'), 12); await p.tap('.je-btn >> nth=0');
     const t0 = Date.now(); await say(humans[0], '👍'); await say(humans[0], '🦔'); assert.ok(Date.now() - t0 < 2000, '操作要在冷卻內完成'); assert.equal(await n('.je-bubble'), 1, '冷卻中不疊加');
-    for (const id of humans.slice(1)) await say(id, '👍'); assert.equal(await n('.je-bubble'), humans.length, '不同玩家同時存在'); assert.equal(await bub(humans[0]).textContent(), '🦔'); await shot(p, tag + '_emoji');
+    for (const id of humans.slice(1)) await say(id, '👍'); assert.equal(await n('.je-bubble'), humans.length, '不同玩家同時存在'); assert.equal(await bub(humans[0]).textContent(), '🦔'); await p.waitForTimeout(250); await shot(p, tag + '_emoji'); // 等泡泡定位
     /* 泡泡緊鄰自己的座位、尾巴水平對準標記；整層不攔截點擊 */
     for (const id of humans) {
       const d = await p.evaluate(i => { const el = document.querySelector(`.je-bubble[data-player="${i}"]`), b = el.getBoundingClientRect(), t = document.querySelector(`.je-btn[data-player="${i}"]`).parentElement.querySelector('.player-mark,.seat-dot').getBoundingClientRect(), hit = document.elementFromPoint(b.x + 30, b.y + 30); return { tail: b.x + parseFloat(getComputedStyle(el).getPropertyValue('--tx')) - (t.x + t.width / 2), gap: b.y > t.y ? b.y - t.bottom : t.y - b.bottom, block: !!(hit && hit.closest('.je-layer')) }; }, id);
@@ -82,9 +82,36 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
     assert.deepEqual(api, { r: [true, false, true, true, false, false], log: [['😊', 'me']], shown: ['me😡', 'far⏰'], left: 1 });
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false); console.log(tag, 'emoji ok, bots without button:', bots);
   }
+  /* 進行畫面：常見手機尺寸（含工具列佔掉高度、最小的 320 寬）核心區一屏放完、按鈕夠大、表情按鈕沒被蓋住 */
+  async function layout(name, title, menu, size) {
+    const p = await open(name, title, false, size), tag = name + size.join('x'); for (const a of menu) await act(p, a); await p.waitForTimeout(450);
+    const r = await p.evaluate(() => {
+      const box = q => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.x, y: b.y, r: b.right, b: b.bottom, w: b.width, h: b.height }; }, top = e => { const b = e.getBoundingClientRect(), t = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e.contains(t) || t === e; };
+      return { board: box('#board'), say: box('#say'), tools: box('.game-tools'), over: document.documentElement.scrollWidth > innerWidth, small: [...document.querySelectorAll('.game-tools button,.je-btn,#dice')].filter(e => { const b = e.getBoundingClientRect(); return b.width < 44 || b.height < 44; }).map(e => e.className + e.textContent), hidden: [...document.querySelectorAll('.game-tools button:enabled,.je-btn,#dice')].filter(e => !top(e)).map(e => e.className + e.textContent), active: document.querySelectorAll('.player.active,.seat.active').length };
+    });
+    assert.equal(r.over, false, tag + ' 水平捲動'); assert.ok(r.board.x >= 0 && r.board.r <= size[0] && r.board.w >= 236, tag + JSON.stringify(r.board)); for (const k of ['board', 'say', 'tools']) assert.ok(r[k].b <= size[1], `${tag} ${k} 超出畫面 ${r[k].b}`);
+    assert.deepEqual([r.small, r.hidden, r.active], [[], [], 1], tag);
+    /* 旋轉後重新排版 */
+    await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(200); assert.ok(await p.evaluate(() => document.querySelector('#board').getBoundingClientRect().bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth), tag + ' 橫向'); await p.context().close();
+  }
+  /* 音效：靜音會記住；實際離線算出波形，最忙的情況也不爆音 */
+  async function sound(name, title, menu, key) {
+    const p = await open(name, title, false); assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'true'); for (const a of menu) await act(p, a);
+    await p.tap('#sound'); assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'false'); assert.equal(await p.evaluate(k => JSON.parse(localStorage.getItem(k + '_prefs')).muted, key), true);
+    await p.reload(); assert.equal(await p.getAttribute('#sound', 'aria-pressed'), 'false', '重新整理後仍靜音'); await act(p, 'resume'); await p.tap('#sound'); assert.equal(await p.evaluate(k => JSON.parse(localStorage.getItem(k + '_prefs')).muted, key), false);
+    const peaks = await p.evaluate(async n => {
+      const A = BoardGameAudio, pack = A.PACKS[n], render = async list => { const c = new OfflineAudioContext(1, 48000 * 5, 48000), o = A.chain(c); for (const [t, k, q] of list) pack[k](c, o, t, q || {}); const d = (await c.startRendering()).getChannelData(0); let m = 0; for (const x of d) m = Math.max(m, Math.abs(x)); return m; };
+      const out = {}; for (const k of Object.keys(pack)) out[k] = await render([[.01, k, { n: 6, side: 1 }]]);
+      out.busy = await render([...Object.keys(pack), ...Object.keys(pack)].slice(0, 14).map((k, i) => [.01 + i * .03, k, { n: 18, side: 1, corner: true }])); return out;
+    }, name);
+    for (const [k, v] of Object.entries(peaks)) assert.ok(v > .02 && v < .95, `${name}.${k} 峰值 ${v}`); console.log(name, 'sound ok, busiest peak', peaks.busy.toFixed(2)); await p.context().close();
+  }
   const party = ['party', [['humans', 4], ['total', 4]], 'start'], mixed = ['party', [['humans', 2], ['total', 4]], 'start'];
   for (const z of [[390, 844], [844, 390]]) await Promise.all([emoji('reversi', '鳩特黑白棋', ['pvp'], ['white', 'black'], 0, z), emoji('watermelon', '鳩特西瓜棋', ['pvp'], ['white', 'black'], 0, z), emoji('ludo', '鳩特英國十字戲', z[0] < 400 ? party : mixed, z[0] < 400 ? ['0', '1', '2', '3'] : ['0', '2'], z[0] < 400 ? 0 : 2, z)]);
   await emoji('reversi', '鳩特黑白棋', ['setup', [], 'startai'], ['black'], 1, [391, 844]);
+  const three = [['reversi', '鳩特黑白棋', ['pvp'], 'rv'], ['watermelon', '鳩特西瓜棋', ['pvp'], 'wm'], ['ludo', '鳩特英國十字戲', ['party', 'start'], 'ld']];
+  for (const z of [[390, 844], [390, 664], [375, 553], [360, 640], [320, 568]]) await Promise.all(three.map(([n, t, m]) => layout(n, t, m, z))); console.log('layout ok');
+  await Promise.all(three.map(g => sound(...g)));
   await Promise.all([duel('reversi', '鳩特黑白棋', true), duel('watermelon', '鳩特西瓜棋', false), 
     ludo('ludo 1+3 AI:', ['solo', [['total', 4]]], 4, 3, true), ludo('ludo 2+1 AI:', ['party', [['humans', 2], ['total', 3]]], 3, 1, false)]);
   await browser.close(); assert.deepEqual(errors, []); console.log('board games e2e passed');
