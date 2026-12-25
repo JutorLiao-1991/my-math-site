@@ -254,6 +254,28 @@ const code = RID;
     skew = 0;
   });
 
+  await test('表情：現有規則不用改就能寫進在線紀錄；同一欄位覆寫、不動在線狀態；離線與離開時一起清掉；沒有在線紀錄時寫不進去', async () => {
+    const em = (u) => E.presAll.r3 && E.presAll.r3[u] && E.presAll.r3[u].em;
+    A.net.presence('r3', A.uid);
+    await until(() => E.presAll.r3 && E.presAll.r3[A.uid] && E.presAll.r3[A.uid].on === true, 5000, 'A in r3');
+    const t0 = E.presAll.r3[A.uid].t;
+    assert.equal(await A.net.react('r3', A.uid, '👍'), true);
+    await until(() => em(A.uid) && em(A.uid).e === '👍', 5000, 'first emoji');
+    const t1 = em(A.uid).t; assert.ok(Math.abs(t1 - Date.now()) < 5000);
+    assert.equal(await A.net.react('r3', A.uid, '🦔'), true);
+    await until(() => em(A.uid).e === '🦔', 5000, 'overwritten');
+    assert.ok(em(A.uid).t > t1);
+    assert.deepEqual(Object.keys(E.presAll.r3[A.uid]).sort(), ['em', 'on', 't']);      /* 沒有越堆越多 */
+    assert.equal(E.presAll.r3[A.uid].t, t0); assert.equal(E.presAll.r3[A.uid].on, true);
+    assert.equal(await B.net.react('r3', B.uid, '👍'), false);                          /* 沒有在線紀錄（已離開） */
+    fb.goOffline(A.db);
+    await until(() => E.presAll.r3[A.uid].on === false, 8000, 'A offline'); assert.equal(em(A.uid), undefined);
+    fb.goOnline(A.db);
+    await until(() => E.presAll.r3[A.uid].on === true, 8000, 'A back'); assert.equal(em(A.uid), undefined);
+    await A.net.unpresence('r3', A.uid, true);
+    await until(() => !(E.presAll.r3 && E.presAll.r3[A.uid]), 5000, 'A gone');
+  });
+
   for (const c of [A, B, C, D, E]) { c.net.unwatch(); fb.goOffline(c.db); }
   console.log(`Rummikub net emulator checks passed (${tests} tests)`);
   process.exit(0);

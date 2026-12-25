@@ -32,6 +32,9 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
 #opp{order:1}#me{order:3}#status{order:4}#tools{order:5}
 .side{width:min(100%,700px)}
 #opp,#me{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1.5px solid #b9a98a;border-radius:12px;background:#fffaf0cc;transition:box-shadow .2s,border-color .2s}
+.cin{display:contents}
+.card .je-btn{margin-block:-2px;margin-left:auto;border:1.5px solid #b9a98a;background:#fffaf0}
+body .je-menu,body .je-layer{z-index:18}/* 本頁彈窗是 20，表情在它下面 */
 .card.turn{border-color:var(--ink);box-shadow:0 0 0 2px #e4b87299,0 3px 0 var(--ink)}
 .av{position:relative;flex:none;width:40px;height:40px}
 .av img{width:40px;height:40px;display:block}
@@ -217,14 +220,14 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
   <button class="btn" data-act="menu">選單</button>
  </header>
  <main id="play">
-  <div id="opp" class="card side"></div>
+  <div id="opp" class="card side"><div class="cin"></div></div>
   <section id="boardWrap">
    <canvas id="board" aria-label="五子棋棋盤"></canvas>
    <div id="banner" role="status"></div>
    <div id="netbar" role="status" hidden></div>
    <div id="doom" hidden><div class="dbox"><b>🎲 蛇眼！</b><span>雙一點：鳩特要隨機翻掉你一顆棋……</span><div class="dbtns"><button class="btn reroll" id="rerollBtn" hidden>要求重骰</button><button class="btn" id="doomBtn">我完蛋了</button></div><small id="rerollNote" hidden>每局只有一次重骰機會，重骰的結果就是最終結果。</small></div></div>
   </section>
-  <div id="me" class="card side"></div>
+  <div id="me" class="card side"><div class="cin"></div></div>
   <div id="lessonBox" class="side" hidden>
    <div class="lsTop"><span class="lsNo" id="lsNo"></span><span id="lsTimer"></span><span class="lsDots" id="lsDots"></span><button class="mini" data-act="sfx" id="lsSfx" aria-label="音效">♪</button><button class="mini" data-act="music" id="lsMusic" aria-label="配樂">♬</button></div>
    <h3 id="lsTitle"></h3><p id="lsText"></p><div id="lsFb" role="status" aria-live="polite"></div><div id="lsProg"></div>
@@ -248,6 +251,7 @@ header h1 small{font:700 11px var(--zh);letter-spacing:.02em;color:var(--ver);wh
 <script src="gomoku_lessons.js"></script>
 <script src="gomoku_tactics.js"></script>
 <script src="gomoku_puzzles.js"></script>
+<script src="emoji_reactions.js"></script>
 <script>
 'use strict';
 (function () {
@@ -279,7 +283,7 @@ function newGame(o, started) {
   const pvp = o.pvp !== undefined ? !!o.pvp : o.mode === 'pvp', me = pvp ? 1 : o.me;
   G = { S: o.S, N: o.N, renju: !!o.renju && o.N === 1, level: o.level, me, ai: 3 - me, pvp, dice: pvp && !!o.dice, part: [], turnRoll: null, turnFl: undefined, nextFl: undefined, pos: null, turns: [], over: false, winner: 0, busy: false, token: Math.random(),
         started: !!started, last: [], lines: [], hint: -1, ghost: -1, hover: -1, fb: [], warn: [], sixes: 0, ones: 0, rerolled: false, nextRoll: null, curRoll: null, rolling: false, flp: null, flipped: [], sel: -1, flipFx: null, hints: 0, undos: 0, anims: [], status: '', statusCls: '' };
-  G.pos = new E.Pos(G.S, G.N, { renju: G.renju });
+  G.pos = new E.Pos(G.S, G.N, { renju: G.renju }); if (emo) emo.clear();
   $('lessonBox').hidden = true; $('play').classList.remove('lesson', 'lcards'); $('doom').hidden = true;
   woodCache = null; layout();
   return G;
@@ -666,13 +670,25 @@ function cardHtml(c, who) {
     <div class="who"><b>${isAi ? esc(lv.n) : '你'}</b><small>執${faceName(c)}${c === 1 ? '・先手' : '・後手'}${G.renju && c === 1 ? '・連珠禁手' : ''}${!isAi && cheat() && !G.lesson ? (G.rerolled ? '・重骰已用' : '・重骰剩 1 次') : ''}</small>
     <div class="prog">${dots}<span>${cnt} / ${G.N} 條</span></div></div>${isAi ? '<div class="dice" id="dice">' + ['die', 'die2'].map(i => `<div class="die" id="${i}">` + '<b></b>'.repeat(9) + '</div>').join('') + '</div>' : ''}`;
 }
+/* 名牌（#opp／#me）元素保留不重建，每次重畫只換裡面 .cin 的內容，emoji 按鈕與泡泡才不會被清掉 */
+function setCard(id, html) { $(id).firstElementChild.innerHTML = html; }
+/* emoji 互動（emoji_reactions.js）：單機雙人兩邊都有按鈕、對電腦只有真人有；教學、題目與線上對決不顯示（線上沒有同步，避免誤會對手看得到） */
+const emo = window.JutorEmoji ? JutorEmoji.create({ muted: () => !cfg.sfx, audio: () => AU.ctx() }) : null;
+function syncEmoji() {
+  if (!emo) return;
+  const on = G.started && !G.puz && !G.lesson && !G.net;
+  emo.setPlayers(!on ? [] : [['opp', G.pvp ? 2 : G.ai], ['me', G.pvp ? 1 : G.me]].map(([id, c]) => ({ id: c === 1 ? 'black' : 'white', name: G.pvp ? side(c) : c === G.me ? '你' : LEVELS[G.level].n, anchor: $(id), tip: $(id).querySelector('.av'), canSend: G.pvp || c === G.me })));
+}
 function render() {
   if (!G) return;
+  paint(); syncEmoji();
+}
+function paint() {
   if (G.puz) { renderPuzzle(); return; }
   if (G.lesson) { renderLesson(); return; }
   if (G.net) { renderNet(); return; }
   if (G.pvp) { renderPvp(); return; }
-  $('opp').innerHTML = cardHtml(G.ai, 'ai'); $('me').innerHTML = cardHtml(G.me, 'me');
+  setCard('opp', cardHtml(G.ai, 'ai')); setCard('me', cardHtml(G.me, 'me'));
   if (cheat()) {
     $('dice').classList.add('on');
     const lastAi = G.turns.slice().reverse().find(t => t.c === G.ai && isRoll(t.d)), sh = G.curRoll || (lastAi && lastAi.d);
@@ -724,7 +740,7 @@ function senseCheck() {
 }
 function renderPvp() {
   const tc = turnColor(), active = G.started && !G.over;
-  $('opp').innerHTML = cardHtml(2, 'p'); $('me').innerHTML = cardHtml(1, 'p');
+  setCard('opp', cardHtml(2, 'p')); setCard('me', cardHtml(1, 'p'));
   if (G.dice && $('dice') && !G.rolling) { showFaces(G.turnRoll); markDice(G.turnRoll); }
   $('opp').classList.toggle('turn', active && tc === 2); $('me').classList.toggle('turn', active && tc === 1);
   $('modeLabel').textContent = `雙人・連${NN[G.N - 1]}條・${G.S}路`;
@@ -745,7 +761,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function banner(t) { const b = $('banner'); b.textContent = t; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); }
 
 /* ---------- 視窗 ---------- */
-function modal(html, keep) { const y = keep ? $('mbox').scrollTop : 0; $('mbox').innerHTML = html; $('modal').hidden = false; $('mbox').scrollTop = y; }
+function modal(html, keep) { if (emo) emo.close(); const y = keep ? $('mbox').scrollTop : 0; $('mbox').innerHTML = html; $('modal').hidden = false; $('mbox').scrollTop = y; }
 function closeModal() { $('modal').hidden = true; }
 function stats() { return lsGet(TKEY, {}); }
 function record(level, res) { const s = stats(), k = String(level); s[k] = s[k] || { w: 0, l: 0, d: 0 }; s[k][res]++; lsSet(TKEY, s); }
@@ -1033,7 +1049,7 @@ function renderLesson() {
   const ls = G.lesson, L = ls.L, s = ls.s;
   $('lessonBox').hidden = false; $('play').classList.add('lesson'); $('play').classList.toggle('lcards', !!L.cheat);
   $('modeLabel').textContent = `新手教學 ${ls.li + 1}/${LESSONS.length}`;
-  if (L.cheat) { $('opp').innerHTML = cardHtml(G.ai, 'ai'); $('dice').classList.add('on'); if (!G.rolling) { showFaces(ls.roll); markDice(ls.roll); } }
+  if (L.cheat) { setCard('opp', cardHtml(G.ai, 'ai')); $('dice').classList.add('on'); if (!G.rolling) { showFaces(ls.roll); markDice(ls.roll); } }
   $('lsNo').textContent = `第 ${ls.li + 1} 課・${L.t}`;
   $('lsDots').innerHTML = L.steps.map((_, i) => `<i class="${i < ls.si ? 'on' : i === ls.si ? 'cur' : ''}"></i>`).join('');
   $('lsTitle').textContent = s.h; $('lsText').innerHTML = fmt(s.x);
@@ -1492,7 +1508,7 @@ function netCard(c, me) {
 }
 function renderNet() {
   const tc = turnColor(), active = G.started && !G.over;
-  $('opp').innerHTML = netCard(G.ai, false); $('me').innerHTML = netCard(G.me, true);
+  setCard('opp', netCard(G.ai, false)); setCard('me', netCard(G.me, true));
   if (G.dice && $('dice') && !G.rolling) { showFaces(G.turnRoll); markDice(G.turnRoll); }
   $('opp').classList.toggle('turn', active && tc === G.ai); $('me').classList.toggle('turn', active && tc === G.me);
   $('modeLabel').textContent = `線上・${RN[NET.rid] || ''}・連${NN[G.N - 1]}條`;

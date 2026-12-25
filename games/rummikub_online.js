@@ -32,7 +32,7 @@
   /* 名字檢查：與站上其他遊戲一致（正規化後比對常見不雅字） */
   function badName(v) { const t = String(v).normalize('NFKC').toLowerCase().replace(/[\s._\-~*+=#^%&/\\,，。．、·'"`()（）[\]{}<>《》「」『』:：;；?？\u200b]/g, ''); return /幹你|幹妳|靠北|靠杯|靠夭|操你|雞巴|雞掰|機掰|智障|白癡|白痴|腦殘|去死|死全家|婊|賤人|他媽|你媽|媽的|三小|北七|王八|廢物|畜生|做愛|強姦|陰莖|陰道|色情|屁眼|fuck|fuk|fck|shit|bitch|cunt|dick|pussy|asshole|bastard|nigg|retard|porn|penis|vagina|stfu|kys/i.test(t); }
 
-  const S = { rid: null, room: null, rooms: {}, roomsReady: false, presAll: {}, pres: {}, presReady: false, conn: true, screen: '', botV: -1, toV: -1, claimAt: 0, asking: -1, overKey: '', lastBy: {}, gkey: '', tick: 0, busy: false, using: false, watching: false, auto: false, clean: {}, sig: '', dingKey: '', warnKey: '', unholdAt: 0, heldPrev: null };
+  const S = { rid: null, room: null, rooms: {}, roomsReady: false, presAll: {}, pres: {}, presReady: false, conn: true, screen: '', botV: -1, toV: -1, claimAt: 0, asking: -1, overKey: '', lastBy: {}, gkey: '', tick: 0, busy: false, using: false, watching: false, auto: false, clean: {}, sig: '', dingKey: '', warnKey: '', unholdAt: 0, heldPrev: null, emT: null };
 
   /* ───────── 小元件 ───────── */
   let toastT = 0;
@@ -68,7 +68,7 @@
     net.use(); net.watchClock(); S.using = true;
     net.watchConn((c) => { S.conn = c; bar(); });
     net.watchRooms(onRooms);
-    net.watchPres((p) => { S.presAll = p; S.pres = S.rid ? pres(S.rid) : {}; S.presReady = true; });
+    net.watchPres((p) => { S.presAll = p; S.pres = S.rid ? pres(S.rid) : {}; S.presReady = true; reactions(); });
     clearInterval(S.tick); S.tick = setInterval(tick, 250);
   }
   function quit() {
@@ -156,6 +156,7 @@
   function enter(rid) {
     S.rid = rid; S.room = null; S.pres = pres(rid); S.botV = -1; S.toV = -1; S.asking = -1; S.overKey = ''; S.lastBy = {}; S.gkey = ''; S.sig = '';
     S.screen = 'enter';
+    S.emT = null; if (S.presReady) reactions();             /* 進房當下已經在的表情只記時間、不重播 */
     LS.set(ROOM_KEY, rid);
     UI.setOnline(adapter);
     net.presence(rid, uid);
@@ -277,6 +278,15 @@
     if (g.status === 'finished') finished(key);
     else if (S.screen === 'over') { S.screen = 'game'; UI.closeModal(); }
     else S.screen = 'game';
+  }
+  /** 別人送的表情（在線紀錄裡的 em）：該播哪些由 O.newReactions 判斷，內容由共用元件過濾（清單外忽略、純文字） */
+  function reactions() {
+    if (!S.rid) return;
+    const r = O.newReactions(S.pres, S.emT, uid, net.now());
+    S.emT = r.seen;
+    if (!S.room || S.room.st !== 'play' || !S.room.g) return;
+    const { g, me, loc } = view();
+    for (const x of r.show) { const s = O.seatOf(g, x.uid); if (s >= 0 && me >= 0) UI.react(loc(s), x.e); }
   }
   /** 輪到自己（真人操作的座位）時叮咚一次；同一個回合（gid＋回合開始時間）只響一次，別人的回合不響。開局時排在識別音之後 */
   function turnDing(g, me, key, fresh) {
@@ -506,6 +516,7 @@
   const adapter = {
     play: (next) => net.act(S.rid, uid, { t: 'play', v: S.room.g.v, table: next.table, hand: next.hand }),
     draw: () => net.act(S.rid, uid, { t: 'draw', v: S.room.g.v }),
+    emoji: (e) => { if (S.conn && S.rid) net.react(S.rid, uid, e); },   /* 斷線時不送，免得重連後才補送舊表情 */
     toast,
     menu() {
       if (!S.room || S.room.st === 'lobby') return roomView();

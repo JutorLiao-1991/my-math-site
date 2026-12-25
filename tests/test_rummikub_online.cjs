@@ -659,4 +659,19 @@ test('多局賽資料經過 Firebase 往返（陣列變物件、0 分欄位）�
   assert.equal(junk.rd, 3); assert.equal(junk.f0, 3); assert.deepEqual(junk.hist, [[0, 5, 0, 0]]);
 });
 
+test('表情同步：進房先記時間不重播、只播新的、自己不重播、過期與格式不對的忽略、各人分開算', () => {
+  const T = 1e12, P = (o) => Object.fromEntries(Object.entries(o).map(([u, em]) => [u, { on: true, t: T, ...(em ? { em } : {}) }]));
+  let r = O.newReactions(P({ me: { e: '👍', t: T }, a: { e: '👍', t: T }, b: null }), null, 'me', T + 100);
+  assert.deepEqual(r, { seen: { a: T }, show: [] });                       /* 重新整理／中途加入：不重播 */
+  r = O.newReactions(P({ me: { e: '😂', t: T + 200 }, a: { e: '👍', t: T }, b: { e: '🎉', t: T + 300 } }), r.seen, 'me', T + 400);
+  assert.deepEqual(r.show, [{ uid: 'b', e: '🎉' }]);                       /* 自己的、看過的都不播 */
+  r = O.newReactions(P({ a: { e: '🦔', t: T + 500 }, b: { e: '🎉', t: T + 300 } }), r.seen, 'me', T + 600);
+  assert.deepEqual(r.show, [{ uid: 'a', e: '🦔' }]);
+  r = O.newReactions(P({ a: { e: '😡', t: T + 1000 } }), r.seen, 'me', T + 1000 + O.LIMITS.emojiFreshMs + 1);
+  assert.deepEqual(r.show, []); assert.equal(r.seen.a, T + 1000);           /* 斷線回來才看到的舊表情 */
+  r = O.newReactions(P({ a: { e: '😡', t: T + 9e9 }, b: { e: '😡', t: 'x' }, c: 'bad' }), r.seen, 'me', T + 7000);
+  assert.deepEqual(r.show, []); assert.equal(r.seen.a, T + 1000);           /* 未來時間不會卡住之後的表情 */
+  assert.deepEqual(O.newReactions(null, null, 'me', T), { seen: {}, show: [] });
+});
+
 console.log(`Rummikub online checks passed (${tests} tests)`);

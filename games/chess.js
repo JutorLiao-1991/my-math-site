@@ -58,12 +58,17 @@
   /* ---------- 彈窗 ---------- */
   const paused=()=>$('modal').hidden===false||document.hidden;
   function hideModal(){$('modal').hidden=true;$('app').inert=false}
-  function modal(html){lastFocus=document.activeElement;tick();closePromo();$('box').classList.remove('wide-box');$('box').innerHTML=html;$('modal').hidden=false;$('app').inert=true;$('box').focus();lastTick=performance.now()}
+  /* emoji 互動（emoji_reactions.js）：真人座位才有按鈕；教學、挑戰等模式不顯示。
+     棋盤會翻轉（自動翻轉／翻轉鍵），所以白、黑各有一個固定的掛點跟著自己的名牌搬，泡泡與冷卻不會因為翻面被清掉 */
+  const emo=window.JutorEmoji?JutorEmoji.create({muted:()=>muted,audio:()=>SND.ctx&&SND.ctx()}):null;
+  const emoSeat=emo&&Object.fromEntries([1,-1].map(s=>{const e=document.createElement('span');e.className='emo-seat';return [s,e]}));
+  function syncEmoji(name){if(!emo)return;emo.setPlayers(G.mode!=='game'||G.preview?[]:[['opponent',-G.view],['self',G.view]].map(([id,s])=>{const plate=$(id),a=emoSeat[s];if(a.parentNode!==plate){emo.close();plate.appendChild(a)}return {id:s===1?'white':'black',name:name(s),anchor:a,tip:plate.querySelector('.player-mark'),canSend:G.pvp||s===G.me}}))}
+  function modal(html){emo?.close();lastFocus=document.activeElement;tick();closePromo();$('box').classList.remove('wide-box');$('box').innerHTML=html;$('modal').hidden=false;$('app').inert=true;$('box').focus();lastTick=performance.now()}
   function closeModal(){if(G?.preview)return showMenu();tick();hideModal();lastTick=performance.now();if(lastFocus?.isConnected)lastFocus.focus();if(G?.pending){const fn=G.pending;G.pending=null;fn()}else if(G?.mode==='game'&&!G.over&&!G.thinking)settle()}
   function tick(){const now=performance.now();if(G?.mode==='game'&&!G.preview&&!G.over&&!paused())G.elapsed+=Math.min(now-lastTick,1500);lastTick=now;if(G)$('clock').textContent=fmt(G.elapsed||0)}
 
   /* ---------- 局面狀態 ---------- */
-  function state(pos,mode='game',extra={}){cancelJobs();clearAnim();SND.tension(false);document.querySelectorAll?.('.petal').forEach(e=>e.remove());
+  function state(pos,mode='game',extra={}){cancelJobs();emo?.clear();clearAnim();SND.tension(false);document.querySelectorAll?.('.petal').forEach(e=>e.remove());
     G={p:C.clone(pos),initial:C.toFEN(pos),mode,moves:[],history:[{key:C.key(pos),h1:pos.h1}],elapsed:0,me:1,pvp:false,view:1,level:OPT.level,hc:'none',over:false,thinking:false,hinted:false,undid:false,autoFlip:false,...extra};
     selected=-1;lastTick=performance.now();$('tipBox').hidden=true;return G}
   const animWait=()=>G&&G.anim?Math.max(0,G.anim.end-performance.now()):0;
@@ -230,7 +235,7 @@
     const mm=G.mode==='mate';$('undoBtn').querySelector('span').textContent=mm?'重來':'悔棋';$('resignBtn').querySelector('span').textContent=mm?'解答':'認輸';$('resignBtn').querySelector('use').setAttribute('href',mm?'#i-book':'#i-flag');$('resignBtn').classList.toggle('answer',mm);
     $('hintBtn').disabled=G.over||G.thinking||G.preview||G.intro||G.demo||(!G.pvp&&p.side!==G.me);$('undoBtn').disabled=mm?(G.intro||G.thinking||(G.moves.length<2&&!G.over)):(!G.moves.length||G.over||G.thinking);$('resignBtn').disabled=mm?(G.intro||G.thinking||G.demo):(G.over||G.thinking||G.preview);$('exportBtn').disabled=!G.moves.length;$('flipBtn').disabled=!!G.preview;
     document.querySelector('.game-tools').hidden=G.mode==='lesson'||G.mode==='open';const rec=LS.get('cs_record',{}),r=rec[G.level]||{w:0,l:0,d:0};$('battleRecord').textContent=mm?`${setName(G.n)}：已完成 ${mateDoneCount(G.n)} / ${bank(G.n).length} 題`:!G.preview&&!G.pvp&&!G.practice&&G.mode==='game'?`對${LEVELS[G.level]}：${r.w} 勝 ${r.l} 敗 ${r.d} 和`:'每一步，都是下一步的伏筆。';
-    renderEval();$('clock').textContent=fmt(G.elapsed||0);boardSize()}
+    renderEval();$('clock').textContent=fmt(G.elapsed||0);syncEmoji(name);boardSize()}
   function renderKifu(){const k=$('kifu'),start=C.fromFEN(G.initial);let n=start.full,html='',i=0;const cell=h=>`<span class="mv ${h.mover>0?'w':'b'}${h===G.moves.at(-1)?' cur':''}"><b>${h.san}</b><small>${h.zh}${h.mate?'・Checkmate':h.check?'・Check':''}</small></span>`;
     if(start.side<0&&G.moves.length){html+=`<li><span class="num">${n}.</span><span class="mv w empty">…</span>${cell(G.moves[0])}</li>`;i=1;n++}
     for(;i<G.moves.length;i+=2,n++)html+=`<li><span class="num">${n}.</span>${cell(G.moves[i])}${G.moves[i+1]?cell(G.moves[i+1]):''}</li>`;

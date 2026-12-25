@@ -24,7 +24,7 @@
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
 
   /* staleMs：大廳裡離線超過 90 秒的人由看大廳的裝置清掉（同五子棋／花牌）；playStaleMs：對局中全部真人都離線超過 2 分鐘就收掉房間 */
-  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000, roundBackupMs: 20000, animEarlyMs: 500 });
+  const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000, roundBackupMs: 20000, animEarlyMs: 500, emojiFreshMs: 5000 });
   /* 房名集中在這裡：只改顯示名稱（id r1～r3 與資料庫規則都不用動），大廳、房內、上方資訊列都從這裡讀 */
   const ROOM_NAMES = { r1: '一號房', r2: '二號房', r3: '三號房' };
   const ROOMS = Object.freeze(['r1', 'r2', 'r3'].map((id) => Object.freeze({ id, name: ROOM_NAMES[id] })));
@@ -507,6 +507,22 @@
     if (g.turn === seat) setTurn(g, nextSeat(g, seat), now);
   }
 
+  /* ───────── 表情（只存在線紀錄 pres[uid].em = {e, t}，同一欄位覆寫） ───────── */
+  /**
+   * 這次在線名單更新裡該播哪些表情：{seen 每人最後看過的時間, show:[{uid, e}]}。
+   * seen 傳 null＝剛進房／重新整理，已經在的只記時間不播；自己的略過（送出當下已顯示）；斷線回來才看到的舊表情（超過 5 秒）不播。
+   */
+  function newReactions(pres, seen, me, now) {
+    const next = { ...(seen || {}) }, show = [];
+    for (const u of Object.keys(pres || {})) {
+      const em = pres[u] && pres[u].em;
+      if (u === me || !isObj(em) || typeof em.t !== 'number' || em.t > now + LIMITS.emojiFreshMs || em.t <= (next[u] || 0)) continue;
+      next[u] = em.t;
+      if (seen && now - em.t <= LIMITS.emojiFreshMs) show.push({ uid: u, e: em.e });
+    }
+    return { seen: next, show };
+  }
+
   /* ───────── 斷線狀態（給畫面用） ───────── */
   /** 回傳每個真人座位的斷線資訊：{seat, uid, ms, left(剩幾秒保留), ask(是否該請房主決定), hold(擱置中), hl(擱置提醒剩幾秒)} */
   function dropInfo(g, pres, now) {
@@ -526,7 +542,7 @@
 
   const RKO = {
     LIMITS, ROOMS, ICE_OPTS, TIME_OPTS, ROUND_OPTS, DEFAULT_CFG, firstSeat, matchTotals, matchDone, normMatch, ERR, isRoomId, roomName, normCfg, normRoom, normGame, toDb, arr,
-    members, humans, botCount, seatOf, active, held, isOff, offLong, offMs, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo,
+    members, humans, botCount, seatOf, active, held, isOff, offLong, offMs, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo, newReactions,
     cleanName,
   };
   if (typeof module === 'object' && module.exports) module.exports = RKO;

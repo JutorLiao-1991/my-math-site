@@ -25,6 +25,18 @@
   const snd = (n) => { try { A && A.play(n); } catch (_) { /* */ } };
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+  /* emoji 互動（emoji_reactions.js）：只有自己（0 號座位）有按鈕；連線時送出交給 NET.emoji 同步，別人的由 react() 顯示。新手教學不開 */
+  const emo = window.JutorEmoji ? window.JutorEmoji.create({ muted: () => !A || A.muted, audio: () => A && A.unlock(), onSend: (e) => { if (NET && NET.emoji) NET.emoji(e); } }) : null;
+  function syncEmoji() {
+    if (!emo) return;
+    if (!G || G.tut) { emo.setPlayers([]); return; }
+    const me = $('#meSeat');
+    emo.setPlayers([{ id: 'p0', name: '你', anchor: me, tip: me.querySelector('b'), canSend: true }, ...[...$('#opps').children].map((el, k) => ({ id: 'p' + (k + 1), name: bots[k].name, anchor: el, tip: el.querySelector('.av'), canSend: false }))]);
+  }
+  const clearEmoji = () => { if (emo) emo.clear(); };
+  /** 顯示別人的表情（連線版收到同步時用）；p＝以我為 0 的座位 */
+  const react = (p, e) => !!emo && emo.showReaction('p' + p, e);
+
   let G = null, view, draft, hist = [], order = [], phase = 'idle', run = 0;
   let NET = null, netV = -1, netKey = '', netM = null, netWaitT = 0;   /* netM：連線多局賽的 {round, rounds, tot 我的累計}（一局賽為 null） */                /* 連線版轉接器（rummikub_online.js 設定）；null＝單人模式 */
   let sel = new Set(), marks = new Set(), markMode = false, sortMode = '789', drawn = new Set();
@@ -226,7 +238,7 @@
   }
   /** 開一局（第 M.round 局）：多局時先手輪流（第 1 局你先、第 2 局小廖先…） */
   function newRound() {
-    TUT.off();
+    TUT.off(); clearEmoji();
     run++; killWorker();
     G = C.newGame({ players: 4, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0, iceBreakPoints: rules.ice });
     G.turn = (M.round - 1) % 4;
@@ -296,6 +308,13 @@
   }
   function snapshot() { const m = new Map(); document.querySelectorAll('.tile[data-id]').forEach((e) => { if (!e.closest('#ghost')) m.set(+e.dataset.id, e.getBoundingClientRect()); }); return m; }
 
+  /* 對手名牌：元素保留（表情泡泡掛在上面），重畫只換內容 */
+  function drawOpps(cards) {
+    const box = $('#opps');
+    while (box.children.length > cards.length) box.lastElementChild.remove();
+    while (box.children.length < cards.length) box.appendChild(document.createElement('div'));
+    cards.forEach((c, k) => { const el = box.children[k]; el.className = c.cls; el.dataset.p = k + 1; el.innerHTML = c.html; });
+  }
   function render(o = {}) {
     if (!G) return;
     const before = o.noAnim ? new Map() : snapshot();
@@ -310,10 +329,10 @@
     const rm = NET ? netM : !G.tut && M && M.rounds > 1 ? { round: M.round, rounds: M.rounds, tot: totals()[0] } : null;
     const ri = $('#rinfo'), rOn = !!rm;
     if (ri) { ri.hidden = !rOn; if (rOn) { const t = fmt(rm.tot); ri.innerHTML = `<b>${rm.round}/${rm.rounds}局</b><i>${t}</i>`; ri.title = ri.ariaLabel = `第 ${rm.round}/${rm.rounds} 局・累計 ${t} 點`; } }
-    $('#opps').innerHTML = bots.map((b, k) => {
+    drawOpps(bots.map((b, k) => {
       const p = k + 1, turn = G.status === 'playing' && G.turn === p;
-      return `<div class="opp ${turn ? 'turn' : ''} ${b.off ? 'off' : ''}" data-p="${p}"><span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${esc(b.name)}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small>${NET ? `<em class="tag" data-tag="${p}">${esc(b.tag || '')}</em>` : ''}</span>${G.iceBroken[p] && (!NET || G.iceBreakPoints) ? '<span class="ck" title="已破冰">✓</span>' : ''}</div>`;
-    }).join('');
+      return { cls: `opp ${turn ? 'turn' : ''} ${b.off ? 'off' : ''}`, html: `<span class="av" style="--rc:${b.rc}"><svg viewBox="0 0 956 936"><use href="#jt"/></svg></span><span class="nm">${esc(b.name)}<small>${G.hands[p].length} 張${lastAct[p] ? '・' + lastAct[p] : ''}${thinking === p ? '<span class="dots"></span>' : ''}</small>${NET ? `<em class="tag" data-tag="${p}">${esc(b.tag || '')}</em>` : ''}</span>${G.iceBroken[p] && (!NET || G.iceBreakPoints) ? '<span class="ck" title="已破冰">✓</span>' : ''}` };
+    }));
     $('#melds').innerHTML = tableMelds.map((m, i) => meldHTML(m, i, an ? an.melds[i].status : showT && showF[i] === 'brk' ? '' : 'valid', shown && isLocked(m), showT ? showF[i] : '')).join('');
     const firstX = handIds.find((id) => xtra.has(id) && handMode === 'manual');
     $('#hand').innerHTML = handIds.map((id) => id === firstX ? tileHTML(id).replace('class="tile ', 'class="tile xtra1 ') : tileHTML(id)).join('');
@@ -329,6 +348,7 @@
     $('#iceTxt').textContent = broken || !need ? '' : `破冰 ${Math.min(pts, 99)}/${need}`;
 
     chrome(an, human);
+    syncEmoji();
     fit(handIds.length, tableMelds);
     flip(before, o);
     if (TUT.active) TUT.place();
@@ -706,7 +726,7 @@
   }
 
   /* ───────── 開局設定、結算、規則、對話框 ───────── */
-  function modal(html, lock) { const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.dataset.lock = lock ? '1' : ''; m.hidden = false; }
+  function modal(html, lock) { if (emo) emo.close(); const m = $('#modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.dataset.lock = lock ? '1' : ''; m.hidden = false; }
   function closeModal() { $('#modal').hidden = true; }
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !e.target.dataset.lock) closeModal(); });
   /* 開局流程：① 選破冰規則 → ② 依序替三位對手各選難度（可混搭）→ 開始。可返回上一步修改，選擇會保留。 */
@@ -979,7 +999,7 @@
   function startTutorial() {
     if (NET) return;
     if (G && !G.tut && phase !== 'over' && phase !== 'idle') save();          /* 單人對局中途進教學：原本的存檔保留 */
-    run++; killWorker(); endDrag(); closeModal();
+    run++; killWorker(); endDrag(); closeModal(); clearEmoji();
     const used = new Set([...TUT_HAND, ...TUT_BOT, ...TUT_POOL_TOP]);
     const rest = C.createDeck().filter((id) => !used.has(id));
     G = { players: 2, hands: [sortHand(TUT_HAND, '789'), TUT_BOT.slice()], pool: [...rest, ...TUT_POOL_TOP.slice().reverse()], table: [], iceBroken: [false, false], turn: 0, passes: 0, status: 'playing', winner: null, stalemate: false, iceBreakPoints: 30, tut: true };
@@ -993,7 +1013,7 @@
   function tutQuit() {
     TUT.off(); run++; killWorker(); endDrag();
     G = null; draft = null; view = null; phase = 'idle'; showT = null; bots = []; sel.clear();
-    $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; $('#rinfo').hidden = true;
+    $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; syncEmoji(); $('#rinfo').hidden = true;
     showHome();
   }
   /** 教學局結算：說明計分，不進排行榜、不存檔 */
@@ -1051,6 +1071,7 @@
     G = null; draft = null; view = null; phase = 'idle'; showT = null;
     marks.clear(); sel.clear(); fresh = new Set(); drawn.clear(); lastAct = ['', '', '', '']; tmarks.clear(); xtra.clear(); handMode = 'auto';
     if (!NET) { bots = []; $('#melds').innerHTML = ''; $('#hand').innerHTML = ''; $('#opps').innerHTML = ''; }
+    clearEmoji(); syncEmoji();
   }
   /** 送出出牌／抽牌：等房間 transaction 結果；失敗（版本過期、逾時、不合規）就恢復可操作並跳出訊息 */
   async function netSend(fn, sound) {
@@ -1115,6 +1136,6 @@
   const botMove = (v, lv) => pickMove(v, { id: lv, ...(LEVEL_CFG[lv] || LEVEL_CFG.mid) });
 
   window.JutorRummikub = { get match() { return M ? { rounds: M.rounds, round: M.round, hist: M.hist.map((d) => d.slice()), totals: totals() } : null; }, get tutorial() { return { active: TUT.active, step: TUT.i, shown: TUT.shown, k: TUT.cur.k || '' }; }, startTutorial, newRound, get hand() { return { order: G ? arrange(draft && phase === 'human' ? draft.hand : G.hands[0]) : [], mode: handMode, sortMode, xtra: [...xtra], tmarks: [...tmarks.keys()] }; }, start, showSetup, showHome, showRules, get setup() { return su; }, get bots() { return bots; }, save, loadSave, resume, get state() { return { G, draft, view, phase, rules }; }, moveTo, render,
-    setOnline, netSync, botMove, sound, over, modal, closeModal, get online() { return !!NET; } };
+    setOnline, netSync, react, botMove, sound, over, modal, closeModal, get online() { return !!NET; } };
   showHome();                                            /* 開頁先到主目錄；有沒打完的連線對局時，連線元件載入後會直接帶回房間 */
 })();
