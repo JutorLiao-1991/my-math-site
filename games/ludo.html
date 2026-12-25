@@ -3,20 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#17110d">
-  <meta name="description" content="鳩特英國十字戲（Ludo）：2–4 人同樂，缺人由電腦補位；擲 6 出發、順時針繞圈、吃子回基地、剛好的點數才能進終點。">
+  <meta name="theme-color" content="#1b2a66">
+  <meta name="description" content="鳩特英國十字戲（Ludo）：2–4 人同樂，缺人由電腦補位，可線上對決，附新手教學；擲 6 出發、順時針繞圈、擊飛對手、剛好的點數才能進終點。">
   <title>鳩特英國十字戲</title>
   <link rel="icon" href="../logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap">
-  <link rel="stylesheet" href="xiangqi.css">
-  <link rel="stylesheet" href="board_shell.css">
+  <link rel="stylesheet" href="board_game_theme.css">
   <script src="../page_views.js" defer></script>
-  <script src="xiangqi_audio.js" defer></script>
+  <script src="board_game_audio.js" defer></script>
+  <script src="board_game_music.js" defer></script>
   <script src="ludo_engine.js" defer></script>
   <script src="emoji_reactions.js" defer></script>
   <script src="board_shell.js" defer></script>
+  <script src="board_tutorials.js" defer></script>
+  <script src="board_online_core.js" defer></script>
+  <script src="board_net.js" defer></script>
+  <script src="board_online.js" defer></script>
   <script src="ludo.js" defer></script>
 </head>
 <body class="ludo">
@@ -29,9 +33,6 @@
       <symbol id="i-music-off" viewBox="0 0 24 24"><path d="M9 17.5V5.8l10-2.3v11.7"/><circle cx="6.5" cy="17.5" r="2.6"/><circle cx="16.5" cy="15.2" r="2.6"/><path d="M3.5 3.5l17 17"/></symbol>
       <symbol id="i-guide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.8v4.4M12 16.8v4.4M2.8 12h4.4M16.8 12h4.4M10.2 4.6 12 2.8l1.8 1.8M10.2 19.4l1.8 1.8 1.8-1.8M4.6 10.2 2.8 12l1.8 1.8M19.4 10.2l1.8 1.8-1.8 1.8"/></symbol>
       <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 7h15M4.5 12h15M4.5 17h15"/></symbol>
-      <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9.2 18.2h5.6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1 1.3 1 2.1v.3h5.2v-.3c0-.8.3-1.5 1-2.1A6 6 0 0 0 12 3z"/></symbol>
-      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 13.5 4 9l4.5-4.5"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></symbol>
-      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V3.8M5.5 4.2h11.8l-2.4 4.4 2.4 4.4H5.5"/></symbol>
       <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 3.5v4.5H15"/></symbol>
       <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C10.3 5 7.8 4.4 4 4.5v14c3.8-.1 6.3.5 8 2 1.7-1.5 4.2-2.1 8-2v-14c-3.8-.1-6.3.5-8 2zM12 6.5v14"/></symbol>
     </defs>
@@ -41,32 +42,30 @@
       <a class="home icon-btn" href="../index.html" aria-label="回教材首頁"><svg class="ic"><use href="#i-home"/></svg><span class="lbl">首頁</span></a>
       <div class="title"><span class="title-seal" aria-hidden="true">骰</span><b>鳩特英國十字戲</b><span class="subtitle" id="modeLabel">擲六出發・步步為營</span></div>
       <span class="spacer"></span>
-      <button id="sound" class="icon-btn" data-act="sound" aria-pressed="true" aria-label="音效"><svg class="ic"><use href="#i-sound"/></svg><span class="lbl">音效</span></button>
+      <button id="sound" class="icon-btn" data-act="sound" aria-pressed="true" aria-label="聲音"><svg class="ic"><use href="#i-sound"/></svg><span class="lbl">聲音</span></button>
       <button id="music" class="icon-btn" data-act="music" aria-pressed="false" aria-label="配樂"><svg class="ic"><use href="#i-music-off"/></svg><span class="lbl">配樂</span></button>
       <button id="guides" class="icon-btn" data-act="guides" aria-pressed="true" aria-label="走法提示"><svg class="ic"><use href="#i-guide"/></svg><span class="lbl">走法</span></button>
       <button id="menu" class="icon-btn menu-btn" data-act="menu" aria-label="選單"><svg class="ic"><use href="#i-menu"/></svg><span class="lbl">選單</span></button>
     </header>
     <main>
-      <section id="stage" aria-label="英國十字戲棋盤">
-        <div class="plates" id="plateTop"><div class="seat" id="seat1"><span class="seat-dot" style="background:#2f8f52"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat2"><span class="seat-dot" style="background:#e0a92e"></span><div class="who"><b></b><small></small></div></div></div>
-        <div id="boardWrap">
-          <div id="board" role="group">
-            <svg id="boardArt" viewBox="0 0 1500 1500" aria-hidden="true"></svg>
-            <div id="points"></div><div id="effects" aria-hidden="true"></div>
-          </div>
+      <div id="boardWrap">
+        <div id="board" role="group" aria-label="英國十字戲棋盤">
+          <svg id="boardArt" aria-hidden="true"></svg>
+          <div id="seatsOnBoard"><div class="seat" id="seat1"><span class="seat-dot"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat2"><span class="seat-dot"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat0"><span class="seat-dot"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat3"><span class="seat-dot"></span><div class="who"><b></b><small></small></div></div></div>
+          <div id="points"></div><div id="effects" aria-hidden="true"></div>
         </div>
-        <div class="plates" id="plateBottom"><div class="seat" id="seat0"><span class="seat-dot" style="background:#c8372b"></span><div class="who"><b></b><small></small></div></div><div class="seat" id="seat3"><span class="seat-dot" style="background:#2f6fc4"></span><div class="who"><b></b><small></small></div></div></div>
-        <div id="diceBar"><span class="seat-dot" id="turnDot" aria-hidden="true"></span><div class="who"><b id="turnName"></b><small id="turnTip"></small></div><button id="dice" data-act="roll" aria-label="擲骰子"></button></div>
+      </div>
+      <section id="say">
+        <div class="say-text"><div id="status" role="status" aria-live="polite">選擇模式開始</div><p id="note"></p></div>
+        <button id="dice" data-act="roll" aria-label="擲骰子"><span class="cube" aria-hidden="true"></span></button>
       </section>
+      <div class="game-tools">
+        <button data-act="restart" id="restartBtn"><svg class="ic"><use href="#i-again"/></svg><span>重開</span></button>
+        <button data-act="rules" id="rulesBtn"><svg class="ic"><use href="#i-book"/></svg><span>規則</span></button>
+        <button data-act="menu" id="menuBtn"><svg class="ic"><use href="#i-menu"/></svg><span>選單</span></button>
+      </div>
       <aside id="panel">
         <div class="panel-top"><span class="eyebrow" id="modeTag">鳩特英國十字戲</span><span id="clock">00:00</span></div>
-        <div id="status" role="status" aria-live="polite">選擇模式開始</div>
-        <p class="move-guide" id="note"></p>
-        <div class="game-tools">
-          <button data-act="restart" id="restartBtn"><svg class="ic"><use href="#i-again"/></svg><span>重開</span></button>
-          <button data-act="rules" id="rulesBtn"><svg class="ic"><use href="#i-book"/></svg><span>規則</span></button>
-          <button data-act="menu" id="menuBtn"><svg class="ic"><use href="#i-menu"/></svg><span>選單</span></button>
-        </div>
         <div class="record-head"><b>賽況</b></div>
         <ul id="seats" aria-label="各玩家進度"></ul>
         <div class="record-head"><b>紀錄</b></div>

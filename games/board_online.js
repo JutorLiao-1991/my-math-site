@@ -1,0 +1,158 @@
+/* 黑白棋、西瓜棋、英國十字戲共用的線上對決畫面：取名字 → 大廳三間房 → 房間準備 → 對局 → 回房間再來一局。
+   作法比照鳩特拉密與鳩特花牌；規則與房間狀態機在 board_online_core.js，連線在 board_net.js。
+   host（各遊戲提供）：begin(g, 我的位置)、load(g) 直接擺到最新局面、apply(一步) 演出一步並回傳 Promise、log() 目前畫面上的紀錄、
+        end(g) 顯示結算、reset() 回到選單前的空棋盤、render() 重畫、emojiId(座位)、menu() 主選單、confirm(標題, 內文, 動作, 按鈕)。 */
+window.BoardOnline = function (cfg) {
+  'use strict';
+  const { S, key, engine, host } = cfg;
+  const O = window.BoardOnlineCore.create(key, engine), { $, LS } = S, duel = O.duel, stepLen = duel ? 2 : 1;
+  const store = { get(k) { try { return localStorage.getItem('bg_' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem('bg_' + k, v); } catch (e) { /* 無法儲存就只用這一次 */ } } };
+  let uid = store.get('uid'); if (!/^u[a-z0-9]{8,24}$/.test(uid)) { uid = 'u' + Array.from({ length: 16 }, () => Math.floor(Math.random() * 36).toString(36)).join(''); store.set('uid', uid); }
+  let NET = null, active = false, view = '', rid = '', rooms = null, pres = {}, conn = true, seen = null, cur = 0, ended = 0, pending = 0, chain = Promise.resolve(), pumping = false, dirty = false, timer = 0, slow = 0, busy = false, notice = '', html = '', waitDrop = 0, asking = -1, last = {};
+  function badName(v) { const t = String(v).normalize('NFKC').toLowerCase().replace(/[\s._\-~*+=#^%&/\\,，。．、·'"`()（）[\]{}<>《》「」『』:：;；?？\u200b]/g, ''); return /幹你|幹妳|靠北|靠杯|靠夭|操你|雞巴|雞掰|機掰|智障|白癡|白痴|腦殘|去死|死全家|婊|賤人|他媽|你媽|媽的|三小|北七|王八|廢物|畜生|做愛|強姦|陰莖|陰道|色情|屁眼|fuck|fuk|fck|shit|bitch|cunt|dick|pussy|asshole|bastard|nigg|retard|porn|penis|vagina|stfu|kys/i.test(t); }
+  const myName = () => { const n = O.cleanName(store.get('name')); return n && !badName(n) ? n : ''; };
+  const room = () => rid && rooms ? rooms[rid] : null, presIn = () => pres[rid] || {};
+  /* 同一件事短時間內只送一次 */
+  const once = (k, ms, fn) => { const t = Date.now(); if (last[k] && t - last[k] < ms) return; last[k] = t; fn(); };
+  /* 內容有變才重畫，避免正要按的按鈕被換掉 */
+  function box(h) { if (S.modalOpen() && $('modal').className === 'net') { if (h !== html) $('box').innerHTML = html = h; } else { html = h; S.modal(h, 'net'); } }
+  /* 有人繞過畫面送出不合規則的步法（或兩邊網頁版本不同）：這局作廢，回到房間，可以重新開始 */
+  function broken(r) { if (ended === r.g.gid) return; cur = ended = r.g.gid; view = 'room'; notice = ''; S.mode(''); S.clock(null); host.reset(); S.toast('有一步棋不合規則，這局不算。請重新整理後再開一局'); }
+  const sorry = msg => { view = 'sorry'; box(`<h2 id="modalTitle">線上對決</h2><p>${msg}</p><div class="actions"><button data-act="netquit">回選單</button><button class="pri" data-act="netretry">再試一次</button></div>`); };
+
+  /* ---------- 進出 ---------- */
+  async function open(back) {
+    active = true; view = 'wait'; rooms = null; box(`<h2 id="modalTitle">線上對決</h2><p>${back ? '正在回到剛才的房間…' : '正在連線…'}</p><div class="actions"><button data-act="netquit">返回</button></div>`);
+    clearTimeout(slow); slow = setTimeout(() => { if (active && view === 'wait') sorry('連不上伺服器，請檢查網路。'); }, 12000);
+    try { NET = await window.BoardNet.load(O); } catch (e) { if (active) sorry('連線元件載入失敗，請檢查網路。'); return; }
+    if (!active) return; NET.use();
+    NET.watchConn(v => { conn = v; if (active) tick(); });
+    NET.watchPres(p => { pres = p; if (active) { emojis(); refresh(); } });
+    NET.watchRooms((r, err) => { if (!active) return; if (!r) return sorry(err.msg); rooms = r; if (view === 'wait') first(back); refresh(); });
+    clearInterval(timer); timer = setInterval(tick, 250);
+  }
+  const isMine = r => !!r && (!!r.mem[uid] || (r.st === 'play' && O.seatOf(r.g, uid) >= 0));
+  function first(back) { if (back) { if (isMine(rooms[back])) return enter(back); LS.del('room'); quit(); return S.toast('剛才的房間已經關閉了'); } myName() ? lobby() : form(); }
+  function quit() { active = false; view = ''; clearInterval(timer); clearTimeout(slow); if (NET) NET.release(); S.mode(''); S.clock(null); host.reset(); host.menu(); }
+  async function enter(id) {
+    if (busy) return; busy = true; const r = await NET.join(id, uid, myName() || '玩家', LS.get('cfg', {})); busy = false; if (!active) return;
+    if (!r.ok) { S.toast(r.msg); return lobby(); }
+    /* view 要先設好：標記在線會立刻觸發回呼，那時就可能已經進到對局畫面 */
+    rid = id; view = 'room'; rooms[id] = r.room; cur = ended = 0; seen = null; last = {}; waitDrop = 0; asking = -1; LS.set('room', id); NET.presence(id, uid); refresh();
+  }
+  function out() { const id = rid; rid = ''; cur = 0; notice = ''; LS.del('room'); NET.unpresence(id, uid, true); S.mode(''); S.clock(null); host.reset(); }
+  async function leave() { const id = rid; if (!id || busy) return; busy = true; const r = await NET.leave(id, uid); busy = false; if (!r.ok) return S.toast(r.msg); rooms[id] = r.room; out(); lobby(); }
+
+  /* ---------- 名字、大廳、房間 ---------- */
+  function form(err = '') { view = 'name'; box(`<h2 id="modalTitle">你的名字</h2><p>朋友會在房間裡看到這個名字，最多 ${O.LIMITS.nameMax} 個字。</p><input id="netName" maxlength="${O.LIMITS.nameMax}" autocomplete="off" aria-label="你的名字" value="${myName()}"><p class="warn" role="alert">${err}</p><div class="actions"><button data-act="${myName() ? 'netlobby' : 'netquit'}">返回</button><button class="pri" data-act="netname">進入大廳</button></div>`); $('netName').focus(); }
+  function saveName() { const v = O.cleanName($('netName').value); if (!v) return form('請輸入名字。'); if (badName(v)) return form('名字含有不適當的字詞，請換一個。'); store.set('name', v); lobby(); }
+  function lobby() { view = 'lobby'; refresh(); }
+  function paintLobby() {
+    box(`<div class="net-head"><h2 id="modalTitle">線上對決</h2><button data-act="netrename">${myName()}・改名</button></div><p>和朋友約好同一間房，先進去的人當房主。</p>
+      <ul class="rooms">${O.ROOMS.map(({ id, name }, i) => { const r = rooms[id], us = r ? O.playersIn(r) : [], full = !!r && us.length >= O.max, mine = isMine(r), st = !r ? ['empty', '空房'] : r.st === 'play' ? ['play', '對戰中'] : full ? ['full', '已滿'] : ['wait', '等人中'], names = us.map(u => r.mem[u] ? r.mem[u].n : (r.g.seats.find(s => s.uid === u) || {}).n).join('、');
+      return `<li><button class="room ${st[0]}" data-act="netjoin" data-rid="${id}" ${r && !mine && (full || r.st === 'play') ? 'disabled' : ''}><i class="room-no" aria-hidden="true">${i + 1}</i><b>${name}</b><span class="room-tag">${st[1]}</span><small>${r ? `${us.length}／${O.max} 人：${names}` : '進去就是房主'}</small></button></li>`; }).join('')}</ul>
+      <div class="actions"><button data-act="netquit">回選單</button></div>`);
+  }
+  const TL = t => t ? `每步 ${t} 秒` : '不限時間';
+  function paintRoom(r) {
+    const us = O.members(r), host1 = r.host === uid, now = NET.now(), c = r.cfg, me = r.mem[uid] || {}, on = u => u === uid || !O.isOff(presIn(), u, now), all = us.length >= (duel ? 2 : 1) && us.every(u => r.mem[u].rd), bots = duel ? 0 : Math.max(0, c.total - us.length);
+    const pick = (k, list) => `<div class="opts">${list.map(([v, t]) => `<button data-act="netset" data-k="${k}" data-v="${v}" aria-pressed="${String(c[k]) === String(v)}">${t}</button>`).join('')}</div>`;
+    const FIRST = { r: '隨機', h: '房主先', g: '對手先' }, LV = ['嬰兒', '青年', '大師'];
+    box(`<div class="net-head"><h2 id="modalTitle">${O.roomName(rid)}</h2><span class="room-tag">${us.length}／${O.max} 人</span></div>
+      <ul class="mates">${us.map(u => `<li class="${r.mem[u].rd ? 'rd' : ''}"><b>${r.mem[u].n}</b>${u === r.host ? '<em>房主</em>' : ''}${u === uid ? '<em>你</em>' : ''}<span>${!on(u) ? '離線' : r.mem[u].rd ? '準備好了' : '還沒準備'}</span>${host1 && u !== uid ? `<button data-act="netkick" data-u="${u}">移出</button>` : ''}</li>`).join('')}
+        ${us.length < O.max ? `<li class="none">${duel ? '等對手加入，請朋友進「' + O.roomName(rid) + '」' : bots ? `空位由 ${bots} 位電腦補上，朋友也可以再加入` : '朋友還可以加入'}</li>` : ''}</ul>
+      ${host1 ? `${duel ? `<h3>誰先手</h3>${pick('first', Object.entries(FIRST))}` : `<h3>這局幾人</h3>${pick('total', [2, 3, 4].map(n => [n, n + ' 人']))}<h3>電腦程度</h3>${pick('lv', LV.map((t, i) => [i, t]))}`}<h3>每步時間</h3>${pick('tl', O.TIME_OPTS.map(t => [t, t ? t + ' 秒' : '不限']))}`
+        : `<p class="note">房主設定：${duel ? FIRST[c.first] + (c.first === 'r' ? '先手' : '手') : `${Math.max(c.total, us.length)} 人局、電腦${LV[c.lv]}`}・${TL(c.tl)}。設定一改，就要重新按準備。</p>`}
+      <div class="actions"><button data-act="netleave">離開房間</button><button class="${me.rd ? '' : 'pri'}" data-act="netready">${me.rd ? '取消準備' : '準備'}</button>${host1 ? `<button class="pri" data-act="netstart" ${all ? '' : 'disabled'}>開始對局</button>` : ''}</div>
+      <p class="note">${all ? (host1 ? '大家都準備好了，可以開始。' : '等房主開始。') : host1 ? '大家都按「準備」後，房主就能開始。' : ''}</p>`);
+  }
+  function refresh() {
+    if (!active || !rooms || busy) return;
+    if (rid) {
+      const r = room(); if (!isMine(r)) { out(); lobby(); return S.toast(r ? '你已經不在這個房間了' : '房間已經關閉了'); }
+      if (r.g && (r.st === 'play' || cur === r.g.gid)) game(r); if (view === 'room') paintRoom(r);
+    } else if (view === 'lobby') paintLobby();
+  }
+
+  /* ---------- 對局：伺服器上的紀錄是唯一標準，畫面照著一步一步演出 ---------- */
+  function game(r) {
+    if (r.g.why === 'void' || !O.verify(r.g)) return broken(r);
+    if (cur !== r.g.gid) { cur = r.g.gid; view = 'game'; dirty = false; asking = -1; S.hideModal(); host.begin(r.g, O.seatOf(r.g, uid)); S.mode('net', `${duel ? '<button data-act="netresign">認輸</button>' : ''}<button data-act="rules">規則</button><button data-act="netmenu">房間</button>`); }
+    pump();
+  }
+  async function pump() {
+    if (pumping) return; pumping = true; const id = cur;
+    for (;;) {
+      const r = room(); if (!r || !r.g || cur !== id || r.g.gid !== id || view !== 'game' || !O.verify(r.g)) break; const g = r.g, L = host.log();
+      if (g.log === L && !dirty) break; if (L.startsWith(g.log) && pending) break; // 自己剛走的一步還在路上
+      if (dirty || !g.log.startsWith(L) || g.log.length - L.length > stepLen * 8) { dirty = false; host.load(g); continue; } // 對不上或落後太多：直接擺到最新
+      await host.apply(g.log.substr(L.length, stepLen), g);
+    }
+    pumping = false; const r = room(); if (!active || !r || !r.g || cur !== id || !O.verify(r.g)) return; host.render(r.g);
+    if (r.g.status === 'finished' && ended !== id && !pending) { ended = id; S.clock(null); host.end(r.g); }
+  }
+  /** 自己走了一步：畫面已經先動了，再送出去；伺服器不接受就回到伺服器的局面 */
+  function send(m, n) {
+    pending++; const id = rid, gid = cur; chain = chain.then(() => NET.act(id, uid, { t: 'move', m, n })).then(x => {
+      pending--; if (rid !== id || cur !== gid) return; if (!x.ok) { dirty = true; S.toast(x.msg); } else if (x.room && x.room.g && (!room() || !room().g || x.room.g.log.length >= room().g.log.length)) rooms[id] = x.room; refresh();
+    });
+  }
+  async function act(a, quiet) { const x = await NET.act(rid, uid, a); if (!x.ok && !quiet) S.toast(x.msg); return x; }
+  function tick() {
+    if (!active || !rooms || !NET) return; const now = NET.now();
+    if (!rid) { if (view === 'lobby' && conn) for (const { id } of O.ROOMS) if (rooms[id] && O.cleanup(rooms[id], now, pres[id] || {}).ok) once('clean' + id, 5000, () => NET.cleanup(id)); return; }
+    const r = room(); if (!r) return; if (view === 'room') paintRoom(r);
+    const rank = O.playersIn(r).filter(u => !O.isOff(presIn(), u, now)).indexOf(uid);
+    if (conn && r.host !== uid && O.offLong(presIn(), r.host, now) && r.mem[uid]) once('claim', 4000, () => act({ t: 'claimHost' }, true));
+    let say = conn ? '' : '連線中斷，正在重新連線…';
+    if (r.st === 'play' && cur === r.g.gid) {
+      const g = r.g, v = O.replay(g), n = O.steps(g), me = O.seatOf(g, uid), turn = v && g.seats[v.turn]; if (!O.verify(g)) return conn && once('void', 3000, () => act({ t: 'void' }, true));
+      S.clock(g.dl ? Math.min(g.tl || 999, Math.max(0, Math.ceil((g.dl - now) / 1000))) : null); // 期限含過場動畫的時間，不顯示超過設定的秒數
+      if (conn) {
+        if (g.dl && now > g.dl + (v.turn === me ? 200 : 1800 + rank * 700)) once('late' + n, 3000, () => act({ t: 'timeout', n }, true));
+        if (turn.ctl === 'b' && (r.host === uid ? !pumping && now - g.ts > 700 : now - g.ts > O.LIMITS.botBackupMs + rank * 1200)) once('bot' + n, 3000, () => act({ t: 'bot', n }, true));
+        if (me >= 0 && g.seats[me].ctl === 'b') once('back', 3000, () => act({ t: 'reclaim' }, true).then(x => { if (x.ok) S.toast('你離線時由電腦代走，現在換你接手'); })); else if (me >= 0 && O.held(g, me)) once('back', 3000, () => act({ t: 'unhold' }, true));
+      }
+      const gone = O.dropInfo(g, presIn(), now).filter(d => d.uid !== uid);
+      if (asking >= 0 && !gone.some(d => d.seat === asking)) { if (S.modalOpen() && $('modal').className === 'drop') { S.hideModal(); S.toast(g.seats[asking].n + ' 回來了'); } asking = -1; } // 還沒決定，對方就回來了
+      if (gone.length && !say) { const d = gone[0]; say = d.hold ? `${d.n} 離線，先等對方回來。` : d.left ? `${d.n} 離線，再等 ${d.left} 秒。` : `${d.n} 離線太久了。`; if (d.ask && conn && now > waitDrop && !S.modalOpen() && (duel || r.host === uid)) askDrop(d); }
+    }
+    if (say !== notice) { notice = say; if (view === 'game') host.render(); }
+  }
+  function askDrop(d) {
+    asking = d.seat;
+    const pick = (v, text, cls = '') => `<button class="${cls}" data-act="netdecide" data-seat="${d.seat}" data-v="${v}">${text}</button>`;
+    S.modal(`<h2 id="modalTitle">${d.n} 離線了</h2><p>已經超過 ${O.LIMITS.dropMs / 1000} 秒。${duel ? '' : '你是房主，'}請決定怎麼做。</p><div class="actions col">${pick('bot', '電腦先幫忙走，回來後再接手', 'pri')}${pick('hold', '暫停，再等 30 秒')}${pick('end', duel ? '結束這局，算我獲勝' : '結束這局')}</div>`, 'drop');
+  }
+  /* ---------- 表情：寫進自己的在線紀錄，每次覆寫同一格 ---------- */
+  function emojis() {
+    if (!rid || !NET) return; const x = O.newReactions(presIn(), seen, uid, NET.now()), r = room(); seen = x.seen; if (view !== 'game' || !r || !r.g) return;
+    for (const { uid: u, e } of x.show) { const i = O.seatOf(r.g, u); if (i >= 0) S.react(host.emojiId(r.g.seats[i]), e); }
+  }
+
+  function action(a, el) {
+    if (a === 'netopen') return open(); if (a === 'netretry') { if (NET) NET.release(); return open(LS.get('room', '')); } if (a === 'netquit') return quit(); if (!active) return;
+    if (a === 'netname') return saveName(); if (a === 'netrename') return form(); if (a === 'netlobby') return lobby(); if (a === 'netjoin') return enter(el.dataset.rid);
+    const r = room(); if (!r) return;
+    const call = async p => { const x = await p; if (!x.ok) S.toast(x.msg); };
+    if (a === 'netready') return call(NET.ready(rid, uid, !r.mem[uid].rd));
+    if (a === 'netset') { const v = isNaN(el.dataset.v) ? el.dataset.v : Number(el.dataset.v); LS.set('cfg', { ...r.cfg, [el.dataset.k]: v }); return call(NET.setCfg(rid, uid, { [el.dataset.k]: v })); }
+    if (a === 'netkick') return call(NET.kick(rid, uid, el.dataset.u)); if (a === 'netstart') return call(NET.start(rid, uid));
+    if (a === 'netroom') { view = 'room'; S.mode(''); S.clock(null); return refresh(); }
+    if (a === 'netmenu') return S.modal(`<h2 id="modalTitle">${O.roomName(rid)}</h2><p>${r.st === 'play' ? '對局還在進行，時間會繼續走。' : '這局已經結束。'}</p><div class="actions"><button class="danger" data-act="${r.st === 'play' ? 'netleaveask' : 'netleave'}">離開房間</button><button class="pri" data-act="${r.st === 'play' ? 'close' : 'netroom'}">${r.st === 'play' ? '回到對局' : '回房間'}</button></div>`);
+    if (a === 'netleaveask') return host.confirm('離開房間', duel ? '離開就算對手獲勝，確定要離開嗎？' : '離開後，你的棋子會交給電腦走，確定要離開嗎？', 'netleave', '確定離開');
+    if (a === 'netleave') { S.hideModal(); return leave(); }
+    if (a === 'netresign') return host.confirm('認輸', '確定要結束這盤對局嗎？', 'netresignyes', '確定認輸'); if (a === 'netresignyes') { S.hideModal(); return act({ t: 'resign' }); }
+    if (a === 'netdecide') { S.hideModal(); waitDrop = NET.now() + 3000; return act({ t: 'decide', seat: Number(el.dataset.seat), choice: el.dataset.v }); }
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'netName') saveName(); });
+  return {
+    O, open, action, send, badName, get active() { return active; }, get uid() { return uid; }, get notice() { return notice; }, get gone() { const r = room(); return r && r.g ? r.g.seats.filter(s => s.k === 'h' && s.uid !== uid && O.isOff(presIn(), s.uid, NET.now())).map(s => s.p) : []; },
+    /* 可以動手：沒有斷線、畫面已經追上伺服器 */
+    free: () => active && conn && !pumping && !pending && !!room() && !!room().g && room().st === 'play' && room().g.log === host.log(),
+    emoji: e => { if (active && rid && conn && cur) NET.react(rid, uid, e); },
+    /* 重新整理後自動回到房間 */
+    resume() { const id = LS.get('room', ''); if (!O.isRoomId(id)) return false; open(id); return true; },
+    close() { if (view === 'game') S.hideModal(); }, menu() { if (view === 'game') action('netmenu'); }
+  };
+};

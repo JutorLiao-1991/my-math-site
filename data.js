@@ -108,7 +108,7 @@ const lessonData = [
         thumb: "games/thumbs/reversi.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "夾住就翻面的黑白棋，五級電腦或雙人同機對戰，可看合法步提示、悔棋，終局自動數子。"
+        desc: "夾住就翻面的黑白棋，五級電腦、雙人同機或進三間線上房和同學對決，附開局與結局的新手教學。"
     },
     {
         title: "鳩特西瓜棋",
@@ -117,7 +117,7 @@ const lessonData = [
         thumb: "games/thumbs/watermelon.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "沿著西瓜紋路走棋的童玩，21 個棋點、雙方各六子，把對方圍死就能吃掉。"
+        desc: "沿著西瓜紋路走棋的童玩，21 個棋點、雙方各六子，把對方圍住就能擊飛，可線上對決，附新手教學。"
     },
     {
         title: "鳩特英國十字戲",
@@ -126,7 +126,7 @@ const lessonData = [
         thumb: "games/thumbs/ludo.svg",
         tagClass: "game",
         tagName: "益智遊戲",
-        desc: "擲 6 出發、繞圈回家的 Ludo，二到四人同樂，人數不夠由鳩特補位。"
+        desc: "擲 6 出發、繞圈回家的 Ludo，二到四人同機或線上同樂，人數不夠由鳩特補位，附新手教學。"
     },
     {
         title: "鳩特模擬股市",

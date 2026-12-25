@@ -1,0 +1,35 @@
+{
+  "rules": {
+    "bg_rooms": {
+      "$game": {
+        ".read": "$game.matches(/^(rv|wm|ld)$/)",
+        "$rid": {
+          ".write": "$game.matches(/^(rv|wm|ld)$/) && $rid.matches(/^r[1-3]$/)",
+          ".validate": "!newData.exists() || (newData.hasChildren(['id', 'host', 'st', 'cfg', 'mem']) && newData.child('id').val() === $rid && newData.child('host').isString() && newData.child('host').val().matches(/^u[a-z0-9]{8,24}$/) && (newData.child('st').val() === 'lobby' || newData.child('st').val() === 'play'))",
+          "mem": {
+            "$u": {
+              ".validate": "$u.matches(/^u[a-z0-9]{8,24}$/) && newData.child('n').isString() && newData.child('n').val().length <= 16"
+            }
+          },
+          "g": {
+            ".validate": "newData.child('gid').isNumber() && newData.child('seed').isNumber() && newData.child('log').isString() && newData.child('log').val().matches(/^[0-9a-z]*$/) && newData.child('log').val().length <= 8000 && (data.child('gid').val() !== newData.child('gid').val() ? newData.child('log').val() === '' : (newData.child('seed').val() === data.child('seed').val() && newData.child('log').val().beginsWith(data.child('log').val()) && newData.child('log').val().length <= data.child('log').val().length + (data.child('status').val() === 'finished' ? 0 : ($game === 'ld' ? 1 : 2))))"
+          }
+        }
+      }
+    },
+    "bg_pres": {
+      "$game": {
+        ".read": "$game.matches(/^(rv|wm|ld)$/)",
+        "$rid": {
+          "$uid": {
+            ".write": "$game.matches(/^(rv|wm|ld)$/) && $rid.matches(/^r[1-3]$/) && $uid.matches(/^u[a-z0-9]{8,24}$/)",
+            ".validate": "newData.hasChildren(['on', 't']) && newData.child('on').isBoolean() && newData.child('t').isNumber()",
+            "em": {
+              ".validate": "newData.hasChildren(['e', 't']) && newData.child('e').isString() && newData.child('e').val().length <= 8 && newData.child('t').val() === now"
+            }
+          }
+        }
+      }
+    }
+  }
+}

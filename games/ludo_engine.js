@@ -24,11 +24,13 @@
   function start(n) { const seats = seatsFor(n), pos = {}; for (const s of seats) pos[s] = [-1, -1, -1, -1]; return { seats, pos, turn: seats[0], die: null, winner: null }; }
   const nextSeat = s => s.seats[(s.seats.indexOf(s.turn) + 1) % s.seats.length];
   const target = (p, die) => p < 0 ? (die === 6 ? 0 : null) : p + die <= GOAL && p < GOAL ? p + die : null;
-  function legal(s) { if (s.die == null || s.winner != null) return []; return [0, 1, 2, 3].filter(t => target(s.pos[s.turn][t], s.die) !== null); }
+  /* 落點有自己的棋就不能走：外圈與中心路每格最多一枚，只有終點可以都站上去 */
+  const blocked = (s, tok, to) => to !== GOAL && s.pos[s.turn].some((p, i) => i !== tok && p === to);
+  function legal(s) { if (s.die == null || s.winner != null) return []; return [0, 1, 2, 3].filter(t => { const to = target(s.pos[s.turn][t], s.die); return to !== null && !blocked(s, t, to); }); }
   function roll(s, die) { if (s.die != null || s.winner != null) throw new Error('already rolled'); return { ...s, die }; }
   /* 無棋可動：擲 6 仍可再擲，否則換人 */
   function pass(s) { if (s.die == null || legal(s).length) throw new Error('cannot pass'); const again = s.die === 6; return { s: { ...s, die: null, turn: again ? s.turn : nextSeat(s) }, again }; }
-  /* 走一枚：回傳新局面與發生的事（吃子、進終點、是否再得一回合） */
+  /* 走一枚：回傳新局面與發生的事（擊飛、進終點、是否再得一回合） */
   function move(s, tok) {
     if (!legal(s).includes(tok)) throw new Error('illegal move');
     const seat = s.turn, from = s.pos[seat][tok], to = target(from, s.die), pos = {}, cap = [];
@@ -50,7 +52,7 @@
     for (const k of s.seats) if (k !== seat) for (const q of s.pos[k]) { if (q < 0) { if (a === START[k]) n++; } else for (let d = 1; d <= 6; d++) if (abs(k, q + d) === a) n++; }
     return n;
   }
-  /* level：0 嬰兒（隨機）1 青年（會吃子、進終點）2 大師（還會比較被吃的風險與吃子價值） */
+  /* level：0 嬰兒（隨機）1 青年（會擊飛、進終點）2 大師（還會比較被擊飛的風險與擊飛的價值） */
   function think(s, level = 1, rnd = Math.random) {
     const ms = legal(s); if (!ms.length) return null;
     if (level === 0) return ms[Math.floor(rnd() * ms.length)];
@@ -68,6 +70,6 @@
     }
     return best;
   }
-  const api = { LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, target, roll, pass, move, done, progress, ranking, threats, think };
+  const api = { LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, blocked, target, roll, pass, move, done, progress, ranking, threats, think };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LudoEngine = api;
 })(typeof self !== 'undefined' ? self : this);
