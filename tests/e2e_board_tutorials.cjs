@@ -52,8 +52,24 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2],
     await p.tap('#modal [data-act=resume]'); await p.waitForSelector('.tok.can'); const can = () => p.evaluate(() => [...document.querySelectorAll('.tok')].map((e, i) => e.classList.contains('can') ? i : -1).filter(i => i >= 0));
     assert.deepEqual(await can(), [1]); await p.locator('.tok').nth(0).tap({ force: true }); await p.waitForSelector('#toast.show'); const why = await p.textContent('#toast'); assert.match(why, /自己的棋/); assert.deepEqual(await can(), [1], '沒有走動'); await shot(p, 'ludo_overlap'); await p.locator('.tok').nth(1).tap({ force: true }); await p.waitForFunction(() => !document.querySelector('.tok.can')); console.log('ludo overlap ok：', why); await p.context().close();
   }
-  const only = process.env.PART, run = n => !only || only === n, sizes = [[390, 844], [375, 553], [320, 568]].filter(z => !process.env.SIZE || process.env.SIZE === z.join('x')); // PART=menu、hints、tutorial 與 SIZE=390x844 可以分開同時跑
+  /* 動畫走到一半就跳段、回上一步、離開或開新局：舊的一步不能落到新的棋盤上 */
+  async function interrupt(name) {
+    const p = await open(name, [390, 844], () => {}), next = () => p.locator('[data-act=tutnext]:enabled').tap(), says = re => p.waitForFunction(x => new RegExp(x).test(document.body.innerText), re), count = () => p.locator('#kifu li').count();
+    const start = async () => { await p.tap('#modal [data-act=tutmenu]'); await p.tap('#modal [data-act=tutgo][data-v="0"]'); await next(); await next(); };
+    for (const delay of [0, 60, 200, 450, 900]) {
+      await start(); await p.waitForTimeout(delay); await p.tap('[data-act=tutskip]'); await says('中間省略了'); const n = await count(); await p.waitForTimeout(800); await says('中間省略了'); assert.equal(await count(), n, `${name} 等 ${delay} 毫秒後跳到結局，多了一步`);
+      if (delay === 60) { await next(); await next(); await p.waitForTimeout(80); await p.tap('[data-act=tutprev]'); await p.waitForTimeout(700); assert.equal(await count(), n); }
+      await p.tap('.extra [data-act=tutquit]'); await p.waitForSelector('.menu-items');
+    }
+    for (const delay of [0, 120, 300]) { // 離開教學後立刻開新局
+      await start(); await p.waitForTimeout(delay); await p.evaluate(ludo => { const tap = s => document.querySelector(s).click(); tap('.extra [data-act=tutquit]'); if (ludo) { tap('#modal [data-act=party]'); tap('#modal [data-act=start]'); } else tap('#modal [data-act=pvp]'); }, name === 'ludo');
+      await p.waitForTimeout(900); assert.equal(await count(), 0, `${name} 新局被教學的棋步動到`); await p.tap('[data-act=menu]'); await p.waitForSelector('.menu-items');
+    }
+    console.log(name, 'interrupt ok'); await p.context().close();
+  }
+  const only = process.env.PART, run = n => !only || only === n, sizes = [[390, 844], [375, 553], [320, 568]].filter(z => !process.env.SIZE || process.env.SIZE === z.join('x')); // PART=menu、hints、interrupt、tutorial 與 SIZE=390x844 可以分開同時跑
   if (run('hints')) await Promise.all([overlap(), ...GAMES.map(mistakes)]);
+  if (run('interrupt')) await Promise.all(GAMES.map(interrupt));
   if (run('tutorial')) for (const z of sizes) await Promise.all(GAMES.map(g => tutorial(g, z)));
   if (run('menu')) { for (const z of [[390, 844], [390, 664], [360, 640], [375, 553], [320, 568], [320, 480], [844, 390], [667, 375], [568, 320], [1280, 800]]) await Promise.all(GAMES.map(g => menu(g, z))); console.log('menu layout ok'); }
   await browser.close(); assert.deepEqual(errors, []); console.log('board tutorials e2e passed');

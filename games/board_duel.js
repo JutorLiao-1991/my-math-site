@@ -14,13 +14,13 @@ window.BoardDuel = function (cfg) {
   const T = window.BoardTutorials.Tutor({ S, key: cfg.key, engine: E, host: {
     start: 'setup', render: () => { render(); S.fit(); }, quit: () => { reset(); showMenu(); },
     load(n) { cancel(); still(); const hist = [E.start()], moves = T.list.slice(0, n); for (const m of moves) hist.push(E.play(hist[hist.length - 1], m)); G = blank({ hist, moves, tut: true }); },
-    async play(m) { if (pos().side !== 1) await wait(S.RM ? 0 : 550); const ms = commit(m); await wait(S.RM ? 0 : ms + 150); }
+    async play(m) { const g = G; if (pos().side !== 1) await wait(S.RM ? 0 : 550); if (G !== g) return; const ms = commit(m); await wait(S.RM ? 0 : ms + 150); } // 等的時候可能已經跳段、離開或開了新局
   } });
   const N = window.BoardOnline({ S, key: cfg.key, engine: E, host: {
     log: () => G.moves.map(N.O.enc).join(''), render: g => { if (!G.net) return; if (g) G.bots = g.seats.filter(s => s.ctl === 'b').map(s => s.p); render(); }, reset, menu: showMenu, confirm: confirmBox, emojiId: s => s.p > 0 ? 'black' : 'white',
     begin(g, me) { cancel(); still(); S.clearEmoji(); G = blank({ net: true, bots: [], me: g.seats[me].p, names: { [g.seats[0].p]: g.seats[0].n, [g.seats[1].p]: g.seats[1].n } }); this.load(g); S.sfx('start'); S.fit(); },
     load(g) { const v = N.O.replay(g); cancel(); still(); G.hist = v.hist; G.moves = v.moves; render(); },
-    async apply(a, g) { await wait(Math.max(0, busyUntil + 60 - performance.now())); const mine = pos().side === G.me, ms = commit(parseInt(a, 36)); if (mine && g.status === 'playing' && g.seats.find(s => s.p === G.me).ctl === 'h') S.toast('時間到，自動幫你走了一步'); await wait(S.RM ? 0 : ms); },
+    async apply(a, g) { const was = G; await wait(Math.max(0, busyUntil + 60 - performance.now())); if (G !== was) return; const mine = pos().side === G.me, ms = commit(parseInt(a, 36)); if (mine && g.status === 'playing' && g.seats.find(s => s.p === G.me).ctl === 'h') S.toast('時間到，自動幫你走了一步'); await wait(S.RM ? 0 : ms); },
     end(g) { const w = g.win < 0 ? 0 : g.seats[g.win].p, o = w === G.me ? '對手' : '你'; finish(w, { win: () => N.O.replay(g).over.text, draw: () => N.O.replay(g).over.text, resign: () => `${SIDE[-w]}認輸`, leave: () => `${o}離開房間`, drop: () => `${o}離線太久，判定離席` }[g.why]()); }
   } });
   S.routes.tut = T.action; S.routes.net = N.action;
