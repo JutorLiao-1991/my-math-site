@@ -10,7 +10,8 @@
      p：兩人棋是 1 黑／-1 白；十字戲是座位 0～3。win：贏家在 seats 的位置，-1 和棋或中止。
      log：整局的紀錄字串，局面一律從頭重播出來，不另外存棋盤。
        兩人棋一手兩個字（36 進位）；十字戲一個動作一個字：r 擲骰、0～3 走第幾枚。骰子點數由 seed 決定，誰都不能挑、重新整理也不能重擲。
-     rush：十字戲的「即刻出發」（1 開、0 關），開局時從房主的設定 cfg.rush 抄進來，整局不變；沒有這一欄的舊對局算關。
+     rush：十字戲的「即刻出發」，開局時由房主的設定 cfg.rush（1 開、0 關）決定，整局不變。0 關；2 開，出發後換下一位；
+       1 是改版前開的局，出發後會再擲一次，照當時的規則重播才不會作廢。沒有這一欄的更舊對局算關。
    步法不靠送出的人自律：送出前在 transaction 裡用規則引擎檢查；收到的每台裝置再從頭重播一次（verify），有一步不合規則或勝負對不上，這局就作廢；
    資料庫規則另外限制 log 只能往後加、一次一步，開局的 seed 不能換。
    在線 bg_pres/{款}/{房間}/{uid}：{on, t, em?:{e, t}}；em 是最後一個表情。 */
@@ -65,7 +66,7 @@
       /* 真人分散坐：兩人時坐對面；空位由電腦補。只有一位真人、設定兩人局時就是一對一打電腦 */
       seats(room, uids) { const s = E.start(Math.max(room.cfg.total, uids.length)).seats, order = s.length === 4 ? [0, 2, 1, 3] : s; return s.map(p => { const u = uids[order.indexOf(p)]; return u ? { p, k: 'h', uid: u, n: room.mem[u].n, ctl: 'h' } : { p, k: 'b', uid: '', n: '', ctl: 'b' }; }); },
       replay(g) {
-        let s = E.start(g.seats.length, g.rush === 1), rolls = 0, last = 6; if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] };
+        let s = E.start(g.seats.length, g.rush > 0, g.rush === 1), rolls = 0, last = 6; if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] };
         for (const ch of g.log) {
           if (ch === 'r') { if (s.die != null || s.winner != null) return null; last = E.cast(s, dieAt(g.seed, rolls++)); s = E.roll(s, last); if (!E.legal(s).length) s = E.pass(s).s; }
           else { if (!/[0-3]/.test(ch) || !E.legal(s).includes(+ch)) return null; s = E.move(s, +ch).s; }
@@ -90,7 +91,7 @@
       const seats = arr(g.seats).filter(isObj).map(s => ({ p: num(s.p), k: s.k === 'b' ? 'b' : 'h', uid: isUid(s.uid) ? s.uid : '', n: cleanName(s.n), ctl: s.ctl === 'b' ? 'b' : 'h' }));
       if (seats.length < 2 || seats.length > R.max) return null;
       const hold = {}; if (g.hold) for (const k of Object.keys(g.hold)) if (seats[k] && num(g.hold[k])) hold[k] = g.hold[k];
-      return { gid: num(g.gid), seed: num(g.seed), seats, log: typeof g.log === 'string' ? g.log : '', tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, ts: num(g.ts), dl: num(g.dl), status: g.status === 'finished' ? 'finished' : 'playing', win: seats[num(g.win, -1)] ? num(g.win) : -1, why: String(g.why || ''), end: num(g.end), hold, ...(duel ? {} : { rush: g.rush === 1 ? 1 : 0 }) };
+      return { gid: num(g.gid), seed: num(g.seed), seats, log: typeof g.log === 'string' ? g.log : '', tl: TIME_OPTS.includes(g.tl) ? g.tl : 0, ts: num(g.ts), dl: num(g.dl), status: g.status === 'finished' ? 'finished' : 'playing', win: seats[num(g.win, -1)] ? num(g.win) : -1, why: String(g.why || ''), end: num(g.end), hold, ...(duel ? {} : { rush: [1, 2].includes(g.rush) ? g.rush : 0 }) };
     }
     function normRoom(r) {
       if (!isObj(r) || !isUid(r.host)) return null;
@@ -148,7 +149,7 @@
       const e = hostOnly(room, uid); if (e) return e; const us = members(room);
       if (us.length < R.min) return no('NEED_PLAYERS'); if (pres && us.some(u => isOff(pres, u, now))) return no('OFFLINE_MEMBER'); if (us.some(u => !room.mem[u].rd)) return no('NOT_READY');
       const r = clone(room); r.gid++; r.st = 'play'; r.upd = now;
-      r.g = { gid: r.gid, seed: seed >>> 0, seats: R.seats(r, us, seed >>> 0), log: '', tl: r.cfg.tl, ts: now, dl: r.cfg.tl ? now + 2500 + r.cfg.tl * 1000 : 0, status: 'playing', win: -1, why: '', end: 0, hold: {}, ...(duel ? {} : { rush: r.cfg.rush }) };
+      r.g = { gid: r.gid, seed: seed >>> 0, seats: R.seats(r, us, seed >>> 0), log: '', tl: r.cfg.tl, ts: now, dl: r.cfg.tl ? now + 2500 + r.cfg.tl * 1000 : 0, status: 'playing', win: -1, why: '', end: 0, hold: {}, ...(duel ? {} : { rush: r.cfg.rush ? 2 : 0 }) };
       return ok(r);
     }
 

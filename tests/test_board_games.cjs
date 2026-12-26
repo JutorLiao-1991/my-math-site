@@ -106,12 +106,25 @@ const suites = {
     for (const p of [0, 10, 50]) assert.deepEqual(casts(go({ 0: [p, -1, -1, -1] })), FAIR, '軌道上有棋可動');
     for (const p of [51, 52, 53, 54, 55]) { assert.deepEqual(casts(go({ 0: [p, 56, 56, 56] })), FAIR, '終點前要恰好點數，擲 6 不能動'); assert.deepEqual(casts(go({ 0: [p, -1, 56, 56] })), FAIR, '基地還有棋，但中心路那枚擲小點能動'); }
     assert.equal(E.rush({ ...go({ 0: [56, 56, 56, 56] }), winner: 0 }), false, '已分出勝負');
-    /* 擲出 6 之後、走棋之前仍看得出是即刻出發；出發後照常再擲一次，而且恢復隨機 */
-    { let s = E.roll(go({}), 6); assert.equal(E.rush(s), true); const m = E.move(s, 0); assert.deepEqual([m.again, m.s.turn, m.s.rush, E.rush(m.s)], [true, 0, true, false]); assert.deepEqual(casts(m.s), FAIR); }
+    /* 擲出 6 之後、走棋之前仍看得出是即刻出發；出發後停在起點、換下一位，不再擲骰。每個座位、每枚棋都一樣 */
+    for (const n of [2, 3, 4]) for (const seat of E.start(n).seats) for (let t = 0; t < 4; t++) {
+      const s = E.roll(go({}, seat, n), 6), seats = s.seats, after = seats[(seats.indexOf(seat) + 1) % n]; assert.equal(E.rush(s), true); const m = E.move(s, t);
+      assert.deepEqual([m.from, m.to, m.again, m.s.turn, m.s.die, m.s.rush], [-1, 0, false, after, null, true], [n, seat, t].join()); assert.deepEqual(casts({ ...m.s, turn: seat }), FAIR, '下次輪到就恢復隨機');
+    }
+    r = E.move(E.roll(go({ 0: [56, -1, 56, -1] }), 6), 1); assert.deepEqual([r.to, r.again, r.s.turn], [0, false, 2], '有棋子到家、其餘都在基地也一樣');
+    /* 出發時擊飛對方：照樣送回基地，但不再擲 */
+    r = E.move(E.roll(go({ 2: [26, 30, -1, -1] }), 6), 0); assert.deepEqual([r.cap, r.s.pos[2], r.again, r.s.turn], [[[2, 0]], [-1, 30, -1, -1], false, 2]);
+    /* 開著即刻出發，自然擲出的 6 照舊再一回合：出發、走場上的棋、沒棋可走都是 */
+    for (const [pos, t, to] of [[[10, -1, -1, -1], 1, 0], [[10, -1, -1, -1], 0, 16], [[52, -1, 56, 56], 1, 0]]) { const s = go({ 0: pos }); assert.equal(E.rush(s), false); r = E.move(E.roll(s, 6), t); assert.deepEqual([r.to, r.again, r.s.turn, r.s.die], [to, true, 0, null], pos.join()); }
+    r = E.pass(E.roll(go({ 0: [56, 56, 56, 52] }), 6)); assert.deepEqual([r.again, r.s.turn], [true, 0]);
+    /* 關閉時與改版前一致：基地擲出 6 出發仍再一回合 */
+    r = E.move(E.roll(go({}, 0, 2, false), 6), 0); assert.deepEqual([r.to, r.again, r.s.turn], [0, true, 0]);
+    /* 改版前開的連線局照當時的規則：出發後再擲一次 */
+    { const s = E.start(2, true, true); assert.deepEqual([s.rush, s.rushAgain, E.start(2, false, true).rushAgain], [true, true, undefined]); r = E.move(E.roll(s, 6), 0); assert.deepEqual([r.again, r.s.turn, r.s.rushAgain], [true, 0, true]); }
     /* 窮舉一方所有站法（不同格）：觸發與否都等於逐點試走的結果，也剛好等於「沒到家的都在基地」 */
     for (let a = -1; a <= 56; a++) for (let b = a; b <= 56; b++) for (let c = b; c <= 56; c++) for (let d = c; d <= 56; d++) { const p = [a, b, c, d], on = p.filter(x => x >= 0 && x < 56); if (new Set(on).size !== on.length) continue; assert.equal(E.rush(go({ 0: p })), !on.length && a < 0, p.join()); }
     /* 開著玩完整局：電腦也適用，再也不會有「沒棋可動又不是金骰」的基地空等 */
-    { const r2 = rng(9); let n = 0, s = E.start(4, true), gold = 0; while (s.winner == null) { const f = E.rush(s), base = s.pos[s.turn].every(p => p < 0 || p === 56); assert.equal(f, base); gold += f; s = E.roll(s, E.cast(s, 1 + Math.floor(r2() * 6))); if (f) assert.equal(s.die, 6); const t = E.think(s, s.turn % 3, r2); assert.ok(!f || t !== null); s = t === null ? E.pass(s).s : E.move(s, t).s; assert.ok(++n < 5000); } assert.ok(gold >= 4); }
+    { const r2 = rng(9); let n = 0, s = E.start(4, true), gold = 0; while (s.winner == null) { const f = E.rush(s), base = s.pos[s.turn].every(p => p < 0 || p === 56); assert.equal(f, base); gold += f; s = E.roll(s, E.cast(s, 1 + Math.floor(r2() * 6))); if (f) assert.equal(s.die, 6); const t = E.think(s, s.turn % 3, r2); assert.ok(!f || t !== null); const was = s, m = t === null ? E.pass(s) : E.move(s, t); s = m.s; if (f) assert.notEqual(s.turn, was.turn, '即刻出發後一定換人'); else if (was.die === 6 && s.winner == null) assert.equal(s.turn, was.turn, '自然 6 一定再一回合'); assert.ok(++n < 5000); } assert.ok(gold >= 4); }
     const rnd = rng(3), wins = {};
     for (let g = 0; g < 90; g++) {
       let s = E.start(2 + g % 3), n = 0;

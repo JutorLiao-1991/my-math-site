@@ -10,11 +10,11 @@
     icon: i => `<svg class="pawn" style="--c:${COLORS[i]}"><use href="#pawn"/></svg>`, rank: i => `<span class="mini-die">${'<i></i>'.repeat([1, 3, 6][i])}</span>`,
     rules: `<ol class="rules"><li>2～4 人，每人四枚棋子，由電腦補足空位；順時針輪流擲一顆骰子。</li>
       <li><b>擲出 6</b> 才能把一枚棋子從基地放到自己的起點，也可以改走場上的棋子。</li>
-      <li><b>即刻出發</b>（開局時可選，預設開）：沒有棋子可動時，該回合必擲出 6。這時骰子會變成金色，六面都是六點；每位玩家都適用，電腦也一樣。擲出後照樣再得一回合，之後恢復正常擲骰。</li>
+      <li><b>即刻出發</b>（開局時可選，預設開）：沒有棋子可動時，該回合必擲出 6。這時骰子會變成金色，六面都是六點；每位玩家都適用，電腦也一樣。棋子<b>出發後停在起點，這回合就結束</b>，換下一位，不再擲骰；出發時擊飛對方也一樣。</li>
       <li>棋子<b>順時針</b>繞外圈，快滿一圈時轉進自己顏色的中心路；途中可以越過任何棋子。</li>
       <li>停在對方棋子所在的格子，就把對方<b>擊飛</b>回基地。</li>
       <li><b>自己的棋子不能站在同一格</b>：落點已經有自己的棋，那枚就不能走；起點被自己佔住時也不能出發。只有終點可以都站上去。</li>
-      <li><b>擲出 6、擊飛對方、有棋子到終點</b>，都可以再得一回合（同時發生也只多一回合）。</li>
+      <li><b>擲出 6、擊飛對方、有棋子到終點</b>，都可以再得一回合（同時發生也只多一回合）；只有「即刻出發」的金色 6 例外。</li>
       <li>必須擲出<b>剛好的點數</b>才能進終點；點數太多，那枚棋就不能走。沒有棋可走就換下一位。</li>
       <li><b>最先讓四枚棋子全部到終點的人獲勝</b>。</li></ol>
       <p class="note">除了「即刻出發」是本站自訂，其餘照條目規則：不設安全格，連擲三次 6 也不受罰。骰子有運氣成分，所以沒有悔棋。</p>
@@ -97,7 +97,7 @@
     });
     GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const [r, c] = E.cell(t, E.target(s.pos[t][i], s.die), i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', E.move(s, i).cap.length > 0); } }); // 會擊飛對方的落點畫大一圈
     const st = G.preview ? '選擇模式開始' : G.over && s.winner == null ? '對局結束' : G.over ? label(s.winner) + (label(s.winner) === '你' ? '贏了！' : ' 獲勝') : label(t) === '你' ? '輪到你了' : '輪到 ' + label(t);
-    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? `擲出 ${s.die}，點發亮的棋子。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
+    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
     $('status').textContent = st; $('note').textContent = G.net && !G.over && N.notice || tip || '擲 6 出發，順時針繞一圈，剛好的點數才能進終點。'; $('say').style.setProperty('--c', COLORS[G.over && s.winner != null ? s.winner : t]);
     if (G.tut && !G.over) { const x = T.text(); $('status').textContent = x.title; $('note').textContent = x.say; }
     $('dice').disabled = !canRoll() && !(G.tut && !G.over); $('dice').classList.toggle('ready', canRoll()); if (!G.rolling) face(s.die || G.lastDie || 6);
@@ -202,7 +202,7 @@
     S.modal(`<h2 id="modalTitle">${party ? '本地多人' : '對戰鳩特'}</h2>${party ? `<h3>真人幾位</h3>${S.choice('humans', [[2, '2 位'], [3, '3 位'], [4, '4 位']], OPT.humans)}` : ''}
       <h3>這局幾人</h3>${S.choice('total', [2, 3, 4].filter(n => n >= OPT.humans).map(n => [n, n + ' 人']), OPT.total)}<p class="note">${bots ? `其中 ${bots} 位由電腦補位。` : '全部都是真人，不需要電腦。'}</p>
       ${bots ? `<h3>電腦程度</h3>${S.levels(LEVELS, OPT.level, party ? {} : LS.get('record', {}))}<p class="note">${INFO[OPT.level]}</p>` : ''}
-      <h3>即刻出發</h3>${S.choice('rush', [[1, '開'], [0, '關']], OPT.rush)}<p class="note">沒有棋子可動時，該回合必擲出 6。</p><div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`);
+      <h3>即刻出發</h3>${S.choice('rush', [[1, '開'], [0, '關']], OPT.rush)}<p class="note">沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰。</p><div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`);
   }
   function action(a, el) {
     if (a === 'roll') { if (canRoll()) act('r'); else if (G.tut && !G.over) lost(); return; }
