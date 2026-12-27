@@ -1,0 +1,4 @@
+# 本機開發用：複製成 .dev.vars（已列入 .gitignore，絕不提交）
+GEMINI_API_KEY=貼上金鑰
+ADMIN_PASSWORD=至少十二個字元的密碼
+VAPID_PRIVATE_KEY=執行 npm run vapid 產生

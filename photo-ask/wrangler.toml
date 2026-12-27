@@ -1,0 +1,41 @@
+# 鳩特拍照問：Worker + Static Assets（選 Worker 而不是 Pages 的理由見 README）
+name = "jutor-photo-ask"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/s/*", "/manifest.webmanifest"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jutor-photo-ask"
+database_id = "00000000-0000-0000-0000-000000000000" # 部署時換成 wrangler d1 create 印出的 id
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "jutor-photo-ask"
+
+[triggers]
+# UTC。每 2 分鐘補跑沒完成的背景驗證；每天台灣時間 03:17 清掉過期照片與紀錄
+crons = ["*/2 * * * *", "17 19 * * *"]
+
+[vars]
+MAIN_MODEL = "gemini-3.5-flash-lite"
+VERIFY_MODEL = "gemini-3.6-flash"
+VAPID_PUBLIC_KEY = "" # npm run vapid 產生的公開金鑰（公開值，可以進 repo）
+VAPID_SUBJECT = "https://jutor-lecture.pages.dev"
+
+# 機密一律用 wrangler secret put，不寫在這裡：
+#   GEMINI_API_KEY、ADMIN_PASSWORD、VAPID_PRIVATE_KEY
+
+[observability]
+enabled = true
+
+[observability.logs]
+# 個人連結 /s/<token> 等同憑證，不把請求網址寫進紀錄
+invocation_logs = false

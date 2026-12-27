@@ -1,0 +1,137 @@
+// 不需要安裝任何套件：node --test tests/unit/*.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { costUsd, priceOf, readUsage } from "../../src/pricing.js";
+import { SectionParser } from "../../src/sections.js";
+import { b64, b64url, cleanJpeg, taipeiDay, unb64url } from "../../src/util.js";
+import { allowedEndpoint, encryptPayload, vapidHeader } from "../../src/webpush.js";
+import { mainSystem } from "../../src/prompts.js";
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≠ ${b}`);
+
+test("成本：輸入、輸出、思考分開計，思考收輸出價", () => {
+  const usage = readUsage({ promptTokenCount: 1500, candidatesTokenCount: 400, thoughtsTokenCount: 100 });
+  assert.deepEqual(usage, { input: 1500, output: 400, think: 100 });
+  near(costUsd("gemini-3.5-flash-lite", usage), (1500 * 0.3 + 500 * 2.5) / 1e6);
+});
+
+test("成本：Gemini 3.6 Flash 在 2027-01-01 換成新牌價", () => {
+  const u = { input: 1e6, output: 5e5, think: 5e5 };
+  near(costUsd("gemini-3.6-flash", u, Date.UTC(2026, 11, 31, 23, 59)), 0.75 + 3.75);
+  near(costUsd("gemini-3.6-flash", u, Date.UTC(2027, 0, 1)), 1.5 + 7.5);
+  assert.equal(priceOf("沒有這個模型"), null);
+});
+
+test("分段：標記被切在任何位置都解析得一樣", () => {
+  const raw = "===題目===\n解 $x=1$\n===破題===\n移項\n===解答===\n1. 得 $x=1$\n===答案===\n$x=1$\n===資料===\n{\"readable\": true, \"topic\": \"一元一次\", \"beyond\": false}";
+  for (let size = 1; size <= raw.length; size++) {
+    const got = {};
+    const p = new SectionParser((s, t) => { got[s] = (got[s] || "") + t; });
+    for (let i = 0; i < raw.length; i += size) p.push(raw.slice(i, i + size));
+    const o = p.end();
+    assert.equal(o.recognized, "解 $x=1$");
+    assert.equal(o.hint, "移項");
+    assert.equal(o.solution, "1. 得 $x=1$");
+    assert.equal(o.answer, "$x=1$");
+    assert.deepEqual(o.meta, { readable: true, topic: "一元一次", beyond: false });
+    for (const k of ["recognized", "hint", "solution", "answer"]) assert.equal(got[k].trim(), o[k]);
+    assert.ok(!JSON.stringify(got).includes("=="), "標記不會漏到畫面上");
+    assert.equal(got.meta, undefined);
+  }
+});
+
+test("分段：模型沒照格式時內容仍保留成解答", () => {
+  const p = new SectionParser(() => {});
+  p.push("答案是 3");
+  assert.equal(p.end().solution, "答案是 3");
+});
+
+const seg = (m, data) => [0xff, m, (data.length + 2) >> 8, (data.length + 2) & 255, ...data];
+test("照片：EXIF、GPS、註解被移除，影像資料不變", () => {
+  const exif = [...Buffer.from("Exif\0\0GPSLatitude")];
+  const tail = [...seg(0xda, [1, 2]), 9, 8, 7, 0xff, 0xd9];
+  const out = cleanJpeg(Uint8Array.from([0xff, 0xd8, ...seg(0xe0, [1]), ...seg(0xe1, exif), ...seg(0xfe, [5]), ...seg(0xdb, [3]), ...tail]));
+  assert.deepEqual([...out], [0xff, 0xd8, ...seg(0xe0, [1]), ...seg(0xdb, [3]), ...tail]);
+  for (const bad of [[], [0x89, 0x50, 0x4e, 0x47, 0], [0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff, 0]]) {
+    assert.throws(() => cleanJpeg(Uint8Array.from(bad)), /照片格式不對/);
+  }
+});
+
+test("推播加密：符合 RFC 8291 附錄的官方向量", async () => {
+  const out = await encryptPayload("When I grow up, I want to be a watermelon",
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "BTBZMqHH6r4Tts7J_aSIgg", {
+      privateKey: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+      publicKey: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
+      salt: "DGv6ra1nlYgDCS1FRnbzlw",
+    });
+  assert.equal(b64url(out), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN");
+});
+
+test("推播 VAPID：簽章用公開金鑰驗得過，aud 是推播主機", async () => {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const publicKey = b64url(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
+  const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  const h = await vapidHeader("https://fcm.googleapis.com/fcm/send/x", { publicKey, privateKey: d, subject: "https://example.com" });
+  const [, head, body, sig, k] = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(h);
+  assert.equal(k, publicKey);
+  assert.ok(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, pair.publicKey, unb64url(sig), Buffer.from(`${head}.${body}`)));
+  assert.equal(JSON.parse(Buffer.from(body, "base64url")).aud, "https://fcm.googleapis.com");
+});
+
+test("推播：只接受瀏覽器廠商的主機", () => {
+  for (const ok of ["https://fcm.googleapis.com/fcm/send/a", "https://web.push.apple.com/x", "https://updates.push.services.mozilla.com/x"]) assert.ok(allowedEndpoint({}, ok));
+  for (const no of ["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.test/x", "https://evil.test/", "https://fcm.googleapis.com:8443/x", "http://127.0.0.1/", undefined]) assert.ok(!allowedEndpoint({}, no));
+});
+
+test("工具：台灣日期與大檔 base64", () => {
+  assert.equal(taipeiDay(Date.UTC(2026, 11, 26, 16, 0)), "2026-12-27");
+  const big = crypto.getRandomValues(new Uint8Array(65000));
+  assert.equal(b64(big), Buffer.from(big).toString("base64"));
+});
+
+test("提示詞：要求繁中、直式分數與年級範圍", () => {
+  const p = mainSystem("八年級");
+  for (const s of ["繁體中文", "\\dfrac", "八年級", "108 課綱"]) assert.ok(p.includes(s), s);
+});
+
+test("機密：設定檔與前端都沒有金鑰，前端也不提 Gemini 端點", () => {
+  const root = new URL("../../", import.meta.url);
+  const toml = readFileSync(new URL("wrangler.toml", root), "utf8");
+  assert.doesNotMatch(toml, /^\s*(GEMINI_API_KEY|ADMIN_PASSWORD|VAPID_PRIVATE_KEY)\s*=/m);
+  for (const f of ["app.js", "admin.js", "common.js", "sw.js", "index.html", "admin.html"]) {
+    assert.doesNotMatch(readFileSync(new URL(`public/${f}`, root), "utf8"), /AIza|generativelanguage|GEMINI_API_KEY\s*=/);
+  }
+});
+
+// ---------- 算式渲染 ----------
+vm.runInThisContext(readFileSync(new URL("../../public/vendor/katex/katex.min.js", import.meta.url), "utf8")); // 和瀏覽器一樣當一般 script 載入
+const { renderText, verticalFractions } = await import("../../public/render.js");
+
+test("分數：斜線一律改直式", () => {
+  const cases = {
+    "3/4": "\\dfrac{3}{4}", "x/2+1": "\\dfrac{x}{2}+1", "(x+1)/(x-1)": "\\dfrac{x+1}{x-1}", "\\sqrt{3}/2": "\\dfrac{\\sqrt{3}}{2}",
+    "\\pi/6": "\\dfrac{\\pi}{6}", "x^2/9": "\\dfrac{x^2}{9}", "2\\pi/3": "\\dfrac{2\\pi}{3}",
+    "\\text{60 km/h}": "\\text{60 km/h}", "\\dfrac{1}{2}": "\\dfrac{1}{2}",
+  };
+  for (const [a, b] of Object.entries(cases)) assert.equal(verticalFractions(a), b);
+});
+
+test("渲染：文字裡的 3/4 變直式，日期不動", () => {
+  const h = renderText("剩下 3/4 桶，日期 2026/12/27");
+  assert.match(h, /class="mfrac"/);
+  assert.ok(h.includes("2026/12/27"));
+  assert.equal((h.match(/class="mfrac"/g) || []).length, 1);
+});
+
+test("渲染：模型輸出的 HTML 不會執行", () => {
+  const h = renderText('<img src=x onerror=alert(1)> **粗** $\\href{javascript:alert(1)}{x}$ $<script>$ \u0001I0\u0001');
+  assert.ok(!/<img|<script|href="javascript/.test(h));
+  assert.ok(h.includes("&lt;img") && h.includes("<strong>粗</strong>"));
+});
+
+test("渲染：壞掉的 LaTeX 顯示原文；串流中沒收完的算式先藏起來", () => {
+  assert.match(renderText("$\\frac{1$"), /raw-math/);
+  assert.equal(renderText("得到 $\\dfrac{1}{", true), "<p>得到 …</p>");
+});
