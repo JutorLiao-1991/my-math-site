@@ -38,9 +38,9 @@ export async function exportJpeg(src, rect = { x: 0, y: 0, w: 1, h: 1 }, max = M
   throw new Error("照片處理失敗，請再試一次");
 }
 
-// 裁切框：回傳 { rect } 為 0–1 比例。四角可拉、框內可拖。
-export function cropper(stage, canvas) {
-  const rect = { x: 0, y: 0, w: 1, h: 1 }, MIN = 0.08;
+// 裁切框：回傳 rect，0–1 比例。四角可拉、框內可拖。
+export function cropper(stage, canvas, first = { x: 0, y: 0, w: 1, h: 1 }) {
+  const rect = { ...first }, MIN = 0.08;
   const box = document.createElement("div");
   box.className = "crop-box";
   for (const c of ["nw", "ne", "sw", "se"]) {

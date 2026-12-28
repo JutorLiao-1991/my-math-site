@@ -34,7 +34,7 @@ CREATE TABLE questions (
   answer            TEXT NOT NULL DEFAULT '',
   topic             TEXT NOT NULL DEFAULT '',
   ai_beyond         INTEGER NOT NULL DEFAULT 0,
-  student_state     TEXT CHECK (student_state IN ('understood','confused','ask_teacher')),
+  student_state     TEXT CHECK (student_state IN ('understood','confused','doubt','ask_teacher')),
   student_note      TEXT NOT NULL DEFAULT '',
   verify_status     TEXT NOT NULL DEFAULT 'none'
                     CHECK (verify_status IN ('none','pending','running','done','failed')),
@@ -53,16 +53,43 @@ CREATE TABLE messages (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
   role        TEXT NOT NULL CHECK (role IN ('student','ai')),
+  kind        TEXT NOT NULL DEFAULT 'followup' CHECK (kind IN ('followup','stuck')), -- stuck = 針對詳解卡點的講解
   text        TEXT NOT NULL,
+  mark        TEXT,                        -- 學生在詳解照片上圈的範圍 JSON {x,y,w,h}，0–1 比例
   created_at  INTEGER NOT NULL
 );
 CREATE INDEX idx_messages_question ON messages(question_id, id);
+
+-- 為什麼請學生翻拍詳解。等級由 src/trigger.js 依 reason 決定
+CREATE TABLE ask_signals (
+  question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  reason      TEXT NOT NULL,
+  detail      TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (question_id, reason)
+);
+
+-- 學生翻拍的詳解。照片隨題目一起刪除
+CREATE TABLE answer_keys (
+  id          TEXT PRIMARY KEY,
+  question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  photo_key   TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'checking' CHECK (status IN ('checking','done')),
+  verdict     TEXT CHECK (verdict IN ('match','mismatch')),
+  key_answer  TEXT NOT NULL DEFAULT '',
+  steps       TEXT NOT NULL DEFAULT '[]',  -- 詳解抄錄的步驟 JSON，讓學生點選看不懂的那一步
+  explanation TEXT NOT NULL DEFAULT '',    -- 不一致時的更正講解
+  teacher_note TEXT NOT NULL DEFAULT '',   -- 差異與「詳解可能有誤」等，只給老師看
+  closed_at   INTEGER                      -- 學生選「都懂了」的時間
+);
+CREATE INDEX idx_answer_keys_question ON answer_keys(question_id, created_at);
 
 -- 老師待補充清單 = 有未處理 flag 的題目
 CREATE TABLE flags (
   question_id TEXT NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
   reason      TEXT NOT NULL
-              CHECK (reason IN ('beyond','mismatch','confused','ask_teacher','verify_failed')),
+              CHECK (reason IN ('beyond','mismatch','confused','doubt','ask_teacher','verify_failed','key_mismatch')),
   created_at  INTEGER NOT NULL,
   resolved_at INTEGER,
   PRIMARY KEY (question_id, reason)
@@ -106,7 +133,7 @@ CREATE TABLE ai_calls (
   day           TEXT NOT NULL,
   student_id    TEXT REFERENCES students(id) ON DELETE SET NULL,
   question_id   TEXT REFERENCES questions(id) ON DELETE SET NULL,
-  kind          TEXT NOT NULL CHECK (kind IN ('main','followup','verify')),
+  kind          TEXT NOT NULL CHECK (kind IN ('main','followup','verify','key_check','key_fix','stuck')),
   model         TEXT NOT NULL,
   input_tokens  INTEGER NOT NULL DEFAULT 0,
   output_tokens INTEGER NOT NULL DEFAULT 0, -- 不含思考

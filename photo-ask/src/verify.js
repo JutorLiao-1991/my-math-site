@@ -1,7 +1,7 @@
-// 背景抽驗。抽到的題目在主答送完後馬上在 waitUntil 跑一次；Workers 只給 30 秒，沒跑完的由 Cron 補跑，最多三次。
+// 背景驗證：隨機抽驗，加上 AI 自評不確定的題目。在主答送完後馬上在 waitUntil 跑一次；Workers 只給 30 秒，沒跑完的由 Cron 補跑，最多三次。
 import { generateJson, imagePart } from "./gemini.js";
 import { VERIFY_SCHEMA, verifySystem } from "./prompts.js";
-import { addFlag, deleteQuestions, getSettings, logCall, refundQuota } from "./store.js";
+import { addFlag, addSignals, deleteKey, deleteQuestions, getSettings, logCall, refundQuota } from "./store.js";
 import { readUsage } from "./pricing.js";
 import { taipeiDay } from "./util.js";
 
@@ -39,7 +39,10 @@ export async function verifyQuestion(env, id, timeoutMs) {
     await env.DB.prepare(
       "UPDATE questions SET verify_status = 'done', verify_ok = ?2, verify_beyond = ?3, verify_json = ?4 WHERE id = ?1",
     ).bind(id, ok ? 1 : 0, beyond ? 1 : 0, JSON.stringify(v)).run();
-    if (!ok) await addFlag(env, id, "mismatch");
+    if (!ok) {
+      await addFlag(env, id, "mismatch");
+      await addSignals(env, id, [{ reason: "mismatch" }]); // 升級成硬觸發：答案改標暫定
+    }
     if (beyond) await addFlag(env, id, "beyond");
   } catch (e) {
     console.error("背景驗證失敗", id, e.message);
@@ -58,6 +61,9 @@ export async function sweepVerify(env) {
     "UPDATE questions SET status = 'error', error = '處理中斷' WHERE status = 'streaming' AND created_at < ? RETURNING student_id, created_at",
   ).bind(stale).all();
   for (const q of cut) await refundQuota(env, q.student_id, taipeiDay(q.created_at));
+  // 詳解比對中斷的，連照片一起清掉，學生可以重拍
+  const { results: halfKeys } = await env.DB.prepare("SELECT id, photo_key FROM answer_keys WHERE status = 'checking' AND created_at < ?").bind(stale).all();
+  for (const k of halfKeys) await deleteKey(env, k);
   // 三次都在執行中被砍掉的，不會再有人搶占，直接收尾交給老師
   const { results: dead } = await env.DB.prepare(
     `UPDATE questions SET verify_status = 'failed'

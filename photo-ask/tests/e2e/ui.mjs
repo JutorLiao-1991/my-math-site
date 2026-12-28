@@ -4,7 +4,7 @@ import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { ANSWER, PASSWORD, ROOT, VERIFIED, start } from "./harness.mjs";
+import { ANSWER, KEY, PASSWORD, ROOT, VERIFIED, answerWith, start } from "./harness.mjs";
 
 const { chromium, devices } = createRequire(join(execSync("npm root -g").toString().trim(), "x.js"))("playwright");
 const OUT = join(ROOT, "tests/e2e/.out"); mkdirSync(OUT, { recursive: true });
@@ -66,7 +66,7 @@ try {
   // 選圖 → 裁切 → 串流
   S.ai.delay = 350;
   S.ai.verify = { ...VERIFIED, beyond_curriculum: true, beyond_tools: ["示範用的超綱工具"] };
-  await P.locator('input[type=file]:not([capture])').setInputFiles(photo);
+  await P.locator('input[type=file]:not([capture])').first().setInputFiles(photo);
   await P.getByRole("heading", { name: "框出要問的那一題" }).waitFor();
   const h = await P.locator(".h.se").boundingBox();
   await P.mouse.move(h.x + 30, h.y + 30); await P.mouse.down(); await P.mouse.move(h.x - 10, h.y - 40, { steps: 4 }); await P.mouse.up();
@@ -120,6 +120,62 @@ try {
   await P.getByRole("link", { name: "大家的補充" }).click(); await P.locator("a.q-item").first().click();
   await P.getByRole("heading", { name: "鳩特的補充" }).waitFor(); assert.ok(!(await P.content()).includes("小安"));
   step("未讀徽章、讀補充後清除、去識別分享");
+
+  // 翻拍詳解：暫定 → 不一致認錯 → 針對卡點講 → 都懂了結案
+  S.ai.verify = VERIFIED;
+  const askNew = async (meta) => {
+    S.ai.answer = answerWith(meta);
+    await P.getByRole("link", { name: "提問" }).click(); await P.getByRole("button", { name: "拍題目" }).waitFor();
+    await P.locator('input[type=file]:not([capture])').first().setInputFiles(photo);
+    await P.getByRole("button", { name: "就問這題" }).click(); await P.waitForURL(/#\/q\//); await P.getByText("看完之後").waitFor(); S.ai.answer = ANSWER;
+  };
+  const shootKey = async (button) => {
+    const [chooser] = await Promise.all([P.waitForEvent("filechooser"), P.getByRole("button", { name: button }).click()]);
+    await chooser.setFiles(photo); await P.getByRole("heading", { name: "框出這一題的詳解" }).waitFor(); await P.getByRole("button", { name: "拿去比對" }).click();
+  };
+  await askNew({ unclear: ["第一個數的分母像 $4$ 也像 $9$"] });
+  await P.getByText("你手邊有答案或詳解嗎？翻拍給我看一下，我幫你確認。").waitFor();
+  await P.getByRole("button", { name: "展開完整解" }).click(); await P.getByText("暫定答案").waitFor();
+  await P.screenshot({ path: `${OUT}/k1-hard.png`, fullPage: true });
+  S.ai.key = { ...KEY, key_answer: "$x = 16$", equal: false, difference: "分母讀錯", key_steps: ["由題意 $\\dfrac{9}{16}x = 14 - 5$", "$x = 9 \\div \\dfrac{9}{16} = 16$"] };
+  S.ai.fix = "我把分數看錯了，所以從列式就不對。\n1. 列式：$\\dfrac{9}{16}x + 5 = 14$\n2. 兩邊減 5：$\\dfrac{9}{16}x = 9$\n3. 所以 $x = 16$";
+  await shootKey("從相簿選詳解");
+  await P.getByRole("heading", { name: "我剛才算錯了，抱歉" }).waitFor(); await P.getByText("這題已經交給鳩特複核").waitFor();
+  assert.ok(await P.getByText("原本的答案（已更正）").isHidden(), "錯的解法收起來");
+  for (const label of ["第一步就卡住", "某個公式不懂", "中間跳步看不懂", "跟我算的不同", "都懂了，只是想確認"]) assert.ok(await P.getByRole("button", { name: label }).isVisible(), label);
+  await P.getByRole("button", { name: "講這裡給我聽" }).click(); await P.getByText("先選一個、點一個步驟").waitFor();
+  await P.getByRole("button", { name: "中間跳步看不懂" }).click(); await P.locator("button.step").nth(1).click();
+  await P.getByRole("button", { name: "在詳解照片上圈出來" }).click(); await P.locator(".crop-box").waitFor();
+  await P.screenshot({ path: `${OUT}/k2-mismatch.png`, fullPage: true });
+  await P.getByRole("button", { name: "講這裡給我聽" }).click(); await P.getByRole("heading", { name: "還有哪邊看不懂嗎？" }).waitFor();
+  const asked = S.ai.calls.at(-1).body.contents.at(-1).parts[1].text;
+  assert.match(asked, /中間跳步看不懂\n詳解第 2 步[\s\S]*\[350, 150, 650, 850\]/);
+  await P.screenshot({ path: `${OUT}/k3-stuck.png`, fullPage: true });
+  await P.getByRole("button", { name: "都懂了，只是想確認" }).click(); await P.getByText("你已經看懂這題的詳解了").waitFor();
+  assert.ok(await P.locator(".states button.on", { hasText: "懂了" }).isVisible());
+  await P.reload(); await P.getByText("你已經看懂這題的詳解了").waitFor();
+  step("硬觸發：暫定答案、翻拍詳解、認錯更正、點步驟與圈選追問、結案");
+
+  await T.getByRole("link", { name: "待補充", exact: true }).click(); await T.getByText("和詳解不一致，待複核").first().waitFor();
+  await T.locator("a.q-item", { hasText: "和詳解不一致" }).first().click(); await T.getByRole("heading", { name: "學生翻拍的詳解：答案不一致" }).waitFor(); await T.getByText("照片不清楚").waitFor();
+  await T.locator(".marked i").waitFor(); assert.ok(!(await T.locator(".bubble.student").innerText()).includes("$"), "老師看到的算式有排版");
+  await T.locator('img[alt="學生翻拍的詳解"]').evaluate((i) => i.decode()); await T.screenshot({ path: `${OUT}/a7-key.png`, fullPage: true });
+
+  S.sql("DELETE FROM questions WHERE id NOT IN (SELECT question_id FROM supplements) AND id NOT IN (SELECT question_id FROM answer_keys)");
+  S.ai.key = KEY;
+  await askNew({ types: ["figure"] });
+  assert.ok(await P.getByText("這題的答案先當作暫定").count() === 0);
+  await P.getByRole("heading", { name: "拿詳解來對對看" }).waitFor(); // 同一題問第二次，屬於學生訊號
+  await shootKey("從相簿選詳解"); await P.getByRole("heading", { name: "和詳解一致，答案確認" }).waitFor();
+  await P.screenshot({ path: `${OUT}/k4-match.png`, fullPage: true });
+  S.sql("DELETE FROM questions");
+  await askNew({ types: ["figure"] }); await P.getByRole("button", { name: "有詳解可以拍給我對一下" }).waitFor();
+  await P.getByRole("button", { name: "展開完整解" }).click(); await P.screenshot({ path: `${OUT}/k5-soft.png`, fullPage: true });
+  S.sql("DELETE FROM questions");
+  await askNew({}); await P.getByRole("button", { name: "拍詳解對答案" }).waitFor();
+  assert.equal(await P.getByText("你手邊有").count(), 0, "有把握時不主動問");
+  await P.getByRole("button", { name: "答案好像不對" }).click(); await P.getByText("覺得答案不對的話，翻拍詳解給我看").waitFor();
+  step("重複問、軟觸發、不打擾、按「答案好像不對」後請學生翻拍");
 
   // Service Worker 收到推播會跳通知並帶深連結
   await phone.grantPermissions(["notifications"], { origin: S.base });

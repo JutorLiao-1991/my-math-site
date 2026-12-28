@@ -8,6 +8,7 @@ import { SectionParser } from "../../src/sections.js";
 import { b64, b64url, cleanJpeg, taipeiDay, unb64url } from "../../src/util.js";
 import { allowedEndpoint, encryptPayload, vapidHeader } from "../../src/webpush.js";
 import { mainSystem } from "../../src/prompts.js";
+import { compareAnswers, judgeAnswer, judgeKey, levelOf, sameQuestion, soundsDoubtful } from "../../src/trigger.js";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≠ ${b}`);
 
@@ -136,4 +137,49 @@ test("渲染：模型輸出的 HTML 不會執行", () => {
 test("渲染：壞掉的 LaTeX 顯示原文；串流中沒收完的算式先藏起來", () => {
   assert.match(renderText("$\\frac{1$"), /raw-math/);
   assert.equal(renderText("得到 $\\dfrac{1}{", true), "<p>得到 …</p>");
+});
+
+const SURE = { confidence: "high", check: "pass", choice: { kind: "none", options: [], picked: [] }, unclear: [], missing: [], types: [] };
+const judge = (meta, text = "解 $x + 1 = 3$") => { const r = judgeAnswer({ ...SURE, ...meta }, text).map((x) => x.reason); return [levelOf(r), r]; };
+const single = (picked, kind = "single") => ({ choice: { kind, options: ["A", "B", "C", "D"], picked } });
+
+test("觸發：硬觸發的每一種情況", () => {
+  for (const [meta, reason] of [
+    [{ check: "fail" }, "check_failed"], [single([]), "choice_none"], [single(["E"]), "choice_none"], [single([], "multi"), "choice_none"],
+    [single(["A", "C"]), "choice_many"], [{ unclear: ["第二個數字像 1 也像 7"] }, "unclear"], [{ missing: ["沒拍到圖"] }, "missing"],
+  ]) { const [level, r] = judge(meta); assert.equal(level, "hard", reason); assert.ok(r.includes(reason), `${reason}：${r}`); }
+  assert.ok(judge({}, "邊長（看不清楚）公分")[1].includes("unclear"), "模型沒回報，題目文字也看得出來");
+  assert.equal(levelOf(["uncertain", "mismatch"]), "hard");
+});
+
+test("觸發：軟觸發與不打擾；欄位缺漏時當成沒把握，不會默默放過", () => {
+  for (const [meta, text, reason] of [
+    [{ confidence: "medium" }, undefined, "uncertain"], [{ types: ["figure"] }, undefined, "figure"], [{}, "如圖，求角度", "figure"],
+    [{}, "(1) 求 a (2) 求 b", "multipart"], [{}, "四捨五入到整數", "rounding"], [{ check: "none" }, "試證 a = b", "proof"],
+  ]) assert.deepEqual(judge(meta, text), ["soft", [reason]]);
+  for (const meta of [{}, single(["B"]), single(["A", "C"], "multi")]) assert.deepEqual(judge(meta), ["none", []]);
+  assert.deepEqual(judge(single(["A"]), "(1) 甲 (2) 乙"), ["none", []], "選項不是小題");
+  assert.deepEqual(judgeAnswer({}, "").map((r) => r.reason), ["uncertain"]);
+  assert.doesNotThrow(() => judgeAnswer({ choice: "x", unclear: 3, types: null }, ""));
+});
+
+test("觸發：質疑語氣與重複問同一題", () => {
+  for (const t of ["答案好像不對", "你是不是算錯", "課本寫 13", "我跟同學算的不一樣，老師說是 5"]) assert.ok(soundsDoubtful(t), t);
+  for (const t of ["為什麼可以減 5？", "第二步看不懂", "這個公式是什麼"]) assert.ok(!soundsDoubtful(t), t);
+  const q = "某數的 $\\dfrac{3}{4}$ 加 5 等於 14，求某數。";
+  assert.ok(sameQuestion(q, "某數的 $\\frac{3}{4}$ 加 5 等於 14，求某數"));
+  assert.ok(!sameQuestion(q, q.replace("14", "17")), "數字不同就是不同題");
+  assert.ok(!sameQuestion("x+1=2", "x+1=2"), "太短不判斷");
+});
+
+test("對答案：程式能確定的不看模型，寫法不同的才交給模型", () => {
+  for (const [a, b, want] of [
+    ["$x = 12$", "12", true], ["$\\dfrac{3}{4}$", "0.75", true], ["$-\\dfrac{1}{2}$", "$\\dfrac{-1}{2}$", true], ["(A)(C)", "C、A", true], ["(3)", "3", true],
+    ["$x=12$", "$x=13$", false], ["(A)", "(B)", false], ["(3)", "12", null], ["3.14", "3.142", null], ["12 公分", "12", null], ["$2\\sqrt{3}$", "$\\sqrt{12}$", null],
+  ]) assert.equal(compareAnswers(a, b), want, `${a} 對 ${b}`);
+  const key = { readable: true, same_question: true, key_answer: "13", equal: true };
+  assert.equal(judgeKey(key, "12"), "mismatch", "模型說一致也不算");
+  assert.equal(judgeKey({ ...key, key_answer: "$\\sqrt{12}$" }, "$2\\sqrt{3}$"), "match");
+  assert.equal(judgeKey({ ...key, readable: false }, "12"), "unreadable");
+  assert.equal(judgeKey({ ...key, same_question: false }, "12"), "other");
 });

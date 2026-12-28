@@ -4,11 +4,12 @@ const MARK = /===\s*(題目|破題|解答|答案|資料)\s*===/;
 const PARTIAL = /={1,3}\s*[^=\s]{0,2}\s*={0,2}$/; // 尾巴可能是還沒收完的標記，先扣著
 
 export class SectionParser {
-  constructor(emit) {
+  // start：還沒遇到標記前的文字算哪一段。追問只有回答加資料，直接從 reply 開始
+  constructor(emit, start = "") {
     this.emit = emit; // (section, text) => void
     this.buf = "";
-    this.current = "";
-    this.out = { recognized: "", hint: "", solution: "", answer: "", meta: "" };
+    this.current = start;
+    this.out = { recognized: "", hint: "", solution: "", answer: "", reply: "", meta: "" };
     this.preamble = "";
   }
   push(text) {
@@ -37,7 +38,7 @@ export class SectionParser {
     const o = {};
     for (const k in this.out) o[k] = this.out[k].trim();
     // 模型完全沒照格式：整段當解答，不丟掉內容
-    if (!o.solution && !o.recognized && this.preamble.trim()) {
+    if (!o.solution && !o.recognized && !o.reply && this.preamble.trim()) {
       o.solution = this.preamble.trim();
       this.emit("solution", o.solution);
     }

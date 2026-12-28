@@ -26,7 +26,10 @@ export const ANSWER = `===題目===
 ===答案===
 $x = 12$
 ===資料===
-{"readable": true, "topic": "一元一次方程式", "beyond": false}`;
+{"readable": true, "topic": "一元一次方程式", "beyond": false, "confidence": "high", "check": "pass", "choice": {"kind": "none", "options": [], "picked": []}, "unclear": [], "missing": [], "types": []}`;
+export const KEY = { readable: true, same_question: true, key_answer: "$12$", key_steps: ["由題意 $\\dfrac{3}{4}x = 14 - 5$", "$x = 9 \\div \\dfrac{3}{4} = 12$"], equal: true, difference: "無", key_problem: "無" };
+// 換掉主答的結構化訊號，模擬各種不確定
+export const answerWith = (meta, text = ANSWER) => text.replace(/\{"readable.*$/s, (m) => JSON.stringify({ ...JSON.parse(m), ...meta }));
 export const VERIFIED = { own_answer: "$x=12$", recognition_ok: true, answer_match: true, solution_valid: true, beyond_curriculum: false, beyond_tools: [], note: "無" };
 // 這組假用量剛好落在 Jutor 實測的每題約 NT$0.34
 export const MAIN_USAGE = { promptTokenCount: 1500, candidatesTokenCount: 500, thoughtsTokenCount: 620 };
@@ -35,23 +38,26 @@ export const VERIFY_USAGE = { promptTokenCount: 1900, candidatesTokenCount: 150,
 export async function start({ extraVars = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "photo-ask-"));
   // 每個測試可以改這些值來模擬 Gemini 的行為
-  const ai = { answer: ANSWER, verify: VERIFIED, delay: 60, chunks: 10, fail: 0, failVerify: false, finish: "STOP", calls: [] };
+  const ai = { answer: ANSWER, verify: VERIFIED, key: KEY, fix: "我在移項時把 5 加錯邊。\n1. 兩邊減 5\n2. 得 $x = 12$", stuck: "因為要讓 $x$ 單獨留下，所以兩邊除以 $\\dfrac{3}{4}$。", failFix: false, failKey: false, delay: 60, chunks: 10, fail: 0, failVerify: false, finish: "STOP", calls: [] };
   const gemini = createServer(async (req, res) => {
     let raw = ""; for await (const c of req) raw += c;
     const body = JSON.parse(raw), stream = req.url.includes("streamGenerateContent");
     ai.calls.push({ url: req.url, key: req.headers["x-goog-api-key"], body });
-    if (stream ? ai.fail-- > 0 : ai.failVerify) { res.writeHead(503).end('{"error":{"message":"overloaded"}}'); return; }
+    const system = body.systemInstruction.parts[0].text, isKey = Boolean(body.generationConfig.responseFormat?.text.schema.properties.key_answer);
+    const isFix = system.includes("不一致，系統已經"), answer = isFix ? ai.fix : system.includes("指出自己看不懂的地方") ? ai.stuck : ai.answer;
+    if (isFix && ai.failFix) { res.writeHead(400).end("{}"); return; }
+    if (stream ? ai.fail-- > 0 : isKey ? ai.failKey : ai.failVerify) { res.writeHead(503).end('{"error":{"message":"overloaded"}}'); return; }
     if (stream && ai.fail < 0) ai.fail = 0;
     if (!stream) {
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(ai.verify) }] }, finishReason: "STOP" }], usageMetadata: VERIFY_USAGE }));
+      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(isKey ? ai.key : ai.verify) }] }, finishReason: "STOP" }], usageMetadata: VERIFY_USAGE }));
       return;
     }
     res.setHeader("Content-Type", "text/event-stream");
-    const size = Math.ceil(ai.answer.length / ai.chunks);
-    for (let i = 0; i < ai.answer.length; i += size) {
-      const last = i + size >= ai.answer.length;
-      res.write(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: ai.answer.slice(i, i + size) }] }, ...(last && { finishReason: ai.finish }) }], usageMetadata: MAIN_USAGE })}\r\n\r\n`);
+    const size = Math.ceil(answer.length / ai.chunks);
+    for (let i = 0; i < answer.length; i += size) {
+      const last = i + size >= answer.length;
+      res.write(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: answer.slice(i, i + size) }] }, ...(last && { finishReason: ai.finish }) }], usageMetadata: MAIN_USAGE })}\r\n\r\n`);
       await sleep(ai.delay);
     }
     res.end();

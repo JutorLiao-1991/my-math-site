@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { ANSWER, FAKE_KEY, JPEG, MAIN_USAGE, PASSWORD, VERIFIED, VERIFY_USAGE, readSse, sleep, start } from "./harness.mjs";
+import { ANSWER, FAKE_KEY, JPEG, KEY, MAIN_USAGE, answerWith, PASSWORD, VERIFIED, VERIFY_USAGE, readSse, sleep, start } from "./harness.mjs";
 import { costUsd, readUsage } from "../../src/pricing.js";
 
 let S, admin;
@@ -243,6 +243,156 @@ test("學生回報與追問：還是不懂進清單，懂了移出，追問有�
   S.ai.answer = ANSWER;
   await ok(call("/api/admin/settings", { cookie: admin, method: "PUT", body: { followup_limit: 5 } }));
   assert.equal((await ok(call(`/api/questions/${id}`, { cookie: s.cookie }))).messages.length, 4);
+});
+
+// ---------- 請學生翻拍詳解 ----------
+const mine = (s, id) => ok(call(`/api/questions/${id}`, { cookie: s.cookie }));
+const sendKey = (s, id) => call(`/api/questions/${id}/keys`, { cookie: s.cookie, method: "POST", body: JPEG, headers: { "Content-Type": "image/jpeg" } });
+const say = (s, id, state) => ok(call(`/api/questions/${id}/feedback`, { cookie: s.cookie, method: "POST", body: { state } }));
+const stuck = (s, id, body) => call(`/api/questions/${id}/stuck`, { cookie: s.cookie, method: "POST", body });
+async function askWith(s, meta) { S.ai.answer = answerWith(meta); const r = await ask(s); S.ai.answer = ANSWER; return r.id; }
+
+test("觸發分級：硬＝暫定並主動問、軟＝可選按鈕、有把握＝不打擾；沒把握才加跑驗證", async () => {
+  await setting({ verify_percent: 0 });
+  const s = await student("分級");
+  const none = await askWith(s, {});
+  assert.deepEqual((await mine(s, none)).ask, { level: "none", reasons: [], provisional: false });
+  assert.equal((await adminQ(none)).verify_status, "none");
+
+  const t = await student("分級軟");
+  const soft = await askWith(t, { types: ["figure"] });
+  assert.deepEqual((await mine(t, soft)).ask, { level: "soft", reasons: [{ reason: "figure", detail: "" }], provisional: false });
+  assert.equal((await adminQ(soft)).verify_status, "none", "只是題型風險，不加跑");
+
+  const u = await student("分級沒把握"), unsure = await askWith(u, { confidence: "low" });
+  assert.equal((await verified(unsure)).verify_ok, 1);
+  assert.equal((await mine(u, unsure)).ask.level, "soft", "驗證沒有衝突，維持軟觸發");
+
+  const h = await student("分級硬"), hard = await askWith(h, { unclear: ["分母像 4 也像 9"], confidence: "low" });
+  const q = await mine(h, hard);
+  assert.ok(q.ask.provisional); assert.deepEqual(q.ask.reasons, [{ reason: "unclear", detail: "分母像 4 也像 9" }]);
+  assert.equal((await adminQ(hard)).verify_status, "none", "已經是暫定，不必再驗");
+
+  await setting({ verify_uncertain: 0 });
+  const off = await askWith(await student("關閉加驗"), { confidence: "low" });
+  assert.equal((await adminQ(off)).verify_status, "none");
+  await setting({ verify_uncertain: 1, verify_percent: 100 });
+});
+
+test("觸發：驗證不一致時，原本有把握的答案改成暫定", async () => {
+  const s = await student("改暫定"); S.ai.verify = { ...VERIFIED, answer_match: false };
+  const { id } = await ask(s); await verified(id); S.ai.verify = VERIFIED;
+  const q = await until(async () => { const v = await mine(s, id); return v.ask.provisional && v; }, "改成暫定");
+  assert.deepEqual(q.ask.reasons.map((r) => r.reason), ["mismatch"]);
+});
+
+test("學生訊號：還是不懂、答案好像不對、追問質疑、重複問，都會請他翻拍詳解", async () => {
+  const s = await student("訊號"), { id } = await ask(s);
+  assert.equal((await mine(s, id)).ask.level, "none");
+  assert.equal((await say(s, id, "confused")).ask.level, "student");
+  assert.equal((await say(s, id, "understood")).ask.level, "none", "懂了就不再問");
+  const r = (await say(s, id, "doubt")).ask;
+  assert.deepEqual([r.level, r.provisional, r.reasons[0].reason], ["student", false, "doubt"]);
+  assert.ok((await pendingIds()).includes(id));
+
+  const again = await mine(s, (await ask(s)).id);
+  assert.deepEqual(again.ask.reasons.map((x) => x.reason), ["repeat"]);
+
+  const t = await student("質疑"), a = (await ask(t)).id;
+  const follow = async (text, reply) => { S.ai.answer = reply; const e = await readSse(await call(`/api/questions/${a}/followup`, { cookie: t.cookie, method: "POST", body: { text } })); S.ai.answer = ANSWER; return e; };
+  const plain = await follow("為什麼要減 5？", '因為等量公理。\n===資料===\n{"doubt": false}');
+  assert.equal(plain.at(-1).data.ask.level, "none");
+  assert.ok(!JSON.stringify((await mine(t, a)).messages).includes("doubt"), "結構化訊號不會顯示給學生");
+  assert.equal((await follow("我覺得應該是 13 耶", '我們再看一次。\n===資料===\n{"doubt": true}')).at(-1).data.ask.reasons[0].reason, "challenged", "模型回報的訊號");
+});
+
+test("詳解一致：確認答案、解除暫定；都懂了就結案", async () => {
+  const s = await student("詳解一致"), id = await askWith(s, { unclear: ["有陰影"] });
+  assert.equal((await stuck(s, id, { choice: "formula" })).status, 409, "還沒拍詳解");
+  const before = (await mine(s, id)).ask; assert.ok(before.provisional);
+  const e = await readSse(await sendKey(s, id));
+  assert.deepEqual(e.map((x) => x.event), ["start", "verdict", "done"]); assert.equal(e[1].data.verdict, "match");
+  const q = await mine(s, id);
+  assert.deepEqual(q.ask, { level: "none", reasons: [], provisional: false });
+  assert.equal(q.keys[0].verdict, "match"); assert.equal(q.keys[0].steps.length, 2);
+  assert.ok(!(await adminQ(id)).flags.some((f) => f.reason === "key_mismatch"));
+  const n = S.ai.calls.length;
+  assert.deepEqual(await ok(stuck(s, id, { choice: "got_it" })), { closed: true, answer: "$12$" });
+  assert.equal(S.ai.calls.length, n, "結案不必再問 AI");
+  const done = await mine(s, id); assert.ok(done.keys[0].closed); assert.equal(done.student_state, "understood");
+});
+
+test("詳解不一致：認錯、依詳解更正、交給鳩特複核；之後追問以詳解為準", async () => {
+  const s = await student("詳解不一致"), { id } = await ask(s); await verified(id);
+  // 模型說等值，但數字明明不同：以程式判斷為準
+  S.ai.key = { ...KEY, key_answer: "$13$", equal: true, difference: "第二步移項", key_problem: "內部：詳解可能印錯" };
+  const e = await readSse(await sendKey(s, id)); S.ai.key = KEY;
+  assert.equal(e.find((x) => x.event === "verdict").data.verdict, "mismatch");
+  assert.equal(e.filter((x) => x.event === "delta").map((x) => x.data.t).join(""), S.ai.fix);
+  const q = await mine(s, id);
+  assert.equal(q.keys[0].explanation, S.ai.fix); assert.equal(q.keys[0].key_answer, "$13$");
+  assert.ok(!JSON.stringify(q).includes("詳解可能印錯"), "給老師的備註不給學生");
+  const a = await adminQ(id);
+  assert.ok(a.flags.some((f) => f.reason === "key_mismatch" && !f.resolved_at)); assert.ok((await pendingIds()).includes(id));
+  assert.match(a.keys[0].teacher_note, /第二步移項[\s\S]*詳解可能印錯/);
+  assert.deepEqual(a.calls.map((c) => c.kind), ["main", "verify", "key_check", "key_fix"]);
+  await readSse(await call(`/api/questions/${id}/followup`, { cookie: s.cookie, method: "POST", body: { text: "那第一步呢" } }));
+  assert.match(S.ai.calls.at(-1).body.contents[1].parts[0].text, /以詳解為準。詳解答案：\$13\$/);
+  await ok(stuck(s, id, { choice: "got_it" }));
+  assert.ok((await pendingIds()).includes(id), "學生說懂了，鳩特還是要複核");
+});
+
+test("詳解不一致但更正講解失敗：對錯與複核標記仍然保留", async () => {
+  const s = await student("更正失敗"), { id } = await ask(s);
+  S.ai.key = { ...KEY, key_answer: "13" }; S.ai.failFix = true;
+  const e = await readSse(await sendKey(s, id)); S.ai.key = KEY; S.ai.failFix = false;
+  assert.equal(e.at(-1).event, "done");
+  const k = (await mine(s, id)).keys[0]; assert.equal(k.verdict, "mismatch"); assert.equal(k.explanation, "");
+  assert.ok((await adminQ(id)).flags.some((f) => f.reason === "key_mismatch"));
+});
+
+test("追問詳解：只講卡點，帶上詳解照片、步驟與圈選範圍", async () => {
+  const s = await student("卡點"), { id } = await ask(s); await readSse(await sendKey(s, id));
+  const e = await readSse(await stuck(s, id, { choice: "skipped", step: 1, text: "怎麼變成 12", mark: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 } }));
+  assert.equal(e.at(-1).event, "done");
+  const { body } = S.ai.calls.at(-1), last = body.contents.at(-1);
+  assert.match(body.systemInstruction.parts[0].text, /不要整題從頭重講/);
+  assert.ok(last.parts[0].inlineData, "附上詳解照片");
+  assert.match(last.parts[1].text, /中間跳步看不懂\n詳解第 2 步：[\s\S]*怎麼變成 12\n[\s\S]*\[200, 100, 500, 600\]/);
+  for (const choice of ["first_step", "formula", "different"]) assert.equal((await readSse(await stuck(s, id, { choice }))).at(-1).event, "done", choice);
+  assert.equal((await stuck(s, id, { choice: "other" })).status, 400, "什麼都沒寫");
+  assert.equal((await stuck(s, id, { choice: "亂寫" })).status, 400);
+  assert.equal((await stuck(s, id, { choice: "other", mark: { x: 2, y: 0, w: 1, h: 1 } })).status, 400);
+  assert.equal((await readSse(await stuck(s, id, { choice: "other", text: "這裡為什麼變號" }))).at(-1).event, "done", "自由輸入");
+  assert.equal((await stuck(s, id, { choice: "formula" })).status, 429, "有次數上限");
+  const m = (await mine(s, id)).messages; assert.equal(m.length, 10); assert.ok(m.every((x) => x.kind === "stuck")); assert.deepEqual(m[0].mark, { x: 0.1, y: 0.2, w: 0.5, h: 0.3 });
+  assert.equal((await readSse(await call(`/api/questions/${id}/followup`, { cookie: s.cookie, method: "POST", body: { text: "再問原題" } }))).at(-1).event, "done", "不佔原本追問的次數");
+});
+
+test("詳解照片：看不清楚或拍錯題不留檔；只有本人與老師看得到；隨題目一起刪除", async () => {
+  const s = await student("詳解隱私"), other = await student("別人"), { id } = await ask(s);
+  for (const bad of [{ readable: false }, { same_question: false }]) {
+    S.ai.key = { ...KEY, ...bad }; const e = await readSse(await sendKey(s, id)); S.ai.key = KEY;
+    assert.ok(e.at(-1).event === "error" && e.at(-1).data.retake);
+  }
+  S.ai.failKey = true; assert.equal((await readSse(await sendKey(s, id))).at(-1).event, "error"); S.ai.failKey = false;
+  assert.equal(S.sql(`SELECT COUNT(*) AS n FROM answer_keys WHERE question_id = '${id}'`)[0].n, 0);
+  await readSse(await sendKey(s, id));
+  const k = (await mine(s, id)).keys[0].id, get = (path, cookie) => call(path, { cookie });
+  const own = await get(`/api/key-photos/${k}`, s.cookie); assert.equal(own.status, 200);
+  assert.ok(!Buffer.from(await own.arrayBuffer()).includes("GPS"), "詳解照片也去掉定位");
+  assert.equal((await get(`/api/key-photos/${k}`, other.cookie)).status, 404);
+  assert.equal((await sendKey(other, id)).status, 404); assert.equal((await stuck(other, id, { choice: "formula" })).status, 404);
+  assert.equal((await get(`/api/admin/key-photos/${k}`, admin)).status, 200); assert.equal((await get(`/api/admin/key-photos/${k}`, s.cookie)).status, 401);
+  for (let i = 0; i < 2; i++) await readSse(await sendKey(s, id));
+  assert.equal((await sendKey(s, id)).status, 429, "每題最多三次");
+  // 保存期限跟題目一樣：到期時照片真的從儲存空間消失（放回資料列後仍讀不到檔案）
+  S.sql(`UPDATE questions SET created_at = ${Date.now() - 181 * 86400e3} WHERE id = '${id}'`);
+  await S.cron("17 19 * * *");
+  assert.equal(S.sql(`SELECT COUNT(*) AS n FROM answer_keys WHERE question_id = '${id}'`)[0].n, 0);
+  const b = (await ask(s)).id;
+  S.sql(`INSERT INTO answer_keys (id, question_id, photo_key, created_at, status) VALUES ('${k}', '${b}', 'k/${k}.jpg', 1, 'done')`);
+  assert.equal((await get(`/api/key-photos/${k}`, s.cookie)).status, 404);
 });
 
 test("成本：帳本、單題與月報都等於手算結果", async () => {

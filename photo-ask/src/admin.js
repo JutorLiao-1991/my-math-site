@@ -1,6 +1,6 @@
 // 老師後台 API。除了 login，其他都要有效的登入 cookie。
 import { HttpError, cleanJpeg, clip, cookie, json, randomId, readJson, safeEqual, sha256, taipeiDay } from "./util.js";
-import { deleteQuestions, getSettings, messagesOf, photoResponse, SETTINGS, supplementOf } from "./store.js";
+import { deleteQuestions, getSettings, keysOf, messagesOf, photoResponse, SETTINGS, signalsOf, supplementOf } from "./store.js";
 import { pushReady, pushToStudent } from "./webpush.js";
 import { PRICES } from "./pricing.js";
 
@@ -84,6 +84,7 @@ async function detail(env, id) {
   return json({
     ...q, verify: verify_json ? JSON.parse(verify_json) : null, flags: flags.results, calls: calls.results, usd_twd,
     messages: await messagesOf(env, id), supplement: await supplementOf(env, id),
+    signals: await signalsOf(env, id), keys: (await keysOf(env, id)).map(({ photo_key: _, ...k }) => k),
   });
 }
 
@@ -192,6 +193,10 @@ export async function adminApi(request, env, path) {
     case "GET supplement-images/:id": {
       const img = await env.DB.prepare("SELECT r2_key FROM supplement_images WHERE id = ?").bind(id).first();
       return photoResponse(env, img?.r2_key);
+    }
+    case "GET key-photos/:id": {
+      const k = await env.DB.prepare("SELECT photo_key FROM answer_keys WHERE id = ?").bind(id).first();
+      return photoResponse(env, k?.photo_key);
     }
     case "GET students": {
       const { results } = await env.DB.prepare(

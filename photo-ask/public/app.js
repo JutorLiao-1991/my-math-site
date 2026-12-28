@@ -47,8 +47,8 @@ function consent() {
   tabs.hidden = true;
   show(el("h1", {}, `${me.name}，歡迎使用鳩特拍照問`),
     card("開始前請先知道", el("ul.plain", {},
-      el("li", {}, "鳩特老師看得到你上傳的照片、AI 的解答、你的追問與學習狀態，用來幫你補充說明。"),
-      el("li", {}, "照片會傳給 Google 的 Gemini AI 解題。我們使用付費服務，Google 不會拿你的內容訓練 AI。請只拍題目，不要拍到人臉、姓名、學校或其他個人資料。"),
+      el("li", {}, "鳩特老師看得到你上傳的照片（題目和詳解）、AI 的解答、你的追問與學習狀態，用來幫你補充說明。"),
+      el("li", {}, "照片會傳給 Google 的 Gemini AI 解題。我們使用付費服務，Google 不會拿你的內容訓練 AI。請只拍題目和詳解，不要拍到人臉、姓名、學校或其他個人資料。"),
       el("li", {}, `紀錄保留 ${me.retention_days} 天後自動刪除，你也可以隨時自己刪掉任何一題。`),
       el("li", {}, "這個連結等於你的鑰匙，不要傳給別人。不小心外流請告訴鳩特，馬上換一個。"),
       el("li", {}, "不會收集你的定位與通訊錄；照片裡的拍攝資訊會先去掉。"),
@@ -108,17 +108,20 @@ function next() {
 }
 
 // ---------- 拍照與裁切 ----------
-const picker = (capture) => {
+const picker = (capture, use = (canvas) => crop(canvas)) => {
   const input = el("input", { type: "file", accept: "image/*", hidden: true });
   if (capture) input.setAttribute("capture", "environment");
   input.onchange = async () => {
     const f = input.files[0]; input.value = "";
-    if (f) try { crop(toCanvas(await loadImage(f))); } catch (e) { toast(e.message); }
+    if (f) try { use(toCanvas(await loadImage(f))); } catch (e) { toast(e.message); }
   };
   document.body.append(input);
   return input;
 };
 const camera = picker(true), album = picker(false);
+let keyFor = null; // 正在幫哪一題翻拍詳解
+const useKey = (canvas) => { const q = keyFor; crop(canvas, { title: "框出這一題的詳解", action: "拿去比對", camera: keyCamera, send: (blob) => sendKey(q, blob), cancel: () => { tabs.hidden = false; detail(q, true); } }); };
+const keyCamera = picker(true, useKey), keyAlbum = picker(false, useKey);
 
 const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="13" r="3.8"/></svg>';
 
@@ -133,16 +136,16 @@ function home() {
     el("p.muted.center", {}, "一次拍一題，題目拍正、光線夠，辨識會更準。"));
 }
 
-function crop(canvas) {
+function crop(canvas, o = { title: "框出要問的那一題", action: "就問這題", camera, send: ask, cancel: leaveCapture }) {
   tabs.hidden = true;
   const stage = el("div.crop-stage");
   let rect = cropper(stage, canvas);
-  const send = el("button.primary.grow", { onclick: guard(async () => { ask(await exportJpeg(canvas, rect)); }) }, "就問這題");
-  show(el("h1", {}, "框出要問的那一題"), stage,
+  const send = el("button.primary.grow", { onclick: guard(async () => { o.send(await exportJpeg(canvas, rect)); }) }, o.action);
+  show(el("h1", {}, o.title), stage,
     el("div.row", {},
-      el("button", { onclick: () => camera.click() }, "重拍"),
+      el("button", { onclick: () => o.camera.click() }, "重拍"),
       el("button", { onclick: () => { canvas = rotate(canvas); rect = cropper(stage, canvas); } }, "轉 90°"), send),
-    el("button.quiet", { onclick: leaveCapture }, "取消"),
+    el("button.quiet", { onclick: o.cancel }, "取消"),
     el("p.muted", {}, "拉四個角調整範圍，避免拍到姓名或其他人的臉。"));
 }
 
@@ -204,6 +207,126 @@ async function ask(blob) {
   }
 }
 
+// ---------- 翻拍詳解 ----------
+const plainMath = (text) => el("span.math", { innerHTML: renderText(text) });
+const WHY = {
+  mismatch: "我用兩種方式各算一次，結果不一樣。", check_failed: "我把答案代回去檢查，沒有通過。",
+  choice_none: "我算出來的答案不在選項裡。", choice_many: "我算出來有不只一個選項成立。",
+  unclear: "照片有地方看不清楚，可能有不同讀法。", missing: "題目好像缺了條件，或有沒拍到的圖表、前一小題。",
+  confused: "你手邊有詳解嗎？翻拍給我看，我可以對著詳解講你卡住的地方。", doubt: "覺得答案不對的話，翻拍詳解給我看，我馬上核對。",
+  challenged: "你好像對答案有疑問。翻拍詳解給我看，我馬上核對。", repeat: "這題你之前也問過。手邊有詳解的話翻拍給我看，我對著詳解講。",
+};
+
+// 要不要問、問多重，都由伺服器的 ask.level 決定，這裡只負責呈現
+function askCard(q) {
+  const { level, reasons } = q.ask;
+  const pick = (input) => () => { keyFor = q; input.click(); };
+  const album = el("button.quiet", { onclick: pick(keyAlbum) }, "從相簿選詳解");
+  if (level === "hard" || level === "student") {
+    const blurry = reasons.some((r) => r.reason === "unclear" || r.reason === "missing");
+    return el(level === "hard" ? "section.card.ask.hard" : "section.card.ask", {},
+      el("h2", {}, level === "hard" ? "這題的答案先當作暫定" : "拿詳解來對對看"),
+      el("ul.plain", {}, reasons.map((r) => el("li", {}, WHY[r.reason], level === "hard" && r.detail && r.reason !== "choice_many" && el("div.muted", {}, plainMath(r.detail))))),
+      level === "hard" && el("p.big-ask", {}, "你手邊有答案或詳解嗎？翻拍給我看一下，我幫你確認。"),
+      el("button.primary.wide", { onclick: pick(keyCamera) }, "翻拍詳解"),
+      el("div.row", {}, album, blurry && el("button.quiet", { onclick: () => camera.click() }, "重拍題目")));
+  }
+  if (level === "soft") return el("div.row.ask", {}, el("button.grow", { onclick: pick(keyCamera) }, "有詳解可以拍給我對一下"), album);
+  return el("div.row.ask", {}, el("button.quiet", { onclick: pick(keyCamera) }, "拍詳解對答案"), album);
+}
+
+async function sendKey(q, blob) {
+  const url = URL.createObjectURL(blob), base = `/api/questions/${q.id}`;
+  const status = el("p.waiting", { role: "status" }, "正在比對詳解"), text = el("div.math");
+  const view = show(el("img.thumb", { src: url, alt: "你翻拍的詳解" }), card("對答案", status, text));
+  tabs.hidden = false;
+  let explanation = "", error = "", timer = 0;
+  try {
+    await stream(`${base}/keys`, { body: blob, headers: { "Content-Type": "image/jpeg" } }, (event, d) => {
+      if (event === "verdict") {
+        if (d.verdict === "match") status.textContent = "和詳解一致";
+        else status.replaceChildren("我剛才算錯了，抱歉。詳解的答案是 ", plainMath(d.key_answer), "，正在重新講解");
+      }
+      if (event === "delta") { explanation += d.t; timer ||= setTimeout(() => { timer = 0; text.innerHTML = renderText(explanation, true); }, 100); }
+      if (event === "error") error = d.message;
+    });
+  } catch (e) { error = e.message; }
+  clearTimeout(timer); URL.revokeObjectURL(url);
+  if (error) toast(error);
+  if (view !== token) return;
+  const now = await api(base).catch(() => null);
+  if (view !== token) return;
+  history.replaceState(null, "", `/#/q/${q.id}`); markTabs();
+  detail(now || q, true);
+  if (now?.keys.length && !error) $(".card.ask")?.scrollIntoView({ block: "start" }); // 直接看到比對結果
+}
+
+const STUCK = [["first_step", "第一步就卡住"], ["formula", "某個公式不懂"], ["skipped", "中間跳步看不懂"], ["different", "跟我算的不同"]];
+
+// 對完答案之後：確認或認錯，再問「詳解有哪邊看不懂嗎？」
+function keyCard(q, reload) {
+  const [k] = q.keys, base = `/api/questions/${q.id}`, wrong = k.verdict === "mismatch";
+  const retake = el("button.quiet", { onclick: () => { keyFor = q; keyCamera.click(); } }, "再拍一張詳解");
+  const result = el(wrong ? "section.card.ask.hard" : "section.card.ask.ok", {}, el("h2", {}, wrong ? "我剛才算錯了，抱歉" : "和詳解一致，答案確認"),
+    el("div.answer.math", { innerHTML: `<b>${wrong ? "正確答案（依詳解）" : "答案"}</b>${renderText(k.key_answer || q.answer)}` }),
+    wrong && q.answer && el("p.muted", {}, "我原本寫的是 ", plainMath(q.answer)),
+    wrong && (k.explanation ? math(k.explanation) : el("p", {}, "更正的講解這次沒有產生，可以在下面告訴我哪裡看不懂。")),
+    wrong && el("p.muted", {}, "這題已經交給鳩特複核。"),
+    el("img.thumb", { src: `/api/key-photos/${k.id}`, alt: "你翻拍的詳解" }), retake);
+  if (k.closed) return [result, card("", el("p", {}, "你已經看懂這題的詳解了。"), el("button.quiet", { onclick: () => { k.closed = false; reload(); } }, "還有地方想問"))];
+
+  const log = el("div.stack"), past = q.messages.filter((m) => m.kind === "stuck");
+  const bubble = (role, text) => { const b = el(`div.bubble.math.${role}`, { innerHTML: renderText(text) }); log.append(b); return b; };
+  for (const m of past) bubble(m.role, m.text + (m.mark ? "\n（圈了詳解上的一塊）" : ""));
+  let choice = "", step = null, rect = null;
+  const input = el("textarea", { maxLength: 500, placeholder: "例如：為什麼這裡可以直接約掉？", ariaLabel: "詳解哪裡看不懂" });
+  const left = me.followup_limit - past.filter((m) => m.role === "student").length;
+  const send = el("button.primary", {}, "講這裡給我聽");
+  const buttons = STUCK.map(([value, label]) => el("button.grow", { value, onclick: () => { choice = choice === value ? "" : value; paint(); } }, label));
+  const steps = k.steps.map((s, i) => el("button.step", { onclick: () => { step = step === i ? null : i; paint(); } }, el("span.no", {}, `${i + 1}`), plainMath(s)));
+  const stage = el("div.crop-stage", { hidden: true });
+  const circle = el("button.quiet", { onclick: guard(async () => {
+    if (rect) { rect = null; stage.hidden = true; stage.replaceChildren(); paint(); return; }
+    const res = await fetch(`/api/key-photos/${k.id}`);
+    if (!res.ok) throw new Error("詳解照片讀不到，請稍後再試");
+    const canvas = toCanvas(await loadImage(await res.blob()));
+    stage.hidden = false; rect = cropper(stage, canvas, { x: 0.15, y: 0.35, w: 0.7, h: 0.3 }); paint();
+  }) });
+  function paint() {
+    for (const b of buttons) { b.classList.toggle("on", b.value === choice); b.ariaPressed = String(b.value === choice); }
+    steps.forEach((b, i) => { b.classList.toggle("on", i === step); b.ariaPressed = String(i === step); });
+    circle.textContent = rect ? "取消圈選" : "在詳解照片上圈出來";
+    send.disabled = input.disabled = left <= 0;
+  }
+  send.onclick = async () => {
+    const text = input.value.trim();
+    if (!choice && !text && step === null && !rect) return toast("先選一個、點一個步驟，或寫下看不懂的地方");
+    send.disabled = true;
+    const said = [STUCK.find(([v]) => v === choice)?.[1], step !== null && `詳解第 ${step + 1} 步`, text, rect && "（圈了詳解上的一塊）"].filter(Boolean).join("\n");
+    const mine = bubble("student", said);
+    const reply = bubble("ai", ""); reply.classList.add("waiting"); mine.scrollIntoView({ block: "start", behavior: "smooth" });
+    let answer = "", error = "";
+    try {
+      await stream(`${base}/stuck`, { body: JSON.stringify({ choice: choice || "other", text, step, mark: rect }), headers: { "Content-Type": "application/json" } }, (event, d) => {
+        if (event === "delta") { answer += d.t; reply.classList.remove("waiting"); reply.innerHTML = renderText(answer, true); }
+        if (event === "error") error = d.message;
+      });
+      if (error) throw new Error(error);
+      q.messages.push({ role: "student", kind: "stuck", text: said }, { role: "ai", kind: "stuck", text: answer });
+      if (log.isConnected) reload();
+    } catch (e) { mine.remove(); reply.remove(); toast(e.message); paint(); }
+  };
+  const done = el("button.wide", { onclick: guard(async () => {
+    await api(`${base}/stuck`, { method: "POST", body: { choice: "got_it" } });
+    k.closed = true; q.student_state = "understood"; toast("太好了，這題結案！"); reload();
+  }) }, "都懂了，只是想確認");
+  paint();
+  return [result, el("section.card.ask", {}, el("h2", {}, past.length ? "還有哪邊看不懂嗎？" : "詳解有哪邊看不懂嗎？"), el("div.stack", {}, log,
+    done, el("div.row.states", {}, buttons),
+    steps.length > 0 && el("div.steps-pick", {}, el("p.muted", {}, "或點看不懂的那一步"), steps), circle, stage, input, send,
+    el("p.muted", {}, left > 0 ? `還可以問 ${left} 次` : "次數用完了，可以按「想問鳩特」")))];
+}
+
 // ---------- 單題頁 ----------
 function videoLink(url) { return url && el("p", {}, el("a.btn", { href: url, target: "_blank", rel: "noopener noreferrer" }, "看影片說明")); }
 function supplementCard(s) {
@@ -227,6 +350,18 @@ function detail(q, opened = false) {
     return;
   }
 
+  const wrong = q.keys[0]?.verdict === "mismatch";
+  if (wrong) opened = false; // 原本的解法是錯的，收起來，看上面的更正
+  const topAsk = el("div.stack"), lowAsk = el("div.stack"), solutionBox = el("div");
+  // 暫定的問題放在答案前面；其他的放在答案後面，不擋閱讀
+  const paintAsk = () => {
+    const hard = q.ask.level === "hard";
+    topAsk.replaceChildren(...(q.keys.length ? keyCard(q, () => { paintAsk(); paintStates(); }) : hard ? [askCard(q)] : []));
+    lowAsk.replaceChildren(...(q.keys.length || hard ? [] : [askCard(q)]));
+    solutionBox.replaceChildren(el("h2", {}, wrong ? "我原本的解法（有錯，請看上面的更正）" : "完整解法"), math(q.solution),
+      ...(q.answer ? [el(q.ask.provisional ? "div.answer.math.provisional" : wrong ? "div.answer.math.old" : "div.answer.math", { innerHTML: `<b>${q.ask.provisional ? "暫定答案" : wrong ? "原本的答案（已更正）" : "答案"}</b>${renderText(q.answer)}` })] : []));
+  };
+  const raiseAsk = (next) => { const before = q.ask.level; q.ask = next; paintAsk(); if (next.level !== before && next.level === "student") lowAsk.scrollIntoView({ block: "center", behavior: "smooth" }); };
   const notices = el("div.stack");
   const paintNotices = () => notices.replaceChildren(...[
     q.beyond && el("p.notice", {}, BEYOND),
@@ -234,21 +369,20 @@ function detail(q, opened = false) {
   ].filter(Boolean));
   paintNotices();
 
-  const solution = el("section.card", { hidden: !opened }, el("h2", {}, "完整解法"), math(q.solution),
-    q.answer && el("div.answer.math", { innerHTML: `<b>答案</b>${renderText(q.answer)}` }));
-  const open = el("button.primary.wide", { hidden: opened, onclick: () => { open.hidden = true; solution.hidden = false; } }, "展開完整解");
+  const solution = el("section.card", { hidden: !opened }, solutionBox);
+  const open = el(wrong ? "button.wide" : "button.primary.wide", { hidden: opened, onclick: () => { open.hidden = true; solution.hidden = false; } }, wrong ? "看我原本的解法" : "展開完整解");
 
   // 懂了／還是不懂／想問鳩特
-  const STATES = [["understood", "懂了"], ["confused", "還是不懂"], ["ask_teacher", "想問鳩特"]];
+  const STATES = [["understood", "懂了"], ["confused", "還是不懂"], ["doubt", "答案好像不對"], ["ask_teacher", "想問鳩特"]];
   const noteBox = el("div.stack", { hidden: true });
   const paintStates = () => { for (const b of states.children) { const on = b.value === q.student_state; b.classList.toggle("on", on); b.ariaPressed = String(on); } };
-  const setState = async (state, note) => { await api(`${base}/feedback`, { method: "POST", body: { state, note } }); q.student_state = state; paintStates(); };
+  const setState = async (state, note) => { const r = await api(`${base}/feedback`, { method: "POST", body: { state, note } }); q.student_state = state; paintStates(); raiseAsk(r.ask); };
   const states = el("div.row.states", {}, STATES.map(([value, label]) => el("button.grow", { value, onclick: guard(async () => {
     noteBox.hidden = value !== "ask_teacher";
     if (value === "ask_teacher") { noteBox.querySelector("textarea").focus(); return; }
     await setState(value);
     if (value === "understood") toast("太好了！");
-    else { toast("已告訴鳩特，也可以先在下面追問"); input.focus(); }
+    else toast("已告訴鳩特，有詳解可以先拍給我，也可以在下面追問");
   }) }, label)));
   const note = el("textarea", { maxLength: 500, placeholder: "哪裡卡住了？可以不寫" });
   noteBox.append(el("label", {}, "想跟鳩特說什麼", note), el("button.primary", { onclick: guard(async () => {
@@ -259,11 +393,11 @@ function detail(q, opened = false) {
   // 同題追問
   const log = el("div.stack");
   const bubble = (role, text) => { const b = el(`div.bubble.math.${role}`); if (role === "ai") b.innerHTML = renderText(text); else b.textContent = text; log.append(b); return b; };
-  for (const m of q.messages) bubble(m.role, m.text);
+  for (const m of q.messages) if (m.kind !== "stuck") bubble(m.role, m.text);
   const input = el("textarea", { maxLength: 500, placeholder: "例如：第二步為什麼可以這樣移項？", ariaLabel: "追問內容" });
   const leftNote = el("p.muted");
   const paintLeft = () => {
-    const left = me.followup_limit - q.messages.filter((m) => m.role === "student").length;
+    const left = me.followup_limit - q.messages.filter((m) => m.role === "student" && m.kind !== "stuck").length;
     leftNote.textContent = left > 0 ? `這題還可以追問 ${left} 次` : "追問次數用完了，可以按「想問鳩特」";
     input.disabled = sendBtn.disabled = left <= 0;
   };
@@ -274,24 +408,26 @@ function detail(q, opened = false) {
     input.disabled = sendBtn.disabled = true;
     const mine = bubble("student", text), reply = bubble("ai", "");
     reply.classList.add("waiting");
-    let answer = "", error = "";
+    let answer = "", error = "", nextAsk = null;
     try {
       await stream(`${base}/followup`, { body: JSON.stringify({ text }), headers: { "Content-Type": "application/json" } }, (event, d) => {
         if (event === "delta") { answer += d.t; reply.classList.remove("waiting"); reply.innerHTML = renderText(answer, true); }
         if (event === "error") error = d.message;
+        if (event === "done") nextAsk = d.ask;
       });
       if (error) throw new Error(error);
       reply.innerHTML = renderText(answer);
+      if (nextAsk) raiseAsk(nextAsk);
       q.messages.push({ role: "student", text }, { role: "ai", text: answer });
       input.value = "";
     } catch (e) { mine.remove(); reply.remove(); toast(e.message); }
     paintLeft();
   };
-  paintLeft();
+  paintLeft(); paintAsk();
 
   const view = show(q.supplement && supplementCard(q.supplement), photo,
     card("題目辨識", math(q.recognized), el("button.quiet", { onclick: () => camera.click() }, "辨識錯了，重拍")),
-    q.hint && card("破題點", math(q.hint)), notices, open, solution,
+    q.hint && card("破題點", math(q.hint)), notices, topAsk, open, solution, lowAsk,
     card("看完之後", states, noteBox), card("繼續追問這一題", el("div.stack", {}, log, input, sendBtn, leftNote)), remove);
   if (q.supplement?.unread) api(`${base}/read`, { method: "POST" }).then(loadMe).catch(() => {});
 
@@ -304,13 +440,14 @@ function detail(q, opened = false) {
       if (!now || view !== token) continue;
       Object.assign(q, { beyond: now.beyond, reviewing: now.reviewing });
       paintNotices();
+      if (now.ask.level !== q.ask.level) raiseAsk(now.ask); // 驗證不一致時，答案改標暫定
       if (!now.verifying) return;
     }
   })();
 }
 
 // ---------- 清單 ----------
-const STATE_TAG = { understood: ["good", "懂了"], confused: ["bad", "還是不懂"], ask_teacher: ["", "已問鳩特"] };
+const STATE_TAG = { understood: ["good", "懂了"], confused: ["bad", "還是不懂"], doubt: ["bad", "答案好像不對"], ask_teacher: ["", "已問鳩特"] };
 async function list() {
   const box = el("div.stack");
   const view = show(el("h1", {}, "我的問題"), box);
