@@ -17,8 +17,8 @@ class RiichiSoloTests(unittest.TestCase):
     def test_page_files_exist_and_load_in_order(self):
         html = (GAMES / "riichi.html").read_text(encoding="utf-8")
         scripts = re.findall(r'<script src="([^"]+)"', html)
-        self.assertEqual(scripts, ["riichi_majiang.js", "riichi_core.js", "riichi_ai.js", "riichi_tiles.js", "rummikub_audio.js", "riichi_ui.js"])
-        for name in scripts + ["riichi.css"]:
+        self.assertEqual(scripts, ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "rummikub_audio.js", "riichi_ui.js"])
+        for name in scripts + ["riichi_worker.js", "riichi.css"]:
             self.assertTrue((GAMES / name).is_file(), name)
             if name.endswith(".js"):
                 subprocess.run(["node", "--check", str(GAMES / name)], check=True, timeout=60)

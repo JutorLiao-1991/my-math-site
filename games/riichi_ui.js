@@ -1,4 +1,4 @@
-/* 鳩特立直麻將：單人模式畫面與流程（第 2 階段）。規則在 riichi_core.js、電腦在 riichi_ai.js；這裡不判斷規則。
+/* 鳩特立直麻將：單人模式畫面與流程（第 2 階段）。規則在 riichi_core.js、電腦在 riichi_ai.js 與 riichi_pro.js；這裡不判斷規則。
    座位 0 是玩家。畫面只讀 viewOf(G, 0)；電腦只拿到自己的 viewOf。 */
 (function () {
   'use strict';
@@ -20,7 +20,7 @@
   if (!Array.isArray(pref.levels) || pref.levels.length !== 3 || !pref.levels.every((l) => AI.LEVELS.some((x) => x.id === l))) pref.levels = ['easy', 'easy', 'easy'];
   const savePref = () => write(PREF, pref);
 
-  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null;
+  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false;
 
   /* ───────── 牌 ───────── */
   (function css() {
@@ -50,8 +50,33 @@
 
   /* ───────── 流程 ───────── */
   const view = () => C.viewOf(G, ME);
-  const stop = () => { clearTimeout(timer); timer = 0; };
+  const stop = () => { clearTimeout(timer); timer = 0; job++; thinking = false; };
   const later = (ms, fn) => { stop(); timer = setTimeout(fn, ms); };
+
+  /* 成年、大師在 Web Worker 裡算，畫面不會卡；太久、出錯時改用青年；瀏覽器不支援 Worker 就直接算 */
+  const THINK_MAX = 4000;
+  let job = 0, worker = null, noWorker = false, waitFor = null;
+  const isPro = (seat) => AI.isPro(levels[seat - 1]);
+  function getWorker() {
+    if (worker || noWorker) return worker;
+    try {
+      worker = new Worker('riichi_worker.js');
+      worker.onmessage = (e) => { if (waitFor && e.data.id === waitFor.id) answer(e.data.a); };
+      worker.onerror = () => { noWorker = true; worker = null; answer(null); };
+    } catch (_) { noWorker = true; worker = null; }
+    return worker;
+  }
+  function answer(a) { const w = waitFor; if (!w) return; waitFor = null; clearTimeout(w.t); if (w.id === job) w.fn(a || decideNow(w.seat, 'mid')); }
+  function decideNow(seat, level) { try { return AI.decide(C.viewOf(G, seat), level); } catch (e) { console.warn('電腦出錯', e); return null; } }
+  /** 請電腦想一步，想好呼叫 fn(動作)；中途 stop() 或換了局面，答案就作廢 */
+  function think(seat, fn) {
+    stop(); const id = job, level = levels[seat - 1], w = getWorker();
+    if (waitFor) { clearTimeout(waitFor.t); waitFor = null; }
+    if (!w) { fn(decideNow(seat, level)); return; }
+    thinking = true;
+    waitFor = { id, seat, fn, t: setTimeout(() => { worker.terminate(); worker = null; answer(null); }, THINK_MAX) };
+    w.postMessage({ id, v: C.viewOf(G, seat), level });
+  }
   function start() {
     levels = pref.levels.slice(); savePref();
     const seed = new Uint32Array(4); (window.crypto || {}).getRandomValues ? crypto.getRandomValues(seed) : seed.forEach((_, i) => { seed[i] = Math.random() * 4294967296; });
@@ -77,14 +102,17 @@
     stop(); if (!G) return;
     while (G.phase === 'call') {                                         /* 電腦的回應立刻送出，不會讓玩家看出誰在考慮 */
       const w = C.waiting(G), bot = w.find((x) => x !== ME);
-      if (bot !== undefined) { botAct(bot); continue; }
+      if (bot !== undefined) {
+        if (isPro(bot)) { think(bot, (a) => { botDo(bot, a); pump(); }); if (thinking) render(); return; }
+        botDo(bot, decideNow(bot, levels[bot - 1])); continue;
+      }
       if (pref.nocall && !C.optionsOf(G, ME).ron) { commit({ seat: ME, t: 'pass' }); continue; }
       break;
     }
     save(); render();
     if (G.phase === 'end' || G.phase === 'over') { if (!shown) { shown = true; later(REDUCE ? 500 : 1300, showResult); } return; }
     if (G.phase === 'call') { snd('turn'); return; }
-    if (G.turn !== ME) { later(SPEED[pref.speed], () => { botAct(G.turn); pump(); }); return; }
+    if (G.turn !== ME) { botTurn(G.turn); return; }
     const o = C.optionsOf(G, ME);
     if (G.riichi[ME] && !o.tsumo && !o.kan.length) later(Math.max(420, SPEED[pref.speed] * 0.8), () => { commit(C.autoAction(G, ME)); pump(); });
   }
@@ -93,8 +121,14 @@
     if (!r.ok) { console.warn('動作被拒絕', r.code, a); snd('error'); return false; }
     G = r.s; effects(g0, v0, a); return true;
   }
-  /** 電腦出手；萬一算出不合法的動作，改用代打動作，牌局不會卡住 */
-  function botAct(seat) { let a = null; try { a = AI.decide(C.viewOf(G, seat), levels[seat - 1]); } catch (e) { console.warn('電腦出錯', e); } if (!a || !commit(a)) commit(C.autoAction(G, seat)); }
+  /** 輪到電腦：邊等固定的出牌間隔邊想，兩者都到了才出手 */
+  function botTurn(seat) {
+    const act = (a) => { botDo(seat, a); pump(); }, wait = SPEED[pref.speed];
+    if (!isPro(seat)) return later(wait, () => act(decideNow(seat, levels[seat - 1])));
+    const t0 = Date.now(); think(seat, (a) => later(Math.max(0, wait - (Date.now() - t0)), () => act(a)));
+  }
+  /** 執行電腦的動作；萬一不合法，改用代打動作，牌局不會卡住 */
+  function botDo(seat, a) { if (!a || !commit(a)) commit(C.autoAction(G, seat)); }
   function human(a) { if (!commit({ seat: ME, v: G.v, ...a })) return; clearSel(); pump(); }
 
   function bubble(seat, text) {
@@ -127,7 +161,7 @@
   }
   function whyNoRon(v, p) {
     const n = tname(C.norm(p));
-    if (!v.furiten) return `${n}可以湊齊牌型，但這手牌沒有役，不能榮和。門前清可以先立直，立直本身就是役。`;
+    if (!v.furiten) return `${n}可以湊齊牌型，但這手牌沒有役，不能榮和。${v.melds[ME].some((m) => /[+=-]/.test(m)) ? '鳴牌後不能立直，要靠役牌、斷么九這類的役。' : '門前清可以先立直，立直本身就是役。'}`;
     const mine = v.waits.filter((w) => v.rivers[ME].some((r) => C.norm(r.p) === w));
     if (mine.length) return `不能榮和${n}：你打過${mine.map(tname).join('、')}，所以是振聽。只要聽的牌裡有一種自己打過，就只能自摸。`;
     return `不能榮和${n}：你剛才放過了可以和的牌，還在振聽。` + (v.riichi[ME] ? '立直後放過，這一局只能自摸。' : '等你下次打牌後就解除。');
@@ -188,7 +222,7 @@
     else if (turn) { const k = C.shanten(v.hand); h = `<b>輪到你</b>點一下選牌，再點一次打出${k > 0 ? `（還差 ${k} 張聽牌）` : ''}`; }
     else if (o) h = `要拿${pname(v.last.seat)}打的<b>${tname(v.last.p)}</b>嗎？`;
     else h = `等${pname(v.turn)}出牌`;
-    $('#hint').innerHTML = h;
+    $('#hint').innerHTML = thinking && G.phase === 'call' ? '' : h;    /* 別家還在決定要不要鳴牌：先不顯示我的選項 */
   }
   /** 吃、碰、槓按鈕上顯示自己要拿出來的牌 */
   function useOf(t, m) {
@@ -197,7 +231,7 @@
     return (d.replace(/\d[+=-]/, '').match(/\d/g) || []).map((n) => s + n);
   }
   function drawActs(v) {
-    const o = v.options, b = [], add = (act, cls, html) => b.push(`<button type="button" data-act="${act}" class="${cls}">${html}</button>`);
+    const o = thinking && G.phase === 'call' ? null : v.options, b = [], add = (act, cls, html) => b.push(`<button type="button" data-act="${act}" class="${cls}">${html}</button>`);
     if (o && sub) {
       sub.list.forEach((m, i) => add('pick:' + i, 'call', `${sub.name} ${mini(useOf(sub.t, m))}`)); add('back', '', '返回');
     } else if (o && o.kind === 'call') {
@@ -243,8 +277,8 @@
       <h3>一場多長</h3>${seg('len', pref.len, Object.entries(LEN))}
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
-      <p>幼年只顧自己湊牌；青年會挑有效的牌，也會防守。成年與大師還在訓練中。</p>
-      <div class="row"><button type="button" data-do="rules">規則與役種</button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button></div>`, true);
+      <p>幼年只顧自己湊牌；青年會挑有效的牌，也會防守；成年會比打點、看筋與壁；大師會算期望得分，決定要進攻還是防守。四級都不會偷看牌。</p>
+      <div class="row stick"><button type="button" data-do="rules">規則與役種</button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button></div>`, true);
   }
   function showMenu() {
     modal(`<h2>選單</h2><h3>電腦出牌速度</h3>${seg('speed', pref.speed, [['slow', '慢'], ['mid', '普通'], ['fast', '快']])}
@@ -355,6 +389,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden && !$('#modal').dataset.lock) closeModal(); });
   if (A && A.muted) $('#bSnd').textContent = '🔇';
 
-  window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; bubs = []; clearSel(); shown = false; newest = null; closeModal(); pump(); }, get levels() { return levels; }, pref, play(a) { stop(); if (commit(a)) pump(); } };
+  window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; bubs = []; clearSel(); shown = false; newest = null; closeModal(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, play(a) { stop(); if (commit(a)) pump(); } };
   fit(); showHome();
 })();

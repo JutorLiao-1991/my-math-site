@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
+const LV = { iPhone: ['mid', 'easy', 'easy'], 小手機: ['easy', 'mid', 'hard'], 手機橫放: ['hard', 'hard', 'hard'], iPad: ['master', 'master', 'master'], iPad橫放: ['easy', 'hard', 'master'] };
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 }, iPad橫放: { width: 1180, height: 746 } };
 
 async function open(browser, size, fast = 25) {
@@ -47,7 +48,7 @@ async function act(p) {
 async function playGame(p, name, seen) {
   let hands = 0;
   for (let k = 0; k < 4000; k++) {
-    const st = await p.evaluate(() => ({ m: !document.querySelector('#modal').hidden, g: JutorRiichi.G.phase, me: !!RiichiCore.optionsOf(JutorRiichi.G, 0), auto: JutorRiichi.G.riichi[0] && JutorRiichi.G.phase === 'act' && !JutorRiichi.G.opt.tsumo && !JutorRiichi.G.opt.kan.length }));
+    const st = await p.evaluate(() => ({ m: !document.querySelector('#modal').hidden, g: JutorRiichi.G.phase, me: !!RiichiCore.optionsOf(JutorRiichi.G, 0) && !JutorRiichi.thinking, auto: JutorRiichi.G.riichi[0] && JutorRiichi.G.phase === 'act' && !JutorRiichi.G.opt.tsumo && !JutorRiichi.G.opt.kan.length }));
     if (st.m) {
       const nx = p.locator('#modal [data-do=next]'); hands++;
       const type = await p.evaluate(() => JutorRiichi.G.result.type + (JutorRiichi.G.result.winners.length > 1 ? '2' : ''));
@@ -67,15 +68,17 @@ const put = (p, fn, arg) => p.evaluate(fn, arg);
 (async () => {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const seen = {};
-  for (const [name, size] of Object.entries(DEV)) {
+  await Promise.all(Object.entries(DEV).map(async ([name, size]) => {
     const { ctx, p, errs } = await open(browser, size);
-    await tap(p, '[data-do="set:lv0:mid"]'); await tap(p, '[data-do=start]'); await p.waitForSelector('#hand button');
+    for (const i of [0, 1, 2]) await tap(p, `[data-do="set:lv${i}:${LV[name][i]}"]`);
+    const go = await p.locator('[data-do=start]').boundingBox(); assert.ok(go.y >= 0 && go.y + go.height <= size.height, name + ' 不用捲動就看得到開始按鈕'); await tap(p, '[data-do=start]'); await p.waitForSelector('#hand button');
     const L = await layout(p, name), h = await playGame(p, name, seen);
     const f = await p.evaluate(() => ({ t: document.querySelector('#modal').innerText, sum: JutorRiichi.G.final.points.reduce((a, b) => a + b, 0), sc: JutorRiichi.G.final.scores.reduce((a, b) => a + b, 0), sv: localStorage.getItem('riichi_save') }));
     assert.ok(/第 \d 名/.test(f.t)); assert.ok(Math.abs(f.sum) < 1e-9); assert.equal(f.sc, 100000); assert.equal(f.sv, null);
     if (name === 'iPhone') await p.screenshot({ path: `${OUT}/riichi_final.png` });
-    assert.deepEqual(errs, []); ok(`${name}（${size.width}×${size.height}）用點擊打完一場東風戰，共 ${h} 局；手牌寬 ${L.hw.toFixed(0)}、河的牌寬 ${L.t.toFixed(0)}`); await ctx.close();
-  }
+    const pro = LV[name].map((l) => ({ easy: '幼年', mid: '青年', hard: '成年', master: '大師' })[l]).join('、'); assert.equal(await p.evaluate(() => JutorRiichi.worker), /成年|大師/.test(pro), '成年、大師要在背景執行緒計算');
+    assert.deepEqual(errs, []); ok(`${name}（${size.width}×${size.height}）用點擊打完一場東風戰，共 ${h} 局；手牌寬 ${L.hw.toFixed(0)}、河的牌寬 ${L.t.toFixed(0)}；對手 ${pro}`); await ctx.close();
+  }));
   for (const k of ['discard', 'discard（立直）', 'pass']) assert.ok(seen[k], '整場沒有出現 ' + k);
   ok('過程中出現的操作：' + Object.entries(seen).filter(([k]) => !k.startsWith('結果')).map(([k, v]) => k + ' ' + v).join('、'));
 
@@ -113,10 +116,13 @@ const put = (p, fn, arg) => p.evaluate(fn, arg);
   await put(p, () => { JutorRiichi.pref.speed = 'slow'; let s = deal({ h: ['m234567p23488s67', J, J, J], d: ['s8', 'z7', 's5'] }); s = cut(s, 's8_'); s = cut(s); JutorRiichi.G = s; JutorRiichi.play({ seat: 2, t: 'discard', p: 's5_' }); });
   assert.match(await toast(), /你打過八索，所以是振聽/); assert.match(await p.locator('#hint').innerText(), /振聽/); await p.screenshot({ path: `${OUT}/riichi_furiten.png` }); await hideToast();
   await put(p, () => { let s = deal({ h: ['m12368p456s789z77', J, J, J], dora: ['p1'], d: ['z6', 'm7'] }); s = cut(s); JutorRiichi.G = s; JutorRiichi.play({ seat: 1, t: 'discard', p: 'm7_' }); });
-  assert.match(await toast(), /沒有役/); await hideToast();
+  assert.match(await toast(), /沒有役.*先立直/); await hideToast();
   await put(p, () => { let s = deal({ h: ['m234567p23488s67', J, J, J], d: ['z7', 's8', 's5'] }); s = cut(s); s = cut(s); JutorRiichi.G = s; });
   assert.ok(await p.locator('[data-act=ron]').count()); await tap(p, '[data-act=pass]'); assert.match(await toast(), /放過了榮和/); await hideToast();
-  ok('不能榮和時會說明原因：自己打過（振聽）、沒有役、剛才放過');
+  /* 鳴牌後沒有役：不可以再建議立直 */
+  await put(p, () => { const K = 'm147p147s1z123456'; let s = deal({ h: ['m12399p456s7899z2', K, K, K], dora: ['p9'], d: ['m9', 's6'], dealer: 3 }); s = cut(s); s = RiichiCore.apply(s, { seat: 0, t: 'pon', m: RiichiCore.optionsOf(s, 0).pon[0] }).s; s = cut(s, 'z2'); JutorRiichi.G = s; JutorRiichi.play({ seat: 1, t: 'discard', p: 's6_' }); });
+  assert.match(await toast(), /沒有役.*鳴牌後不能立直/); await hideToast();
+  ok('不能榮和時會說明原因：自己打過（振聽）、沒有役（鳴牌前後說法不同）、剛才放過');
 
   await put(p, () => { JutorRiichi.pref.speed = 'fast'; let s = deal({ h: ['m234067p23488s67', J, J, J], d: ['z7', 's8'], dora: ['p7'], rules: { aka: { m: 1, p: 0, s: 0 } }, at: { honba: 2, sticks: 1, scores: [24000, 25000, 25000, 25000] } }); s = cut(s); s = cut(s); JutorRiichi.G = s; });
   await tap(p, '[data-act=ron]'); await p.waitForSelector('[data-do=next]'); const win = await p.locator('#modal').innerText(); await p.screenshot({ path: `${OUT}/riichi_win.png` });
@@ -134,5 +140,19 @@ const put = (p, fn, arg) => p.evaluate(fn, arg);
 
   await tap(p, '[data-do=rules]'); const rules = await p.locator('#modal').innerText(); for (const y of await p.evaluate(() => [...new Set(Object.values(RiichiCore.YAKU).map((y) => y[1].split(' ')[0]))].filter((y) => !/寶牌|風|十三面|單騎|純正/.test(y)))) assert.ok(rules.includes(y), '役種表缺 ' + y);
   await p.screenshot({ path: `${OUT}/riichi_rules.png` }); assert.deepEqual(errs, []); ok('役種表涵蓋所有役；全程沒有錯誤訊息');
+  /* ── 背景執行緒壞掉：載入失敗就直接算；算太久就改用青年，牌局都不會卡住 ── */
+  for (const [kind, body] of [['載入失敗', null], ['沒有回應', '/* 不回答 */']]) {
+    const { ctx, p: q } = await open(browser, DEV.iPhone, 25);
+    await ctx.route('**/riichi_worker.js', (r) => (body === null ? r.abort() : r.fulfill({ contentType: 'text/javascript', body })));
+    await q.evaluate(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms > 3000 ? ms / 40 : ms, ...a); });
+    for (const i of [0, 1, 2]) await tap(q, `[data-do="set:lv${i}:master"]`); await tap(q, '[data-do=start]');
+    for (let k = 0; k < 4; k++) {
+      await q.waitForFunction(() => !document.querySelector('#modal').hidden || (RiichiCore.optionsOf(JutorRiichi.G, 0) && !JutorRiichi.thinking), null, { timeout: 15000 });
+      if (await q.locator('#modal').isVisible()) break;
+      await q.evaluate(() => JutorRiichi.play(RiichiCore.autoAction(JutorRiichi.G, 0)));
+    }
+    assert.ok(await q.evaluate(() => JutorRiichi.G.rivers.reduce((t, r) => t + r.length, 0) >= 8 || JutorRiichi.G.result), kind); await ctx.close();
+  }
+  ok('背景執行緒載入失敗或沒有回應時，大師照樣出牌，牌局不會卡住');
   await browser.close(); console.log(`e2e riichi solo passed (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

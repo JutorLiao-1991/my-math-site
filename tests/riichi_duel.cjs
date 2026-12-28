@@ -1,5 +1,7 @@
 /* 難度對打：1 位 A 對 3 位 B，A 輪流坐四個起家位置、用同一批牌山，統計 A 的平均名次（同實力是 2.50）。
-   用法：node tests/riichi_duel.cjs mid easy 1000 [種子]（場數；東風戰） */
+   用法：node tests/riichi_duel.cjs mid easy 1000 [種子]（場數；東風戰）
+   分級標準：高一級對低一級 1,000 場，平均名次 2.40 以內。成年、大師較慢，CI 只跑小樣本；正式分級把 1,000 場拆成四份同時跑（種子不同），再依場數平均：
+     for i in 0 1 2 3; do node tests/riichi_duel.cjs master hard 250 $((7000001 + i * 100000)) & done; wait */
 const C = require('../games/riichi_core.js'), AI = require('../games/riichi_ai.js');
 function rng(seed) { let x = seed >>> 0; return () => { x = (x + 0x6d2b79f5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function play(levels, seed, rules = {}, peek) {

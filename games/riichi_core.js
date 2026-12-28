@@ -482,7 +482,7 @@
   const roundName = (s) => WINDS[s.wind] + ['一', '二', '三', '四'][s.kyoku] + '局';
 
   const api = {
-    RULES, makeRules, WINDS, YAKU, norm, doraOf, fullTiles, makeWall, shanten, shantenAfter, waits, score,
+    RULES, makeRules, WINDS, YAKU, norm, doraOf, libRules, fullTiles, makeWall, shanten, shantenAfter, waits, score,
     newGame, apply, optionsOf, waiting, autoAction, viewOf, meldsOf, windOf, isFuriten, live, ranking, roundName,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

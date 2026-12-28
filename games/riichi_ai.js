@@ -1,4 +1,4 @@
-/* 鳩特立直麻將：電腦對手（第 2 階段：幼年、青年）。
+/* 鳩特立直麻將：電腦對手四級的入口，以及幼年、青年的打法；成年、大師在 riichi_pro.js。
    只吃 RiichiCore.viewOf() 給的單一座位視角，拿不到牌山、別家手牌與裏寶牌；測試會確認這一點。
    幼年：只看向聽數，同分隨機；只碰役牌；能立直就立直；不防守。
    青年：再比有效牌的剩餘張數，同分時留寶牌；確定有役才鳴牌；有人立直而自己還差兩張以上時，跟打現物。 */
@@ -6,7 +6,8 @@
   'use strict';
   const C = root.RiichiCore || (typeof require === 'function' ? require('./riichi_core.js') : null);
   const M = root.RiichiMajiang || (typeof require === 'function' ? require('./riichi_majiang.js') : null);
-  const LEVELS = [{ id: 'easy', stage: '幼年' }, { id: 'mid', stage: '青年' }];
+  const P = root.RiichiPro || (typeof require === 'function' ? require('./riichi_pro.js') : null);
+  const LEVELS = [{ id: 'easy', stage: '幼年' }, { id: 'mid', stage: '青年' }, { id: 'hard', stage: '成年' }, { id: 'master', stage: '大師' }];
   const parse = (h) => M.Shoupai.fromString(h), xt = (sp) => M.Util.xiangting(sp);
   const N = 4, norm = C.norm;
   const isYao = (p) => p[0] === 'z' || p[1] === '1' || p[1] === '9';
@@ -111,9 +112,11 @@
     return { seat, t: 'discard', p: pickDiscard(v, level, rnd, o.discard) };
   }
 
-  /** v：viewOf(s, seat)；level：'easy'｜'mid'；回傳可直接交給 RiichiCore.apply 的動作，沒事做回傳 null */
+  const isPro = (level) => P.LEVELS.includes(level);                      /* 成年、大師：計算較久，畫面會放到 Web Worker */
+  /** v：viewOf(s, seat)；level：LEVELS 的 id；回傳可直接交給 RiichiCore.apply 的動作，沒事做回傳 null */
   function decide(v, level = 'easy', rnd = Math.random) {
     if (!v.options) return null;
+    if (isPro(level)) return P.decide(v, level);
     return v.options.kind === 'call' ? decideCall(v, level, rnd) : decideTurn(v, level, rnd);
   }
   /** 聽牌提示：打出 p 之後聽哪些牌、各剩幾張（從自己看得到的牌計算） */
@@ -122,6 +125,6 @@
     if (xt(sp) !== 0) return [];
     const left = unseen(v); return (M.Util.tingpai(sp) || []).map((w) => ({ p: w, n: left(w) }));
   }
-  const api = { LEVELS, decide, unseen, ukeire, waitsAfter, doraCount, isYakuhai, tilesIn, concealed };
+  const api = { LEVELS, isPro, decide, unseen, ukeire, waitsAfter, doraCount, isYakuhai, tilesIn, concealed };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.RiichiAI = api;
 })(typeof self !== 'undefined' ? self : globalThis);

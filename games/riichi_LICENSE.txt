@@ -35,3 +35,8 @@ SOFTWARE.
     出處：https://github.com/FluffyStuff/riichi-mahjong-tiles（commit 26e127b）
     授權：公眾領域（CC0 1.0），https://creativecommons.org/publicdomain/zero/1.0/
     處理：只清掉編輯器資料與多餘小數（tools/riichi_tiles.py），圖形不變；牌背與白板細框是鳩特自己畫的。
+
+四、games/riichi_pro.js（成年、大師電腦）
+    改寫自：https://github.com/kobalab/majiang-ai（v1.3.0），Copyright (c) 2021 Satoshi Kobayashi，MIT License（條文同第一項）
+    處理：保留期望得分、退向聽、危險度、推守與牌的留用價值這幾個算法；改成每次只看單一座位的公開資訊，
+    並加上快速向聽數、默聽、最後一局的名次考量與難度分級。
