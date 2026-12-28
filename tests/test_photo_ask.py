@@ -1,0 +1,17 @@
+import pathlib
+import subprocess
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+class PhotoAskTests(unittest.TestCase):
+    def test_unit(self):
+        """拍照問的單元測試（不需要安裝套件）；端對端測試見 photo-ask/README.md。"""
+        result = subprocess.run(["node", "--test", "tests/unit/core.test.mjs"], cwd=ROOT / "photo-ask",
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
