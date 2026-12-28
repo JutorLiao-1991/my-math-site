@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""重新產生 games/fonts/iansui-riichi.woff2（鳩特立直麻將標題、局名、和牌大字用的芫荽字體子集）。
+用法：這些地方的字有增減時，把字補進 CHARS，再照 tools/rummikub_font.py 開頭的步驟取得字體檔後執行
+  python3 tools/riichi_font.py package/files
+字體：Iansui 芫荽，SIL Open Font License 1.1（授權全文在 games/fonts/iansui_LICENSE.txt）。"""
+import os
+import sys
+
+CHARS = "".join(sorted(set(
+    "鳩特立直麻將鳩特數理"
+    "東南西北一二三四局"
+    "吃碰槓榮和自摸流局役滿累計"
+    "二三四五六倍"
+    "國士無雙十三面四暗刻單騎大三元字一色綠一色清老頭小四喜大四喜純正九蓮寶燈四槓子天和地和"
+    "選單規則與種聲音試聽看驗收用第名次結束風戰半莊你是青幼成年大師小廖0123456789")))
+OUT = os.path.join(os.path.dirname(__file__), "..", "games", "fonts", "iansui-riichi.woff2")
+
+if __name__ == "__main__":
+    import rummikub_font as base
+
+    base.CHARS, base.OUT = CHARS, OUT
+    base.main(sys.argv[1])

@@ -40,3 +40,9 @@ SOFTWARE.
     改寫自：https://github.com/kobalab/majiang-ai（v1.3.0），Copyright (c) 2021 Satoshi Kobayashi，MIT License（條文同第一項）
     處理：保留期望得分、退向聽、危險度、推守與牌的留用價值這幾個算法；改成每次只看單一座位的公開資訊，
     並加上快速向聽數、默聽、最後一局的名次考量與難度分級。
+
+五、games/fonts/iansui-riichi.woff2（標題、局名與和牌大字）
+    字體：Iansui 芫荽，SIL Open Font License 1.1，授權全文在 games/fonts/iansui_LICENSE.txt；只取用到的字（tools/riichi_font.py）。
+
+六、games/riichi_audio.js（配樂〈刺蝟的牌桌〉與全部音效）、games/riichi_show.js（和牌演出與役滿登場詞）
+    鳩特原創。聲音全部由程式即時合成，沒有使用任何音檔、現成曲目、語音或其他作品的台詞。

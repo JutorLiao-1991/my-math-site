@@ -1,26 +1,30 @@
-/* 鳩特立直麻將：單人模式畫面與流程（第 2 階段）。規則在 riichi_core.js、電腦在 riichi_ai.js 與 riichi_pro.js；這裡不判斷規則。
+/* 鳩特立直麻將：單人模式畫面與流程（第 2 階段）。規則在 riichi_core.js、電腦在 riichi_ai.js 與 riichi_pro.js、
+   配樂音效在 riichi_audio.js、和牌演出在 riichi_show.js；這裡不判斷規則。
    座位 0 是玩家。畫面只讀 viewOf(G, 0)；電腦只拿到自己的 viewOf。 */
 (function () {
   'use strict';
-  const C = window.RiichiCore, AI = window.RiichiAI, A = window.RummikubAudio, TILES = window.RiichiTiles;
+  const C = window.RiichiCore, AI = window.RiichiAI, SND = window.RiichiAudio, SHOW = window.RiichiShow, TILES = window.RiichiTiles;
   const $ = (q) => document.querySelector(q);
   const ME = 0, SAVE = 'riichi_save', PREF = 'riichi_pref';
   const BOT_NAMES = ['小廖', '小鳩', '小特'], COLORS = ['#8a5a9c', '#b8892b', '#4a9a5b', '#3b78c4'];
   const SPEED = { slow: 1100, mid: 650, fast: 260 }, LEN = { one: '一局', east: '東風戰', south: '半莊' };
   const REDUCE = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const snd = (n) => { try { A && A.play(n); } catch (_) { /* 音效失敗不影響遊戲 */ } };
   const num = (x) => Number(x).toLocaleString('en-US');
   const sgn = (x) => (x > 0 ? '+' : x < 0 ? '−' : '±') + num(Math.abs(x));
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
   const write = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 無痕模式存不了就算了 */ } };
 
-  const pref = { speed: 'mid', rows: 'auto', nocall: false, len: 'east', levels: ['easy', 'easy', 'easy'], ...(read(PREF) || {}) };
+  const pref = { speed: 'mid', rows: 'auto', nocall: false, len: 'east', levels: ['easy', 'easy', 'easy'], bgm: 2, sfx: 2, muted: false, ...(read(PREF) || {}) };
   if (!SPEED[pref.speed]) pref.speed = 'mid'; if (!LEN[pref.len]) pref.len = 'east';
   if (!Array.isArray(pref.levels) || pref.levels.length !== 3 || !pref.levels.every((l) => AI.LEVELS.some((x) => x.id === l))) pref.levels = ['easy', 'easy', 'easy'];
+  for (const k of ['bgm', 'sfx']) if (![0, 1, 2, 3].includes(pref[k])) pref[k] = 2;
   const savePref = () => write(PREF, pref);
+  const A = SND.create({ bgm: pref.bgm, sfx: pref.sfx, muted: pref.muted }), snd = (n, p) => A.play(n, p);
+  /* 手機瀏覽器要使用者碰過畫面才准出聲；每次觸控都確認一次，切換 App 或來電後才接得回來 */
+  ['touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, () => A.unlock(), { capture: true, passive: true }));
 
-  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false;
+  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null;
 
   /* ───────── 牌 ───────── */
   (function css() {
@@ -34,7 +38,9 @@
   const back = () => '<span class="mt back" role="img" aria-label="蓋著的牌"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg></span>';
   const side = (html) => `<span class="sw">${html}</span>`;
   const mini = (list) => list.map((p) => tile(p)).join('');
-  const av = (seat) => `<span class="av" style="--rc:${COLORS[seat]}"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg></span>`;
+  /* 對手是三隻刺蝟，自己是鳩特標誌 */
+  const av = (seat) => `<span class="av" style="--rc:${COLORS[seat]}" aria-hidden="true">${seat === ME ? '<svg viewBox="0 0 956 936"><use href="#jt"/></svg>' : '🦔'}</span>`;
+  const hog = (say) => `<div class="hog"><span aria-hidden="true">🦔</span><p>${say}</p></div>`;
   const pname = (seat) => (seat === ME ? '你' : AI.LEVELS.find((l) => l.id === levels[seat - 1]).stage + BOT_NAMES[seat - 1]);
   const rel = (seat) => (seat - ME + 4) % 4;
   const wind = (v, seat) => C.WINDS[(seat - v.dealer + 4) % 4];
@@ -83,10 +89,13 @@
     G = C.newGame({ seed: [...seed], dealer: seed[0] % 4, rules: { length: pref.len } });
     begin();
   }
-  function begin() { clearSel(); bubs = []; shown = false; newest = null; closeModal(); snd('ident'); pump(); }
+  function enter() { clearSel(); bubs = []; shown = false; newest = null; scene = 0; SHOW.stop(); closeModal(); A.music(true); }
+  function begin() { demo = null; enter(); snd('start'); pump(); }
+  /** 配樂的張力：看牌河裡誰宣告過立直。0 沒有、1 別家一人、2 自己、3 兩人以上；這局結束就回到 0 */
+  function tension(v) { if (v.phase === 'end' || v.phase === 'over') return 0; const r = [0, 1, 2, 3].filter((s) => v.rivers[s].some((x) => x.r)); return r.length > 1 ? 3 : r.includes(ME) ? 2 : r.length; }
   const clearSel = () => { sel = -1; riichiMode = false; sub = null; };
   /** 存檔只給單人模式用；對局結束就清掉 */
-  function save() { write(SAVE, G && G.phase !== 'over' ? { v: 1, G, levels } : null); }
+  function save() { if (demo) return; write(SAVE, G && G.phase !== 'over' ? { v: 1, G, levels } : null); }
   function load() {
     const s = read(SAVE);
     try {
@@ -110,7 +119,8 @@
       break;
     }
     save(); render();
-    if (G.phase === 'end' || G.phase === 'over') { if (!shown) { shown = true; later(REDUCE ? 500 : 1300, showResult); } return; }
+    A.duck(G.phase === 'end' || G.phase === 'over' ? (scene ? 0 : 0.5) : 1);
+    if (G.phase === 'end' || G.phase === 'over') { if (!shown) { shown = true; later(scene || 250, showResult); } return; }
     if (G.phase === 'call') { snd('turn'); return; }
     if (G.turn !== ME) { botTurn(G.turn); return; }
     const o = C.optionsOf(G, ME);
@@ -131,23 +141,25 @@
   function botDo(seat, a) { if (!a || !commit(a)) commit(C.autoAction(G, seat)); }
   function human(a) { if (!commit({ seat: ME, v: G.v, ...a })) return; clearSel(); pump(); }
 
-  function bubble(seat, text) {
-    const b = { seat, text, t: Date.now() }; bubs = bubs.filter((x) => x.seat !== seat).concat(b);
+  function bubble(seat, text, cls = '') {
+    const b = { seat, text, cls, t: Date.now() }; bubs = bubs.filter((x) => x.seat !== seat).concat(b);
     setTimeout(() => { bubs = bubs.filter((x) => x !== b); const e = $('#sq .bub.r' + rel(seat)); if (e && e.textContent === text) e.remove(); }, 1100);
   }
   function effects(g0, v0, a) {
-    const ended = G.phase === 'end' || G.phase === 'over';
-    if (a.t === 'discard') { newest = { seat: a.seat, i: G.rivers[a.seat].length - 1 }; snd(a.seat === ME ? 'place' : 'bot'); if (a.riichi) { bubble(a.seat, '立直'); snd('ice'); } }
+    const ended = G.phase === 'end' || G.phase === 'over', v1 = view(), pan = (s) => [0, 0.45, 0, -0.45][rel(s)];
+    if (a.t === 'discard') { newest = { seat: a.seat, i: G.rivers[a.seat].length - 1 }; snd('discard', { me: a.seat === ME, hard: a.riichi, pan: pan(a.seat), n: newest.i + a.seat }); if (a.riichi) { bubble(a.seat, '立直', 'rii'); if (!ended) snd('riichi', { me: a.seat === ME, pan: pan(a.seat) / 2, at: 0.06 }); } }
     for (let i = 0; i < 4; i++) {
       const x = C.meldsOf(g0.hands[i]), y = C.meldsOf(G.hands[i]);
       if (x.join() === y.join()) continue;
       const m = y.find((q) => !x.includes(q)), d = m.replace(/0/g, '5').match(/\d/g);
-      bubble(i, d.length === 4 ? '槓' : d[0] === d[1] ? '碰' : '吃'); newest = null; snd('place');
+      const k = d.length === 4 ? 'kan' : d[0] === d[1] ? 'pon' : 'chi';
+      bubble(i, { kan: '槓', pon: '碰', chi: '吃' }[k]); newest = null; snd(k, { pan: pan(i) });
     }
+    if (v1.dora.length > v0.dora.length && g0.phase !== 'end') snd('dora', { at: 0.35 });
+    if (!ended && G.phase === 'act' && g0.phase !== 'end' && v1.left < v0.left) snd('draw', { me: G.turn === ME, pan: pan(G.turn), at: a.t === 'pass' ? 0.02 : a.t === 'kan' ? 0.45 : 0.15 });
     if (ended) {
       if (g0.phase === 'end') return;
-      const w = G.result; w.winners.forEach((x) => bubble(x.seat, w.type === 'ron' ? '榮和' : '自摸'));
-      snd(w.winners.some((x) => x.seat === ME) ? 'win' : w.loser === ME ? 'lose' : w.winners.length ? 'stamp' : 'draw'); return;
+      perform(); return;
     }
     if (a.seat === ME && a.t === 'pass' && v0.options && v0.options.ron) return toast(G.riichi[ME] ? '放過了榮和：立直後放過，這一局都不能再榮和，只能自摸。' : '放過了榮和：到你下次打牌之前都算振聽，不能榮和。');
     /* 別家打出我在等的牌，卻不能榮和：說明原因 */
@@ -158,6 +170,21 @@
       const v = view(), t = AI.concealed(v.hand), p = t[t.length - 1];
       if (v.options.kind === 'turn' && !v.options.tsumo && drawnOf(v) && v.waits.includes(C.norm(p))) toast(`摸到${tname(p)}，牌型湊齊了，但沒有役，不能和牌。鳴牌後要有役牌、斷么九這類的役才行。`);
     }
+  }
+  /** 和牌、流局的演出：決定畫面與聲音，並記下要演多久（scene 毫秒） */
+  function perform() {
+    const res = G.result, W = res.winners, skip = () => { A.hush(); showResult(); }, opt = { box: $('#sq'), reduce: REDUCE, skip, buzz: !pref.muted && pref.sfx > 0 };
+    /* 畫面先出來再排聲音：役滿一次要排幾百個音，先排會讓開頭卡一下 */
+    const cue = (n, p) => requestAnimationFrame(() => { if (SHOW.on) snd(n, p); });
+    bubs = [];
+    if (!W.length) { const n = res.tenpai.filter(Boolean).length; cue('ryukyoku'); scene = SHOW.play({ type: 'draw', title: '流局', sub: n ? `${n} 家聽牌` : '四家都沒聽牌' }, opt); return; }
+    const w = W.slice().sort((a, b) => (b.yakuman || 0) - (a.yakuman || 0) || b.points - a.points)[0], ron = res.type === 'ron', by = ron ? `${pname(res.loser)}放銃` : '';
+    if (w.yakuman || w.limit === '累計役滿') {
+      const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length); cue('yakuman', { lens });
+      scene = SHOW.play({ type: 'yakuman', who: pname(w.seat) + (ron ? '榮和' : '自摸'), sub: by, color: COLORS[w.seat], yaku, count: w.yakuman || 1, plan: A.yakumanPlan(lens) }, opt); return;
+    }
+    cue(res.type, { me: W.some((x) => x.seat === ME) ? 1 : !ron || res.loser === ME ? -1 : 0, big: W.some((x) => x.limit) });
+    scene = SHOW.play({ type: res.type, title: ron ? '榮和' : '自摸', who: W.map((x) => pname(x.seat)).join('、'), sub: by, color: COLORS[w.seat] }, opt);
   }
   function whyNoRon(v, p) {
     const n = tname(C.norm(p));
@@ -179,7 +206,8 @@
     const v = view(), list = handList(v); if (sel >= list.length) sel = -1;
     const hot = sel >= 0 ? C.norm(list[sel].p) : '', hit = (p) => (hot && C.norm(p) === hot ? 'same' : '');
     $('#strip').innerHTML = `<b>${C.roundName(v)}</b><em>${v.honba} 本場</em><em>立直棒 ${v.sticks}</em><span class="dora ${v.dora.length > 2 ? 'many' : ''}">寶牌指示 ${v.dora.map((p) => tile(p)).join('')}</span>`;
-    let h = `<div id="ctr"><b>${C.roundName(v)}</b><span>剩 ${v.left} 張</span></div>`;
+    const m = tension(v); A.mood(m); $('#board').dataset.mood = m; $('#board').style.setProperty('--beat', (60 / SND.MOODS[m].bpm).toFixed(3) + 's');
+    let h = `<svg class="wm" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div id="ctr"><i class="pet" aria-hidden="true">🦔</i><b>${C.roundName(v)}</b><span>剩 ${v.left} 張</span></div>`;
     for (let s = 0; s < 4; s++) {
       const r = rel(s), riv = v.rivers[s], rows = [[], [], []]; let sideways = false;
       riv.forEach((x, i) => {
@@ -195,7 +223,7 @@
       const ms = v.melds[s];
       h += `<div class="cor r${r}"><div class="np ${v.riichi[s] ? 'rii' : ''}">${s === v.dealer ? '<i class="av dl">莊</i>' : av(s)}${esc(pname(s))}</div><div class="mds n${ms.length}">${ms.map((m) => meld(m)).join('')}</div></div>`;
     }
-    h += bubs.map((b) => `<div class="bub r${rel(b.seat)}" style="animation-delay:-${Date.now() - b.t}ms">${b.text}</div>`).join('');
+    h += bubs.map((b) => `<div class="bub r${rel(b.seat)} ${b.cls}" style="animation-delay:-${Date.now() - b.t}ms">${b.text}</div>`).join('');
     $('#sq').innerHTML = h;
     drawHand(v, list); drawHint(v, list); drawActs(v); fit();
   }
@@ -269,19 +297,22 @@
   function closeModal() { $('#modal').hidden = true; }
   const seg = (key, val, items) => `<div class="seg">${items.map(([id, n]) => `<button type="button" data-do="set:${key}:${id}" aria-pressed="${val === id}">${n}</button>`).join('')}</div>`;
   function showHome() {
-    stop(); const sv = load();
+    stop(); SHOW.stop(); A.hush(); A.music(false); demo = null; const sv = load();
     modal(`<div class="hero" aria-hidden="true">${mini(['m1', 'm9', 'p1', 'p9', 's1', 'z1', 'z6', 'z7'])}</div>
       <div class="ttl"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><h2>鳩特立直麻將</h2></div>
-      <p style="text-align:center">日式四人麻將，和三位鳩特同桌。湊成四組面子加一對雀頭，而且至少要有一個役，才能和牌。</p>
+      ${hog('和三隻鳩特刺蝟打日式麻將：湊成四組加一對，還要有役才能和牌。')}
       ${sv ? `<div class="row"><button type="button" class="pri" data-do="resume">繼續上一場（${C.roundName(sv.G)}，你 ${num(sv.G.scores[ME])} 點）</button></div>` : ''}
       <h3>一場多長</h3>${seg('len', pref.len, Object.entries(LEN))}
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
       <p>幼年只顧自己湊牌；青年會挑有效的牌，也會防守；成年會比打點、看筋與壁；大師會算期望得分，決定要進攻還是防守。四級都不會偷看牌。</p>
-      <div class="row stick"><button type="button" data-do="rules">規則與役種</button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button></div>`, true);
+      <div class="row stick"><button type="button" data-do="rules">規則與役種</button><button type="button" class="hsnd" data-do="snd" aria-label="聲音開關"></button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button></div>`, true); sndIcon();
   }
+  const VOLS = [['0', '關'], ['1', '小'], ['2', '中'], ['3', '大']];
   function showMenu() {
     modal(`<h2>選單</h2><h3>電腦出牌速度</h3>${seg('speed', pref.speed, [['slow', '慢'], ['mid', '普通'], ['fast', '快']])}
+      <h3>配樂音量</h3>${seg('bgm', String(pref.bgm), VOLS)}
+      <h3>音效音量</h3>${seg('sfx', String(pref.sfx), VOLS)}
       <h3>手牌排成</h3>${seg('rows', String(pref.rows), [['auto', '自動'], ['1', '一排'], ['2', '兩排']])}
       <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="close">繼續打牌</button></div>
       <p>牌局會自動存在這台裝置，回開始畫面後可以繼續。</p>`);
@@ -306,7 +337,16 @@
     const res = G.result, v = view(), order = [0, 1, 2, 3].map((k) => (v.dealer + k) % 4);
     return `<table class="res"><thead><tr><th>玩家</th><th>這局</th><th>點數</th></tr></thead><tbody>${order.map((s) => `<tr class="${s === ME ? 'me' : ''}"><td>${wind(v, s)}　${esc(pname(s))}</td><td class="${res.delta[s] > 0 ? 'pos' : res.delta[s] < 0 ? 'neg' : ''}">${sgn(res.delta[s])}</td><td>${num(G.scores[s])}</td></tr>`).join('')}</tbody></table>${res.left ? `<p>場上剩下的立直棒 ${res.left} 支（${num(res.left * 1000)} 點）歸第一名。</p>` : ''}`;
   }
+  /** 刺蝟對這一局說一句話 */
+  function comment(res) {
+    const mine = res.winners.find((w) => w.seat === ME);
+    if (mine) return mine.yakuman || mine.limit === '累計役滿' ? '役滿！我的刺全都豎起來了！' : mine.limit ? `${mine.limit}，打得漂亮！` : '和了！這局是你的。';
+    if (!res.winners.length) return res.tenpai[ME] ? '有聽牌，沒白等。' : '沒聽到牌也沒關係，下一局再來。';
+    if (res.loser === ME) return '放銃了。有人立直時，先找對方打過的牌。';
+    return res.type === 'tsumo' ? '被自摸了，大家一起付點。' : '這次和你無關，先喘口氣。';
+  }
   function showResult() {
+    SHOW.stop(); scene = 0; A.duck(0.5); clearTimeout(timer);
     const res = G.result; let h;
     if (res.type === 'tsumo') res.honbaEach = G.honba * 100;
     if (res.type === 'draw') {
@@ -314,17 +354,19 @@
       h = `<h2>流局</h2><p>牌摸完了，沒有人和牌。${n === 0 || n === 4 ? '四家' + (n ? '都聽牌' : '都沒聽牌') + '，點數不變。' : `沒聽牌的人合計付 3,000 點給聽牌的人。`}</p><div class="wt4">${res.hands.map((x, i) => (x ? `<div><b>${esc(pname(i))}</b>　聽 ${G.waits[i].map(tname).join('、')}<div class="wh"><span class="g">${mini(AI.concealed(x))}</span>${C.meldsOf(x).map((m) => meld(m)).join('')}</div></div>` : '')).join('')}</div>`;
     } else h = res.winners.map(winHTML).join('<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">');
     const nx = res.next;
-    h += deltaTable() + `<div class="row stick"><button type="button" class="pri" data-do="${nx ? 'next' : 'final'}">${nx ? `下一局：${C.WINDS[nx.wind]}${'一二三四'[nx.kyoku]}局${nx.honba ? ` ${nx.honba} 本場` : ''}` : '看總成績'}</button></div>`;
+    h = hog(comment(res)) + h + deltaTable() + `<div class="row stick">${demo ? '<button type="button" data-do="demo">回試聽清單</button>' : ''}<button type="button" class="pri" data-do="${nx ? 'next' : 'final'}">${nx ? `下一局：${C.WINDS[nx.wind]}${'一二三四'[nx.kyoku]}局${nx.honba ? ` ${nx.honba} 本場` : ''}` : '看總成績'}</button></div>`;
     modal(h, true);
     $('#modal .pri').focus({ preventScroll: true });
   }
   function showFinal() {
     const f = G.final, place = f.order.indexOf(ME) + 1;
-    modal(`<h2>${LEN[G.rules.length]}結束：你是第 ${place} 名</h2>
+    A.music(false);
+    modal(`<h2>${LEN[G.rules.length]}結束：你是第 ${place} 名</h2>${hog(['拿下第一！鳩特刺蝟以你為榮。', '第二名，下一場把第一搶過來！', '第三名，下次多守一點看看。', '這次牌運不好，再打一場討回來！'][place - 1])}
       <table class="res"><thead><tr><th>名次</th><th style="text-align:left">玩家</th><th>點數</th><th>結算分</th></tr></thead><tbody>${f.order.map((s, i) => `<tr class="${s === ME ? 'me' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(pname(s))}</td><td>${num(f.scores[s])}</td><td class="${f.points[s] >= 0 ? 'pos' : 'neg'}">${f.points[s] > 0 ? '+' : f.points[s] < 0 ? '−' : ''}${Math.abs(f.points[s]).toFixed(1)}</td></tr>`).join('')}</tbody></table>
       <p>結算分＝（點數－30,000）÷1,000，再加順位點 +20、+10、−10、−20；第一名補足差額，四家合計為 0。</p>
+      <div class="mark"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>鳩特數理</div>
       <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="start">再打一場</button></div>`, true);
-    snd(place === 1 ? 'win' : 'stamp'); write(SAVE, null);
+    snd(place === 1 ? 'win' : 'over'); if (!demo) write(SAVE, null);
   }
   const YK = [
     ['一翻', [['立直', '門前清聽牌時宣告，付 1,000 點'], ['一發', '立直後一巡內和牌，中間沒人鳴牌'], ['門前清自摸和', '沒有鳴牌，自己摸到和牌張'], ['平和', '門前清，四組都是順子，雀頭不是役牌，兩面聽'], ['斷么九', '全部是二到八的數牌'], ['一盃口', '門前清，兩組一樣的順子'], ['役牌', '白、發、中，或自己的風、場上的風，湊成刻子'], ['海底摸月', '用最後一張牌自摸'], ['河底撈魚', '用最後一張捨牌榮和'], ['嶺上開花', '開槓後補的牌自摸'], ['搶槓', '別人加槓的牌剛好是你要的']]],
@@ -342,8 +384,10 @@
   }
 
   /* ───────── 操作 ───────── */
+  function sndIcon() { document.querySelectorAll('#bSnd,.hsnd').forEach((b) => { b.textContent = pref.muted ? '🔇' : '🔊'; b.setAttribute('aria-pressed', String(!pref.muted)); }); }
+  function setMuted(m) { pref.muted = m; savePref(); A.mute(m); sndIcon(); if (!m) snd('tap'); }
   function doAct(a) {
-    if (a === 'snd') { A.setMuted(!A.muted); $('#bSnd').textContent = A.muted ? '🔇' : '🔊'; $('#bSnd').setAttribute('aria-pressed', String(A.muted)); return; }
+    if (a === 'snd') return setMuted(!pref.muted);
     if (a === 'rules') return showRules('close');
     if (a === 'menu') return showMenu();
     if (a === 'nocall') { pref.nocall = !pref.nocall; savePref(); if (G && G.phase === 'call') pump(); else render(); return; }
@@ -363,17 +407,19 @@
   function doModal(d) {
     if (d.startsWith('set:')) {
       const [, k, val] = d.split(':');
-      if (k.startsWith('lv')) pref.levels[+k[2]] = val; else pref[k] = val;
+      if (k.startsWith('lv')) pref.levels[+k[2]] = val; else if (VOLS.some((x) => x[0] === val) && (k === 'bgm' || k === 'sfx')) { pref[k] = +val; A.volume(k, +val); if (+val && pref.muted) setMuted(false); if (k === 'sfx') snd('discard', { me: true }); } else pref[k] = val;
       savePref(); document.querySelectorAll(`[data-do^="set:${k}:"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.do === d)));
       if (G && k === 'rows') render(); return;
     }
     if (d === 'start') { return start(); }
-    if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; clearSel(); bubs = []; shown = false; newest = null; closeModal(); return pump(); }
+    if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; demo = null; enter(); return pump(); }
+    if (d === 'snd') return setMuted(!pref.muted);
+    if (d === 'demo' || d.startsWith('demo:')) return window.RiichiDemo.act(d.slice(5));
     if (d === 'home') { save(); return showHome(); }
     if (d === 'rules') return showRules('home');
     if (d === 'close') { closeModal(); return; }
     if (d === 'final') return showFinal();
-    if (d === 'next') { const r = C.apply(G, { t: 'next' }); if (r.ok) { G = r.s; clearSel(); shown = false; newest = null; bubs = []; closeModal(); snd('draw'); pump(); } }
+    if (d === 'next') { const r = C.apply(G, { t: 'next' }); if (r.ok) { G = r.s; clearSel(); shown = false; newest = null; bubs = []; closeModal(); snd('deal'); pump(); } }
   }
   document.addEventListener('click', (e) => {
     const m = e.target.closest('[data-do]'); if (m) return doModal(m.dataset.do);
@@ -387,8 +433,11 @@
     sel = sel === i ? -1 : i; snd('tap'); render();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden && !$('#modal').dataset.lock) closeModal(); });
-  if (A && A.muted) $('#bSnd').textContent = '🔇';
+  sndIcon();
 
-  window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; bubs = []; clearSel(); shown = false; newest = null; closeModal(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, play(a) { stop(); if (commit(a)) pump(); } };
+  window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; enter(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, audio: A, play(a) { stop(); if (commit(a)) pump(); },
+    /** 試聽試看用：擺出局面 g；這種牌局不會蓋掉自己的存檔 */
+    demo(g) { levels = ['easy', 'easy', 'easy']; G = g; demo = {}; enter(); pump(); }, pause: stop, modal, home: showHome };
   fit(); showHome();
+  if (/[?&]demo\b/.test(location.search)) { const s = document.createElement('script'); s.src = 'riichi_demo.js'; document.body.appendChild(s); }
 })();
