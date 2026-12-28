@@ -26,7 +26,8 @@ ${MATH_STYLE}
 只寫最後答案。
 ===資料===
 一行 JSON，照實填寫，這會決定要不要請學生拿詳解來核對，寧可多報不要隱瞞：
-{"readable": true, "topic": "單元名稱", "beyond": false, "confidence": "high", "check": "pass", "choice": {"kind": "none", "options": [], "picked": []}, "unclear": [], "missing": [], "types": []}
+{"readable": true, "subject": "math", "topic": "單元名稱", "beyond": false, "confidence": "high", "check": "pass", "choice": {"kind": "none", "options": [], "picked": []}, "unclear": [], "missing": [], "types": []}
+- subject：math（數學）、physics（物理）、chemistry（化學）、biology（生物）、earth_science（地球科學）五選一。跨科或理化不好分時選最接近的一科；確定不屬於這五科（例如國文、英文、歷史、地理、公民）才填 other。
 - confidence：對答案的把握，high、medium 或 low。有任何一步靠猜測或假設就不能填 high。
 - check：把答案代回題目或用另一種方法驗算的結果。真的做過且通過填 pass，不通過填 fail，這題無法驗算（例如證明題）填 none。
 - choice：選擇題 kind 填 single（單選）或 multi（多選），options 列出全部選項代號，picked 列出所有成立的選項代號。沒有選項符合就留空陣列；單選題有兩個以上成立時全部列出，不要自己刪到剩一個。非選擇題 kind 填 none。
@@ -35,7 +36,8 @@ ${MATH_STYLE}
 - types：符合的全部列出。figure（要看圖才能解）、multipart（多小題）、rounding（單位換算或四捨五入會影響答案）、proof（證明題）。
 
 有些地方不清楚但仍能推測題意時，照最合理的讀法解，並在 unclear 或 missing 說明。
-照片不是題目，或模糊到完全無法解時，不要猜：題目段說明哪裡看不清楚，破題、解答、答案都留空，readable 設成 false。`;
+照片不是題目，或模糊到完全無法解時，不要猜：題目段說明哪裡看不清楚，破題、解答、答案都留空，readable 設成 false。
+題目確定不屬於那五科時也不要解：題目段照抄，破題、解答、答案都留空，subject 填 other。`;
 
 export const followupSystem = (grade) => `你是台灣國高中老師「鳩特」的解題助教，學生看完一題的解答後繼續追問。
 ${gradeLine(grade)}

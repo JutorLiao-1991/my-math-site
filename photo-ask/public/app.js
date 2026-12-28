@@ -1,5 +1,6 @@
 import { $, api, el, guard, stream, toast, when } from "/common.js";
 import { renderText } from "/render.js";
+import { SUBJECTS } from "/subjects.js";
 import { cropper, exportJpeg, loadImage, rotate, toCanvas } from "/photo.js";
 
 const app = $("#app"), tabs = $("#tabs");
@@ -26,9 +27,10 @@ const math = (text, streaming) => el("div.math", { innerHTML: renderText(text, s
 async function loadMe() {
   me = await api("/api/me");
   const b = $("#badge");
-  b.hidden = !me.unread; b.textContent = me.unread;
-  b.setAttribute("aria-label", `${me.unread} 則未讀補充`);
-  if ("setAppBadge" in navigator) (me.unread ? navigator.setAppBadge(me.unread) : navigator.clearAppBadge()).catch(() => {});
+  const n = me.unread + me.unread_lessons;
+  b.hidden = !n; b.textContent = n;
+  b.setAttribute("aria-label", `${n} 則未讀`);
+  if ("setAppBadge" in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 
 function needLink(message) {
@@ -131,6 +133,7 @@ function home() {
   shoot.append("拍題目");
   show(el("h1", {}, `${me.name}，今天想問哪一題？`),
     me.unread > 0 && el("a.notice", { href: "#/list" }, `鳩特補充了 ${me.unread} 題，點這裡看`),
+    me.unread_lessons > 0 && el("a.notice", { href: "#/list" }, `鳩特給你 ${me.unread_lessons} 則新講法，點這裡看`),
     shoot, el("button.wide", { disabled: !left, onclick: () => album.click() }, "從相簿選圖"),
     el("p.muted.center", {}, left ? `今天還可以問 ${left} 題` : "今天的額度用完了，明天再來"),
     el("p.muted.center", {}, "一次拍一題，題目拍正、光線夠，辨識會更準。"));
@@ -329,9 +332,9 @@ function keyCard(q, reload) {
 
 // ---------- 單題頁 ----------
 function videoLink(url) { return url && el("p", {}, el("a.btn", { href: url, target: "_blank", rel: "noopener noreferrer" }, "看影片說明")); }
-function supplementCard(s) {
-  return el("section.card.teacher", {}, el("h2", {}, "鳩特的補充"), s.body && math(s.body),
-    s.images.map((x) => el("img.thumb.big", { src: `/api/supplement-images/${x}`, alt: "鳩特的補充圖片", loading: "lazy" })),
+function supplementCard(s, title = "鳩特的補充", images = "supplement-images") {
+  return el("section.card.teacher", {}, el("h2", {}, title), s.body && math(s.body),
+    s.images.map((x) => el("img.thumb.big", { src: `/api/${images}/${x}`, alt: "鳩特的補充圖片", loading: "lazy" })),
     videoLink(s.video_url), el("p.muted", {}, `更新於 ${when(s.updated_at)}`));
 }
 
@@ -346,7 +349,7 @@ function detail(q, opened = false) {
 
   if (q.status !== "done") {
     const msg = { streaming: "這題還在處理中，稍等一下再回來看。", unreadable: "這張看不太清楚，請靠近一點、拍正、光線亮一點再試。", error: "這題處理失敗了，沒有算進額度。" }[q.status];
-    show(photo, el("p.notice.bad", {}, msg), q.recognized && card("看到的內容", math(q.recognized)), q.status !== "streaming" && again, remove);
+    show(photo, el("p.notice.bad", {}, q.closed_subject ? `目前只開放${Object.values(SUBJECTS).join("、")}，這題沒有解。` : msg), q.recognized && card("看到的內容", math(q.recognized)), q.status !== "streaming" && again, remove);
     return;
   }
 
@@ -448,9 +451,20 @@ function detail(q, opened = false) {
 
 // ---------- 清單 ----------
 const STATE_TAG = { understood: ["good", "懂了"], confused: ["bad", "還是不懂"], doubt: ["bad", "答案好像不對"], ask_teacher: ["", "已問鳩特"] };
+async function lesson(id) {
+  const here = token, l = await api(`/api/lessons/${id}`);
+  if (here !== token) return;
+  show(supplementCard(l, l.title, "lesson-images"), el("a.btn", { href: "#/list" }, "回到我的問題"));
+  if (l.unread) api(`/api/lessons/${id}/read`, { method: "POST" }).then(loadMe).catch(() => {});
+}
+
 async function list() {
-  const box = el("div.stack");
-  const view = show(el("h1", {}, "我的問題"), box);
+  const box = el("div.stack"), here = token;
+  const { lessons } = await api("/api/lessons");
+  if (here !== token) return;
+  const view = show(lessons.length > 0 && [el("h1", {}, "鳩特給你的講法"), lessons.map((l) => el("a.card.q-item", { href: `#/lesson/${l.id}` },
+    el("div.top", {}, el("strong", {}, l.title), el(l.unread ? "span.tag.new" : "span.tag", {}, l.unread ? "新講法" : "看過了")), el("span.muted", {}, `${when(l.updated_at)}・${SUBJECTS[l.subject]}`)))],
+  el("h1", {}, "我的問題"), box);
   const more = async (before) => {
     const { questions, more: hasMore } = await api(`/api/questions${before ? `?before=${before}` : ""}`);
     if (view !== token) return;
@@ -479,7 +493,7 @@ function markTabs() {
   const h = location.hash || "#/";
   for (const a of tabs.children) {
     const own = a.getAttribute("href");
-    a.classList.toggle("on", own === "#/" ? h === "#/" : h.startsWith(own) || (own === "#/list" && h.startsWith("#/q/")));
+    a.classList.toggle("on", own === "#/" ? h === "#/" : h.startsWith(own) || (own === "#/list" && /^#\/(q|lesson)\//.test(h)));
   }
 }
 async function route() {
@@ -491,6 +505,7 @@ async function route() {
   try {
     if (page === "q" && id) { const q = await api(`/api/questions/${id}`); if (loading === token) detail(q, Boolean(q.supplement)); }
     else if (page === "list") await list();
+    else if (page === "lesson" && id) await lesson(id);
     else if (page === "shared" && id) {
       const s = await api(`/api/shared/${id}`);
       if (loading === token) show(card("題目", math(s.shared_problem)), supplementCard(s), el("a.btn", { href: "#/shared" }, "回到大家的補充"));

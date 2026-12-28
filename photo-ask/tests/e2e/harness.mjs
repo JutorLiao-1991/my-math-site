@@ -26,7 +26,7 @@ export const ANSWER = `===題目===
 ===答案===
 $x = 12$
 ===資料===
-{"readable": true, "topic": "一元一次方程式", "beyond": false, "confidence": "high", "check": "pass", "choice": {"kind": "none", "options": [], "picked": []}, "unclear": [], "missing": [], "types": []}`;
+{"readable": true, "subject": "math", "topic": "一元一次方程式", "beyond": false, "confidence": "high", "check": "pass", "choice": {"kind": "none", "options": [], "picked": []}, "unclear": [], "missing": [], "types": []}`;
 export const KEY = { readable: true, same_question: true, key_answer: "$12$", key_steps: ["由題意 $\\dfrac{3}{4}x = 14 - 5$", "$x = 9 \\div \\dfrac{3}{4} = 12$"], equal: true, difference: "無", key_problem: "無" };
 // 換掉主答的結構化訊號，模擬各種不確定
 export const answerWith = (meta, text = ANSWER) => text.replace(/\{"readable.*$/s, (m) => JSON.stringify({ ...JSON.parse(m), ...meta }));

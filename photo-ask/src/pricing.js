@@ -31,3 +31,18 @@ export function costUsd(model, usage, at = Date.now()) {
   }
   return (usage.input * p.input + (usage.output + usage.think) * p.output) / 1e6;
 }
+
+// ---------- 月費與額度 ----------
+export const DAILY_CAP = 20; // 每生每日題數的硬上限。後台只能往下調，月費試算才有天花板
+export const DEFAULT_FEE_TWD = 500; // 每生每月定價，可在後台調整
+
+// 一位學生的月費夠不夠付 API 成本。每題成本含抽驗、追問、比對詳解與失敗的呼叫；還沒有題目時無法估，給 null
+export function feePlan({ feeTwd, usdTwd, usd, questions, dailyLimit, days }) {
+  const cost = usd * usdTwd, per = questions ? cost / questions : null;
+  return {
+    fee_twd: feeTwd, cost_twd: cost, margin_twd: feeTwd - cost, share: feeTwd ? cost / feeTwd : null,
+    per_question_twd: per,
+    full_month_twd: per === null ? null : per * dailyLimit * days, // 每天都問滿上限的話
+    breakeven_questions: per ? Math.floor(feeTwd / per) : null,    // 一個月問幾題就把月費用完
+  };
+}
