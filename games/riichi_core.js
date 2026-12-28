@@ -429,7 +429,7 @@
     const lastHand = s.wind === LENGTHS[s.rules.length] - 1 && s.kyoku === N - 1;
     const over = s.rules.length === 'one' || (s.rules.bust && s.scores.some((x) => x < 0)) || wind >= LENGTHS[s.rules.length]
       || (lastHand && res.renchan && s.rules.allLastStop && ranking(s)[0] === s.dealer);
-    if (over) { s.phase = 'over'; s.final = finalOf(s); s.scores = s.final.scores.slice(); s.sticks = 0; } else { s.phase = 'end'; res.next = { wind, kyoku, honba }; }
+    if (over) { res.left = s.sticks; s.phase = 'over'; s.final = finalOf(s); s.scores = s.final.scores.slice(); s.sticks = 0; } else { s.phase = 'end'; res.next = { wind, kyoku, honba }; }
     return s;
   }
   function nextHand(s) {

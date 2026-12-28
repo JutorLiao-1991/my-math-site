@@ -1,0 +1,138 @@
+/* 日式麻將單人模式：在手機與平板尺寸用真的點擊打完整場，並檢查鳴牌、立直、振聽說明、結算、存檔續玩與版面。
+   前置：在專案根目錄執行 python3 -m http.server 8123
+   執行：node tests/e2e_riichi_solo.cjs [截圖資料夾]（CHROME=瀏覽器路徑，可省略） */
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
+let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
+const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 }, iPad橫放: { width: 1180, height: 746 } };
+
+async function open(browser, size, fast = 25) {
+  const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), p = await ctx.newPage(), errs = [];
+  p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.text()); });
+  await ctx.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
+  await p.addInitScript((k) => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) > 3000 ? ms : (ms || 0) / k, ...a); }, fast);
+  await p.goto(URL); await p.waitForSelector('[data-do=start]'); return { ctx, p, errs };
+}
+/** 版面：不捲動、手牌與按鈕都在畫面內、牌桌與手牌不重疊、可點的東西夠大 */
+async function layout(p, name) {
+  const r = await p.evaluate(() => {
+    const q = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()), W = innerWidth, H = innerHeight, bad = [];
+    const inside = (b, w) => { if (b.left < -0.5 || b.right > W + 0.5 || b.top < -0.5 || b.bottom > H + 0.5) bad.push(w + ' 超出畫面 ' + [b.left, b.top, b.right, b.bottom].map(Math.round)); };
+    q('#hand button').forEach((b) => inside(b, '手牌')); q('#acts button').forEach((b) => inside(b, '按鈕')); q('#sq').forEach((b) => inside(b, '牌桌'));
+    const sq = q('#sq')[0], hand = q('#hand')[0]; if (sq.bottom > hand.top + 1 && sq.right > hand.left + 1) bad.push('牌桌壓到手牌');
+    const hw = Math.min(...q('#hand button').map((b) => b.width)), ah = Math.min(...q('#acts button').map((b) => b.height));
+    if (document.documentElement.scrollHeight > H + 1) bad.push('頁面可以捲動');
+    return { bad, hw, ah, t: sq.width / 14.6 };
+  });
+  assert.deepEqual(r.bad, [], name); assert.ok(r.hw >= 40, `${name} 手牌寬 ${r.hw}`); assert.ok(r.ah >= 41, `${name} 按鈕高 ${r.ah}`); return r;
+}
+const tap = (p, sel) => p.locator(sel).first().tap();
+
+/** 用點擊執行一個動作（由電腦邏輯替玩家選） */
+async function act(p) {
+  const a = await p.evaluate(() => { const v = RiichiCore.viewOf(JutorRiichi.G, 0); return v.options ? { ...RiichiAI.decide(v, 'mid'), kind: v.options.kind, o: v.options, v: v.v, hand: RiichiAI.concealed(v.hand) } : null; });
+  if (!a) return null;
+  if (a.t === 'discard') {
+    if (a.riichi) await tap(p, '[data-act=riichi]');
+    const drawn = a.p.endsWith('_'), i = drawn ? a.hand.length - 1 : a.hand.indexOf(a.p);
+    await tap(p, `#hand [data-i="${i}"]`); assert.equal(await p.evaluate(() => JutorRiichi.G.v), a.v, '點一下只選牌，不會打出'); await tap(p, `#hand [data-i="${i}"]`);
+  } else if (a.t === 'ron' || a.t === 'tsumo' || a.t === 'pass') await tap(p, `[data-act=${a.t}]`);
+  else {
+    const t = a.kind === 'turn' ? 'turnkan' : a.t, list = a.kind === 'turn' ? a.o.kan : a.o[a.t]; await tap(p, `[data-act="call:${t}"]`);
+    if (list.length > 1) await tap(p, `[data-act="pick:${list.indexOf(a.m)}"]`);
+  }
+  return a.t + (a.riichi ? '（立直）' : '');
+}
+async function playGame(p, name, seen) {
+  let hands = 0;
+  for (let k = 0; k < 4000; k++) {
+    const st = await p.evaluate(() => ({ m: !document.querySelector('#modal').hidden, g: JutorRiichi.G.phase, me: !!RiichiCore.optionsOf(JutorRiichi.G, 0), auto: JutorRiichi.G.riichi[0] && JutorRiichi.G.phase === 'act' && !JutorRiichi.G.opt.tsumo && !JutorRiichi.G.opt.kan.length }));
+    if (st.m) {
+      const nx = p.locator('#modal [data-do=next]'); hands++;
+      const type = await p.evaluate(() => JutorRiichi.G.result.type + (JutorRiichi.G.result.winners.length > 1 ? '2' : ''));
+      if (!seen['結果' + type]) { seen['結果' + type] = 1; await p.screenshot({ path: `${OUT}/riichi_result_${type}.png` }); }
+      const txt = await p.locator('#modal').innerText(); assert.ok(!/undefined|NaN|null/.test(txt), txt);
+      assert.ok(await p.evaluate(() => { const s = document.querySelector('.sheet'), r = s.getBoundingClientRect().right; return s.scrollWidth <= s.clientWidth && [...s.querySelectorAll('strong,td,button')].every((e) => e.getBoundingClientRect().right <= r); }), '結算視窗有東西超出右邊');
+      if (await nx.count()) { await nx.tap(); continue; }
+      await tap(p, '[data-do=final]'); return hands;
+    }
+    if (st.me && !st.auto) { const t = await act(p); seen[t] = (seen[t] || 0) + 1; if (hands < 2 && k % 6 === 0) await layout(p, name); } else await p.waitForTimeout(8);
+  }
+  throw new Error('打不完');
+}
+/** 直接擺出一個局面 */
+const put = (p, fn, arg) => p.evaluate(fn, arg);
+
+(async () => {
+  const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+  const seen = {};
+  for (const [name, size] of Object.entries(DEV)) {
+    const { ctx, p, errs } = await open(browser, size);
+    await tap(p, '[data-do="set:lv0:mid"]'); await tap(p, '[data-do=start]'); await p.waitForSelector('#hand button');
+    const L = await layout(p, name), h = await playGame(p, name, seen);
+    const f = await p.evaluate(() => ({ t: document.querySelector('#modal').innerText, sum: JutorRiichi.G.final.points.reduce((a, b) => a + b, 0), sc: JutorRiichi.G.final.scores.reduce((a, b) => a + b, 0), sv: localStorage.getItem('riichi_save') }));
+    assert.ok(/第 \d 名/.test(f.t)); assert.ok(Math.abs(f.sum) < 1e-9); assert.equal(f.sc, 100000); assert.equal(f.sv, null);
+    if (name === 'iPhone') await p.screenshot({ path: `${OUT}/riichi_final.png` });
+    assert.deepEqual(errs, []); ok(`${name}（${size.width}×${size.height}）用點擊打完一場東風戰，共 ${h} 局；手牌寬 ${L.hw.toFixed(0)}、河的牌寬 ${L.t.toFixed(0)}`); await ctx.close();
+  }
+  for (const k of ['discard', 'discard（立直）', 'pass']) assert.ok(seen[k], '整場沒有出現 ' + k);
+  ok('過程中出現的操作：' + Object.entries(seen).filter(([k]) => !k.startsWith('結果')).map(([k, v]) => k + ' ' + v).join('、'));
+
+  /* ── 指定局面 ── */
+  const { p, errs } = await open(browser, DEV.iPhone, 1);
+  await put(p, () => {
+    const C = RiichiCore;
+    const tilesOf = (str) => (str.match(/[mpsz]\d+/g) || []).flatMap((x) => [...x.slice(1)].map((k) => x[0] + k));
+    window.deal = ({ h, d, dora = ['s2'], rules = {}, dealer = 0, at }) => {
+      const r = { aka: { m: 0, p: 0, s: 0 }, ...rules }, left = C.fullTiles(r.aka), w = Array(136).fill(null);
+      const put = (i, q) => { const k = left.indexOf(q); if (k < 0) throw new Error('牌不夠 ' + q); left.splice(k, 1); w[i] = q; };
+      const hs = h.map(tilesOf); let pos = 0; for (const k of [4, 4, 4, 1]) for (let i = 0; i < 4; i++) for (let j = 0; j < k; j++) put(pos++, hs[(dealer + i) % 4].shift());
+      d.forEach((q, i) => put(52 + i, q)); dora.forEach((q, i) => put(126 + i, q)); for (let i = 0; i < 136; i++) if (!w[i]) w[i] = left.pop();
+      return C.newGame({ rules: r, walls: [w], dealer, at });
+    };
+    window.cut = (s, q) => { const o = C.optionsOf(s, s.turn); const r = C.apply(s, { seat: s.turn, t: 'discard', p: q || o.discard[o.discard.length - 1] }); if (!r.ok) throw new Error(r.code); return r.s; };
+    window.J = 'm159p159s1z123456';
+  });
+  const toast = async () => { await p.waitForFunction(() => !document.querySelector('#toast').hidden, null, { timeout: 5000 }); return p.locator('#toast').innerText(); };
+  const hideToast = () => p.evaluate(() => { document.querySelector('#toast').hidden = true; });
+
+  await put(p, () => { JutorRiichi.pref.speed = 'fast'; JutorRiichi.G = cut(deal({ h: ['m4056p159s19z1234', 'm199p159s1z123456', J, J], d: ['m3'], dealer: 3, rules: { aka: { m: 1, p: 0, s: 0 } } })); });
+  await tap(p, '[data-act="call:chi"]'); await p.waitForSelector('[data-act="pick:1"]'); await layout(p, '吃的選項'); await p.screenshot({ path: `${OUT}/riichi_chi.png` });
+  await tap(p, '[data-act=back]'); await tap(p, '[data-act="call:chi"]'); const picks = await p.locator('[data-act^="pick:"]').count(); assert.ok(picks >= 2);
+  await tap(p, '[data-act="pick:0"]'); assert.equal(await p.evaluate(() => RiichiCore.meldsOf(JutorRiichi.G.hands[0]).length), 1);
+  const no = p.locator('#hand button.no'); assert.ok(await no.count() > 0); await no.first().tap(); assert.match(await toast(), /食替/); await hideToast();
+  ok(`吃牌有多種選法時先列出選項（${picks} 種），可返回；食替的牌變暗並說明原因`);
+
+  await put(p, () => { JutorRiichi.G = deal({ h: ['m234567p23488s67', J, J, J], d: ['z7', 'z7'] }); });
+  await tap(p, '[data-act=riichi]'); assert.ok(await p.locator('#hand button.ok').count() >= 1); await layout(p, '立直');
+  await tap(p, '#hand .drawn'); assert.match(await p.locator('#hint').innerText(), /聽牌/); await p.screenshot({ path: `${OUT}/riichi_riichi.png` });
+  await tap(p, '#hand .drawn'); assert.equal(await p.evaluate(() => JutorRiichi.G.riichi[0]), 2); assert.equal(await p.evaluate(() => JutorRiichi.G.scores[0]), 24000);
+  ok('立直：先按立直、選亮框的牌、再點一次才宣告；提示會列出聽哪些牌');
+
+  await put(p, () => { JutorRiichi.pref.speed = 'slow'; let s = deal({ h: ['m234567p23488s67', J, J, J], d: ['s8', 'z7', 's5'] }); s = cut(s, 's8_'); s = cut(s); JutorRiichi.G = s; JutorRiichi.play({ seat: 2, t: 'discard', p: 's5_' }); });
+  assert.match(await toast(), /你打過八索，所以是振聽/); assert.match(await p.locator('#hint').innerText(), /振聽/); await p.screenshot({ path: `${OUT}/riichi_furiten.png` }); await hideToast();
+  await put(p, () => { let s = deal({ h: ['m12368p456s789z77', J, J, J], dora: ['p1'], d: ['z6', 'm7'] }); s = cut(s); JutorRiichi.G = s; JutorRiichi.play({ seat: 1, t: 'discard', p: 'm7_' }); });
+  assert.match(await toast(), /沒有役/); await hideToast();
+  await put(p, () => { let s = deal({ h: ['m234567p23488s67', J, J, J], d: ['z7', 's8', 's5'] }); s = cut(s); s = cut(s); JutorRiichi.G = s; });
+  assert.ok(await p.locator('[data-act=ron]').count()); await tap(p, '[data-act=pass]'); assert.match(await toast(), /放過了榮和/); await hideToast();
+  ok('不能榮和時會說明原因：自己打過（振聽）、沒有役、剛才放過');
+
+  await put(p, () => { JutorRiichi.pref.speed = 'fast'; let s = deal({ h: ['m234067p23488s67', J, J, J], d: ['z7', 's8'], dora: ['p7'], rules: { aka: { m: 1, p: 0, s: 0 } }, at: { honba: 2, sticks: 1, scores: [24000, 25000, 25000, 25000] } }); s = cut(s); s = cut(s); JutorRiichi.G = s; });
+  await tap(p, '[data-act=ron]'); await p.waitForSelector('[data-do=next]'); const win = await p.locator('#modal').innerText(); await p.screenshot({ path: `${OUT}/riichi_win.png` });
+  const exp = await p.evaluate(() => { const w = JutorRiichi.G.result.winners[0]; return { pts: w.points, d: w.delta[0], names: w.yaku.map((y) => y.name), fu: w.fuDetail.items.map((x) => x.name) }; });
+  for (const y of [...exp.names, ...exp.fu]) assert.ok(win.includes(y), y); assert.ok(win.includes(exp.pts.toLocaleString('en-US') + ' 點')); assert.equal(exp.d, exp.pts + 600 + 1000); assert.ok(win.includes('1,600'));
+  ok(`結算列出每個役（${exp.names.join('、')}）與每項符（${exp.fu.join('、')}），本場與立直棒另列`);
+
+  await tap(p, '[data-do=next]'); await p.waitForSelector('#hand button'); const before = await p.evaluate(() => ({ no: JutorRiichi.G.no, sc: JutorRiichi.G.scores.join() }));
+  await p.waitForFunction(() => { const G = JutorRiichi.G; return !!RiichiCore.optionsOf(G, 0); }); const hand = await p.evaluate(() => JutorRiichi.G.hands[0]);
+  await p.reload(); await p.waitForSelector('[data-do=resume]'); await p.screenshot({ path: `${OUT}/riichi_home.png` }); await tap(p, '[data-do=resume]');
+  assert.deepEqual(await p.evaluate(() => ({ no: JutorRiichi.G.no, sc: JutorRiichi.G.scores.join() })), before); assert.equal(await p.evaluate(() => JutorRiichi.G.hands[0]), hand);
+  await p.evaluate(() => localStorage.setItem('riichi_save', '{"v":1,"G":{"phase":"act"},"levels":["easy","easy","easy"]}')); await p.evaluate(() => { JutorRiichi.G = null; }).catch(() => {});
+  await p.reload(); await p.waitForSelector('[data-do=start]'); assert.equal(await p.locator('[data-do=resume]').count(), 0);
+  ok('重新整理後可以繼續同一局；壞掉的存檔會被忽略');
+
+  await tap(p, '[data-do=rules]'); const rules = await p.locator('#modal').innerText(); for (const y of await p.evaluate(() => [...new Set(Object.values(RiichiCore.YAKU).map((y) => y[1].split(' ')[0]))].filter((y) => !/寶牌|風|十三面|單騎|純正/.test(y)))) assert.ok(rules.includes(y), '役種表缺 ' + y);
+  await p.screenshot({ path: `${OUT}/riichi_rules.png` }); assert.deepEqual(errs, []); ok('役種表涵蓋所有役；全程沒有錯誤訊息');
+  await browser.close(); console.log(`e2e riichi solo passed (${n})`);
+})().catch((e) => { console.error(e); process.exit(1); });

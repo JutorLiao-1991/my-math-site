@@ -1,4 +1,4 @@
-鳩特立直麻將使用的開源程式與測試資料
+鳩特立直麻將使用的開源程式、牌面與測試資料
 
 一、games/riichi_majiang.js（手牌、向聽數、和牌算點）
     tests/data/riichi/majiang_*.json.gz（測試題庫與對局紀錄）
@@ -29,3 +29,9 @@ SOFTWARE.
 
 二、tests/data/riichi/crosscheck.json.gz 的答案由 Python 函式庫 mahjong 算出（只在開發時使用，網站不載入）
     出處：https://github.com/MahjongRepository/mahjong（MIT 授權）
+
+三、games/riichi_tiles.js（牌面向量圖）
+    作者：FluffyStuff
+    出處：https://github.com/FluffyStuff/riichi-mahjong-tiles（commit 26e127b）
+    授權：公眾領域（CC0 1.0），https://creativecommons.org/publicdomain/zero/1.0/
+    處理：只清掉編輯器資料與多餘小數（tools/riichi_tiles.py），圖形不變；牌背與白板細框是鳩特自己畫的。
