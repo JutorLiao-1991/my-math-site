@@ -5,7 +5,7 @@ import { ANSWER, FAKE_KEY, JPEG, MAIN_USAGE, PASSWORD, VERIFIED, VERIFY_USAGE, r
 import { costUsd, readUsage } from "../../src/pricing.js";
 
 let S, admin;
-before(async () => { S = await start(); admin = await login(); });
+before(async () => { S = await start(); admin = await login(); await setting({ verify_percent: 100 }); }); // 先全抽，才測得到驗證流程；預設比例另外測
 after(() => S.stop());
 
 const call = (path, { cookie = "", method = "GET", body, headers = {} } = {}) => fetch(S.base + path, {
@@ -17,6 +17,7 @@ const login = async (password = PASSWORD) => {
   const r = await call("/api/admin/login", { method: "POST", body: { password } });
   return r.ok ? r.headers.get("Set-Cookie").split(";")[0] : r.status;
 };
+const setting = (body) => ok(call("/api/admin/settings", { cookie: admin, method: "PUT", body }));
 async function student(name, extra = {}, consent = true) {
   const { id, link } = await ok(call("/api/admin/students", { cookie: admin, method: "POST", body: { name, grade: "七年級", ...extra } }));
   const r = await call(new URL(link).pathname);
@@ -48,8 +49,9 @@ test("串流：先題目、再破題、再解答，邊產生邊送", async () =>
   assert.ok(!JSON.stringify(e).includes("===") && !JSON.stringify(e).includes(FAKE_KEY));
 
   const c = S.ai.calls[0];
-  assert.equal(c.url, "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse");
+  assert.equal(c.url, "/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse");
   assert.equal(c.key, FAKE_KEY);
+  assert.equal(c.body.generationConfig.maxOutputTokens, 16384);
   assert.ok(c.body.systemInstruction.parts[0].text.includes("七年級"));
   assert.ok(!Buffer.from(c.body.contents[0].parts[0].inlineData.data, "base64").includes("GPS"), "送給 AI 的照片沒有定位");
   const photo = Buffer.from(await (await call(`/api/questions/${e[0].data.id}/photo`, { cookie: s.cookie })).arrayBuffer());
@@ -105,6 +107,37 @@ test("背景驗證：失敗由 Cron 補跑，三次都不行就交給老師", as
   const q = await adminQ(id);
   assert.equal(q.verify_status, "failed");
   assert.deepEqual(q.flags.map((f) => f.reason), ["verify_failed"]);
+});
+
+test("抽驗：預設 10%；沒抽到的題目只呼叫一次 AI，也不留待驗證狀態", async () => {
+  S.sql("DELETE FROM settings WHERE key = 'verify_percent'");
+  assert.equal((await ok(call("/api/admin/settings", { cookie: admin }))).settings.verify_percent, 10);
+  await setting({ verify_percent: 0 });
+  const s = await student("沒抽到"); S.ai.calls = [];
+  const { id } = await ask(s); await sleep(300); await S.cron("*/2 * * * *");
+  const q = await adminQ(id);
+  assert.equal(q.verify_status, "none"); assert.deepEqual(q.calls.map((c) => c.kind), ["main"]);
+  assert.equal(S.ai.calls.length, 1);
+  await setting({ verify_percent: 100 });
+});
+
+test("截斷：撞到輸出上限時不把半截答案當完成，退額度並留下原因", async () => {
+  const s = await student("截斷"); S.ai.finish = "MAX_TOKENS";
+  const { id, last } = await ask(s); S.ai.finish = "STOP";
+  assert.equal(last.event, "error");
+  const q = await adminQ(id);
+  assert.equal(q.status, "error"); assert.match(q.error, /MAX_TOKENS/);
+  assert.ok(q.calls[0].cost_usd > 0, "截斷的呼叫照樣計費，要算進成本");
+  assert.equal((await ok(call("/api/me", { cookie: s.cookie }))).used, 0);
+});
+
+test("中斷：卡在處理中的題目由 Cron 標成失敗並退額度", async () => {
+  const s = await student("中斷"), { id } = await ask(s);
+  await verified(id);
+  S.sql(`UPDATE questions SET status = 'streaming', created_at = ${Date.now() - 200_000} WHERE id = '${id}'`);
+  await S.cron("*/2 * * * *"); await S.cron("*/2 * * * *");
+  assert.equal((await adminQ(id)).status, "error");
+  assert.equal((await ok(call("/api/me", { cookie: s.cookie }))).used, 0);
 });
 
 test("token 隔離：別人的題目看不到、改不了、刪不掉", async () => {
@@ -217,15 +250,16 @@ test("成本：帳本、單題與月報都等於手算結果", async () => {
   await verified(id);
   const calls = (await adminQ(id)).calls;
   assert.deepEqual(calls.map((c) => c.kind), ["main", "verify"]);
-  // 主答：1400 進 320 出 → (1400×0.30 + 320×2.50) ÷ 100 萬
-  assert.ok(Math.abs(calls[0].cost_usd - 0.00122) < 1e-12, String(calls[0].cost_usd));
+  // 主答：1500 進、500 出、620 思考 → (1500×1.50 + 1120×7.50) ÷ 100 萬
+  assert.ok(Math.abs(calls[0].cost_usd - 0.01065) < 1e-12, String(calls[0].cost_usd));
   assert.ok(Math.abs(calls[1].cost_usd - costUsd("gemini-3.6-flash", readUsage(VERIFY_USAGE))) < 1e-12);
   const u = await ok(call("/api/admin/usage", { cookie: admin }));
   const row = u.students.find((x) => x.name === "成本");
   assert.equal(row.questions, 1); assert.equal(row.calls, 2);
   assert.ok(Math.abs(row.usd - calls[0].cost_usd - calls[1].cost_usd) < 1e-12);
   const main = u.kinds.find((k) => k.kind === "main");
-  assert.equal(main.input, MAIN_USAGE.promptTokenCount * (main.calls - main.failed));
+  // 失敗的呼叫沒有用量，只有前面「截斷」那一次例外：沒答完但照樣計費
+  assert.equal(main.input, MAIN_USAGE.promptTokenCount * (main.calls - main.failed + 1));
   const sum = (rows) => rows.reduce((n, r) => n + r.usd, 0);
   assert.ok(Math.abs(sum(u.kinds) - sum(u.students)) < 1e-9 && Math.abs(sum(u.kinds) - sum(u.days)) < 1e-9);
   await ok(call(`/api/questions/${id}`, { cookie: s.cookie, method: "DELETE" }));

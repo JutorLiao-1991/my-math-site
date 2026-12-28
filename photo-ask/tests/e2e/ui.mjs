@@ -37,6 +37,9 @@ try {
   await T.getByRole("button", { name: "關閉" }).click();
   step("後台登入、建立學生、產生 QR");
 
+  await T.getByRole("link", { name: "設定" }).click(); await T.getByLabel(/^背景抽驗比例/).fill("100");
+  await T.getByRole("button", { name: "儲存" }).click(); await T.getByText("已儲存").waitFor(); // 示範抽驗，全抽
+
   // 題目照片：畫一張比 1600 大的圖
   const maker = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 2 });
   await maker.setContent(`<body style="margin:0;background:#e9e4d8;font:44px serif;padding:90px;line-height:2">3. 某數的 <span style="display:inline-block;text-align:center;vertical-align:middle;line-height:1.2"><u>&nbsp;3&nbsp;</u><br>4</span> 加 5 等於 14，<br>求某數。`);
@@ -47,7 +50,7 @@ try {
   const P = await phone.newPage(); watch(P, "學生");
   await P.goto(S.base); await P.getByText("還不認得你是誰").waitFor(); await P.screenshot({ path: `${OUT}/s0-nolink.png` });
   await P.getByLabel("個人連結").fill(link); await P.getByRole("button", { name: "進入" }).click();
-  await P.getByText("鳩特老師看得到你上傳的照片").waitFor(); await P.screenshot({ path: `${OUT}/s1-consent.png`, fullPage: true });
+  await P.getByText("鳩特老師看得到你上傳的照片").waitFor(); await P.getByText("Google 不會拿你的內容訓練 AI").waitFor(); await P.screenshot({ path: `${OUT}/s1-consent.png`, fullPage: true });
   await P.getByRole("button", { name: "我知道了，開始使用" }).click();
   await P.getByText("加入主畫面").first().waitFor(); assert.ok(P.url().includes("/s/"), "加入主畫面前網址還帶著個人連結");
   await P.screenshot({ path: `${OUT}/s2-install.png` });

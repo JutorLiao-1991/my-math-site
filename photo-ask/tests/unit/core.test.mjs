@@ -14,13 +14,15 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≠ ${b}`);
 test("成本：輸入、輸出、思考分開計，思考收輸出價", () => {
   const usage = readUsage({ promptTokenCount: 1500, candidatesTokenCount: 400, thoughtsTokenCount: 100 });
   assert.deepEqual(usage, { input: 1500, output: 400, think: 100 });
-  near(costUsd("gemini-3.5-flash-lite", usage), (1500 * 0.3 + 500 * 2.5) / 1e6);
+  near(costUsd("gemini-3.6-flash", usage), (1500 * 1.5 + 500 * 7.5) / 1e6);
 });
 
-test("成本：Gemini 3.6 Flash 在 2027-01-01 換成新牌價", () => {
+test("成本：一律用 2027-01-01 起的正式牌價；日後漲價可加生效日", () => {
   const u = { input: 1e6, output: 5e5, think: 5e5 };
-  near(costUsd("gemini-3.6-flash", u, Date.UTC(2026, 11, 31, 23, 59)), 0.75 + 3.75);
-  near(costUsd("gemini-3.6-flash", u, Date.UTC(2027, 0, 1)), 1.5 + 7.5);
+  for (const at of [Date.UTC(2026, 11, 28), Date.UTC(2027, 0, 1)]) near(costUsd("gemini-3.6-flash", u, at), 1.5 + 7.5);
+  const table = { m: [{ from: "2026-01-01", input: 1 }, { from: "2027-01-01", input: 2 }] };
+  assert.equal(priceOf("m", Date.UTC(2026, 11, 31, 23, 59), table).input, 1);
+  assert.equal(priceOf("m", Date.UTC(2027, 0, 1), table).input, 2);
   assert.equal(priceOf("沒有這個模型"), null);
 });
 

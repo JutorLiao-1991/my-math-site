@@ -48,7 +48,7 @@ function consent() {
   show(el("h1", {}, `${me.name}，歡迎使用鳩特拍照問`),
     card("開始前請先知道", el("ul.plain", {},
       el("li", {}, "鳩特老師看得到你上傳的照片、AI 的解答、你的追問與學習狀態，用來幫你補充說明。"),
-      el("li", {}, "照片會傳給 Google 的 Gemini AI 解題。請只拍題目，不要拍到人臉、姓名、學校或其他個人資料。"),
+      el("li", {}, "照片會傳給 Google 的 Gemini AI 解題。我們使用付費服務，Google 不會拿你的內容訓練 AI。請只拍題目，不要拍到人臉、姓名、學校或其他個人資料。"),
       el("li", {}, `紀錄保留 ${me.retention_days} 天後自動刪除，你也可以隨時自己刪掉任何一題。`),
       el("li", {}, "這個連結等於你的鑰匙，不要傳給別人。不小心外流請告訴鳩特，馬上換一個。"),
       el("li", {}, "不會收集你的定位與通訊錄；照片裡的拍攝資訊會先去掉。"),
@@ -295,7 +295,7 @@ function detail(q, opened = false) {
     card("看完之後", states, noteBox), card("繼續追問這一題", el("div.stack", {}, log, input, sendBtn, leftNote)), remove);
   if (q.supplement?.unread) api(`${base}/read`, { method: "POST" }).then(loadMe).catch(() => {});
 
-  // 背景驗證完成後補上提醒，不擋學生閱讀
+  // 有抽到抽驗的題目，完成後補上提醒，不擋學生閱讀
   if (q.verifying) (async () => {
     for (const wait of [4, 6, 10, 20, 60, 120, 180]) {
       await new Promise((r) => setTimeout(r, wait * 1000));

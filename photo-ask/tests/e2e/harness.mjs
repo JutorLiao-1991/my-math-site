@@ -28,13 +28,14 @@ $x = 12$
 ===資料===
 {"readable": true, "topic": "一元一次方程式", "beyond": false}`;
 export const VERIFIED = { own_answer: "$x=12$", recognition_ok: true, answer_match: true, solution_valid: true, beyond_curriculum: false, beyond_tools: [], note: "無" };
-export const MAIN_USAGE = { promptTokenCount: 1400, candidatesTokenCount: 320, thoughtsTokenCount: 0 };
+// 這組假用量剛好落在 Jutor 實測的每題約 NT$0.34
+export const MAIN_USAGE = { promptTokenCount: 1500, candidatesTokenCount: 500, thoughtsTokenCount: 620 };
 export const VERIFY_USAGE = { promptTokenCount: 1900, candidatesTokenCount: 150, thoughtsTokenCount: 850 };
 
 export async function start({ extraVars = "" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "photo-ask-"));
   // 每個測試可以改這些值來模擬 Gemini 的行為
-  const ai = { answer: ANSWER, verify: VERIFIED, delay: 60, chunks: 10, fail: 0, failVerify: false, calls: [] };
+  const ai = { answer: ANSWER, verify: VERIFIED, delay: 60, chunks: 10, fail: 0, failVerify: false, finish: "STOP", calls: [] };
   const gemini = createServer(async (req, res) => {
     let raw = ""; for await (const c of req) raw += c;
     const body = JSON.parse(raw), stream = req.url.includes("streamGenerateContent");
@@ -50,7 +51,7 @@ export async function start({ extraVars = "" } = {}) {
     const size = Math.ceil(ai.answer.length / ai.chunks);
     for (let i = 0; i < ai.answer.length; i += size) {
       const last = i + size >= ai.answer.length;
-      res.write(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: ai.answer.slice(i, i + size) }] }, ...(last && { finishReason: "STOP" }) }], usageMetadata: MAIN_USAGE })}\r\n\r\n`);
+      res.write(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: ai.answer.slice(i, i + size) }] }, ...(last && { finishReason: ai.finish }) }], usageMetadata: MAIN_USAGE })}\r\n\r\n`);
       await sleep(ai.delay);
     }
     res.end();

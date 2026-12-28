@@ -40,8 +40,13 @@ function checkFinish(chunk, reason, usage) {
   if (reason && reason !== "STOP") throw new AiError(`回答沒有完成：${reason}`, { usage });
 }
 
+// 思考 token 也算在 maxOutputTokens 裡，給太少會在思考時就用完、完全沒有答案。
+// 實測 2048 有題目被截斷；16384 是它的 8 倍，以每秒 200 token 估約 82 秒寫滿，仍在 120 秒逾時內。
+// 這是上限不是用量，一般題目不會因此變貴；最壞情況單題輸出約 US$0.12。
+export const ANSWER_TOKENS = 16384;
+
 // 逐段回呼 onText；回傳用量與首字時間。還沒吐出任何字之前遇到暫時性錯誤會自動重試一次。
-export async function streamText(env, { model, system, contents, maxOutputTokens = 4096, timeoutMs = 90_000 }, onText) {
+export async function streamText(env, { model, system, contents, maxOutputTokens = ANSWER_TOKENS, timeoutMs = 120_000 }, onText) {
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents,
@@ -85,7 +90,7 @@ export async function streamText(env, { model, system, contents, maxOutputTokens
   return { usage, firstMs, totalMs: Date.now() - started };
 }
 
-export async function generateJson(env, { model, system, contents, schema, maxOutputTokens = 16384, timeoutMs }) {
+export async function generateJson(env, { model, system, contents, schema, maxOutputTokens = ANSWER_TOKENS, timeoutMs }) {
   const started = Date.now();
   const res = await call(env, model, "generateContent", JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },

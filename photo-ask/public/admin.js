@@ -5,10 +5,10 @@ import qrcode from "/vendor/qrcode.mjs";
 
 const app = $("#app"), API = "/api/admin";
 const TABS = [["pending", "待補充"], ["all", "全部題目"], ["students", "學生"], ["usage", "用量與成本"], ["settings", "設定"]];
-const REASON = { beyond: "可能超綱", mismatch: "驗證不一致", confused: "還是不懂", ask_teacher: "想問鳩特", verify_failed: "未能驗證" };
+const REASON = { beyond: "可能超綱", mismatch: "抽驗不一致", confused: "還是不懂", ask_teacher: "想問鳩特", verify_failed: "未能驗證" };
 const STATE = { understood: "懂了", confused: "還是不懂", ask_teacher: "想問鳩特" };
 const STATUS = { streaming: "處理中", done: "已解答", unreadable: "看不清楚", error: "失敗" };
-const KIND = { main: "主答", followup: "追問", verify: "背景驗證" };
+const KIND = { main: "主答", followup: "追問", verify: "抽驗" };
 const math = (t) => el("div.math", { innerHTML: renderText(t) });
 const card = (title, ...kids) => el("section.card", {}, title && el("h2", {}, title), ...kids);
 const num = (n) => Number(n || 0).toLocaleString("zh-TW");
@@ -59,8 +59,8 @@ async function questions(pending, student = "") {
 // ---------- 單題 ----------
 function verifyCard(q) {
   const v = q.verify, yes = (b) => (b ? "是" : "否");
-  if (!v) return card("背景驗證", el("p", {}, { none: "這題不需要驗證", pending: "排隊中", running: "驗證中", failed: "三次都沒跑成功，請人工確認" }[q.verify_status] || "—"));
-  return card("背景驗證", el("ul.plain", {},
+  if (!v) return card("背景抽驗", el("p", {}, { none: "這題沒有抽驗", pending: "排隊中", running: "驗證中", failed: "三次都沒跑成功，請人工確認" }[q.verify_status] || "—"));
+  return card("背景抽驗", el("ul.plain", {},
     el("li", {}, `題目抄寫正確：${yes(v.recognition_ok)}`), el("li", {}, `答案一致：${yes(v.answer_match)}`),
     el("li", {}, `推理正確：${yes(v.solution_valid)}`),
     el("li", {}, `超出課綱：${yes(v.beyond_curriculum)}${v.beyond_tools?.length ? `（${v.beyond_tools.join("、")}）` : ""}`)),
@@ -202,7 +202,7 @@ async function usage(month = "") {
 
 async function settings() {
   const { settings: s, push_ready, ai_ready } = await api(`${API}/settings`);
-  const F = { daily_limit: "每人每日題數上限（預設）", followup_limit: "每題追問次數上限", retention_days: "照片與紀錄保留天數", usd_twd: "美元匯率（只影響成本顯示）" };
+  const F = { daily_limit: "每人每日題數上限（預設）", followup_limit: "每題追問次數上限", verify_percent: "背景抽驗比例（%，0＝不抽驗）", retention_days: "照片與紀錄保留天數", usd_twd: "美元匯率（只影響成本顯示）" };
   const inputs = Object.fromEntries(Object.keys(F).map((k) => [k, el("input", { type: "number", step: k === "usd_twd" ? "0.01" : "1", value: s[k] })]));
   show("settings", el("h1", {}, "設定"), !ai_ready && el("p.notice.bad", {}, "還沒設定 GEMINI_API_KEY，學生送題會失敗。"), !push_ready && el("p.notice", {}, "還沒設定 VAPID 金鑰，不會送出通知。"),
     el("form.card.stack", { onsubmit: async (e) => {

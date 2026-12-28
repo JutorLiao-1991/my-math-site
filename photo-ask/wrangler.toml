@@ -21,12 +21,12 @@ binding = "PHOTOS"
 bucket_name = "jutor-photo-ask"
 
 [triggers]
-# UTC。每 2 分鐘補跑沒完成的背景驗證；每天台灣時間 03:17 清掉過期照片與紀錄
+# UTC。每 2 分鐘補跑沒完成的抽驗、收拾中斷的題目；每天台灣時間 03:17 清掉過期照片與紀錄
 crons = ["*/2 * * * *", "17 19 * * *"]
 
 [vars]
-MAIN_MODEL = "gemini-3.5-flash-lite"
-VERIFY_MODEL = "gemini-3.6-flash"
+MAIN_MODEL = "gemini-3.6-flash"   # 主答與追問
+VERIFY_MODEL = "gemini-3.6-flash" # 背景抽驗，比例在後台設定
 VAPID_PUBLIC_KEY = "" # npm run vapid 產生的公開金鑰（公開值，可以進 repo）
 VAPID_SUBJECT = "https://jutor-lecture.pages.dev"
 

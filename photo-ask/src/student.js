@@ -4,7 +4,7 @@ import { imagePart, streamText } from "./gemini.js";
 import { followupSystem, mainSystem } from "./prompts.js";
 import { SectionParser } from "./sections.js";
 import { readUsage } from "./pricing.js";
-import { addFlag, deleteQuestions, getSettings, logCall, messagesOf, photoResponse, supplementImages, supplementOf } from "./store.js";
+import { addFlag, deleteQuestions, getSettings, logCall, messagesOf, photoResponse, refundQuota, supplementImages, supplementOf } from "./store.js";
 import { verifyQuestion } from "./verify.js";
 import { allowedEndpoint, pushReady } from "./webpush.js";
 
@@ -30,10 +30,6 @@ async function takeQuota(env, student, settings, counts) {
   ).bind(student.id, taipeiDay(), counts ? 1 : 0, Math.max(limit, 0), maxAttempts).first();
   if (!row) throw new HttpError(429, counts ? `今天的 ${limit} 題額度用完了，明天再來問` : "今天的追問次數用完了", "limit");
 }
-
-const refund = (env, student, day) => env.DB.prepare(
-  "UPDATE daily_usage SET used = MAX(used - 1, 0) WHERE student_id = ? AND day = ?",
-).bind(student.id, day).run();
 
 async function ownQuestion(env, student, id) {
   const q = await env.DB.prepare("SELECT * FROM questions WHERE id = ? AND student_id = ?").bind(id, student.id).first();
@@ -115,20 +111,21 @@ async function ask(request, env, ctx, student) {
       await drain();
       const readable = o.meta.readable !== false && Boolean(o.solution);
       const beyond = readable && o.meta.beyond === true;
+      const sampled = readable && Math.random() * 100 < settings.verify_percent; // 只抽驗一部分，不每題雙跑
       await env.DB.prepare(
         `UPDATE questions SET status = ?2, recognized = ?3, hint = ?4, solution = ?5, answer = ?6, topic = ?7, ai_beyond = ?8, verify_status = ?9 WHERE id = ?1`,
       ).bind(id, readable ? "done" : "unreadable", o.recognized, o.hint, o.solution, o.answer,
-        clip(o.meta.topic, 60), beyond ? 1 : 0, readable ? "pending" : "none").run();
+        clip(o.meta.topic, 60), beyond ? 1 : 0, sampled ? "pending" : "none").run();
       if (beyond) await addFlag(env, id, "beyond");
       await logCall(env, { ...log, usage, firstMs, totalMs, ok: true });
       await sse.send("done", { id, status: readable ? "done" : "unreadable", beyond });
       await sse.close();
-      if (readable) await verifyQuestion(env, id, 26_000);
+      if (sampled) await verifyQuestion(env, id, 26_000);
     } catch (e) {
       console.error("解題失敗", id, e.message);
       await stored.catch(() => {});
       await env.DB.prepare("UPDATE questions SET status = 'error', error = ?2 WHERE id = ?1").bind(id, String(e.message).slice(0, 300)).run();
-      await refund(env, student, day);
+      await refundQuota(env, student.id, day);
       await logCall(env, { ...log, usage: e.usage || readUsage(), totalMs: Date.now() - started, ok: false });
       await sse.send("error", { id, message: "AI 暫時沒有回應，這次不算額度，請再試一次" });
       await sse.close();

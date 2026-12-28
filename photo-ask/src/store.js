@@ -6,6 +6,7 @@ import { costUsd, DEFAULT_USD_TWD } from "./pricing.js";
 export const SETTINGS = {
   daily_limit: [20, 0, 500, true],
   followup_limit: [5, 0, 50, true],
+  verify_percent: [10, 0, 100, true], // 背景抽驗比例，0 = 不抽
   retention_days: [180, 7, 730, true],
   usd_twd: [DEFAULT_USD_TWD, 1, 200, false],
 };
@@ -22,6 +23,10 @@ export async function addFlag(env, questionId, reason) {
     `INSERT INTO flags (question_id, reason, created_at) SELECT id, ?2, ?3 FROM questions WHERE id = ?1
      ON CONFLICT (question_id, reason) DO UPDATE SET created_at = excluded.created_at, resolved_at = NULL`,
   ).bind(questionId, reason, Date.now()).run();
+}
+
+export async function refundQuota(env, studentId, day) {
+  await env.DB.prepare("UPDATE daily_usage SET used = MAX(used - 1, 0) WHERE student_id = ? AND day = ?").bind(studentId, day).run();
 }
 
 export async function logCall(env, { studentId, questionId, kind, model, usage, firstMs = null, totalMs = null, ok }) {

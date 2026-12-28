@@ -1,8 +1,9 @@
-// 背景驗證。主答送完後馬上在 waitUntil 跑一次；Workers 只給 30 秒，沒跑完的由 Cron 補跑，最多三次。
+// 背景抽驗。抽到的題目在主答送完後馬上在 waitUntil 跑一次；Workers 只給 30 秒，沒跑完的由 Cron 補跑，最多三次。
 import { generateJson, imagePart } from "./gemini.js";
 import { VERIFY_SCHEMA, verifySystem } from "./prompts.js";
-import { addFlag, deleteQuestions, getSettings, logCall } from "./store.js";
+import { addFlag, deleteQuestions, getSettings, logCall, refundQuota } from "./store.js";
 import { readUsage } from "./pricing.js";
+import { taipeiDay } from "./util.js";
 
 const MAX_ATTEMPTS = 3;
 const STALE_MS = 3 * 60_000;
@@ -52,10 +53,11 @@ export async function verifyQuestion(env, id, timeoutMs) {
 
 export async function sweepVerify(env) {
   const stale = Date.now() - STALE_MS;
-  // 主答中斷（例如平台重啟）留下的題目，標成錯誤讓學生可以重拍
-  await env.DB.prepare(
-    "UPDATE questions SET status = 'error', error = '處理中斷' WHERE status = 'streaming' AND created_at < ?",
-  ).bind(stale).run();
+  // 主答中斷留下的題目（學生中途關掉 App 而超過 30 秒、平台重啟），標成錯誤並退回額度
+  const { results: cut } = await env.DB.prepare(
+    "UPDATE questions SET status = 'error', error = '處理中斷' WHERE status = 'streaming' AND created_at < ? RETURNING student_id, created_at",
+  ).bind(stale).all();
+  for (const q of cut) await refundQuota(env, q.student_id, taipeiDay(q.created_at));
   // 三次都在執行中被砍掉的，不會再有人搶占，直接收尾交給老師
   const { results: dead } = await env.DB.prepare(
     `UPDATE questions SET verify_status = 'failed'
