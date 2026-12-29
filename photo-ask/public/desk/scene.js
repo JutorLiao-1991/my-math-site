@@ -260,10 +260,10 @@ export async function createScene(canvas, { force = false, low = false, still = 
 
   // 量最近的畫格間隔：先降解析度，降到底還是慢就回報改用 2D。省電模式的 30fps 不算慢
   function tune() {
-    if (frames.length < 9) return "wait";
+    if (frames.length < 9 && !(frames.length > 3 && frames.at(-1) - frames[0] > 500)) return "wait"; // 越慢的機器越早有結論
     const gaps = frames.slice(1).map((t, k) => t - frames[k]).sort((a, b) => a - b), mid = gaps[gaps.length >> 1];
     if (mid < 38) return "ok";
-    if (cap > 1) { cap = cap > 1.5 ? 1.5 : 1; size(); frames.length = 0; return "lower"; }
+    if (cap > 1) { cap = cap > 1.5 && mid < 75 ? 1.5 : 1; size(); frames.length = 0; return "lower"; }
     if (mid > 55 && !force) { onSlow(mid); return "slow"; }
     return "ok";
   }
@@ -295,7 +295,7 @@ export async function createScene(canvas, { force = false, low = false, still = 
       let checked = 0;
       await play((t) => {
         t += from; if (stop) return true;
-        if (checked < 3 && frames.length >= 9) { checked++; if (tune() === "slow") return true; if (frames.length > 9) frames.splice(0, frames.length - 1); }
+        if (checked < 3) { const r = tune(); if (r === "slow") return true; if (r !== "wait") { checked++; frames.splice(0, frames.length - 1); } }
         doorAt(Math.min(t, 2200));
         const k = clamp((t - 1850) / 350); S.lift = 0.06 * (1 - out(k)); S.ear = 3 * wave(k); if (t > 1850) shadows = true; // 信封落到架上，影子要跟著
         return t >= 2200;

@@ -9,7 +9,7 @@ const WORDS = ["卡關很正常，拍下來一步步拆解就好。", "先挑最
 const VIEW = look(SEAT.eye, SEAT.at), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), mark = (n) => performance.mark(`desk:${n}`);
 
 export function createDesk({ onReply, onLesson, onBook, onTask }) {
-  const html = document.documentElement, root = $("#desk"), stage = $(".desk-stage", root), still = $(".desk-still", root), canvas0 = $(".desk-gl", root), items = $(".desk-items", root), door = $(".desk-door", root), live = $("#desk-live"), modeBtn = $("#desk-mode"), art = $(".desk-art", root);
+  const html = document.documentElement, root = $("#desk"), stage = $(".desk-stage", root), still = $(".desk-still", root), canvas0 = $(".desk-gl", root), items = $(".desk-items", root), door = $(".desk-door", root), live = $("#desk-live"), modeBtn = $("#desk-mode"), art = $(".desk-art", root), topBar = $(".desk-top", root);
   let canvas = canvas0, scene = null, loading = null, shown = false, data = null, me = null, tasks = [], entered = false, playing = null, lampOn = true, word = 0, bubbleTimer = 0, lost = 0, state = "";
 
   // ---------- 物件 ----------
@@ -41,7 +41,9 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     if (!shown) return;
     W = stage.clientWidth; H = stage.clientHeight; const f = fit();
     const points = { ...Object.fromEntries(Object.entries(HOLD).map(([k, list]) => [k, list.flatMap((i) => screenQuad(ITEMS[i], VIEW, f))])), ...Object.fromEntries(Object.entries(HIT).map(([k, p]) => [k, p.map((q) => toScreen(q, VIEW, f))])) };
-    for (const [k, p] of Object.entries(points)) { const r = (rect[k] = bounds(p)); Object.assign(B[k].style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }); }
+    for (const [k, p] of Object.entries(points)) { const r = (rect[k] = bounds(p));
+      if (k === "lamp") { const y = Math.max(r.y, topBar.offsetTop + topBar.offsetHeight); r.h += r.y - y; r.y = y; B.lamp.hidden = r.h < 44; } // 矮螢幕的檯燈會被標題列蓋住，露不夠就不當按鈕
+      Object.assign(B[k].style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` }); }
     bubble.style.right = `${Math.max(8, W - rect.hog.x - rect.hog.w)}px`; bubble.style.bottom = `${H - rect.hog.y + 6}px`;
     if (scene) scene.resize(W, H); else stick(VIEW, f);
     if (!scene?.busy) plaque0();
