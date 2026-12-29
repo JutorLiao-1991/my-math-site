@@ -200,7 +200,7 @@
     if (G && G.tut && !G.over) return lost(); if (own) { S.sfx('error'); S.toast(why(i & 3)); }
   }
   function finish() {
-    G.over = true; G.busy = false; const w = G.s.winner; if (G.humans.length === 1 && !G.tut && !G.net && !G.s.tj) { S.record(G.level, human(w) ? 'w' : 'l'); G.rank = { r: human(w) ? 'w' : 'l', l: G.level, o: G.s.seats.length - 1, x: E.ranking(G.s).indexOf(G.humans[0]) + 1 }; } render(); // 只有一位真人對電腦能登榜，依名次與對手數計分；特鳩模式不列入戰績與排行榜
+    G.over = true; G.busy = false; const w = G.s.winner; if (!G.s.tj) if (G.humans.length === 1 && !G.tut && !G.net) { S.record(G.level, human(w) ? 'w' : 'l'); G.rank = { r: human(w) ? 'w' : 'l', l: G.level, o: G.s.seats.length - 1, x: E.ranking(G.s).indexOf(G.humans[0]) + 1 }; } render(); // 只有一位真人對電腦能登榜，依名次與對手數計分；特鳩模式不列入戰績與排行榜
     const g = G;
     setTimeout(() => { if (G !== g) return; S.sfx(human(w) ? 'win' : 'lose'); if (G.net) N.close(); if (!S.modalOpen()) showFinish(); }, S.RM ? 100 : 900);
   }
