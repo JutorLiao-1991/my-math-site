@@ -222,6 +222,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       for (const w of [320, 360, 390, 430]) {
         const p = await open('', { viewport: { width: w, height: 780 } }), got = {};
         for (const tj of [false, true]) { await start(p, { tj, rounds: 3 }); await p.waitForTimeout(100); await p.evaluate(() => document.fonts.ready); got[tj] = [await at(p, '#rkTitle')]; await p.evaluate(() => window.JutorRummikub.showSetup(false)); got[tj].push(await at(p, '#modal h2')); await p.evaluate(() => window.JutorRummikub.showHome()); got[tj].push(await at(p, '#modal h2')); }
+        assert.deepEqual(got.true.pop(), got.false.pop(), w + ' 主目錄：標題不受特鳩開關影響');
         got.true.forEach((t, i) => {
           const o = got.false[i], tag = `${w} 第 ${i + 1} 種標題`; assert.equal(o.text, '鳩特拉密', tag); assert.equal(o.stamp, null); assert.equal(t.name, '鳩特拉密特鳩模式', tag);
           assert.ok(Math.abs(t.lami.x - o.lami.x) < 0.5 && Math.abs(t.lami.r - o.lami.r) < 0.5 && t.h === o.h, tag + '「拉密」不位移、不換行');
@@ -230,7 +231,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
         });
         await p.context().close();
       }
-      ok('標題蓋印章：主目錄、開局設定、對局標題列都讀作「特鳩拉密」；「拉密」不位移，320～430 寬都不溢出；一般模式標題不變');
+      ok('標題蓋印章：開局設定、對局標題列讀作「特鳩拉密」；「拉密」不位移，320～430 寬都不溢出；主目錄與一般模式標題不變');
     })(),
     /* ⑦ 整局打完（我這邊也用電腦的公開資訊決策代打，實際走畫面按鈕） */
     ...[1, 2].map(async (k) => {

@@ -124,6 +124,16 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   await Promise.all([x, y].map((p) => p.waitForFunction(() => document.querySelectorAll('#hand .tile').length === 14 && !document.querySelector('#tjTray').hidden))); await set(false);
   await y.reload(); await y.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && !document.querySelector('#tjTray').hidden && !window.RummikubTejiuGate.allowed()); assert.ok((await db('rk_rooms/r3/g')).tj);
   ok('開打後關閉：照打完，重新整理也回得來');
+  /* 從特鳩房回主目錄：一般玩家（已關閉）與 GM 都要是原本的主目錄；GM 名單、開放期間原封不動 */
+  const home = (p) => p.evaluate(() => { const h = document.querySelector('#modal .hm'); return { red: document.body.classList.contains('tj'), stamp: document.querySelectorAll('.tjtag').length, title: h.querySelector('h2').innerText, gm: !!h.querySelector('[data-tj="gm"]'), fest: !!h.querySelector('[data-tj="mode"]'), tj: /特鳩|GM/.test(h.innerText), tray: !document.querySelector('#tjTray').hidden }; });
+  const lists = () => Promise.all([db('gm_keys'), db('rk_tejiu')]), was = await lists();
+  await y.click('#bRestart'); await y.locator('#modal [data-net="leave"], #modal [data-net="quit"], #modal [data-net="away"]').first().click(); await y.waitForSelector('.rcard');
+  assert.equal(await y.evaluate(() => document.body.classList.contains('tj')), false, '離開特鳩房後，大廳是一般主題'); await y.click('#modal [data-net="home"]'); await y.waitForSelector('#modal .hm');
+  assert.deepEqual(await home(y), { red: false, stamp: 0, title: '鳩特拉密', gm: false, fest: false, tj: false, tray: false }); await y.screenshot({ path: path.join(OUT, 'home_B_after_room.png') });
+  const c = await player('GM二號', true, 'r2'); await c.click('[data-k="tj"][data-v="true"]:not([disabled])'); await c.waitForSelector('#modal h2 .tjtag'); assert.equal(await c.evaluate(() => document.body.classList.contains('tj')), true);
+  await c.click('[data-net="leave"]'); await c.waitForSelector('.rcard'); assert.equal(await c.evaluate(() => document.body.classList.contains('tj')), false); await c.click('#modal [data-net="home"]'); await c.waitForSelector('#modal .hm');
+  assert.deepEqual(await home(c), { red: false, stamp: 0, title: '鳩特拉密', gm: true, fest: true, tj: true, tray: false }); assert.deepEqual(await lists(), was);
+  ok('從特鳩房返回：一般玩家與 GM 的主目錄都不變；GM 名單與開放期間沒有被改動');
   await db('.settings/rules', 'PUT', { rules: { '.read': true, '.write': true } });
   assert.deepEqual(errors, []); await browser.close(); console.log(`Rummikub tejiu online e2e passed (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

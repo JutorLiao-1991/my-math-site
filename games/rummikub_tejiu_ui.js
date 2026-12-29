@@ -18,7 +18,7 @@
   /* 沉睡中的鳩牌：牌角的鎖頭＋剩餘回合數（只畫在自己的手牌上，對手看不到） */
   const zzText = (k) => `鳩牌沉睡中，還剩 ${k} 回合`, zzTag = (k) => `<em class="zzt" aria-label="${zzText(k)}">🔒${k}</em>`;
 
-  /** app：rummikub_ui.js 提供的接口 {G, phase, names(p), seatEl(p), face(id), use(a), pick(k), modal, closeModal, snd, sorted(ids)} */
+  /** app：rummikub_ui.js 提供的接口 {G, phase, names(p), seatEl(p), face(id), use(a), pick(k), modal, closeModal, snd, sorted(ids), look() 依目前畫面套主題, home 主目錄是否開著} */
   let app = null, loaded = false, fxSeq = 0, pickKey = '', detT = 0, noteT = 0;
   let sh = null;                                           /* 用卡面板：{c, tile, t} */
 
@@ -31,8 +31,8 @@
 
   /* ───────── 每次重畫牌桌時更新 ───────── */
   function paint() {
-    const G = app.G, tj = G && G.tj, live = !!tj && G.status === 'playing';
-    theme(!!tj);
+    const G = app.G, tj = !app.home && G && G.tj, live = !!tj && G.status === 'playing';      /* 主目錄開著時，背景的牌局不顯示任何特鳩畫面 */
+    app.look();
     const tray = $('#tjTray'); tray.hidden = !tj;
     el('tjIce').hidden = !(live && tj.frz[0]);
     if (!live) { hidePick(); if (sh) closeSheet(); }
