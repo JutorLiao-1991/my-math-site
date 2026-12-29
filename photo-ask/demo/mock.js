@@ -79,7 +79,7 @@
     .replace("<head>", `<head><meta name="robots" content="noindex, nofollow"><script type="importmap">${JSON.stringify({ imports })}</scr` + "ipt>");
   if (conf.still) html = html.replace(/<link rel="stylesheet" href="[^"]*desk\.css">/, () => `<style>${css.replace("@media (prefers-reduced-motion: reduce)", "@media all").replace(/url\((\w[^)]*)\)/g, `url(${P}desk/$1)`)}</style>`);
   html = html.replace("</body>", () => `<style>
-    #demo { position: fixed; z-index: 99; left: 0; top: 34%; font: 13px/1.5 system-ui, sans-serif; } #demo > button { writing-mode: vertical-rl; min-height: 0; padding: 10px 5px; border-radius: 0 10px 10px 0; background: #0f172ae0; color: #fde68a; font-size: 12px; border: 1px solid #fde68a66; border-left: 0; }
+    #demo { position: fixed; z-index: 99; left: 0; top: 34%; font: 13px/1.5 system-ui, sans-serif; } #demo > button { width: 30px; min-height: 0; padding: 10px 7px; line-height: 1.3; white-space: normal; word-break: break-all; border-radius: 0 10px 10px 0; background: #0f172ae0; color: #fde68a; font-size: 12px; border: 1px solid #fde68a66; border-left: 0; }
     #demo div { display: none; width: 268px; max-height: 60dvh; overflow: auto; background: #0f172af2; color: #e2e8f0; padding: 10px; border-radius: 0 12px 12px 0; } #demo.on div { display: block; } #demo.on > button { display: none; }
     #demo div button { min-height: 40px; padding: 4px 10px; margin: 2px; font-size: 13px; font-weight: 500; } #demo p { margin: 8px 0 2px; color: #fde68a; } #demo pre { font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; margin: 6px 0 0; }
   </style><aside id="demo" aria-label="驗收控制"><button>驗收</button><div></div></aside></body>`);
