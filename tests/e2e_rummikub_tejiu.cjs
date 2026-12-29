@@ -132,8 +132,39 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       [a, b] = await use(p, 'zhaohuan'); assert.equal(b.hands[0].length, a.hands[0].length + 1); assert.ok(b.hands[0].includes(106));
       await p.waitForSelector('#hand .tile.ju', { timeout: 9000 }); await p.screenshot({ path: path.join(OUT, 'tj_zhaohuan.png') });
       ok('召喚鳩牌：手牌多一張金色鳩牌');
+      assert.equal(await p.locator('#hand .tile.ju.zz .zzt').innerText(), '🔒3');
       [a, b] = await use(p, 'tiaoguo', 3); assert.deepEqual(b.tj.sk, [3]); assert.equal(b.turn, 2); await p.waitForFunction(() => /被跳過/.test(document.querySelector('#opps').innerText));
       ok('跳過：下家直接略過');
+    })(),
+    /* 召喚的鳩牌沉睡三回合：鎖頭倒數、拖曳／點選都擋下並說明、重新整理後倒數還在、第四回合可以出 */
+    (async () => {
+      const p = await open('&tj_cards=zhaohuan,huanpai'); await start(p); await myTurn(p);
+      await p.evaluate(() => {                                   /* 我：藍 4、藍 6（配鳩牌剛好一組）＋幾張散牌；電腦手上只剩出不了的牌 */
+        const s = window.JutorRummikub.state.G, all = [...s.pool, ...s.hands.flat()], mine = [29, 31, 0, 21, 60, 90], junk = [[2, 40], [4, 42], [6, 44]], used = new Set([...mine, ...junk.flat()]);
+        s.hands = [mine, ...junk]; s.pool = all.filter((x) => !used.has(x)); s.iceBroken = [true, true, true, true]; window.JutorRummikub.save();
+      });
+      const back = async () => { await p.reload(); await p.waitForFunction(() => window.JutorRummikub && window.RummikubTejiuGate.gm); await p.evaluate(() => { window.RummikubTejiu.aiCard = () => null; window.RummikubCore.aiChooseMove = () => ({ action: 'draw' }); const R = window.JutorRummikub; R.resume(R.loadSave()); }); await myTurn(p); };
+      await back(); await use(p, 'zhaohuan');
+      const pick = async () => { if ((await G(p)).tj.offer) { await p.waitForSelector('.tjflip.open >> nth=1'); await p.click('.tjflip >> nth=0'); await p.click('[data-tj="take"]'); await p.waitForSelector('#tjPick', { state: 'hidden' }); } };
+      const drag = async (id, sel) => { const [r] = await boxes(p, `#hand .tile[data-id="${id}"]`), [t] = await boxes(p, sel); await p.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await p.mouse.down(); await p.mouse.move(t.x + t.w / 2, t.y + t.h / 2, { steps: 6 }); await p.mouse.up(); };
+      const table = () => p.evaluate(() => window.JutorRummikub.state.draft.table.flat());
+      for (let k = 3; k >= 1; k--) {
+        await myTurn(p); if (k === 2) await back(); await pick(); await p.waitForTimeout(400);
+        assert.equal(await p.locator('#hand .tile.ju .zzt').innerText(), '🔒' + k); assert.equal(await p.locator('.zzt').count(), 1);
+        await drag(106, '#table'); assert.equal(await p.locator('#tjNote').innerText(), `鳩牌沉睡中，還剩 ${k} 回合`); assert.deepEqual(await table(), []); assert.equal(await p.locator('#bSubmit').isDisabled(), true);
+        if (k === 3) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(OUT, 'tj_asleep.png') }); }
+        if (k === 2) {                                             /* 點選一批牌（含沉睡的）放到桌面、按「+」加入牌組，都擋下；其他牌照常能放 */
+          for (const id of [29, 31, 106]) await p.click(`#hand .tile[data-id="${id}"]`); await p.evaluate(() => { document.querySelector('#tjNote').hidden = true; }); const [t] = await boxes(p, '#table'); await p.mouse.click(t.x + t.w - 20, t.b - 20);
+          await p.waitForSelector('#tjNote:not([hidden])'); assert.deepEqual(await table(), []); await p.click('#hand .tile[data-id="106"]'); await p.mouse.click(t.x + t.w - 20, t.b - 20); assert.deepEqual((await table()).sort(), [29, 31]);
+          await p.click('#hand .tile[data-id="106"]'); await p.click('.meld .plus'); assert.deepEqual((await table()).sort(), [29, 31]); await p.click('#bReset');
+        }
+        if (k === 1) { await p.click('#tjTray .tjcard[data-c="huanpai"]'); assert.equal(await p.locator('.tjtiles .zz .zzt').innerText(), '🔒1'); await p.screenshot({ path: path.join(OUT, 'tj_asleep_sheet.png') }); await p.click('[data-tj="close"]'); }
+        await p.click('#bDraw');
+      }
+      await myTurn(p); await pick(); await p.waitForTimeout(400); assert.equal(await p.locator('#hand .zzt').count(), 0);
+      for (const id of [29, 31, 106]) await p.click(`#hand .tile[data-id="${id}"]`); const [t] = await boxes(p, '#table'); await p.mouse.click(t.x + t.w - 20, t.b - 20); await p.screenshot({ path: path.join(OUT, 'tj_awake.png') });
+      await p.click('#bSubmit:not([disabled])'); assert.ok((await G(p)).table.flat().includes(106));
+      ok('召喚的鳩牌沉睡三回合：鎖頭倒數 3、2、1，拖曳、點選、按「+」都擋下並說明，重新整理後倒數還在；第四回合打得出去');
     })(),
     /* ④ 連抽、交換、凍結；防集火在畫面上鎖住 */
     (async () => {

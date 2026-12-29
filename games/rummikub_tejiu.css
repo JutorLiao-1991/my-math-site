@@ -51,6 +51,9 @@ body.tj .opp .ck{align-self:flex-end}
 .tile.ju{color:#7a1b1b;background:linear-gradient(145deg,#fff3b8,#f6c63d 55%,#d99a1c);box-shadow:0 2px 0 #0006,inset 0 0 0 2px #a8202055}
 .tile.ju::after{content:"鳩";position:absolute;left:0;right:0;bottom:0;font:700 calc(var(--tw)*.28)/1.1 var(--fh);text-align:center;color:#7a1b1b}
 .tile.ju .jn{right:auto;left:calc(var(--tw)*.06);bottom:auto;top:calc(var(--tw)*.04);color:#7a1b1b}
+/* 沉睡中（還不能打出）：牌面轉暗，左上角鎖頭＋剩餘回合數 */
+.tile.zz{background:linear-gradient(145deg,#b9ad86,#8f7a3f 55%,#6d541f);color:#4a2323}.tile.zz::after{color:#4a2323}
+.tile .zzt{position:absolute;left:-5px;top:-7px;z-index:1;margin:0;padding:0 4px;border-radius:8px;background:#23123a;border:1px solid #c9a6ff;color:#fff;font:800 max(11px,calc(var(--tw)*.27))/1.35 var(--fh);font-style:normal;white-space:nowrap;pointer-events:none}
 
 /* 抽 2 選 1 */
 #tjPick{position:fixed;left:0;right:0;top:0;z-index:54;background:#1a0506e0;display:flex;align-items:center;justify-content:center;padding:10px;overflow:auto}

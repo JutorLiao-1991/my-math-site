@@ -167,11 +167,65 @@ test('電腦能出完就出完，不會為了用卡錯過勝利', () => {
   assert.equal(T.aiCard(T.pub(s, 0), C.aiChooseMove(T.viewOf(s, 0), 'normal'), () => 0.9), null);
 });
 test('資料整理：Firebase 往返（空陣列消失、陣列變物件）後不變；轉視角正確', () => {
-  const s = G0({ give: { 1: ['zhence'], 2: ['dongjie', 'tiaoguo'] } }); s.tj.offer = { s: 1, c: ['huanpai', 'zhence'] }; s.tj.skip[3] = true; s.tj.intel[1] = [2, -1];
+  const s = G0({ give: { 1: ['zhence'], 2: ['dongjie', 'tiaoguo'] } }); s.tj.offer = { s: 1, c: ['huanpai', 'zhence'] }; s.tj.skip[3] = true; s.tj.intel[1] = [2, -1]; s.tj.jn = 3; s.tj.sl = [0, 2, 3]; s.tj.sz = [107];
   const fb = (x) => { if (Array.isArray(x)) { if (!x.length) return undefined; const o = {}; x.forEach((v, i) => { const y = fb(v); if (y !== undefined && y !== null) o[i] = y; }); return o; } if (x && typeof x === 'object') { const o = {}; for (const k in x) { const y = fb(x[k]); if (y !== undefined && y !== null) o[k] = y; } return o; } return x; };
   assert.deepEqual(T.norm(fb(s.tj), 4), s.tj); assert.equal(T.norm(null, 4), null);
   const r = T.rotate(s.tj, 1); assert.deepEqual(r.cards[0], ['zhence']); assert.equal(r.offer.s, 0); assert.equal(r.skip[2], true); assert.deepEqual(r.intel[0], [1, -1]);
 });
+/* ───────── 召喚的鳩牌沉睡三回合 ───────── */
+const J = 106, RUN = [tl(1, 4), J, tl(1, 6)];
+/** 0 號剛召喚完；手上有藍 4、藍 6，配鳩牌剛好成一組 */
+const summoned = (o = {}) => use(G0({ hands: [[tl(1, 4), tl(1, 6), tl(3, 9)], [tl(0, 1), tl(0, 5)], [tl(0, 9), tl(2, 2)]], ...o, give: { 0: ['zhaohuan', ...((o.give || {})[0] || [])], 1: (o.give || {})[1] || [], 2: (o.give || {})[2] || [] } }), { c: 'zhaohuan' });
+const tryJ = (s) => T.play(s, { table: [...s.table, RUN], hand: s.hands[s.turn].filter((x) => !RUN.includes(x)) });
+const nextOwn = (s, p) => { do { if (s.tj.offer) s = T.pick(s, 0).state; s = T.draw(s); } while (s.turn !== p); if (s.tj.offer) s = T.pick(s, 0).state; return s; };
+test('召喚鳩牌：召喚當回合不計，之後自己的三回合不能打出，第四回合可以；留在手上照算 50', () => {
+  let s = summoned(); const left = []; assert.equal(T.asleep(s, J), 3, '召喚那回合不扣');
+  s = T.draw(T.draw(s)); assert.equal(s.turn, 0);
+  for (let k = 1; k <= 3; k++) {
+    left.push(T.asleep(s, J)); const r = tryJ(s); assert.equal(r.ok, false); assert.equal(r.code, 'TJ_ASLEEP', `第 ${k} 回合`); assert.equal(C.checkDraft(T.viewOf(s, 0), { table: [RUN], hand: [tl(3, 9)] }).canSubmit, false);
+    assert.equal(C.handPoints(s.hands[0]) >= 50, true); s = nextOwn(s, 0);
+  }
+  assert.deepEqual(left, [3, 2, 1]); assert.equal(T.asleep(s, J), 0); assert.ok(!('asleep' in T.viewOf(s, 0))); const r = tryJ(s); assert.ok(r.ok, r.code); conserve(r.state);
+  assert.equal(C.scoreRound([[], [J]], 0)[1], -50); assert.equal(C.stalemateWinner([[J], [tl(0, 13)]]), 1);
+});
+test('沉睡中：其他牌照常能出；被跳過不算一回合；被凍結、用別的卡的回合照算', () => {
+  let s = summoned({ give: { 0: ['zhence'], 1: ['tiaoguo'], 2: ['dongjie'] } }); s.hands[0].push(tl(2, 5), tl(2, 6), tl(2, 7)); s.pool = s.pool.filter((x) => !s.hands[0].includes(x));
+  s = T.draw(use(s, { c: 'tiaoguo', t: 0 })); assert.equal(s.turn, 1, '0 號被跳過'); assert.equal(T.asleep(s, J), 3);
+  s = T.draw(s); s = use(s, { c: 'dongjie', t: 0 }); assert.equal(s.turn, 0); assert.deepEqual(T.viewOf(s, 0).asleep, [J]);
+  s = T.play(s, { table: [[tl(2, 5), tl(2, 6), tl(2, 7)]], hand: s.hands[0].filter((x) => ![tl(2, 5), tl(2, 6), tl(2, 7)].includes(x)) }); assert.ok(s.ok, s.code); s = s.state; assert.equal(T.asleep(s, J), 2, '凍結那回合也算');
+  s = T.draw(T.draw(s)); if (s.tj.offer) s = T.pick(s, 0).state; s = use(s, { c: 'zhence' }); assert.equal(T.asleep(s, J), 1, '用別的卡也算過了一回合');
+});
+test('沉睡的鳩牌換手：剩餘回合跟著牌走，用新主人的回合接著數；換手那回合不算', () => {
+  let s = nextOwn(summoned({ give: { 0: ['jiaohuan'] } }), 0); assert.equal(T.asleep(s, J), 3, '第一個自己的回合開始時還是 3');
+  s = nextOwn(s, 0); assert.equal(T.asleep(s, J), 2); s = use(s, { c: 'jiaohuan', tile: J, t: 1 }); assert.ok(s.hands[1].includes(J)); assert.equal(T.asleep(s, J), 2);
+  assert.equal(s.turn, 1); assert.deepEqual(T.viewOf(s, 1).asleep, [J]); s = T.draw(s); assert.equal(T.asleep(s, J), 1); s = T.draw(s); if (s.tj.offer) s = T.pick(s, 0).state; s = T.draw(s); assert.equal(T.asleep(s, J), 1, '原主人的回合不扣');
+  if (s.tj.offer) s = T.pick(s, 0).state; s = T.draw(s); assert.equal(T.asleep(s, J), 0, '新主人過完兩回合就醒');
+  /* 換到自己手上（交換、換牌、抽牌）的那回合不算 */
+  let b = summoned({ give: { 1: ['jiaohuan'] } }); b.pool.push(...b.hands[0].filter((x) => x !== J)); b.hands[0] = [J]; b = use(b, { c: 'jiaohuan', tile: tl(0, 1), t: 0 }); assert.ok(b.hands[1].includes(J)); assert.equal(T.asleep(b, J), 3);
+  let h = summoned({ give: { 1: ['huanpai'] } }); h.hands[0] = h.hands[0].filter((x) => x !== J); h.pool = [J]; h.table = []; const got = T.card(h, { c: 'huanpai', tile: tl(0, 1) }).state; assert.ok(got.hands[1].includes(J)); assert.equal(T.asleep(got, J), 3);
+  const d = T.draw(h); assert.ok(d.hands[1].includes(J)); assert.equal(T.asleep(d, J), 3);
+});
+test('兩張鳩牌各自倒數；只有自己的 view 看得到沉睡的牌', () => {
+  let s = nextOwn(nextOwn(summoned({ give: { 0: ['zhaohuan'] } }), 0), 0); s = use(s, { c: 'zhaohuan' }); assert.deepEqual(s.tj.sl, [1, 3]);
+  assert.ok(!('asleep' in T.viewOf(s, 1))); assert.ok(!JSON.stringify(T.pub(s, 1)).includes('106'));
+  s = nextOwn(nextOwn(s, 0), 0); assert.deepEqual(s.tj.sl, [0, 2]); assert.ok(tryJ(s).ok, '先召喚的那張已經醒了');
+});
+test('電腦：四種難度都不會打出沉睡的鳩牌，醒了就會用；其他牌照出', () => {
+  const Hd = require('../games/rummikub_hard.js'), extra = [tl(2, 5), tl(2, 6), tl(2, 7)], hand = [tl(1, 4), J, tl(1, 6), tl(3, 9)], base = { table: [[tl(0, 8), tl(1, 8), tl(2, 8)]], iceBroken: true, iceBreakPoints: 30 };
+  const ais = [(v) => C.aiChooseMove(v, 'easy'), (v) => C.aiChooseMove(v, 'normal'), ...[3, 5, 7].map((d) => (v) => Hd.aiChooseMoveHard(v, { timeLimitMs: 300, maxDissolve: d }))];
+  for (const ai of ais) {
+    assert.equal(ai({ ...base, hand, asleep: [J] }).action, 'draw');
+    const v = { ...base, hand: [...hand, ...extra], asleep: [J] }, m = ai(v); assert.equal(m.action, 'play'); assert.ok(m.hand.includes(J)); assert.ok(C.validateTurn(v, m).ok);
+    const w = ai({ ...base, hand }); assert.equal(w.action, 'play'); assert.ok(w.table.flat().includes(J));
+    assert.deepEqual(ai({ ...base, hand: [...extra, J], asleep: [J] }).hand, [J], '只剩沉睡的鳩牌不算出完');
+  }
+});
+test('舊存檔、舊局：單人存檔升級成新規則（已召喚的照舊能用）；沒有版本標記的局照舊規則', () => {
+  const s = summoned(), old = JSON.parse(JSON.stringify(s)); for (const k of ['v', 'sl', 'sz']) delete old.tj[k];
+  old.tj = T.norm(old.tj, 3); assert.ok(!('v' in old.tj) && !('sl' in old.tj)); assert.equal(T.asleep(old, J), 0); assert.ok(tryJ(T.draw(T.draw(old))).ok); assert.ok(!('sl' in T.draw(old).tj));
+  const up = { ...old, tj: T.upgrade(old.tj) }; assert.deepEqual([up.tj.v, up.tj.sl], [T.VER, [0]]); up.tj.cards[1] = ['zhaohuan']; assert.deepEqual(use(up, { c: 'zhaohuan' }).tj.sl, [0, 3]); assert.equal(T.upgrade(s.tj), s.tj);
+});
+
 /* ───────── 連線房狀態機（rummikub_online_core.js） ───────── */
 const O = require('../games/rummikub_online_core.js');
 /* 每一步都經過 Firebase 會做的事：空陣列、null 消失，陣列變物件 */
@@ -190,7 +244,7 @@ const cur = (r) => r.g.seats[r.g.turn].uid;
 test('連線：一般房間沒有任何特鳩欄位；房主開關特鳩模式會取消其他人的準備', () => {
   const n = room(); assert.ok(!('tj' in n.g) && !('tj' in n.cfg)); assert.equal(act(n, cur(n), { t: 'card', c: 'zhence' }).code, 'BAD_ARG'); assert.equal(act(n, cur(n), { t: 'pick', k: 0 }).code, 'BAD_ARG');
   let r = O.joinRoom(null, { rid: 'r1', uid: 'ua', name: 'a', now: 0, gm: true }).room; r = O.joinRoom(r, { rid: 'r1', uid: 'ub', name: 'b', now: 0, gm: true }).room; r = O.setReady(r, 'ub', true, 1).room;
-  const x = O.setCfg(r, 'ua', { tj: true }, 2); assert.equal(x.room.cfg.tj, true); assert.equal(x.room.mem.ub.rd, false);
+  const x = O.setCfg(r, 'ua', { tj: true }, 2); assert.equal(x.room.cfg.tj, T.VER); assert.equal(x.room.mem.ub.rd, false);
   const y = O.setCfg(x.room, 'ua', { tj: false }, 3); assert.ok(y.ok && !('tj' in y.room.cfg)); assert.equal(O.setCfg(r, 'ub', { tj: true }, 2).code, 'NOT_HOST'); assert.equal(O.setCfg(r, 'ua', { tj: 1 }, 2).code, 'BAD_ARG');
 });
 test('開放期間：台北時間起始日 00:00 開、結束日整天開、隔天 00:00 關；日期不合理就當沒設定', () => {
@@ -226,7 +280,7 @@ test('開放期間・連線：期間外一般玩家開不了、進不去；GM �
   const j = (r, uid, who = {}, cfg) => O.joinRoom(r, { rid: 'r1', uid, name: uid, now: 0, cfg, ...who }), GM = { gm: true }, OPEN = { open: true };
   let r = rt(j(null, 'ua', {}, { tj: true }).room);                                       /* 記住的設定有 tj 也不生效 */
   assert.ok(!('tj' in r.cfg)); assert.deepEqual(r.mem.ua, { n: 'ua', j: 0, rd: false, at: 0 }); assert.equal(O.setCfg(r, 'ua', { tj: true }, 1).code, 'TJ_MEMBER');
-  const o = O.setCfg(r, 'ua', { tj: true }, 1, true); assert.equal(o.room.cfg.tj, true); assert.deepEqual(Object.keys(o.room.mem.ua), ['n', 'j', 'rd', 'at']);      /* 期間內：一般玩家可以開，成員資料不變 */
+  const o = O.setCfg(r, 'ua', { tj: true }, 1, true); assert.equal(o.room.cfg.tj, T.VER); assert.deepEqual(Object.keys(o.room.mem.ua), ['n', 'j', 'rd', 'at']);      /* 期間內：一般玩家可以開，成員資料不變 */
   r = rt(o.room); assert.ok(j(r, 'ub', OPEN).ok); assert.equal(j(r, 'ub').code, 'TJ_ONLY'); assert.ok(j(r, 'ub', GM).ok); assert.ok(j(r, 'ua').ok, '本來就在房裡的人回得來');
   /* 期間結束、還沒開打：照一般模式開局；房主也能改別的設定、關掉特鳩 */
   r = rt(j(r, 'ub', OPEN).room); assert.ok(O.setCfg(r, 'ua', { tl: 120 }, 2).ok); assert.ok(!('tj' in O.setCfg(r, 'ua', { tj: false }, 2).room.cfg));
@@ -235,7 +289,7 @@ test('開放期間・連線：期間外一般玩家開不了、進不去；GM �
   const on2 = rt(O.startGame(r, 'ua', { seed: 5, now: 10, pres: PRES, open: true }).room); assert.ok(on2.g.tj); assert.equal(O.isTj(on2), true);
   assert.ok(j(on2, 'ub').ok, '開打後期間結束，斷線還能回來'); assert.equal(j(on2, 'uc').code, 'TJ_ONLY'); assert.ok(act(on2, cur(on2), { t: on2.g.tj.offer ? 'pick' : 'draw', k: 0 }).ok);
   /* GM 房：期間外也能開，但混進一般玩家就不能再開 */
-  r = rt(j(null, 'ua', GM, { tj: true }).room); assert.equal(r.cfg.tj, true); assert.equal(r.mem.ua.tj, true); assert.ok(rt(j(r, 'ua').room).mem.ua.tj, 'GM 重新整理時標記還在');
+  r = rt(j(null, 'ua', GM, { tj: true }).room); assert.equal(r.cfg.tj, T.VER); assert.equal(r.mem.ua.tj, true); assert.ok(rt(j(r, 'ua').room).mem.ua.tj, 'GM 重新整理時標記還在');
   r = rt(O.setCfg(r, 'ua', { tj: false }, 1).room); r = rt(j(r, 'ub').room); assert.equal(O.setCfg(r, 'ua', { tj: true }, 2).code, 'TJ_MEMBER');
   r = rt(j(r, 'ub', GM).room); assert.ok(O.setCfg(r, 'ua', { tj: true }, 3).ok); assert.equal(O.isTj(room()), false);
 });
@@ -279,5 +333,26 @@ test('連線：電腦補位整場三局打完（抽卡、用卡都走 bot 動作
     if (rd < 3) { const x = O.act(r, 'ua', { t: 'round', gid: r.g.gid }, r.g.end + 1, PRES); assert.ok(x.ok); r = rt(x.room); assert.ok(r.g.tj); }
   }
   assert.ok(O.matchDone(r) && used > 10 && picks > 10); console.log(`   三局共 ${steps} 步、用卡 ${used} 次、抽卡 ${picks} 次`);
+});
+test('連線：沉睡回合寫進房間；重連、轉視角後倒數一致；硬送出牌被拒絕；第四回合可以出', () => {
+  let r = room({ tj: true }); const s = r.g.turn, me = cur(r); r.g.tj.cards[s] = ['zhaohuan']; r.g.ice = [true, true]; r.g.pool = r.g.pool.concat(r.g.hands[s]).filter((x) => !RUN.includes(x)); r.g.hands[1 - s] = r.g.hands[1 - s].filter((x) => !RUN.includes(x)); r.g.hands[s] = [tl(1, 4), tl(1, 6), r.g.pool.shift()];
+  r = act(r, me, { t: 'card', c: 'zhaohuan' }).room; assert.deepEqual(r.g.tj.sl, [3]);
+  const ready = () => { if (r.g.tj.offer) r = act(r, cur(r), { t: 'pick', k: 0 }).room; }, send = () => act(r, me, { t: 'play', table: [...r.g.table, RUN], hand: r.g.hands[s].filter((x) => !RUN.includes(x)) });
+  for (let k = 1; k <= 3; k++) {
+    ready(); r = act(r, cur(r), { t: 'draw' }).room; ready(); assert.equal(cur(r), me);
+    const x = send(); assert.equal(x.code, 'BAD_MOVE'); assert.equal(x.rule, 'TJ_ASLEEP'); assert.match(x.msg, /沉睡/);
+    const back = rt(O.joinRoom(r, { rid: 'r1', uid: me, name: me, now: 99 }).room); assert.equal(T.asleep(back.g, J), 4 - k); for (const v of [0, 1]) assert.equal(T.asleep({ tj: T.rotate(back.g.tj, v) }, J), 4 - k);
+    r = act(r, me, k === 2 ? { t: 'timeout' } : { t: 'draw' }, k === 2 ? r.g.dl + 1 : undefined).room;                /* 逾時自動抽牌也算過了一回合 */
+  }
+  ready(); r = act(r, cur(r), { t: 'draw' }).room; ready(); assert.equal(T.asleep(r.g, J), 0); const x = send(); assert.ok(x.ok, x.code);
+});
+test('連線・新舊頁面：舊頁面不認得新房間的標記（當一般模式）；新頁面也不接舊標記；改版前開打的局照舊規則打完整場', () => {
+  let r = O.joinRoom(null, { rid: 'r1', uid: 'ua', name: 'a', now: 0, gm: true, cfg: { tj: true, fill: false, rds: 3 } }).room; assert.equal(r.cfg.tj, T.VER); assert.notEqual(r.cfg.tj, true, '舊頁面只認 true');
+  assert.ok(!('tj' in O.normRoom({ ...r, cfg: { ...r.cfg, tj: true } }).cfg)); assert.equal(O.setCfg(r, 'ua', { tj: T.VER }, 1).code, 'BAD_ARG');
+  r = room({ tj: true, rds: 3 }); for (const k of ['v', 'sl', 'sz']) delete r.g.tj[k]; r.cfg.tj = true; r = rt(r); assert.ok(r.g.tj && O.isTj(r)); const s = r.g.turn; r.g.tj.cards[s] = ['zhaohuan'];
+  r = act(r, cur(r), { t: 'card', c: 'zhaohuan' }).room; assert.ok(r.g.hands[s].includes(J)); assert.ok(!('sl' in r.g.tj)); assert.equal(T.asleep(r.g, J), 0);
+  r.g.hands[1 - s] = [13, 14, 15]; r.g.ice = [true, true]; r.g.table = []; r = act(r, cur(r), { t: 'play', table: [[13, 14, 15]], hand: [] }).room; assert.equal(r.g.status, 'finished');
+  r = rt(O.act(r, 'ua', { t: 'round', gid: r.g.gid }, r.g.end + 1, PRES).room); assert.ok(r.g.tj && !('v' in r.g.tj), '下一局不會中途換規則');
+  let f = room({ tj: true, rds: 3 }); f.g.hands[f.g.turn] = [13, 14, 15]; f.g.ice = [true, true]; f = act(f, cur(f), { t: 'play', table: [[13, 14, 15]], hand: [] }).room; f = rt(O.act(f, 'ua', { t: 'round', gid: f.g.gid }, f.g.end + 1, PRES).room); assert.equal(f.g.tj.v, T.VER);
 });
 (async () => { for (const j of jobs) await j(); console.log(count + ' Rummikub tejiu checks passed'); })().catch((e) => { console.error(e); process.exit(1); });

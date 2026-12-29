@@ -14,6 +14,8 @@
   const img = (c, cls) => `<img class="${cls || ''}" src="${T.imgOf(c)}" alt="${c === 'back' ? '特鳩卡背' : T.CARDS[c].name}" draggable="false">`;
   const ART = '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>';
   const JNAME = ['紅鬼牌', '黑鬼牌'];
+  /* 沉睡中的鳩牌：牌角的鎖頭＋剩餘回合數（只畫在自己的手牌上，對手看不到） */
+  const zzText = (k) => `鳩牌沉睡中，還剩 ${k} 回合`, zzTag = (k) => `<em class="zzt" aria-label="${zzText(k)}">🔒${k}</em>`;
 
   /** app：rummikub_ui.js 提供的接口 {G, phase, names(p), seatEl(p), face(id), use(a), pick(k), modal, closeModal, snd, sorted(ids)} */
   let app = null, loaded = false, fxSeq = 0, pickKey = '', detT = 0, noteT = 0;
@@ -82,7 +84,7 @@
     if (sh.t === null && ts.length === 1) sh.t = ts[0];
     if (sh.tile !== null && !G.hands[0].includes(sh.tile)) sh.tile = null;
     const top = box.scrollTop;
-    const tiles = !why && def.tile ? `<p class="stp"><b>選一張手牌</b></p><div class="tjtiles">${app.sorted(G.hands[0]).map((id) => `<button type="button" class="${sh.tile === id ? 'on' : ''}" data-tj="tile" data-id2="${id}">${app.face(id)}</button>`).join('')}</div>` : '';
+    const tiles = !why && def.tile ? `<p class="stp"><b>選一張手牌</b></p><div class="tjtiles">${app.sorted(G.hands[0]).map((id) => `<button type="button" class="${sh.tile === id ? 'on' : ''}" data-tj="tile" data-id2="${id}">${app.face(id, T.asleep(G, id))}</button>`).join('')}</div>` : '';
     const who = !why && def.target ? `<p class="stp"><b>指定${c === 'jiaohuan' ? '玩家' : '對手'}</b></p><div class="tjwho">${G.hands.map((h, i) => (i === 0 || (!h.length && !ts.includes(i)) ? '' : `<button type="button" class="${sh.t === i ? 'on' : ''}" data-tj="who" data-p="${i}" ${ts.includes(i) ? '' : 'disabled'}><b>${esc(app.names(i))}</b><small>${ts.includes(i) ? h.length + ' 張' : '🛡 這輪已被指定'}</small></button>`)).join('')}</div>` : '';
     const ok = !why && (!def.tile || sh.tile !== null) && (!def.target || sh.t !== null);
     box.innerHTML = `<div class="tjtop">${img(c, 'big')}<div><h2>${def.name}</h2><p>${def.desc}</p><p class="tjwarn">用卡後這回合直接結束，不能出牌也不能抽牌。</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : tiles + who}
@@ -92,7 +94,8 @@
   /** 八張卡一覽（開局設定、規則說明用） */
   const gallery = () => `<div class="tjgal">${T.IDS.map((c) => `<div>${img(c)}<b>${T.CARDS[c].name}</b><span>${T.CARDS[c].desc}</span></div>`).join('')}</div>`;
   const rulesHTML = () => `<p>每 3 個自己的回合抽 2 張功能卡、選 1 張留下，手上最多 3 張。<b>用卡那回合不能出牌也不能抽牌</b>，用完就換下一位。</p>
-    <p>凍結、跳過、連抽、交換是指定型：同一位玩家一輪最多被指定一次（🛡）。</p>${gallery()}`;
+    <p>凍結、跳過、連抽、交換是指定型：同一位玩家一輪最多被指定一次（🛡）。</p>
+    <p>召喚來的鳩牌會先沉睡（🔒 旁邊的數字是還剩幾回合）：<b>召喚那回合不算，之後你自己的 ${T.LOCK} 個回合都不能打出</b>，再下一回合才能用。被換到別人手上時，剩下的回合由新主人接著數。</p>${gallery()}`;
 
   /* ───────── 動畫 ───────── */
   function clearFx() { fxSeq++; const e = document.getElementById('tjFx'); if (e) { e.hidden = true; e.innerHTML = ''; } }
@@ -112,6 +115,7 @@
     const my = ++fxSeq, box = el('tjFx'), live = () => my === fxSeq, ms = (x) => sleep(reduce ? Math.min(x, 500) : x);
     const { s, c, t } = ev, seat = (p) => (p === 0 ? $('#tjTray') : app.seatEl(p)), iAm = s === 0, hitMe = t === 0;
     const lost = before.hands[0].filter((id) => !after.hands[0].includes(id)), got = after.hands[0].filter((id) => !before.hands[0].includes(id));
+    const face = (id) => app.face(id, T.asleep(after, id));
     box.className = 'c-' + c + (hitMe ? ' me' : '');
     box.innerHTML = `<div class="tjbig">${img(c)}</div><div class="tjsay"><b>${esc(iAm ? '你' : app.names(s))}</b> 使用「${T.CARDS[c].name}」${t > 0 || hitMe ? ` → <b>${esc(hitMe ? '你' : app.names(t))}</b>` : ''}</div>`;
     box.hidden = false; app.snd('tjuse'); buzz(hitMe ? [60, 40, 60] : 35);
@@ -127,7 +131,7 @@
     } else if (c === 'huanpai') {
       /* 麻將自摸式搓牌：牌先蓋著，拇指往下搓，牌面一點一點露出來，最後翻開 */
       out();
-      const old = iAm && lost.length ? app.face(lost[0]) : bk, nw = iAm && got.length ? app.face(got[0]) : bk, d = document.createElement('div');
+      const old = iAm && lost.length ? face(lost[0]) : bk, nw = iAm && got.length ? face(got[0]) : bk, d = document.createElement('div');
       d.className = 'tjrub' + (iAm ? '' : ' hid'); d.innerHTML = `<div class="old">${old}</div><div class="new">${nw}<span class="cover">${ART}</span><span class="thumb">👍</span></div>`; box.appendChild(d);
       await ms(450); if (!live()) return; d.classList.add('go'); app.snd('tjrub'); buzz([15, 60, 15, 60, 15, 60, 15]);
       await ms(1500); if (!live()) return; d.classList.add('done'); app.snd('tjget'); buzz(80);
@@ -136,7 +140,7 @@
     else if (c === 'huizhuan') { out(); app.snd('tjwhoosh'); const d = document.createElement('div'); d.className = 'tjspin' + (after.tj.dir < 0 ? ' rev' : ''); d.textContent = '↻'; box.appendChild(d); await ms(1200); }
     else if (c === 'jiaohuan') {
       out(); app.snd('tjwhoosh');
-      const mineIn = iAm || hitMe, give = mineIn && lost.length ? app.face(lost[0]) : bk, take = mineIn && got.length ? app.face(got[0]) : bk, o = iAm ? t : s;
+      const mineIn = iAm || hitMe, give = mineIn && lost.length ? face(lost[0]) : bk, take = mineIn && got.length ? face(got[0]) : bk, o = iAm ? t : s;
       if (mineIn) { fly(box, give, seat(0), seat(o), 0, 1000); fly(box, take, seat(o), seat(0), 150, 1000); say(box, `你送出 ${give} 換來 ${take}`); }
       else { fly(box, bk, seat(s), seat(t), 0, 1000); fly(box, bk, seat(t), seat(s), 150, 1000); }
       await ms(1650);
@@ -146,7 +150,7 @@
       say(box, `${hitMe ? '你' : esc(app.names(t))}抽了 ${n} 張牌`); await ms(1300);
     } else if (c === 'zhaohuan') {
       out(); app.snd('tjget'); buzz([30, 40, 90]);
-      const d = document.createElement('div'); d.className = 'tjrays'; d.innerHTML = app.face(C.JIU_BASE); box.appendChild(d); await ms(950); if (!live()) return; fly(box, app.face(C.JIU_BASE), d, seat(s), 0, 500); d.remove(); await ms(450);
+      const d = document.createElement('div'); d.className = 'tjrays'; d.innerHTML = app.face(C.JIU_BASE, after.tj.v ? T.LOCK : 0); box.appendChild(d); await ms(950); if (!live()) return; fly(box, d.innerHTML, d, seat(s), 0, 500); d.remove(); await ms(450);
     } else if (c === 'zhence') {
       if (iAm) { detect(after.tj.intel[0]); out(); } else say(box, '只有他看得到結果'); await ms(900);
     }
@@ -161,6 +165,8 @@
   }
   /** 中央短訊（有人被跳過、輪到再行動一次） */
   function note(text) { const e = el('tjNote'); e.textContent = text; e.hidden = false; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); clearTimeout(noteT); noteT = setTimeout(() => { e.hidden = true; }, 1700); }
+  /** 想打出沉睡中的鳩牌 */
+  const asleep = (id) => note(zzText(T.asleep(app.G, id)));
   el('tjIce').innerHTML = '<i>❄</i><i>❄</i><i>❄</i><i>❄</i>';
   function reset() { clearFx(); hidePick(); sh = null; el('tjDet').hidden = true; el('tjIce').hidden = true; el('tjNote').hidden = true; }
 
@@ -193,5 +199,5 @@
     return { none: '特鳩模式沒有開放，只有 GM 看得到', before: `特鳩模式還沒開始（${span}）`, open: `特鳩模式開放中（${span}）`, after: `特鳩模式已結束（${span}）` }[g.phase()];
   }
 
-  window.RummikubTejiuUI = { md, gmState, init(a) { app = a; }, theme, paint, badge, fx, note, reset, gallery, rulesHTML, PLATE };
+  window.RummikubTejiuUI = { md, gmState, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, gallery, rulesHTML, PLATE };
 })();

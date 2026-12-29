@@ -169,7 +169,7 @@
       if (g.players !== 4 || g.status !== 'playing' || !(g.turn >= 0 && g.turn < 4) || ![0, 30].includes(g.iceBreakPoints)) return null;
       if (![g.hands, g.pool, g.table, g.iceBroken].every(Array.isArray) || g.hands.length !== 4 || g.iceBroken.length !== 4) return null;
       const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
-      if (g.tj !== undefined) { if (!GATE.allowed()) return null; g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; }
+      if (g.tj !== undefined) { if (!GATE.allowed()) return null; g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; g.tj = TJ.upgrade(g.tj); }
       const jiu = g.tj ? g.tj.jn : 0;                     /* 特鳩模式：召喚過的鳩牌編號接在 106 之後 */
       if (all.length !== C.RULES.tileCount + jiu || new Set(all).size !== all.length || !all.every((id) => C.isTileId(id) && id < C.JIU_BASE + jiu)) return null;
       if (!g.table.every((m) => Array.isArray(m) && C.isValidMeld(m))) return null;
@@ -259,7 +259,7 @@
   }
   function beginHuman() {
     syncOrder();
-    view = viewFor(G, 0); view = { table: clone(view.table), hand: view.hand.slice(), iceBroken: view.iceBroken, iceBreakPoints: view.iceBreakPoints };
+    view = viewFor(G, 0); view = { ...view, table: clone(view.table), hand: view.hand.slice() };
     draft = { table: clone(view.table), hand: arrange(view.hand) };
     hist = []; sel.clear(); phase = 'human';
   }
@@ -276,6 +276,10 @@
     const where = (id) => draft.table.find((m) => m.includes(id));
     for (const id of ids) { const m = where(id); if (m && isLocked(m)) bad.add(id); }
     if (target.hand) for (const id of ids) if (!handSet.has(id)) bad.add(id);     /* 桌牌不可拖回手牌 */
+    if (!target.hand && view.asleep) {                      /* 沉睡中的鳩牌不能上桌：說明還剩幾回合 */
+      const zz = ids.filter((id) => view.asleep.includes(id));
+      if (zz.length) { shake(zz); snd('error'); TU.asleep(zz[0]); return false; }
+    }
     if (target.meld && isLocked(target.meld)) ids.forEach((id) => bad.add(id));    /* 破冰前不可加進桌上原有牌組 */
     if (bad.size) { shake(bad.size === ids.length ? ids : [...bad]); snd('error'); return false; }
     pushHist();
@@ -307,7 +311,8 @@
     const inner = C.isJoker(id)
       ? `<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>${num ? `<span class="jn">${num}</span>` : ''}`
       : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`;
-    return `<div class="${cls.join(' ')}" data-id="${id}">${inner}${cls.includes('xtra') ? '<em class="nw">新</em>' : ''}</div>`;
+    const zz = G.tj ? TJ.asleep(G, id) : 0; if (zz) cls.push('zz');
+    return `<div class="${cls.join(' ')}" data-id="${id}"${zz ? ` title="${TU.zzText(zz)}"` : ''}>${inner}${zz ? TU.zzTag(zz) : ''}${cls.includes('xtra') ? '<em class="nw">新</em>' : ''}</div>`;
   }
   function meldHTML(m, i, status, locked, flag) {
     let ids = m, nums = {};
@@ -698,7 +703,7 @@
   }
   TU.init({
     get G() { return G; }, get phase() { return phase; }, names: (p) => (p === 0 ? '你' : bots[p - 1].name), seatEl: (p) => document.querySelector(`.opp[data-p="${p}"]`),
-    face: (id) => `<span class="tile ${C.isJiu(id) ? 'jk ju' : C.isJoker(id) ? 'jk ' + (id === 104 ? 'jr' : 'jb') : 'c' + C.colorOf(id)}">${C.isJoker(id) ? '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>' : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`}</span>`,
+    face: (id, zz = 0) => `<span class="tile ${zz ? 'zz ' : ''}${C.isJiu(id) ? 'jk ju' : C.isJoker(id) ? 'jk ' + (id === 104 ? 'jr' : 'jb') : 'c' + C.colorOf(id)}">${C.isJoker(id) ? '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>' : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`}${zz ? TU.zzTag(zz) : ''}</span>`,
     sorted: (ids) => arrange(ids), use: tjUse, pick: tjPick, modal, closeModal, snd,
     toggle: () => { if (!GATE.allowed()) return; rules = { ...rules, tj: !rules.tj }; snd('tap'); if (document.querySelector('#modal .hm')) showSetup(false); else drawSetup(); },
     cards: () => modal(`<div class="tut"><h2>特鳩模式的 8 張功能卡</h2>${TU.rulesHTML()}<div class="row"><button type="button" class="pri" data-tj="back">返回設定</button></div></div>`, true),

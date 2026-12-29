@@ -91,9 +91,17 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   await setup(sa, ['zhence', 'zhaohuan']); const seen = b.waitForFunction(() => /使用「偵測」/.test(document.querySelector('#tjFx').innerText)); await use(a, 'zhence'); await a.waitForSelector('#tjDet:not([hidden])'); await seen;
   assert.equal(await b.evaluate(() => { const e = document.querySelector('#tjDet'); return !e || e.hidden; }), true); await a.click('#tjDet button'); ok('偵測：結果只出現在用卡的人畫面上');
   await setup(sa, ['zhaohuan']); await use(a, 'zhaohuan'); await a.waitForSelector('#hand .tile.ju'); assert.ok(Object.values((await db('rk_rooms/r1/g/hands'))[sa]).includes(106)); ok('召喚鳩牌：寫進房間並同步');
+  /* 沉睡回合：自己看得到倒數、對手畫面完全沒有；重新整理後不變；打不出去 */
+  assert.deepEqual(Object.values(await db('rk_rooms/r1/g/tj/sl')), [3]); assert.equal(await b.locator('.zzt').count(), 0); assert.ok(!(await b.evaluate(() => document.querySelector('#app').innerHTML)).includes('沉睡'));
+  const lock = () => a.locator('#hand .tile.ju .zzt').innerText(); assert.equal(await lock(), '🔒3');
+  await setup(sa, []); { const t0 = await db('rk_rooms/r1/g/tj'); await setup(sa, [], { sz: [106], sl: t0.sl }); }
+  await a.reload(); await a.waitForSelector('#hand .tile.ju .zzt'); assert.equal(await lock(), '🔒3'); await a.waitForFunction(() => window.JutorRummikub.state.phase === 'human');
+  assert.equal(await a.evaluate(() => { const R = window.JutorRummikub; return R.moveTo([106], { fresh: true }); }), false); assert.equal(await a.locator('#tjNote').innerText(), '鳩牌沉睡中，還剩 3 回合');
+  await a.click('#bDraw'); await a.waitForFunction(() => { const e = document.querySelector('#hand .tile.ju .zzt'); return e && e.textContent === '🔒2'; }); assert.deepEqual(Object.values(await db('rk_rooms/r1/g/tj/sl')), [2]);
+  ok('召喚的鳩牌沉睡中：倒數寫進房間、只有本人看得到、重新整理後一致、過完一回合少 1');
 
   /* 跳過、換牌、連抽、迴轉也走一遍 */
-  await setup(sb, ['tiaoguo']); await use(b, 'tiaoguo', loc(sb, sa)); await a.waitForFunction(() => /使用「跳過」/.test(document.querySelector('#tjFx').innerText)); assert.ok((await db('rk_rooms/r1/g/tj')).skip[sa] || (await db('rk_rooms/r1/g/tj/sk')));
+  await setup(sb, ['tiaoguo']); await use(b, 'tiaoguo', loc(sb, sa)); await a.waitForFunction(() => /使用「跳過」/.test((document.querySelector('#tjFx') || {}).innerText)); assert.ok((await db('rk_rooms/r1/g/tj')).skip[sa] || (await db('rk_rooms/r1/g/tj/sk')));
   await setup(sa, ['huanpai']); let h0 = await state(a); const hid = b.waitForSelector('.tjrub.hid'); await use(a, 'huanpai'); await a.waitForSelector('.tjrub'); await hid; assert.equal((await state(a)).hands[0].length, h0.hands[0].length);
   await setup(sb, ['lianchou']); h0 = await state(a); await use(b, 'lianchou', loc(sb, sa)); await a.waitForFunction((k) => window.JutorRummikub.state.G.hands[0].length === k, h0.hands[0].length + 2);
   await setup(sa, ['huizhuan']); await use(a, 'huizhuan'); await b.waitForFunction(() => window.JutorRummikub.state.G.tj.dir === -1);
@@ -109,7 +117,7 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   assert.equal((await x.evaluate((d) => window.RummikubTejiuGate.save(d, d), today)).ok, false);
   const y = await player('阿花', false, null); await set(true); await x.waitForSelector('.rcard[data-room="r1"] .ri:has-text("特鳩模式")');
   await x.click('[data-net="join"][data-r="r3"]'); await x.click('[data-k="tj"][data-v="true"]:not([disabled])'); await y.click('[data-net="join"][data-r="r3"]:not([disabled])'); await y.waitForSelector('#modal h2 .tjtag');
-  const c3 = await db('rk_rooms/r3'); assert.equal(c3.cfg.tj, true); assert.ok(Object.values(c3.mem).every((m) => !('tj' in m)));
+  const c3 = await db('rk_rooms/r3'); assert.equal(c3.cfg.tj, 2); assert.ok(Object.values(c3.mem).every((m) => !('tj' in m)));
   await set(false); await x.waitForSelector('[data-k="tj"]', { state: 'detached' }); await y.waitForFunction(() => !document.querySelector('#modal').innerText.includes('特鳩')); assert.ok(!('tj' in (await db('rk_rooms/r3/cfg'))));
   ok('開放期間：GM 設定後一般玩家就能開特鳩房；還沒開打就關閉，房間自動改回一般模式');
   await set(true); await x.click('[data-k="tj"][data-v="true"]:not([disabled])'); await y.waitForSelector('#modal h2 .tjtag'); await y.click('[data-net="ready"]'); await x.click('[data-net="ready"]'); await x.click('[data-net="start"]:not([disabled])');
