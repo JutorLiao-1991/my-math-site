@@ -1,4 +1,4 @@
-鳩特立直麻將使用的開源程式與測試資料
+鳩特立直麻將使用的開源程式、牌面與測試資料
 
 一、games/riichi_majiang.js（手牌、向聽數、和牌算點）
     tests/data/riichi/majiang_*.json.gz（測試題庫與對局紀錄）
@@ -29,3 +29,23 @@ SOFTWARE.
 
 二、tests/data/riichi/crosscheck.json.gz 的答案由 Python 函式庫 mahjong 算出（只在開發時使用，網站不載入）
     出處：https://github.com/MahjongRepository/mahjong（MIT 授權）
+
+三、games/riichi_tiles.js（牌面向量圖）
+    作者：FluffyStuff
+    出處：https://github.com/FluffyStuff/riichi-mahjong-tiles（commit 26e127b）
+    授權：公眾領域（CC0 1.0），https://creativecommons.org/publicdomain/zero/1.0/
+    處理：只清掉編輯器資料與多餘小數（tools/riichi_tiles.py），圖形不變；沒有使用其中的一筒、一索。
+    一筒（鳩特標誌）與一索（斑鳩）在 games/riichi_tiles_jutor.js，和牌背、白板細框、games/riichi_thumb.svg（拇指占位圖）都是鳩特自己畫的。
+
+四、games/riichi_pro.js（成年、大師電腦）
+    改寫自：https://github.com/kobalab/majiang-ai（v1.3.0），Copyright (c) 2021 Satoshi Kobayashi，MIT License（條文同第一項）
+    處理：保留期望得分、退向聽、危險度、推守與牌的留用價值這幾個算法；改成每次只看單一座位的公開資訊，
+    並加上快速向聽數、默聽、最後一局的名次考量與難度分級。
+
+五、games/fonts/iansui-riichi.woff2（標題、局名與和牌大字）
+    字體：Iansui 芫荽，SIL Open Font License 1.1，授權全文在 games/fonts/iansui_LICENSE.txt；只取用到的字（tools/riichi_font.py）。
+
+六、games/riichi_music.js（配樂〈刺蝟全速前進〉〈刺蝟的牌桌〉）、games/riichi_audio.js（全部音效）、games/riichi_show.js（和牌演出與役滿登場詞）、
+    games/riichi_tutorial.js（台麻玩家教學）
+    鳩特原創。配樂與音效全部由程式即時合成，沒有使用任何音檔、現成曲目或其他作品的台詞。
+    日文播報（games/riichi_voice.js）只唸牌局用語與役名，聲音來自玩家裝置內建的日文語音，網站沒有附語音檔。
