@@ -13,7 +13,7 @@
     haku: 'ハク', hatsu: 'ハツ', chun: 'チュン', haitei: 'ハイテイ', houtei: 'ホウテイ', rinshan: 'リンシャンカイホウ', chankan: 'チャンカン',
     chiitoitsu: 'チートイツ', sanshoku: 'サンショクドウジュン', ittsuu: 'イッキツウカン', chanta: 'チャンタ', sanshoku_doukou: 'サンショクドウコウ', sanankou: 'サンアンコウ',
     sankantsu: 'サンカンツ', toitoi: 'トイトイ', shousangen: 'ショウサンゲン', honroutou: 'ホンロウトウ', ryanpeikou: 'リャンペーコー', junchan: 'ジュンチャン', honitsu: 'ホンイツ', chinitsu: 'チンイツ',
-    kokushi: 'コクシムソウ', kokushi13: 'コクシムソウ ジュウサンメン', suuankou: 'スーアンコウ', suuankou_tanki: 'スーアンコウ タンキ', daisangen: 'ダイサンゲン', tsuuiisou: 'ツーイーソー', ryuuiisou: 'リューイーソー',
+    kokushi: 'コクシムソウ', kokushi13: 'コクシムソウ ジュウサンメンマチ', suuankou: 'スーアンコウ', suuankou_tanki: 'スーアンコウ タンキ', daisangen: 'ダイサンゲン', tsuuiisou: 'ツーイーソー', ryuuiisou: 'リューイーソー',
     chinroutou: 'チンロウトウ', shousuushii: 'ショウスーシー', daisuushii: 'ダイスーシー', chuuren: 'チューレンポウトウ', chuuren9: 'ジュンセイ チューレンポウトウ', suukantsu: 'スーカンツ', tenhou: 'テンホー', chiihou: 'チーホー',
     dora: 'ドラ', aka: 'アカドラ', ura: 'ウラドラ'
   };

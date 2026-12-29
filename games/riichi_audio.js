@@ -1,6 +1,6 @@
 /* 鳩特立直麻將：樂器、全部音效與播放器。都用 WebAudio 即時合成，沒有音檔、沒有現成曲目；樂譜在 riichi_music.js，日文播報在 riichi_voice.js。
    音效用聲音本身的樣子來分：吃＝三個往上的音（順子）、碰＝兩聲同音的小鼓、槓＝四下重擊；
-     榮和＝拔刀、斬擊、停格；自摸＝拍牌、往上的箏滑音、鐘；役滿＝雷、太鼓滾奏、梵鐘、人聲合唱，每多一個役滿就多一段並升高全音。
+     榮和＝拔刀、斬擊、停格；自摸＝拍牌、往上的箏滑音、鐘；役滿＝雷、太鼓滾奏、梵鐘、人聲合唱，每多一個役滿就多一段並升高全音；雙倍以上在蓋章前一倍一倍往上敲。
    音效盡量只用 D、E、G、A、B，兩首配樂（D 大調、D 小調）都合得上。開場與勝利沿用鳩特識別音「靈光」（Do Re Sol La Do，移到 D 調）。
    每個音效都是排程函式 (c 音訊環境, o 輸出, t 起點, p 參數) => 長度秒數，即時播放、離線量測與測試共用同一份。
    用法：const A = RiichiAudio.create({ bgm: 2, sfx: 2, muted: false, song: 'jpop' });   音量 0 關、1 小、2 中、3 大
@@ -93,11 +93,13 @@
   const run = (inst, c, o, t, notes, gap, v, d) => { notes.forEach((m, i) => inst(c, o, t + i * gap, m, v, d)); return (notes.length - 1) * gap + d; };
   const ident = (c, o, t, v = 1) => { run(bell, c, o, t, GLOW, .085, .16 * v, .5); bell(c, o, t + .5, 93, .13 * v, .9); return 1.5; };
 
-  /** 役滿演出的時間表：聲音與畫面共用。lens 是每個役名的字數。{names:[{t 起點, gap 每字間隔, n 字數}], flashes 閃光, seal 蓋章, end}（秒） */
-  function yakumanPlan(lens) {
+  /** 役滿演出的時間表：聲音與畫面共用。lens 是每個役名的字數，count 是幾倍役滿。
+      {names:[{t 起點, gap 每字間隔, n 字數}], steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, seal 蓋章, end}（秒） */
+  function yakumanPlan(lens, count = 1) {
     const names = [], flashes = [.35, 1.1]; let t = 1.9;
     for (const n of lens) { const gap = Math.min(.24, 1.2 / n); names.push({ t, gap, n }); flashes.push(t); t += n * gap + 1.1; }
-    flashes.push(t); return { names, flashes, seal: t, end: t + (lens.length > 1 ? 3.1 : 2.4) };
+    const steps = Array.from({ length: count - 1 }, (_, i) => t + i * .36), seal = t + steps.length * .36;
+    flashes.push(seal); return { names, steps, flashes, seal, end: seal + (count > 1 ? 2.7 + count * .2 : 2.4) };
   }
   const SFX = {
     tap: (c, o, t) => { wood(c, o, t, 84, .09); return .06; },
@@ -146,9 +148,9 @@
       if (p.big) { bonsho(c, o, h, 50, .2, 2.2); crash(c, o, h, 0, .1, 1.2); }
       return p.big ? 2.9 : 2.2;
     },
-    /* 役滿：p.lens＝每個役名的字數，時間表見 yakumanPlan */
+    /* 役滿：p.lens＝每個役名的字數，p.count＝幾倍，時間表見 yakumanPlan */
     yakuman: (c, o, t, p) => {
-      const lens = p.lens && p.lens.length ? p.lens : [3], P = yakumanPlan(lens), n = lens.length, multi = n > 1;
+      const lens = p.lens && p.lens.length ? p.lens : [3], count = p.count || 1, P = yakumanPlan(lens, count), n = lens.length, multi = count > 1;
       /* 前奏：天色暗下來，兩道雷，太鼓由慢到快 */
       taiko(c, o, t, 60, .8); tone(c, o, t, 62, { a: .3, d: 1.5, v: .3, to: 46 }); noise(c, o, t + .1, { type: 'lowpass', f: 90, to: 900, q: .8, a: 1.5, d: .25, v: .4 }); noise(c, o, t + .6, { f: 300, to: 6500, q: .9, a: 1.15, d: .1, v: .16 });
       thunder(c, o, t + .35, .36, 1.1); thunder(c, o, t + 1.1, .42, 1.2);
@@ -163,9 +165,11 @@
       });
       /* 蓋章：轉成大調，靈光五音；複合時雙鐘、兩層靈光、再一道雷 */
       const h = t + P.seal, up = (n - 1) * 2, tail = P.end - P.seal;
+      /* 雙倍以上：役滿、雙倍、三倍……一下比一下重，音也一階一階往上 */
+      P.steps.forEach((x, k) => { const m = [62, 64, 66, 69, 71][k % 5] + up, a = t + x; taiko(c, o, a, 70 + k * 7, .6 + k * .06); clack(c, o, a, 1 + k * .1); [m, m + 12].forEach((q) => koto(c, o, a, q, .16, .8)); choir(c, o, a, m, .1, .36); bell(c, o, a, m + 24, .07 + k * .01, .5); });
       taiko(c, o, h, 58, .9); tone(c, o, h, 120, { a: .002, d: .5, v: .5, to: 36 }); crash(c, o, h, 0, .22, 1.9); bonsho(c, o, h, 38 + up, .3, tail);
       [50, 57, 62, 66, 69].forEach((m) => choir(c, o, h + .02, m + up, .1, tail * .72)); run(bell, c, o, h + .2, GLOW.map((m) => m + up), .1, .15, 1); bell(c, o, h + .75, 93 + up, .12, 1.4);
-      if (multi) { bonsho(c, o, h + .42, 50 + up, .26, tail - .5); thunder(c, o, h + .4, .36, 1.6); taiko(c, o, h + .42, 58, .8); choir(c, o, h + .02, 81 + up, .07, tail * .72); run(bell, c, o, h + .95, GLOW.map((m) => m + up + 12), .07, .08, .9); for (let i = 0; i < 8; i++) taiko(c, o, h + .9 + i * .075, 80 + i * 4, .22 + i * .04); taiko(c, o, h + 1.55, 56, .9); crash(c, o, h + 1.55, 0, .16, 1.4); }
+      if (multi) { bonsho(c, o, h + .42, 50 + up, .26, tail - .5); thunder(c, o, h + .4, .36, 1.6); taiko(c, o, h + .42, 58, .8); choir(c, o, h + .02, 81 + up, .07, tail * .72); run(bell, c, o, h + .95, GLOW.map((m) => m + up + 12), .07, .08, .9); for (let i = 0; i < 8; i++) taiko(c, o, h + .9 + i * .075, 80 + i * 4, .22 + i * .04); taiko(c, o, h + 1.55, 56, .9); crash(c, o, h + 1.55, 0, .16, 1.4); for (let i = 2; i < count; i++) { taiko(c, o, h + 1.55 + (i - 1) * .2, 56 + i * 3, .8); koto(c, o, h + 1.55 + (i - 1) * .2, 74 + i * 2 + up, .14, 1); } }
       return P.end;
     },
     /* 流局：尺八往下，遠處一聲鐘 */

@@ -46,10 +46,11 @@ class Ctx {
   /* 榮和是高頻斬擊接重擊、中間停住；自摸是一路往上的滑音 */
   const tones = (k, a, b) => hits[k].filter((x) => x.kind === 'osc' && x.t >= a && x.t < b), rise = [...new Map(tones('tsumo', .09, .56).map((x) => [x.t.toFixed(3), x.f])).values()];
   assert.ok(rise.length >= 10 && rise.every((f, i) => !i || f > rise[i - 1]), '自摸的箏一路往上'); assert.equal(hits.ron.filter((x) => x.t > .2 && x.t < .6).length, 0, '榮和斬完要停格'); assert.ok(tones('ron', .15, .2).filter((x) => x.f > 2000).length >= 4, '斬擊的金屬聲');
-  const yk = [[3], [3, 3], [3, 3, 3]].map((lens) => { const c = new Ctx(), d = A.SFX.yakuman(c, c.createGain(), 0, { lens }); return { d, n: c.at.length }; }); assert.ok(yk[0].d > len.tsumo * 2 && yk[1].d > yk[0].d + 2 && yk[2].d > yk[1].d + 1.5 && yk[1].n > yk[0].n * 1.5, '役滿更長，複合再升級');
+  const yk = [[3], [3, 3], [3, 3, 3]].map((lens) => { const c = new Ctx(), d = A.SFX.yakuman(c, c.createGain(), 0, { lens, count: lens.length }); return { d, n: c.at.length }; }); assert.ok(yk[0].d > len.tsumo * 2 && yk[1].d > yk[0].d + 2 && yk[2].d > yk[1].d + 1.5 && yk[1].n > yk[0].n * 1.5, '役滿更長，複合再升級');
+  const by = [1, 2, 3, 4, 5, 6].map((count) => { const c = new Ctx(), lens = [3, 3, 3], P = A.yakumanPlan(lens, count); return { d: A.SFX.yakuman(c, c.createGain(), 0, { lens, count }), n: c.at.length, P }; }); assert.ok(by.every((x, i) => !i || (x.d > by[i - 1].d && x.n > by[i - 1].n && x.P.steps.length === i && x.P.steps.every((t) => t < x.P.seal))), '倍數越高越長越重');
   ok(`${need.length} 種音效各不相同；榮和 ${len.ron} 秒、自摸 ${len.tsumo} 秒、役滿 ${yk.map((x) => x.d.toFixed(1)).join('／')} 秒`);
-  for (const lens of [[2], [3], [4], [7], [4, 3], [3, 3, 3], [2, 3, 3, 3], [6, 6, 2, 3]]) {
-    const P = A.yakumanPlan(lens), f = P.flashes; assert.equal(P.names.length, lens.length); assert.ok(P.seal > P.names.at(-1).t && P.end > P.seal);
+  for (const lens of [[2], [3], [4], [7], [4, 3], [3, 3, 3], [2, 3, 3, 3], [6, 6, 2, 3]]) for (const count of [1, 2, 6]) {
+    const P = A.yakumanPlan(lens, count), f = P.flashes; assert.equal(P.names.length, lens.length); assert.ok(P.seal > P.names.at(-1).t && P.end > P.seal);
     f.forEach((t, i) => assert.ok(f.filter((x) => x >= t && x < t + 1).length <= 3, `一秒內閃 ${lens}`)); assert.ok(f.every((t, i) => !i || t - f[i - 1] >= .7));
   }
   ok('役滿閃光間隔至少 0.7 秒，任何一秒內不超過 3 次');

@@ -93,6 +93,8 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 /* 教學：提示列變成刺蝟的說明 */
 #hint.coach{height:auto;min-height:80px;margin:2px 8px;padding:8px 12px;gap:9px;white-space:normal;overflow:visible;border-radius:13px;background:var(--paper);color:#3a2a16}#hint.coach b{color:#a3341f}
 #hint.coach p{flex:1;margin:0;font-size:14.5px;line-height:1.45;font-weight:600}#hint.coach button{flex:none;min-height:42px}
+#hint .lf{flex:none;display:grid;gap:4px;justify-items:center}#hint .lf small{font-size:12px;color:#7a6a50;font-weight:600}
+@media (max-height:620px) and (max-aspect-ratio:11/10){#hint.coach{min-height:72px;padding:6px 10px}#hint.coach p{font-size:14px;line-height:1.4}}
 #hint .wt{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--ink)}
 #acts{display:flex;gap:7px;padding:3px 8px;min-height:54px;align-items:center;justify-content:flex-end}
 #acts button{min-height:46px;min-width:58px;font-size:17px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:5px;--w:20px;padding:4px 12px}
@@ -161,7 +163,8 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .tbar{display:flex;gap:4px;margin:0 0 10px}.tbar i{flex:1;height:5px;border-radius:9px;background:#ffffff1f}.tbar .d{background:#4fae8c}.tbar .n{background:var(--gold)}
 .cmp{width:100%;border-collapse:separate;border-spacing:3px;font-size:14px;line-height:1.45}.cmp th{font-weight:600;color:var(--mut);text-align:left;vertical-align:top;padding:7px 4px;font-size:13px}.cmp tbody th{width:22%}.cmp thead th{padding:4px 9px;color:#fff;border-radius:8px 8px 0 0}.cmp thead th:nth-child(2){background:#5a4a78}.cmp thead th:nth-child(3){background:#2f6b5c}
 .cmp td{width:39%;padding:7px 9px;vertical-align:top;border-radius:5px;background:#5a4a7840}.cmp td:last-child{background:#2f6b5c66;font-weight:600}
-.les{display:grid;gap:6px}.les button{display:flex;align-items:center;gap:10px;min-height:46px;text-align:left;white-space:normal;font-size:15px;font-weight:600}.les i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#ffffff1c;font-style:normal;font-size:13px}.les .n{outline:2px solid var(--gold)}
+.les{display:grid;gap:6px}.les button{display:flex;align-items:center;gap:10px;min-height:46px;text-align:left;white-space:normal;font-size:15px;font-weight:600}.les i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#ffffff1c;font-style:normal;font-size:13px}.les .n,.sheet .big.n{outline:2px solid var(--gold)}.les h3{margin:8px 0 0}
+.sheet .big{display:grid;gap:4px;width:100%;padding:12px 14px;text-align:left;white-space:normal;background:#2f6b5c}.big b{font-size:18px}.big span{font-size:14px;line-height:1.5;font-weight:500;color:#dcebe4}
 .opt{display:grid;gap:8px;margin:12px 0}@media (min-aspect-ratio:11/10){.opt{grid-auto-flow:column;grid-auto-columns:1fr}}.sheet:has(.opt) .hog{scroll-margin-bottom:84px}.opt button{min-height:50px;font-size:17px;font-weight:700}.opt button:disabled{opacity:.6}.opt .yes:disabled{opacity:1;background:#2f8a63}.opt .no:disabled{opacity:1;background:#9c3b2f}
 .lad{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;font-size:13px}.lad i{height:13px;border-radius:3px;background:linear-gradient(90deg,#4fae8c,var(--gold))}.lad b{text-align:right;font-variant-numeric:tabular-nums}
 /* 測試模式 */
@@ -191,8 +194,8 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 .res td,.res th{padding:6px 4px;border-bottom:1px solid #ffffff18;text-align:right}.res th{font-size:12px;color:var(--mut);font-weight:600}
 .res td:first-child,.res th:first-child{text-align:left}.res .me td{font-weight:700;background:#ffffff0c}
 .pos{color:#8fe0a4}.neg{color:#ffa79a}
-.rk{display:grid;grid-template-columns:auto 1fr;gap:5px 10px;font-size:14px;margin:6px 0}
-.rk b{white-space:nowrap}.rk span{color:#cfdddb}
+.rk{display:grid;grid-template-columns:minmax(auto,42%) 1fr;gap:5px 10px;font-size:14px;margin:6px 0}
+.rk b small{display:inline-block}.rk span{color:#cfdddb}
 .wt4{display:grid;gap:8px}
 
 /* ───── 和牌演出（riichi_show.js）。榮和、自摸、流局蓋住牌桌；役滿用整個畫面。--at 是出場時間 ───── */
@@ -226,7 +229,7 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 #show .bolt path{fill:none;stroke:#fff;stroke-width:4px;stroke-linejoin:bevel;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 10px var(--g2))}#show .bolt .br{stroke-width:2px}
 #show.yakuman .who{top:max(5%,env(safe-area-inset-top));bottom:auto;padding-left:.9em;animation-delay:var(--at)}
 #show .nms{position:absolute;z-index:2;inset:0}
-#show .nm{position:absolute;left:0;right:0;top:44%;transform:translateY(-50%)}
+#show .nm{position:absolute;left:0;right:0;top:var(--y);transform:translateY(-50%)}
 #show .nm.up{animation:up .3s var(--out) cubic-bezier(.4,0,.2,1) forwards}
 #show .nm b{display:inline-block;white-space:nowrap;font:700 min(calc(86cqw/var(--n)),40cqh,190px)/1.1 var(--fh)}
 #show .nm i{display:inline-block;font-style:normal;color:transparent;background:linear-gradient(180deg,var(--g1) 18%,var(--g2) 52%,var(--g3) 88%);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 .035em 0 var(--dk)) drop-shadow(0 0 .16em var(--g3));animation:slam .26s var(--at) cubic-bezier(.2,.9,.3,1) both}
@@ -237,6 +240,8 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 #show .hg.xl{font-size:22cqmin;filter:drop-shadow(0 0 2.5cqmin var(--g3));animation:rise 1s ease-in-out infinite alternate}
 #show .seal{padding:.18em .42em .24em .5em;font:700 clamp(34px,13cqmin,84px)/1.1 var(--fh);letter-spacing:.08em;white-space:nowrap;color:#ffe9dc;background:#b8210f;border-radius:.14em;rotate:-7deg;box-shadow:inset 0 0 0 .07em #ffd9c088,0 0 5cqmin #ff4a2a99;animation:slam .28s var(--at) cubic-bezier(.2,.9,.3,1) both}
 #show.multi .seal{font-size:clamp(28px,10.5cqmin,72px);background:linear-gradient(135deg,#7a1fd0,#d0216f 55%,#e09a1e)}
+#show .seals{display:grid}#show .seals>*{grid-area:1/1;justify-self:center}#show .seal.st{animation:step .37s var(--at) both}
+@keyframes step{0%{opacity:0;transform:scale(2)}30%{opacity:1;transform:scale(.95)}45%{transform:none}96%{opacity:1}100%{opacity:0}}
 @keyframes in{from{opacity:0}to{opacity:1}}
 @keyframes out{to{opacity:0}}
 @keyframes fl{0%{opacity:0}25%{opacity:.62}100%{opacity:0}}
@@ -247,7 +252,7 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 @keyframes spin{to{rotate:360deg}}
 @keyframes burst{0%{opacity:0;transform:none}12%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translate(var(--x),calc(var(--y) + 14cqmin)) rotate(var(--r))}}
 @keyframes bolt{0%,40%{opacity:0}4%,18%{opacity:1}26%{opacity:.25}32%{opacity:.8}100%{opacity:0}}
-@keyframes up{to{transform:translateY(calc(-50% - 25cqh + var(--k)*9cqh)) scale(.42)}}
+@keyframes up{to{transform:translateY(calc(-50% - var(--up)*1cqh + var(--k)*8.4cqh)) scale(.36)}}
 @keyframes rise{to{transform:translateY(-8%) rotate(4deg)}}
 @media (min-aspect-ratio:11/10){#show .nm{top:42%}#show .nm.up{animation-name:aside}}
 @keyframes aside{to{transform:translate(-37cqw,calc(-50% - 14cqh + var(--k)*17cqh)) scale(.32)}}
@@ -262,5 +267,5 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 @keyframes hit{from{transform:scale(1)}45%{transform:scale(1.22)}to{transform:none}}
 /* 減少動態效果：不閃、不轉、不震，只淡入 */
 #show.calm .fl,#show.calm .bl,#show.calm .pt,#show.calm .slash{display:none}
-#show.calm .rays{animation:in .5s var(--at,.5s) both}#show.calm .big,#show.calm .nm i,#show.calm .seal,#show.calm .aura{animation-name:in}#show.calm .hg{animation:none}
+#show.calm .rays{animation:in .5s var(--at,.5s) both}#show.calm .big,#show.calm .nm i,#show.calm .seal,#show.calm .aura{animation-name:in}#show.calm .hg{animation:none}#show.calm .seal.st{display:none}
 @media (prefers-reduced-motion:reduce){.bub,.hog span,#board .pet,#board #sq::after,.ln.on>*,#sqz.hit .fc{animation:none!important}#hand button{transition:none}}

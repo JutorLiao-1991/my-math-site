@@ -8,16 +8,16 @@ let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 /* ── 莊閒點數表：和規則核心對過答案的題庫逐題比 ── */
 {
   const list = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'data/riichi/crosscheck.json.gz')))), seen = new Set();
-  const limitOf = (r) => (r.yakuman ? I.LIMITS[5] : I.LIMITS.slice(0, 5).filter((l) => r.han >= l[3]).pop());
+  const limitOf = (r) => (r.yakuman ? I.LIMITS[4 + r.yakuman] : I.LIMITS.slice(0, 5).filter((l) => r.han >= l[3]).pop());
   for (const { o, r } of list) {
-    if (!r.points || (o.pay || []).length) continue; const dealer = (o.seatWind || 0) === 0, low = !r.yakuman && r.han < 5, x = low ? I.cell(r.han, r.fu, dealer) : I.limitCell(limitOf(r)[2] * Math.max(1, r.yakuman), dealer), tag = JSON.stringify([r.han, r.fu, r.yakuman, dealer, o.ron || 'tsumo']);
+    if (!r.points || (o.pay || []).length) continue; const dealer = (o.seatWind || 0) === 0, low = !r.yakuman && r.han < 5, x = low ? I.cell(r.han, r.fu, dealer) : I.limitCell(limitOf(r)[2], dealer), tag = JSON.stringify([r.han, r.fu, r.yakuman, dealer, o.ron || 'tsumo']);
     assert.ok(x, tag); if (o.ron) assert.equal(x.ron, r.points, tag);
     else { assert.equal(dealer ? x.child * 3 : x.child * 2 + x.parent, r.points, tag); const lose = r.pay.filter((v) => v < 0).map((v) => -v - 100 * (o.honba || 0)).sort((a, b) => a - b); assert.deepEqual(lose, dealer ? [x.child, x.child, x.child] : [x.child, x.child, x.parent], tag); }
     seen.add([low ? r.han : limitOf(r)[1], low ? r.fu : 0, dealer, !!o.ron].join());
   }
   let cells = 0; for (const d of [0, 1]) for (const f of I.FUS) for (const h of [1, 2, 3, 4]) if (I.cell(h, f, d)) cells++;
-  for (const d of [0, 1]) { const h = I.pointsHTML(!!d); assert.equal((h.match(/data-do="pt:/g) || []).length, cells / 2); assert.ok(/莊家/.test(h) && /閒家/.test(h)); for (const w of ['滿貫', '跳滿', '倍滿', '三倍滿', '累計役滿', '役滿']) assert.ok(h.includes(w)); }
-  const mark = (at, d) => (I.pointsHTML(d, at).match(/class="on[^"]*"|<tr class="on"><th>([^<]+)/g) || []); assert.equal(mark({ han: 3, fu: 40, limit: '' }, false).length, 1); assert.equal(mark({ han: 4, fu: 40, limit: '滿貫' }, true).length, 1); assert.match(mark({ han: 7, fu: 30, limit: '跳滿' }, true)[0], /跳滿/); assert.match(I.pointsHTML(true, { han: 0, fu: 0, limit: '2 倍役滿', yakuman: 2 }), /2 倍役滿<\/b>榮和 96,000/);
+  for (const d of [0, 1]) { const h = I.pointsHTML(!!d); assert.equal((h.match(/data-do="pt:/g) || []).length, cells / 2); assert.ok(/莊家/.test(h) && /閒家/.test(h)); for (const w of ['滿貫', '跳滿', '倍滿', '三倍滿', '累計役滿', '役滿', '雙倍役滿', '三倍役滿', '四倍役滿', '五倍役滿', '六倍役滿']) assert.ok(h.includes('<th>' + w), w); }
+  const mark = (at, d) => (I.pointsHTML(d, at).match(/class="on[^"]*"|<tr class="on"><th>([^<]+)/g) || []); assert.equal(mark({ han: 3, fu: 40, limit: '' }, false).length, 1); assert.equal(mark({ han: 4, fu: 40, limit: '滿貫' }, true).length, 1); assert.match(mark({ han: 7, fu: 30, limit: '跳滿' }, true)[0], /跳滿/); assert.match(I.pointsHTML(true, { han: 0, fu: 0, limit: '雙倍役滿', yakuman: 2 }), /雙倍役滿<\/b>榮和 96,000/); assert.match(I.pointsHTML(false, { han: 0, fu: 0, limit: '六倍役滿', yakuman: 6 }), /六倍役滿<\/b>榮和 192,000/); assert.match(mark({ yakuman: 6, limit: '六倍役滿' }, true)[0], /六倍役滿/);
   assert.ok(seen.size > 100, seen.size); ok(`莊閒點數表 ${cells} 格與滿貫以上：和 ${list.length} 題算點題庫一致（涵蓋 ${seen.size} 種組合）；結算時標出那一格`);
 }
 
@@ -75,8 +75,8 @@ let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
   /** 照按鈕說明走到和牌：能和就和，能槓就槓，其餘打剛摸的 */
   const finish = () => { for (let i = 0; i < 14 && !s.result; i++) { const o = C.optionsOf(s, 0); if (!o) { const w = C.waiting(s)[0]; s = S.step(s, s.phase === 'call' ? { seat: w, t: 'pass' } : C.autoAction(s, w)); continue; } me(o.ron ? { t: 'ron' } : o.tsumo ? { t: 'tsumo' } : { t: 'kan', m: o.kan[0] }); } return s.result.winners.find((w) => w.seat === 0); };
   const covered = new Set(), yakuman = new Set(), limits = new Set();
-  for (const [k, x] of Object.entries(D.SCENES)) { if (!x.want) continue; go(k); const w = finish(); assert.ok(w, k); const got = w.yaku.map((y) => y.name); for (const y of x.want) assert.ok(got.includes(y), `${x.name}：${got}`); w.yaku.forEach((y) => { covered.add(y.id); if (w.yakuman) yakuman.add(y.id); }); limits.add(w.limit); if (x.g === 'ym') assert.ok(w.yakuman || w.limit === '累計役滿', x.name); if (/（(\d+) 番）/.test(x.name)) assert.equal(w.han, +RegExp.$1, x.name); }
-  assert.deepEqual([...new Set(Object.values(C.YAKU).map((y) => y[0]))].filter((id) => !covered.has(id)), [], '每種役都叫得出來'); for (const l of ['滿貫', '跳滿', '倍滿', '三倍滿', '累計役滿', '役滿', '2 倍役滿', '3 倍役滿', '4 倍役滿']) assert.ok(limits.has(l), l);
+  for (const [k, x] of Object.entries(D.SCENES)) { if (!x.want) continue; go(k); const w = finish(); assert.ok(w, k); const got = w.yaku.map((y) => y.name); for (const y of x.want) assert.ok(got.includes(y), `${x.name}：${got}`); w.yaku.forEach((y) => { covered.add(y.id); if (w.yakuman) yakuman.add(y.id); }); limits.add(w.limit); if (x.g === 'ym') assert.ok(w.yakuman || w.limit === '累計役滿', x.name); if (/（(\d+) 番）/.test(x.name)) assert.equal(w.han, +RegExp.$1, x.name); if (/(.)倍(?:：|）)/.test(x.name)) assert.equal(w.yakuman, ' 　雙三四五六'.indexOf(RegExp.$1), x.name); }
+  assert.deepEqual([...new Set(Object.values(C.YAKU).map((y) => y[0]))].filter((id) => !covered.has(id)), [], '每種役都叫得出來'); for (const l of ['滿貫', '跳滿', '倍滿', '三倍滿', '累計役滿', '役滿', '雙倍役滿', '三倍役滿', '四倍役滿', '五倍役滿', '六倍役滿']) assert.ok(limits.has(l), l);
   const riichi = () => [0, 1, 2, 3].filter((i) => s.rivers[i].some((x) => x.r));
   go('riichi'); assert.ok(C.optionsOf(s, 0).riichi.includes('z7_')); me({ t: 'discard', p: 'z7_', riichi: true }); assert.deepEqual(riichi(), [0]); go('rival'); assert.deepEqual(riichi(), [3]); assert.equal(s.turn, 0); go('multi'); assert.deepEqual(riichi(), [2, 3]); assert.ok(C.optionsOf(s, 0).riichi.length, '自己也能立直');
   go('peek'); assert.equal(s.turn, 0); assert.ok(s.riichi[0] && !C.optionsOf(s, 0).tsumo); s = S.cut(s); while (s.turn !== 0) s = S.cut(s); assert.ok(C.optionsOf(s, 0).tsumo, '第二次摸到要的牌');
@@ -84,7 +84,7 @@ let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
   for (const [k, p] of [['furiten', 's5'], ['noyaku', 'm7']]) { go(k); assert.equal(s.last.p.slice(0, 2), p, k); assert.ok(!(C.optionsOf(s, 0) || {}).ron, k); }
   go('double'); me({ t: 'ron' }); while (s.phase === 'call') { const w = C.waiting(s)[0]; J.play({ seat: w, ...AI.decide(C.viewOf(s, w), 'easy') }); } assert.equal(s.result.winners.length, 2);
   go('lose'); assert.deepEqual(C.waiting(s), [1]); J.play({ seat: 1, ...AI.decide(C.viewOf(s, 1), 'easy') }); assert.deepEqual([s.result.winners[0].seat, s.result.loser], [1, 0]); go('others'); assert.ok(s.turn === 1 && C.optionsOf(s, 1).tsumo); go('draw'); assert.equal(s.result.type, 'draw');
-  ok(`測試模式 ${Object.keys(D.SCENES).length} 個情境都走到該有的結果：${covered.size} 種役全部叫得出來（役滿 ${yakuman.size} 種），滿貫到四倍役滿都有`);
+  ok(`測試模式 ${Object.keys(D.SCENES).length} 個情境都走到該有的結果：${covered.size} 種役全部叫得出來（役滿 ${yakuman.size} 種），滿貫到六倍役滿都有`);
 
   /* 自己配牌 */
   const tapAll = (l) => l.forEach((p) => D.act('mk:add:' + p)), can2 = () => /data-do="demo:mk:go" >/.test(J.html), say = () => J.html.match(/<p class="say">([\s\S]*?)<\/p>/)[1];

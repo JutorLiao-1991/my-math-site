@@ -2,8 +2,10 @@
    設計：不從頭教麻將，只教「和台麻不一樣的地方」。每課先放一張台麻／日麻對照卡，再到真的牌桌上動手一次（或答題），最後一句話收尾。
    牌局預先排好，三位對手照本宣科（只打剛摸的牌、不鳴牌也不和），規則、按鈕、結算都是正式的，所以教學裡看到的和實際打牌完全一樣。
    一課：{ name, sum 重點, cmp [[項目, 台麻, 日麻]], quiz?, scene?() 局面, steps? }
-   一步：want 要做的動作 {t, p?, riichi?}｜tap 點哪張牌｜ok 看完按「知道了」（at 條件成立才出現）；say 說明、wait 還沒輪到時的說明、no 做錯時的提示、end 做完就下課
-   接到畫面的方式：JutorRiichi.demo(局面, hooks)，hooks＝{ bot, gate, did, coach, hold, ok, tap, comment }。 */
+   一步：want 要做的動作 {t, p?, riichi?}｜tap 點哪張牌｜ok 看完按「知道了」（寫字串＝換按鈕的字；at 條件成立才出現）；say 說明、wait 還沒輪到時的說明、no 做錯時的提示、end 做完就下課
+       man 立直後本來會自動打出，這一步改成自己動手｜fast 快轉到這局結束｜hand 這一步起是第幾局（0 起算）
+   接到畫面的方式：JutorRiichi.demo(局面, hooks)，hooks＝{ bot, gate, did, coach, hold, ok, tap, comment, fast, turned }。
+   從頭跟到尾的一場在 riichi_guided.js。 */
 (function (root) {
   'use strict';
   const node = typeof module === 'object' && module.exports, C = node ? require('./riichi_core.js') : root.RiichiCore, S = node ? require('./riichi_stage.js') : root.RiichiStage;
@@ -59,7 +61,7 @@
         { ok: 1, at: (s) => s.turn === 2, wait: '等別家打出五索。', say: '下家打出五索，卻沒有「榮和」可以按。八索打過，連五索也不能榮和，這就是<b>振聽</b>。' },
         { want: { t: 'tsumo' }, wait: '振聽只是不能榮和，還可以自摸。', say: '自己摸到五索！振聽也可以自摸。按<b>「自摸」</b>。' }] },
     { name: '番是倍增，不是一台一台加', sum: '每多 1 番，點數大約加倍；到 5 番「滿貫」就封頂，再往上分級跳。符只是零頭，不會算也沒關係，畫面會幫你算好。',
-      cmp: [['算法', '底＋台數×每台', '番每多 1，大約加倍；再用符微調'], ['上限', '看牌桌約定', '5 番滿貫、6 番跳滿、8 番倍滿、11 番三倍滿、役滿'], ['放槍（放銃）', '放槍的人付', '一樣，放銃的人全付'], ['自摸', '三家付', '三家付，莊家付兩份'], ['莊家', '多莊家台、連莊台', '拿和付都是 1.5 倍；連莊每本場加 300']],
+      cmp: [['算法', '底＋台數×每台', '番每多 1，大約加倍；再用符微調'], ['上限', '看牌桌約定', '5 番滿貫、6 番跳滿、8 番倍滿、11 番三倍滿、役滿'], ['放槍（放銃）', '放槍的人付', '一樣，放銃的人全付'], ['自摸', '三家付', '三家付，莊家付兩份'], ['莊家', '多莊家台、連莊台', '和牌多拿一半，別人自摸時付兩份；連莊每本場加 300']],
       ladder: 1,
       quiz: [
         { q: '閒家 2 番 30 符榮和是 2,000 點。3 番 30 符是多少？', opts: ['2,300', '3,000', '3,900'], a: 2, why: '不是多加一台，而是大約加倍：1,000 → 2,000 → 3,900 → 7,700。' },
@@ -73,22 +75,27 @@
   ];
   const GLOSS = [['胡', '和（榮和＝胡別人的牌，自摸＝自己摸到）'], ['放槍', '放銃'], ['眼、將', '雀頭'], ['台', '番'], ['進聽', '向聽'], ['門清', '門前清'], ['花牌', '寶牌（只有加分的作用相同）'], ['連莊', '連莊，每次加一「本場」'], ['一將', '半莊（東場＋南場）']];
 
-  /** 一課的牌局流程（純邏輯，畫面與測試共用） */
-  function run(L, onEnd = () => { }) {
-    const base = (p) => (p || '').slice(0, 2); let i = 0;
-    const cur = () => L.steps[i], held = (s) => { const x = cur(); return !!(x && x.ok && (!x.at || x.at(s))); }, mine = (s) => !!C.optionsOf(s, 0);
+  /** 一課的牌局流程（純邏輯，畫面與測試共用）；from＝從第幾步開始 */
+  function run(L, onEnd = () => { }, from = 0) {
+    const base = (p) => (p || '').slice(0, 2); let i = from;
+    const cur = () => L.steps[i], held = (s) => { const x = cur(); return !!(x && x.ok && (!x.at || x.at(s))); };
+    /* 現在做得到這一步要的動作嗎（立直後自動打牌的回合不算） */
+    const can = (s) => { const w = cur() && cur().want, o = w && C.optionsOf(s, 0); return !!o && (w.t === 'discard' ? o.kind === 'turn' && o.discard.some((p) => !w.p || base(p) === w.p) : w.t === 'pass' ? o.kind === 'call' : Array.isArray(o[w.t]) ? !!o[w.t].length : !!o[w.t]); };
     const next = () => { const x = cur(); i++; if (x.end) onEnd(); };
     return {
       get i() { return i; },
       bot: (s, seat) => C.autoAction(s, seat),
-      hold: (s) => held(s),
+      hold: (s) => held(s) || !!(cur() && cur().man && can(s)),
+      get fast() { return !!(cur() && cur().fast); },
+      /** 換到下一局：接到那一局的第一步 */
+      turned(s) { const k = L.steps.findIndex((x) => x.hand === s.no); if (k >= 0) i = k; },
       gate(s, a) {
         const x = cur(), w = x && x.want; if (!w) return x && x.tap ? x.say.replace(/<[^>]+>/g, '') : '先看完說明，按「知道了」。';
         if (a.t === 'riichi') return w.riichi ? '' : x.no || '這次先不立直。';
         return a.t === w.t && (!w.p || base(a.p) === w.p) && !!a.riichi === !!w.riichi ? '' : x.no || '先照刺蝟說的做做看：' + x.say.replace(/<[^>]+>/g, '');
       },
       did: next,
-      coach(s) { const x = cur(); if (!x || s.phase === 'end' || s.phase === 'over') return null; return held(s) ? { say: x.say, ok: 1 } : x.tap || (x.want && mine(s)) ? { say: x.say } : { say: x.wait || '看別家打牌……' }; },
+      coach(s) { const x = cur(); if (!x || s.phase === 'end' || s.phase === 'over') return null; return held(s) ? { say: x.say, ok: x.ok } : x.tap || can(s) ? { say: x.say } : { say: x.wait || '看別家打牌……' }; },
       ok(s) { if (held(s)) next(); },
       /** 點手牌：這一步是「點牌」時由這裡處理；回傳要顯示的提示，null＝不是點牌的步驟 */
       tapped(p) { const x = cur(); if (!x || !x.tap) return null; if (p === x.tap) { next(); return ''; } return (x.no && x.no[p]) || x.wrong; }
@@ -108,12 +115,16 @@
   const ladder = () => `<h3>閒家榮和，30 符</h3><div class="lad">${LADDER.map(([n, p]) => `<span>${n}</span><i style="width:${(p / 320).toFixed(1)}%"></i><b>${num(p)}</b>`).join('')}</div>`;
   const row = (h) => `<div class="row stick">${h}</div>`, b = (d, n, pri) => `<button type="button" class="${pri ? 'pri' : ''}" data-do="${d === 'home' ? d : 'tut:' + d}">${n}</button>`;
   let k = 0, quiz = null;
+  /* 跟著打一場（riichi_guided.js）學過哪幾段 */
+  const PARTS = 11, parts = () => { try { const x = JSON.parse(localStorage.getItem('riichi_guided')); return Array.isArray(x) ? x : []; } catch (_) { return []; } };
   function menu() {
-    const d = load(), nx = LESSONS.findIndex((_, i) => !d.includes(i));
-    J.modal(`<h2>會打台麻，學日麻</h2>${J.hog('麻將你早就會了。這裡只教不一樣的地方，每課一兩分鐘。')}
-      <div class="les">${LESSONS.map((L, i) => `<button type="button" data-do="tut:card:${i}" class="${i === nx ? 'n' : ''}"><i>${d.includes(i) ? '✓' : i + 1}</i>${L.name}</button>`).join('')}</div>
+    const d = load(), nx = LESSONS.findIndex((_, i) => !d.includes(i)), p = parts(), at = Array.from({ length: PARTS }, (_, i) => i).findIndex((i) => !p.includes(i)), all = at < 0;
+    J.modal(`<h2>會打台麻，學日麻</h2>${J.hog('麻將你早就會了，這裡只教不一樣的地方。先跟著打一場最快。')}
+      <button type="button" class="big ${all ? '' : 'n'}" data-do="gd:${all || at > 0 ? '' : 'go'}"><b>${all ? '✓ ' : ''}跟著打一場</b><span>三局牌都排好了，照說明打，一次遇到 11 個和台麻不一樣的地方。${all ? '可以選一段重看。' : at > 0 ? `已經看完 ${p.length} 段。` : '隨時可以跳過。'}</span></button>
+      <h3>一課練一件事</h3>
+      <div class="les">${LESSONS.map((L, i) => `<button type="button" data-do="tut:card:${i}" class="${i === nx && (all || nx > 0) ? 'n' : ''}"><i>${d.includes(i) ? '✓' : i + 1}</i>${L.name}</button>`).join('')}</div>
       <h3>台麻的說法，日麻叫什麼</h3><div class="rk">${GLOSS.map(([x, y]) => `<b>${x}</b><span>${y}</span>`).join('')}</div><p>台麻各地規則不同，這裡講的是常見的玩法。</p>
-      ${row(b('home', '回開始畫面') + b('card:' + (nx < 0 ? 0 : nx), nx < 0 ? '從頭再看一次' : nx ? `繼續第 ${nx + 1} 課` : '從第 1 課開始', 1))}`, true);
+      ${row(b('home', '回開始畫面') + (all || nx > 0 ? b('card:' + (nx < 0 ? 0 : nx), nx < 0 ? '再看第 1 課' : `第 ${nx + 1} 課`, 1) : `<button type="button" class="pri" data-do="gd:${at ? 'go:' + at : 'go'}">${at ? '接著打' : '跟著打一場'}</button>`))}`, true);
   }
   function card(i) {
     k = i; const L = LESSONS[i];

@@ -8,7 +8,7 @@
   const $ = (q) => document.querySelector(q);
   const ME = 0, SAVE = 'riichi_save', PREF = 'riichi_pref';
   const BOT_NAMES = ['小廖', '小鳩', '小特'], COLORS = ['#8a5a9c', '#b8892b', '#4a9a5b', '#3b78c4'];
-  const SPEED = { slow: 1100, mid: 650, fast: 260 }, LEN = { one: '一局', east: '東風戰', south: '半莊' };
+  const SPEED = { slow: 1100, mid: 650, fast: 260 }, FAST = 45, LEN = { one: '一局', east: '東風戰', south: '半莊' };
   const REDUCE = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const num = (x) => Number(x).toLocaleString('en-US');
@@ -47,7 +47,8 @@
   /* 對手是三隻刺蝟，自己是鳩特標誌 */
   const av = (seat) => `<span class="av" style="--rc:${COLORS[seat]}" aria-hidden="true">${seat === ME ? '<svg viewBox="0 0 956 936"><use href="#jt"/></svg>' : '🦔'}</span>`;
   const hog = (say) => `<div class="hog"><span aria-hidden="true">🦔</span><p>${say}</p></div>`;
-  const pname = (seat) => (seat === ME ? '你' : AI.LEVELS.find((l) => l.id === levels[seat - 1]).stage + BOT_NAMES[seat - 1]);
+  /* 教學時叫下家、對家、上家，和說明文字一致 */
+  const pname = (seat) => (seat === ME ? '你' : guide ? ['', '下家', '對家', '上家'][seat] : AI.LEVELS.find((l) => l.id === levels[seat - 1]).stage + BOT_NAMES[seat - 1]);
   const rel = (seat) => (seat - ME + 4) % 4;
   const wind = (v, seat) => C.WINDS[(seat - v.dealer + 4) % 4];
   function meld(m, cls = '') {
@@ -110,6 +111,7 @@
       if (!s || s.v !== 1 || !s.G || s.G.phase === 'over' || !Array.isArray(s.levels) || s.levels.length !== 3 || !s.levels.every((l) => AI.LEVELS.some((x) => x.id === l))) return null;
       const g = s.G; if (g.wall.length !== 136 || g.hands.length !== 4 || g.scores.reduce((a, b) => a + b, 0) + g.sticks * 1000 !== 4 * g.rules.start) return null;
       for (let i = 0; i < 4; i++) C.viewOf(g, i);
+      g.rules = C.makeRules({ ...g.rules, doubleYakuman: true, maxYakuman: C.RULES.maxYakuman });   /* 舊版存檔也用現在的役滿規則 */
       return s;
     } catch (_) { return null; }
   }
@@ -126,7 +128,8 @@
       if (pref.nocall && !guide && !C.optionsOf(G, ME).ron) { commit({ seat: ME, t: 'pass' }); continue; }
       break;
     }
-    if (G.phase === 'act' && G.turn === ME && G.riichi[ME] && pref.peek && seen !== G.v) return squeeze();
+    const fast = !!guide && guide.fast;                                  /* 教學快轉：不秀牌，一張接一張 */
+    if (G.phase === 'act' && G.turn === ME && G.riichi[ME] && pref.peek && !fast && seen !== G.v) return squeeze();
     save(); render();
     A.duck(G.phase === 'end' || G.phase === 'over' ? (scene ? 0 : 0.5) : 1);
     if (G.phase === 'end' || G.phase === 'over') { if (!shown) { shown = true; later(scene || 250, showResult); } return; }
@@ -134,7 +137,7 @@
     if (G.phase === 'call') { snd('turn'); return; }
     if (G.turn !== ME) { botTurn(G.turn); return; }
     const o = C.optionsOf(G, ME);
-    if (G.riichi[ME] && !o.tsumo && !o.kan.length) later(Math.max(420, SPEED[pref.speed] * 0.8), () => { commit(C.autoAction(G, ME)); pump(); });
+    if (G.riichi[ME] && !o.tsumo && !o.kan.length) later(fast ? FAST : Math.max(420, SPEED[pref.speed] * 0.8), () => { commit(C.autoAction(G, ME)); pump(); });
   }
   /** 立直後摸牌：先用拇指慢慢秀出來，看完（或點一下跳過）才繼續。秀完之前，手牌、按鈕、提示都不會先透露 */
   function squeeze() {
@@ -150,7 +153,7 @@
   }
   /** 輪到電腦：邊等固定的出牌間隔邊想，兩者都到了才出手 */
   function botTurn(seat) {
-    const act = (a) => { botDo(seat, a); pump(); }, wait = SPEED[pref.speed];
+    const act = (a) => { botDo(seat, a); pump(); }, wait = guide && guide.fast ? FAST : SPEED[pref.speed];
     if (!isPro(seat)) return later(wait, () => act(decideNow(seat, levels[seat - 1])));
     const t0 = Date.now(); think(seat, (a) => later(Math.max(0, wait - (Date.now() - t0)), () => act(a)));
   }
@@ -158,7 +161,7 @@
   function botDo(seat, a) { if (!a || !commit(a)) commit(C.autoAction(G, seat)); }
   function human(a) {
     const why = guide && guide.gate(G, a); if (why) { snd('error'); toast(why, 3600); return; }
-    if (!commit({ seat: ME, v: G.v, ...a })) return; clearSel(); if (guide) guide.did(G, a); pump();
+    if (!commit({ seat: ME, v: G.v, ...a })) return; clearSel(); if (guide) { $('#toast').hidden = true; guide.did(G, a); } pump();
   }
 
   function bubble(seat, text, cls = '') {
@@ -181,6 +184,7 @@
       if (g0.phase === 'end') return;
       perform(); return;
     }
+    if (guide && guide.quiet) return;                                    /* 跟著打一場：每一步的說明已經講了 */
     if (a.seat === ME && a.t === 'pass' && v0.options && v0.options.ron) return toast(G.riichi[ME] ? '放過了榮和：立直後放過，這一局都不能再榮和，只能自摸。' : '放過了榮和：到你下次打牌之前都算振聽，不能榮和。');
     /* 別家打出我在等的牌，卻不能榮和：說明原因 */
     const open = G.last && (a.t === 'discard' || (a.t === 'kan' && G.last.kind === 'kakan')) && a.seat !== ME;
@@ -201,10 +205,10 @@
     const w = W.slice().sort((a, b) => (b.yakuman || 0) - (a.yakuman || 0) || b.points - a.points)[0], ron = res.type === 'ron', by = ron ? `${pname(res.loser)}放銃` : '';
     W.forEach((x, i) => V.call(res.type, x.seat, { queue: i > 0 }));
     if (w.yakuman || w.limit === '累計役滿') {
-      const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length); cue('yakuman', { lens });
+      const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length), count = w.yakuman || 1; cue('yakuman', { lens, count });
       /* 役名一個一個砸下來時跟著唸；整段演完，結算就只唸合計 */
-      const plan = A.yakumanPlan(lens); if (w.yakuman) w.yaku.forEach((y, k) => at(plan.names[k].t, () => V.say(VO.speech(y), { key: y.id, seat: w.seat }))); at(plan.seal, () => { V.say(VO.limitKana(w), { key: w.limit, seat: w.seat }); told = W.length === 1 && !!w.yakuman; });
-      scene = SHOW.play({ type: 'yakuman', who: pname(w.seat) + (ron ? '榮和' : '自摸'), sub: by, color: COLORS[w.seat], yaku, count: w.yakuman || 1, plan }, opt); return;
+      const plan = A.yakumanPlan(lens, count); if (w.yakuman) w.yaku.forEach((y, k) => at(plan.names[k].t, () => V.say(VO.speech(y), { key: y.id, seat: w.seat }))); at(plan.seal, () => { V.say(VO.limitKana(w), { key: w.limit, seat: w.seat }); told = W.length === 1 && !!w.yakuman; });
+      scene = SHOW.play({ type: 'yakuman', who: pname(w.seat) + (ron ? '榮和' : '自摸'), sub: by, color: COLORS[w.seat], yaku, titles: Array.from({ length: count }, (_, i) => C.timesName(i + 1)), plan }, opt); return;
     }
     cue(res.type, { me: W.some((x) => x.seat === ME) ? 1 : !ron || res.loser === ME ? -1 : 0, big: W.some((x) => x.limit) });
     scene = SHOW.play({ type: res.type, title: ron ? '榮和' : '自摸', who: W.map((x) => pname(x.seat)).join('、'), sub: by, color: COLORS[w.seat] }, opt);
@@ -270,7 +274,7 @@
   }
   function drawHint(v, list) {
     let h = ''; const o = v.options, turn = o && o.kind === 'turn', e = $('#hint'), g = guide && guide.coach(G); e.classList.toggle('coach', !!g);
-    if (g) { e.innerHTML = `${shanten(v, list)}<p>${g.say}</p>${g.ok ? '<button type="button" class="pri" data-act="ok">知道了</button>' : ''}`; return; }
+    if (g) { e.innerHTML = `<span class="lf">${shanten(v, list)}${g.tag ? `<small>${g.tag}</small>` : ''}</span><p>${peek ? '看看摸到什麼……點一下直接看。' : g.say}</p>${g.ok && !peek ? `<button type="button" class="pri" data-act="ok">${g.ok === 1 ? '知道了' : g.ok}</button>` : ''}`; return; }
     if (v.phase === 'end' || v.phase === 'over') h = ''; else if (peek) h = '看看摸到什麼……點一下直接看';
     else if (turn && sel >= 0 && list[sel].ok) {
       const ws = AI.waitsAfter(v, list[sel].p), n = tname(list[sel].p);
@@ -302,9 +306,9 @@
       if (o.tsumo) add('tsumo', 'win', '自摸');
       if (o.kan.length) add('call:turnkan', 'call', '槓' + (o.kan.length === 1 ? ' ' + mini(useOf('turnkan', o.kan[0]).slice(0, 1), dt) : '…'));
       if (o.riichi.length && !(guide && guide.gate(G, { t: 'riichi' }))) add('riichi', riichiMode ? '' : 'rii', riichiMode ? '取消立直' : '立直');
-      if (v.riichi[ME] && (o.tsumo || o.kan.length)) add('cut', '', '不和不槓，打出');
+      if (v.riichi[ME] && (o.tsumo || o.kan.length) && !guide) add('cut', '', '不和不槓，打出');
     }
-    $('#acts').innerHTML = (guide ? '' : `<button type="button" class="tog" data-act="nocall" aria-pressed="${pref.nocall}">不鳴牌</button>`) + b.join('');
+    $('#acts').innerHTML = (guide ? (guide.skip ? `<button type="button" class="tog" data-do="${guide.skip}">跳過這段</button>` : '') : `<button type="button" class="tog" data-act="nocall" aria-pressed="${pref.nocall}">不鳴牌</button>`) + b.join('');
   }
 
   /* ───────── 尺寸 ───────── */
@@ -312,7 +316,7 @@
   let lastRows = 0;
   function handSize(rows) {
     const w = $('#hand').clientWidth - 12, cols = rows === 1 ? 14.3 : 7.25, gap = (rows === 1 ? 13 : 6) * 3;
-    const maxH = wide() ? innerHeight - (innerHeight <= 430 ? 152 : 190) - (guide ? 52 : 0) : innerHeight * (rows === 1 ? 0.16 : innerHeight <= 620 ? 0.29 : 0.27);
+    const maxH = wide() ? innerHeight - (innerHeight <= 430 ? 152 : 190) - (guide ? 52 : 0) : innerHeight * (rows === 1 ? 0.16 : innerHeight <= 620 ? (guide ? 0.265 : 0.29) : 0.27);   /* 教學時說明較長，小手機的手牌縮一點，讓給牌桌 */
     return Math.floor(Math.min(76, (w - gap) / cols, (maxH - 22 - (rows - 1) * 12) / (1.36 * rows)));
   }
   function rowsNow() { if (pref.rows !== 'auto') return +pref.rows; return handSize(1) >= Math.min(52, handSize(2)) ? 1 : 2; }
@@ -334,7 +338,7 @@
       <div class="ttl"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><h2>鳩特立直麻將</h2></div>
       ${hog('和三隻鳩特刺蝟打日式麻將：湊成四組加一對，還要有役才能和牌。')}
       ${sv ? `<div class="row"><button type="button" class="pri" data-do="resume">繼續上一場（${C.roundName(sv.G)}，你 ${num(sv.G.scores[ME])} 點）</button></div>` : ''}
-      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>8 課學會日麻</small></button>${TEST ? '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>役滿、番種一鍵叫出來</small></button>' : ''}</div>
+      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${TEST ? '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>役滿、番種一鍵叫出來</small></button>' : ''}</div>
       <h3>一場多長</h3>${seg('len', pref.len, Object.entries(LEN))}
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
@@ -366,7 +370,7 @@
     return `<h2>${esc(pname(w.seat))}${ron ? '榮和' : '自摸'}${ron ? `　<small style="font-size:14px;color:var(--mut)">${esc(pname(res.loser))}放銃</small>` : ''}</h2>
       <div class="wh"><span class="g">${mini(body, dt)}</span>${ms.map((m) => meld(m)).join('')}<span class="g">${dt(last, 'win')}</span><span class="lb">${tname(last)}和牌</span></div>
       <div class="dr"><span>寶牌指示 ${mini(res.dora)}</span>${res.ura && G.riichi[w.seat] ? `<span>裏寶牌指示 ${mini(res.ura)}</span>` : ''}</div>
-      <table class="yk"><tbody>${w.yaku.map((y) => `<tr class="ln" ${line(VO.speech(y), y.id)}><td>${y.name}<small>${VO.kana(y)}</small></td><td>${y.yakuman ? (y.yakuman > 1 ? y.yakuman + ' 倍役滿' : '役滿') : y.han + ' 番'}</td></tr>`).join('')}</tbody></table>
+      <table class="yk"><tbody>${w.yaku.map((y) => `<tr class="ln" ${line(VO.speech(y), y.id)}><td>${y.name}<small>${VO.kana(y)}</small></td><td>${y.yakuman ? C.timesName(y.yakuman) : y.han + ' 番'}</td></tr>`).join('')}</tbody></table>
       <div class="tot ln" ${line(VO.total(w), '')}><span>${how}　<button type="button" class="tiny" data-do="pts:${wi}">查點數表</button><br><small style="color:var(--mut)">${dealer ? '莊家' : '閒家'}${ron ? '榮和' : '自摸'}${pay ? '：' + pay : ''}${extra ? `，另加本場與立直棒 ${num(extra)}` : ''}</small></span><strong>${num(w.points)} 點</strong></div>
       ${w.fuDetail ? `<details open><summary>符怎麼算</summary>${w.fuDetail.items.map((x) => `${x.name} ${x.fu}`).join('　＋　')}${w.fuDetail.raw !== w.fuDetail.fu ? `　＝　${w.fuDetail.raw}，進位成 ${w.fuDetail.fu} 符` : `　＝　${w.fuDetail.fu} 符`}</details>` : ''}`;
   }
@@ -402,7 +406,7 @@
       h = `<h2>流局</h2><p>牌摸完了，沒有人和牌。${n === 0 || n === 4 ? '四家' + (n ? '都聽牌' : '都沒聽牌') + '，點數不變。' : `沒聽牌的人合計付 3,000 點給聽牌的人。`}</p><div class="wt4">${(setDora(res.dora || view().dora), res.hands).map((x, i) => (x ? `<div><b>${esc(pname(i))}</b>　聽 ${G.waits[i].map(tname).join('、')}<div class="wh"><span class="g">${mini(AI.concealed(x), dt)}</span>${C.meldsOf(x).map((m) => meld(m)).join('')}</div></div>` : '')).join('')}</div>`;
     } else h = res.winners.map(winHTML).join('<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">');
     const nx = res.next;
-    h = hog(guide ? guide.comment(res) : comment(res)) + h + deltaTable() + `<div class="row stick">${guide ? '<button type="button" class="pri" data-do="tut:done">繼續</button>' : `${demo ? '<button type="button" data-do="demo">回測試模式</button>' : ''}<button type="button" class="pri" data-do="${nx ? 'next' : 'final'}">${nx ? `下一局：${C.WINDS[nx.wind]}${'一二三四'[nx.kyoku]}局${nx.honba ? ` ${nx.honba} 本場` : ''}` : '看總成績'}</button>`}</div>`;
+    h = hog(guide ? guide.comment(res) : comment(res)) + h + deltaTable() + `<div class="row stick">${guide && !(guide.more && guide.more(G)) ? `<button type="button" class="pri" data-do="${guide.done || 'tut:done'}">繼續</button>` : `${demo && !guide ? '<button type="button" data-do="demo">回測試模式</button>' : ''}<button type="button" class="pri" data-do="${nx ? 'next' : 'final'}">${nx ? `下一局：${C.WINDS[nx.wind]}${'一二三四'[nx.kyoku]}局${nx.honba ? ` ${nx.honba} 本場` : ''}` : '看總成績'}</button>`}</div>`;
     modal(h, true);
     $('#modal .stick .pri').focus({ preventScroll: true }); announce(quiet);
   }
@@ -446,7 +450,7 @@
   function doAct(a) {
     if (a === 'snd') return setMuted(!pref.muted);
     if (a === 'rules') return showInfo('yaku', 'close');
-    if (a === 'ok') { if (guide) { guide.ok(G); if (G) pump(); } return; }
+    if (a === 'ok') { if (guide) { $('#toast').hidden = true; guide.ok(G); if (G) pump(); } return; }
     if (a === 'menu') return showMenu();
     if (a === 'nocall') { pref.nocall = !pref.nocall; savePref(); if (G && G.phase === 'call') pump(); else render(); return; }
     if (!G) return;
@@ -474,6 +478,7 @@
     if (d === 'snd') return setMuted(!pref.muted);
     if (d === 'demo' || d.startsWith('demo:')) return lazy('RiichiDemo', 'riichi_demo.js', d.slice(5));
     if (d === 'tut' || d.startsWith('tut:')) return lazy('RiichiTutorial', 'riichi_tutorial.js', d.slice(4));
+    if (d === 'gd' || d.startsWith('gd:')) return lazy('RiichiGuided', 'riichi_guided.js', d.slice(3));
     if (d.startsWith('info:')) return showInfo(d.slice(5), info.back);
     if (d.startsWith('ptd:')) return repoint({ dealer: d[4] === '1' });
     if (d.startsWith('pt:')) { const [, x, han, fu] = d.split(':').map(Number); return repoint({ dealer: !!x, at: { han, fu, limit: INFO.cell(han, fu, !!x).limit } }); }
@@ -483,7 +488,7 @@
     if (d === 'rules') return showInfo('yaku', 'home');
     if (d === 'close') { closeModal(); return; }
     if (d === 'final') return showFinal();
-    if (d === 'next') { const r = C.apply(G, { t: 'next' }); if (r.ok) { G = r.s; hushAll(); clearSel(); shown = false; newest = null; bubs = []; closeModal(); snd('deal'); pump(); } }
+    if (d === 'next') { const r = C.apply(G, { t: 'next' }); if (r.ok) { G = r.s; if (guide && guide.turned) guide.turned(G); hushAll(); clearSel(); shown = false; newest = null; bubs = []; closeModal(); snd('deal'); pump(); } }
   }
   document.addEventListener('click', (e) => {
     const m = e.target.closest('[data-do]'); if (m) return doModal(m.dataset.do);

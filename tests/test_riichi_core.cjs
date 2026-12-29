@@ -90,18 +90,18 @@ test('小四喜', () => {
   no('雀頭不是風牌', 'm23p55,z111+,z222=,z333-', { ron: 'm4-' }, 'shousuushii');
 });
 test('大四喜', () => {
-  yes('四副露', 'm5,z111+,z222=,z333-,z444+', { ron: 'm5-' }, 'daisuushii', 32000);
-  yes('開啟雙倍役滿設定', 'm5,z111+,z222=,z333-,z444+', { ron: 'm5-', rules: C.makeRules({ doubleYakuman: true }) }, 'daisuushii', 64000);
+  yes('四副露', 'm5,z111+,z222=,z333-,z444+', { ron: 'm5-' }, 'daisuushii', 64000);
+  yes('關掉雙倍役滿設定', 'm5,z111+,z222=,z333-,z444+', { ron: 'm5-', rules: C.makeRules({ doubleYakuman: false }) }, 'daisuushii', 32000);
   no('第四組風牌只是雀頭', 'm23z44,z111+,z222=,z333-', { ron: 'm4-' }, 'daisuushii');
 });
 test('九蓮寶燈', () => {
-  yes('九面聽', 'm1112345678999', { ron: 'm5+' }, 'chuuren9', 32000);
+  yes('九面聽', 'm1112345678999', { ron: 'm5+' }, 'chuuren9', 64000);
   yes('一般形', 'm1112345678899', { ron: 'm9+' }, 'chuuren', 32000);
   assert.ok(ids(no('只是清一色', 'm1112223334567', { ron: 'm7+' }, 'chuuren')).includes('chinitsu'));
 });
 test('四槓子', () => {
   yes('含明槓', 'm5,m2222+,p3333=,s4444-,z1111', { ron: 'm5-' }, 'suukantsu', 32000);
-  yes('四暗槓單騎自摸，與四暗刻複合', 'm55,m2222,p3333,s4444,z1111', {}, 'suukantsu', 64000);
+  yes('四暗槓單騎自摸，與四暗刻複合', 'm55,m2222,p3333,s4444,z1111', {}, 'suukantsu', 96000);
   assert.ok(ids(no('三槓一碰', 'm5,m2222+,p3333=,s4444-,z111+', { ron: 'm5-' }, 'suukantsu')).includes('sankantsu'));
 });
 
@@ -121,8 +121,32 @@ test('規則開關：食斷、連風牌、進位滿貫、累計役滿、雙倍�
   const big = { ron: 'm4+', riichi: 1, ippatsu: true, dora: ['m1', 'm1', 'm1'], ura: ['m1'] };
   assert.equal(sc('m1122334456789', big).limit, '累計役滿'); assert.equal(sc('m1122334456789', big).points, 32000);
   assert.equal(sc('m1122334456789', { ...big, rules: C.makeRules({ kazoe: false }) }).points, 24000);
-  assert.equal(sc('m1112223334445', { ron: 'm5+' }).points, 32000); assert.equal(sc('m1112223334445', { ron: 'm5+', rules: C.makeRules({ doubleYakuman: true }) }).points, 64000);
+  assert.equal(sc('m1112223334445', { ron: 'm5+' }).points, 64000); assert.equal(sc('m1112223334445', { ron: 'm5+', rules: C.makeRules({ doubleYakuman: false }) }).points, 32000);
   assert.throws(() => C.makeRules({ players: 3 })); assert.throws(() => C.makeRules({ length: 'west' }));
+});
+test('雙倍役滿四種、複合相加到六倍、超過六倍只算六倍', () => {
+  const at = (hand, o, ids2, n) => { const r = sc(hand, o); assert.deepEqual(ids(r).sort(), ids2.slice().sort(), hand); assert.equal(r.yakuman, n, hand); assert.equal(r.limit, ['', '役滿', '雙倍役滿', '三倍役滿', '四倍役滿', '五倍役滿', '六倍役滿'][n]); assert.equal(r.points, (o.seatWind === 0 ? 48000 : 32000) * n, hand); assert.equal(r.pay.reduce((t, x) => t + x, 0), 1000 * (o.sticks || 0)); return r; };
+  /* 單獨一個就是雙倍；聽法不同（不是十三面、不是單騎、不是九面）仍是一倍 */
+  at('m19p19s19z1234567', { ron: 'z1+' }, ['kokushi13'], 2); at('m19p19s19z1123456', { ron: 'z7+' }, ['kokushi'], 1);
+  at('m222p555s888z1112', { ron: 'z2+' }, ['suuankou_tanki'], 2); at('m222p555s888z11222', {}, ['suuankou'], 1);
+  at('m55z11122233344', { ron: 'z4+' }, ['daisuushii'], 2); at('m234z1112223334', { ron: 'z4+' }, ['shousuushii'], 1);
+  at('m1112345678999', { ron: 'm5+' }, ['chuuren9'], 2); at('m1112345678899', { ron: 'm9+' }, ['chuuren'], 1);
+  /* 複合：一倍＋一倍、雙倍＋一倍…… */
+  at('z5556667771122', { ron: 'z2+' }, ['daisangen', 'tsuuiisou'], 2);
+  at('z55566677711222', {}, ['daisangen', 'tsuuiisou', 'suuankou'], 3);
+  at('z11122233344555', {}, ['suuankou', 'tsuuiisou', 'shousuushii'], 3);
+  at('z1112223334455', { ron: 'z4+' }, ['daisuushii', 'tsuuiisou'], 3);
+  at('z11122233344554', {}, ['daisuushii', 'tsuuiisou', 'suuankou'], 4);
+  at('z1112223334445', { ron: 'z5+' }, ['daisuushii', 'tsuuiisou', 'suuankou_tanki'], 5);
+  const four = ',z1111,z2222,z3333,z4444', six = ['daisuushii', 'tsuuiisou', 'suuankou_tanki', 'suukantsu'];
+  assert.deepEqual(at('z5' + four, { ron: 'z5+' }, six, 6).pay, [0, 192000, -192000, 0]);
+  assert.deepEqual(at('z55' + four, { seatWind: 0, honba: 2, sticks: 1 }, six, 6).pay, [289600, -96200, -96200, -96200]);
+  at('z11122233344455', { seatWind: 0, first: true }, ['tenhou', 'daisuushii', 'tsuuiisou', 'suuankou_tanki'], 6);
+  /* 上限：把上限調低，看多出來的是否剛好被切掉，本場與立直棒照付 */
+  const cap = C.makeRules({ maxYakuman: 4 }), o = { rules: cap, honba: 2, sticks: 3 };
+  let r = sc('z5' + four, { ...o, ron: 'z5+' }); assert.deepEqual([r.yakuman, r.limit, r.points, r.pay], [4, '四倍役滿', 128000, [0, 131600, -128600, 0]]);
+  r = sc('z55' + four, o); assert.deepEqual([r.points, r.pay], [128000, [-64200, 131600, -32200, -32200]]); r = sc('z55' + four, { ...o, seatWind: 0 }); assert.deepEqual([r.points, r.pay], [192000, [195600, -64200, -64200, -64200]]);
+  assert.equal(C.RULES.maxYakuman, 6);
 });
 test('符的明細：七對子 25、平和自摸 20、鳴牌平和形 30、嵌張邊張單騎', () => {
   assert.equal(sc('m1133p5577s9z1122', { ron: 's9+' }).fu, 25);

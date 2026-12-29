@@ -21,7 +21,7 @@ const table = async (p, tag) => { const r = await p.evaluate(() => { const bad =
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const lessons = async ([name, size]) => {
     const { p, errs, ctx } = await open(browser, size); await tap(p, '[data-do=start]'); await p.evaluate(() => { JutorRiichi.pref.speed = 'fast'; }); await tap(p, '[data-act=menu]'); await tap(p, '[data-do=home]'); const saved = await p.evaluate(() => localStorage.getItem('riichi_save'));
-    await tap(p, '[data-do=tut]'); await p.waitForSelector('.les'); await sheet(p, name + ' 課程表'); await tap(p, '.stick .pri'); let toast = 0;
+    await tap(p, '[data-do=tut]'); await p.waitForSelector('.les'); await sheet(p, name + ' 課程表'); await tap(p, '[data-do="tut:card:0"]'); let toast = 0;
     for (let i = 0; i < 8; i++) {
       const L = await p.evaluate((k) => { const x = RiichiTutorial.LESSONS[k]; return { quiz: (x.quiz || []).map((q) => q.a), after: (x.quizAfter || []).map((q) => q.a), scene: !!x.scene, steps: (x.steps || []).map((s) => ({ want: s.want, tap: s.tap, ok: s.ok })) }; }, i), tag = `${name} 第 ${i + 1} 課`;
       assert.match(await p.locator('#modal h2').innerText(), new RegExp('第 ' + (i + 1) + ' 課')); await sheet(p, tag); if (name === 'iPhone' && [0, 6].includes(i)) await p.screenshot({ path: `${OUT}/riichi_tut_card${i + 1}.png` }); await tap(p, '.stick .pri');

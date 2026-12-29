@@ -8,7 +8,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 GAMES = ROOT / "games"
 SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
-LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js"]  # 按了才載入
+LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
 
 
 class RiichiSoloTests(unittest.TestCase):
@@ -28,6 +28,12 @@ class RiichiSoloTests(unittest.TestCase):
         result = subprocess.run(["node", "tests/test_riichi_guide.cjs"], cwd=ROOT, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Riichi guide checks passed", result.stdout)
+
+    def test_guided_match(self):
+        """寫死腳本的一場：牌序固定，每個情境一定發生，點數與說明一致，可跳過、可從任何一段重看。"""
+        result = subprocess.run(["node", "tests/test_riichi_guided.cjs"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Riichi guided match checks passed", result.stdout)
 
     def test_sound_is_synthesised_only(self):
         """配樂與音效全部程式合成、不載入音檔；只有日文播報用裝置內建語音。"""
@@ -64,10 +70,10 @@ class RiichiSoloTests(unittest.TestCase):
         lines, yakuman, winds, stages = json.loads(subprocess.run(["node", "-e", code], cwd=ROOT, capture_output=True, text=True, check=True, timeout=60).stdout)
         self.assertGreaterEqual(len(yakuman), 15)
         self.assertEqual(sorted(set(yakuman) - set(lines)), [])  # 每種役滿都有登場詞
-        texts = [(GAMES / n).read_text(encoding="utf-8") for n in ("riichi_ui.js", "riichi_demo.js", "riichi_tutorial.js")]
+        texts = [(GAMES / n).read_text(encoding="utf-8") for n in ("riichi_ui.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js")]
         heads = re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}|<[^>]+>|[\sA-Za-z！，：；]", "", "".join(re.findall(r"<h2>([^`]*?)</h2>", "".join(texts))))
         lessons = "".join(json.loads(subprocess.run(["node", "-e", "console.log(JSON.stringify(require('./games/riichi_tutorial.js').LESSONS.map(l=>l.name)))"], cwd=ROOT, capture_output=True, text=True, check=True, timeout=60).stdout))
-        need = set(heads + re.sub(r"[ ！，：；]", "", lessons) + "點數表役種規則八課全部學完這課記住這個東風戰半莊一局" + "鳩特立直麻將吃碰槓榮和自摸流局役滿二三四五六倍一局" + "".join(lines) + "".join(yakuman) + "".join(winds) + "".join(stages))
+        need = set(heads + re.sub(r"[ ！，：；]", "", lessons) + "點數表役種規則八課全部學完這課記住這個東風戰半莊一局" + "鳩特立直麻將吃碰槓榮和自摸流局役滿雙倍二三四五六倍一局" + "".join(lines) + "".join(yakuman) + "".join(winds) + "".join(stages))
         self.assertEqual(sorted(need - set(riichi_font.CHARS)), [])
 
     def test_test_mode_is_opt_in(self):

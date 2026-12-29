@@ -1,14 +1,13 @@
 /* 鳩特立直麻將：和牌、流局的演出畫面。只負責畫面；聲音由 riichi_audio.js 播，役滿的時間表也由它提供，兩邊才對得上。
    榮和、自摸、流局只蓋住牌桌，手牌與按鈕照樣看得到；役滿才用整個畫面。點一下畫面可以跳過。
    閃光每秒最多三次以內；系統設定「減少動態效果」時不閃、不震、不轉，只淡入文字。
-   用法：RiichiShow.play({ type:'ron'|'tsumo'|'yakuman'|'draw', title, who, sub, color, yaku:[役名], count 幾倍, plan }, { box 牌桌元素, reduce, skip, buzz 手機震動 }) => 演出幾毫秒
+   用法：RiichiShow.play({ type:'ron'|'tsumo'|'yakuman'|'draw', title, who, sub, color, yaku:[役名], titles 蓋章的字（['役滿','雙倍役滿',…] 數到幾倍就有幾個）, plan }, { box 牌桌元素, reduce, skip, buzz 手機震動 }) => 演出幾毫秒
          RiichiShow.stop();
    立直後摸牌：RiichiShow.squeeze({ tile 牌面 HTML, name 牌名, box, ms, win 是不是要的牌, reduce, onOpen 秀完那一刻, done })，拇指慢慢往下移，牌面從上面一點一點露出來；點一下直接看。
          拇指圖是占位用的 riichi_thumb.svg，換掉同名檔案就好。 */
 (function (root) {
   'use strict';
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-  const CN = ['', '', '二', '三', '四', '五', '六'];
   /* 役滿的登場詞：鳩特自己寫的 */
   const LINES = {
     '國士無雙': '十三孤星，聚於一掌', '國士無雙十三面': '十三孤星，道道皆通天', '四暗刻': '四重暗影，無聲收網', '四暗刻單騎': '四影已成，只等這一張',
@@ -40,13 +39,13 @@
       <div class="big"><b>${ron ? '榮和' : '自摸'}</b></div><p class="who" style="--c:${o.color}">${hog()}<span>${esc(o.who)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></p>` };
   }
   function yakuman(o) {
-    const P = o.plan, multi = o.yaku.length > 1 || o.count > 1, title = o.count > 1 ? (CN[o.count] || o.count) + '倍役滿' : '役滿';
+    const P = o.plan, T = o.titles, multi = T.length > 1;
     const names = o.yaku.map((n, k) => { const s = P.names[k], end = k + 1 < P.names.length ? P.names[k + 1].t : 0; return `<div class="nm ${end ? 'up' : ''}" style="--n:${s.n};--k:${k};--out:${(end - .3).toFixed(2)}s"><b>${chars(n).map((c, i) => `<i style="${at(s.t + i * s.gap)}">${esc(c)}</i>`).join('')}</b><small style="${at(s.t + s.n * s.gap + .1)}">${esc(LINES[n] || '')}</small></div>`; }).join('');
     return { ms: P.end * 1000, h: `<div class="veil"></div><div class="rays" style="${at(P.names[0].t)}"></div>${multi ? `<div class="rays b" style="${at(P.names[1] ? P.names[1].t : P.seal)}"></div>` : ''}
       ${P.flashes.map((t, k) => `<div class="fl" style="${at(t)}"></div>${k < 2 || (multi && k > 2) ? `<div class="bl" style="${at(t)}">${bolt(k)}</div>` : ''}`).join('')}
       <p class="who" style="--c:${o.color};--at:.5s"><span>${esc(o.who)}<small>${esc(o.sub || '')}</small></span></p>
-      <div class="nms" style="--all:${o.yaku.length}">${names}</div>
-      <div class="ft"><div class="aura" style="${at(P.names[0].t)}">${hog('xl')}</div><div class="seal" style="${at(P.seal)}">${title}</div></div>` };
+      <div class="nms" style="${o.yaku.length > 3 ? '--y:52%;--up:33' : '--y:44%;--up:25'}">${names}</div>
+      <div class="ft"><div class="aura" style="${at(P.names[0].t)}">${hog('xl')}</div><div class="seals">${T.map((x, k) => (k < T.length - 1 ? `<div class="seal st" style="${at(P.steps[k])}">${x}</div>` : `<div class="seal" style="${at(P.seal)}">${x}</div>`)).join('')}</div></div>` };
   }
   /** 牌桌跟著震：每個重拍一次 */
   function shake(times, reduce, k) {
@@ -60,11 +59,11 @@
   function buzz(p) { if (!root.navigator || !root.navigator.vibrate) return; try { root.navigator.vibrate(p); buzzed = !!p; } catch (_) { /* 不支援就算了 */ } }
   function play(o, { box, reduce = false, skip, buzz: shakePhone = false } = {}) {
     const e = host(), full = o.type === 'yakuman', S = full ? yakuman(o) : plain(o);
-    e.className = `${o.type} ${full && (o.yaku.length > 1 || o.count > 1) ? 'multi' : ''} ${reduce ? 'calm' : ''}`; e.innerHTML = S.h; e.setAttribute('role', 'status');
+    e.className = `${o.type} ${full && o.titles.length > 1 ? 'multi' : ''} ${reduce ? 'calm' : ''}`; e.innerHTML = S.h; e.setAttribute('role', 'status');
     e.setAttribute('aria-label', full ? `${o.who}：${o.yaku.join('、')}` : `${o.who || ''}${o.title || ''}`);
     const r = !full && box ? box.getBoundingClientRect() : null; e.style.cssText = r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px` : 'inset:0';
     e.hidden = false; born = Date.now(); onSkip = skip || null;
-    if (full) { const P = o.plan; shake([.02, ...P.names.flatMap((s) => Array.from({ length: s.n }, (_, i) => s.t + i * s.gap).filter((_, i) => i % 2 === 0)), P.seal, ...(P.names.length > 1 ? [P.seal + .42, P.seal + 1.55] : [])], reduce, P.names.length > 1 ? 1.35 : 1); if (!reduce && shakePhone) buzz([80, 270, 60, 690, 60, 740, ...P.names.flatMap(() => [160, 200])]); }
+    if (full) { const P = o.plan; shake([.02, ...P.names.flatMap((s) => Array.from({ length: s.n }, (_, i) => s.t + i * s.gap).filter((_, i) => i % 2 === 0)), ...P.steps, P.seal, ...(P.steps.length ? [P.seal + .42, P.seal + 1.55] : [])], reduce, 1 + Math.min(.5, P.steps.length * .2)); if (!reduce && shakePhone) buzz([80, 270, 60, 690, 60, 740, ...P.names.flatMap(() => [160, 200])]); }
     else if (o.type === 'ron') shake([.18, .62], reduce, .8); else if (o.type === 'tsumo') shake([.01, .62], reduce, .5);
     return S.ms;
   }

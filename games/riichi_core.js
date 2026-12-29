@@ -41,7 +41,8 @@
     kiriage: false,        /* 4 番 30 符、3 番 60 符進位成滿貫 */
     kazoe: true,           /* 累計役滿 */
     multiYakuman: true,    /* 不同役滿可複合 */
-    doubleYakuman: false,  /* 四暗刻單騎等單一役算雙倍 */
+    doubleYakuman: true,   /* 國士無雙十三面、四暗刻單騎、大四喜、純正九蓮寶燈各算雙倍役滿 */
+    maxYakuman: 6,         /* 複合再多也只算到六倍役滿 */
   });
   const LENGTHS = { one: 1, east: 1, south: 2 };
   function makeRules(patch) {
@@ -163,6 +164,9 @@
   }
 
   /* ───────── 和牌算點 ───────── */
+  const TIMES = ['', '役滿', '雙倍役滿', '三倍役滿', '四倍役滿', '五倍役滿', '六倍役滿'];
+  /** 幾倍役滿的叫法 */
+  const timesName = (n) => TIMES[n] || n + ' 倍役滿';
   const LIMIT_NAMES = [[13, '累計役滿'], [11, '三倍滿'], [8, '倍滿'], [6, '跳滿'], [5, '滿貫']];
   /**
    * o：{hand, ron?:'m1-'（牌＋來源方向；自摸省略）, roundWind, seatWind, riichi 0|1|2, ippatsu, rinshan, chankan, last（最後一張）, first（天和／地和）,
@@ -179,10 +183,15 @@
     }));
     if (!r) return null;
     if (!r.hupai) return { points: 0, yaku: [], han: 0, fu: 0, limit: '', yakuman: 0, pay: [0, 0, 0, 0], fuDetail: null };
-    const yakuman = r.damanguan || 0;
+    const full = r.damanguan || 0, yakuman = Math.min(full, rules.maxYakuman || 6);
+    if (full > yakuman) {
+      /* 超過上限：每一家的役滿部分按比例減少，本場與立直棒照付 */
+      const win = seatWind, extra = (i) => (i === win ? (o.honba || 0) * 300 + (o.sticks || 0) * 1000 : ron ? (r.fenpei[i] ? -300 * (o.honba || 0) : 0) : -100 * (o.honba || 0));
+      r.fenpei = r.fenpei.map((x, i) => ((x || 0) - extra(i)) * yakuman / full + extra(i)); r.defen = r.defen * yakuman / full;
+    }
     const yaku = r.hupai.map((h) => { const y = YAKU[h.name]; return yakuman ? { id: y[0], name: y[1], yakuman: h.fanshu.length } : { id: y[0], name: y[1], han: h.fanshu }; });
     let limit = '';
-    if (yakuman) limit = yakuman > 1 ? yakuman + ' 倍役滿' : '役滿';
+    if (yakuman) limit = timesName(yakuman);
     else {
       const f = LIMIT_NAMES.find(([h]) => r.fanshu >= h && (h !== 13 || rules.kazoe));
       if (f) limit = f[1];
@@ -483,7 +492,7 @@
 
   const api = {
     RULES, makeRules, WINDS, YAKU, norm, doraOf, libRules, fullTiles, makeWall, shanten, shantenAfter, waits, score,
-    newGame, apply, optionsOf, waiting, autoAction, viewOf, meldsOf, windOf, isFuriten, live, ranking, roundName,
+    newGame, apply, optionsOf, waiting, autoAction, viewOf, meldsOf, windOf, isFuriten, live, ranking, roundName, timesName,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.RiichiCore = api;
