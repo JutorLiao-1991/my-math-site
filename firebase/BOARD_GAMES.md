@@ -88,6 +88,9 @@
 - 正式規則的 `log` 每次只能加一個 `0-9a-z` 字元，而且正式站與預覽站共用同三間房；舊版頁面收到不認得的動作會把整局作廢。
 - 之後要做：引擎的抽卡已經用種子推算（`tj.rs`），用卡可以拆成多步單字元寫進 `log`，房間設定加 `cfg.tj` 並升版號隔開舊頁面。要真的保密，手牌與落穴得放在伺服器（Cloud Functions 或 Durable Object）保管，只在觸發時公布結果。
 
+**開放期間與 GM**：和鳩特拉密共用同一份設定（`rk_tejiu`）與同一套辨識（隱藏同步的同步碼＋`gm_keys`），程式是同一支 `games/rummikub_tejiu_gate.js`，在哪一款設定都會同時生效。
+規則更新與 GM 登記步驟見 `firebase/README.md` 的「特鳩模式」一節，只要做一次，十字戲不需要另外的規則。
+
 抽 2 選 1 的規則與卡牌畫面在 `games/tejiu_deck.js`、`games/tejiu_cards.js`、`games/tejiu_cards.css`，十字戲與拉密共用；改這三個檔案時兩款都要測：
 
 ```

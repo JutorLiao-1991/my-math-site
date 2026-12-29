@@ -5,6 +5,8 @@
 .box h2 .tjtag{font-size:14px;letter-spacing:.06em;vertical-align:6px;text-shadow:none}.menu-item b .tjtag{font-size:12px;vertical-align:4px;margin-left:7px;text-shadow:none}.menu h2 .tjtag{font-size:17px;vertical-align:14px}
 /* 主選單的節慶入口、設定頁的開關 */
 .tjentry{display:flex;align-items:center;gap:9px;width:min(440px,100%);min-height:44px;padding:4px 12px;border-radius:14px;color:#fff3dc;background:linear-gradient(120deg,#8c1f20,#1d5a3b);box-shadow:inset 0 0 0 2px #e0a64a,0 4px 0 #3c0d0f}
+.tjrow{display:flex;gap:8px;width:min(440px,100%)}.tjrow .tjentry{flex:1;min-width:0;width:auto}.tjrow .tjgm{flex:none;flex-direction:column;justify-content:center;gap:0;padding:3px 12px}.tjentry b{white-space:nowrap}.tjrow .tjgm b{flex:none;font-size:15px;line-height:1.25}.tjgm small{white-space:nowrap;font-size:11.5px;line-height:1.25;color:#ffe2ae}
+.ludo .gmp{--line:#c9ab6d;--gold:#1f7f48}.ludo .gmp .gmsg{font-weight:700;margin:8px 0 0}.ludo .gmp .gmsg.err{color:#b3281a}.gmp .sum{font-size:13.5px;line-height:1.6}
 .tjentry span{font-size:12px;font-weight:400;color:#ffe2ae}.tjentry b{flex:1;text-align:left;font:700 19px/1.2 var(--kai);letter-spacing:.06em;color:#ffdf8f}.tjentry i{font-style:normal;font-size:13px;padding:2px 12px;border-radius:99px;background:#0006}.tjentry.on i{color:#3a1408;background:var(--gold)}
 .ludo .sheet button.tjsw{box-shadow:none;margin:4px 0 2px}.ludo .tjsw span b{color:#ffdf8f}
 .box .tjlink{min-height:44px;padding:0 4px;font-size:14px;color:var(--m-link);background:none;box-shadow:none;text-decoration:underline;text-underline-offset:3px}
@@ -80,8 +82,9 @@ body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4p
 @media(orientation:portrait) and (max-height:620px){.ludo #tjTray{height:50px;padding-block:2px}.ludo .tjcard,.ludo .tjslot{width:33px;height:44px}.tjmini{width:33px;height:44px}#tjTray .tjpass,#tjTray .tjgo{min-height:44px}}
 @media(orientation:landscape) and (min-width:640px){.ludo #tjTray{grid-column:2;max-width:440px}body.ludo.tj main{grid-template-rows:auto auto auto minmax(0,1fr)}body.ludo.tj #boardWrap{grid-row:1/5}body.ludo.tj #panel{max-height:max(150px,calc(var(--board) - 245px))}}
 @media(orientation:landscape) and (min-width:640px) and (max-height:460px){.ludo #tjTray{height:50px}.ludo .tjcard,.ludo .tjslot,.tjmini{width:33px;height:44px}body.ludo.tj #panel{max-height:calc(var(--board) - 206px);min-height:0}}
-@media(orientation:landscape) and (max-height:560px){.menu .tjentry{grid-column:1;align-self:center;width:min(300px,100%)}.menu-items{grid-row:1/5!important}}
+@media(orientation:landscape) and (max-height:560px){.menu .tjrow{grid-column:1;align-self:center;width:min(340px,100%)}.box:has(.tjrow) .menu-items{grid-row:1/5!important}}
 @media(max-height:460px){.tjsheet .tjtop .big{width:84px;height:auto}.tjsheet .actions{position:sticky;bottom:0;margin-top:8px}.ludo .sheet .tjwho button{min-height:46px}.tjsheet .stp{margin:6px 0 4px}}
-@media(orientation:portrait) and (max-height:760px){.ludo .crest svg{height:clamp(34px,calc(17vh - 60px),84px)}}
-@media(orientation:portrait) and (max-height:620px){.ludo .menu .box{gap:5px}}@media(orientation:portrait) and (max-height:500px){.ludo .menu .box{gap:3px}}
-@media(orientation:landscape) and (max-height:350px){.ludo .crest svg{height:64px}.ludo .menu .box{row-gap:5px}}
+@media(orientation:portrait) and (max-height:760px){.ludo .box:has(.tjrow) .crest svg{height:clamp(34px,calc(17vh - 60px),84px)}}
+@media(orientation:portrait) and (max-height:620px){.ludo .menu .box:has(.tjrow){gap:5px}}@media(orientation:portrait) and (max-height:500px){.ludo .menu .box:has(.tjrow){gap:3px}}
+@media(orientation:landscape) and (max-height:350px){.ludo .box:has(.tjrow) .crest svg{height:64px}.ludo .menu .box:has(.tjrow){row-gap:5px}}
+@media(max-width:350px),(orientation:landscape) and (max-height:560px){.tjrow:has(.tjgm) .tjentry span{display:none}}

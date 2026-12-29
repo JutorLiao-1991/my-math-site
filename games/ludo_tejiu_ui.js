@@ -110,7 +110,7 @@ window.LudoTejiuUI = function (app) {
   function reset() { K.reset(); stopAim(); hold.clear(); sh = null; peek = ''; }
 
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-tj]'); if (!b || b.disabled || b.closest('#tjPick')) return; const a = b.dataset.tj, G = tj(); if (!G) return;
+    const b = e.target.closest('[data-tj]'); if (!b || b.disabled || b.closest('#tjPick')) return; const a = b.dataset.tj, G = tj(); if (a === 'gmsave' || a === 'gmclear') return app.gmRun(a); if (!G) return;
     if (a === 'peek') { peek = turnKey(G); S.sfx('tjflip'); return paint(); }
     if (a === 'open') { S.sfx('tap'); return open(b.dataset.c); }
     if (a === 'pass') { S.sfx('tap'); return app.pass(); }
@@ -121,5 +121,5 @@ window.LudoTejiuUI = function (app) {
     if (a === 'who') { sh.p = +b.dataset.p; S.sfx('tap'); return draw(); }
     if (a === 'use') { const { c, p } = sh; closeSheet(); if (T.CARDS[c].tok || T.CARDS[c].cell) { S.sfx('tap'); return startAim(c); } return app.use(T.CARDS[c].target ? { c, p } : { c }); }
   });
-  return { PLATE: K.PLATE, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
+  return { PLATE: K.PLATE, md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
 };

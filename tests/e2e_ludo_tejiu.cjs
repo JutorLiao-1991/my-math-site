@@ -1,18 +1,27 @@
-/* 真瀏覽器端對端測試（不在 CI 跑，需要 playwright）：十字戲「特鳩模式」——入口與開關、一般模式不受影響、十張卡各用一次、抽 2 選 1、防集火、落穴、版面、整局打完。
+/* 真瀏覽器端對端測試（不在 CI 跑，需要 playwright）：十字戲「特鳩模式」——入口與開關、一般模式不受影響、開放期間與 GM 設定、十張卡各用一次、抽 2 選 1、防集火、落穴、版面、整局打完。
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_ludo_tejiu.cjs [截圖資料夾]
-   大部分情境用規則引擎造好局面、放進存檔後按「繼續」；整局那一段把計時器加速。外部連線一律擋掉。 */
+   大部分情境用規則引擎造好局面、放進存檔後按「繼續」；整局那一段把計時器加速。外部連線一律擋掉；開放期間與 GM 名單用假的資料庫回應，不碰正式資料庫。 */
 'use strict';
 const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('playwright'), load = n => require(path.join(__dirname, '../games', n + '.js'));
 const E = load('ludo_engine'), T = load('ludo_tejiu'), BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2], errors = [], B = -1, HOME = 56;
 const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {} } = {}) => { const s = E.start(total, rush); for (const p of s.seats) if (pos[p]) s.pos[p] = pos[p].slice(); const r = T.init(s, 7, { give, draw }); for (const [k, v] of Object.entries(tj)) r.tj[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...r.tj[k], ...v } : v; return r; };
 (async () => {
   const browser = await chromium.launch(), shot = (p, n) => OUT ? p.screenshot({ path: `${OUT}/${n}.png` }) : null, act = (p, a, more = '') => p.tap(`#modal [data-act="${a}"]${more}`);
-  const open = async ({ size = [390, 844], q = '', save, humans = [0], die, fast, level = 1, still } = {}) => {
-    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: OUT ? 2 : 1, reducedMotion: fast || still ? 'reduce' : 'no-preference' }); await ctx.route(/firebaseio\.com|googleapis|gstatic/, r => r.abort());
+  /* 假的資料庫：只有 CODE 是 GM；db.win 是開放期間。gm＝這台裝置輸入過的同步碼（預設是 GM） */
+  const CODE = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', OTHER = 'JTZZZZYYYYXXXXWWWWVVVVUUUUTTTT', TPE = (n = 0) => new Date(Date.now() + 8 * 36e5 + n * 864e5).toISOString().slice(0, 10);
+  const open = async ({ size = [390, 844], q = '', save, humans = [0], die, fast, level = 1, still, gm = CODE, db = { win: null, puts: [] }, at, prefs } = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, hasTouch: true, isMobile: true, deviceScaleFactor: OUT ? 2 : 1, reducedMotion: fast || still ? 'reduce' : 'no-preference', timezoneId: 'America/Los_Angeles' }); // 裝置時區不是台北也要照台北時間
+    await ctx.route(/firebaseio\.com|googleapis|gstatic/, r => {
+      const u = new URL(r.request().url()), json = v => r.fulfill({ contentType: 'application/json', body: JSON.stringify(v) }); if (!u.host.includes('firebaseio')) return r.abort(); if (db.off) return r.abort();
+      if (u.pathname === '/rk_tejiu.json') return json(db.win); if (u.pathname.startsWith('/gm_keys/')) return json(u.pathname === `/gm_keys/${CODE}.json` ? true : null); if (u.pathname.startsWith('/sync/')) return json({});
+      if (u.pathname === '/.json' && r.request().method() === 'PATCH') { const b = JSON.parse(r.request().postData()); db.puts.push(b); if (db.deny || b.gm_proof.k !== CODE) return r.fulfill({ status: 401, body: '{}' }); db.win = b.rk_tejiu; return json(b); }
+      return r.abort();
+    });
+    await ctx.addInitScript(([c, o]) => { if (sessionStorage.getItem('first')) return; sessionStorage.setItem('first', 1); if (c) localStorage.setItem('jutor-sync-v1', JSON.stringify({ code: c })); if (o) localStorage.setItem('ld_prefs', JSON.stringify(o)); }, [gm, prefs]);
     if (die) await ctx.addInitScript(n => { window.__die = n; Math.random = () => (window.__die - .5) / 6; }, die);
     if (fast) await ctx.addInitScript(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) / 40, ...a); });
     if (save) await ctx.addInitScript(v => { if (!localStorage.getItem('ld_save') && !sessionStorage.getItem('put')) { sessionStorage.setItem('put', 1); localStorage.setItem('ld_save', JSON.stringify(v)); } }, { v: 1, humans, level, elapsed: 0, log: [], lastDie: 3, s: save });
-    const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', e => errors.push(e.stack)); await p.goto(`${BASE}/games/ludo.html${q}`); if (save) { await act(p, 'resume'); await p.waitForSelector('#modal', { state: 'hidden' }).catch(() => {}); } return p;
+    const p = await ctx.newPage(); p.setDefaultTimeout(15000); p.on('pageerror', e => errors.push(e.stack)); if (at) await p.clock.install({ time: at }); const got = db.off ? null : p.waitForResponse(/rk_tejiu\.json/); await p.goto(`${BASE}/games/ludo.html${q}`); await got; if (gm === CODE) await p.waitForFunction(() => window.RummikubTejiuGate.gm); else await p.waitForTimeout(150); if (save) { await act(p, 'resume'); await p.waitForSelector('#modal', { state: 'hidden' }).catch(() => {}); } return p;
   };
   const saved = p => p.evaluate(() => JSON.parse(localStorage.getItem('ld_save'))), state = async p => (await saved(p)).s, logs = p => p.locator('#kifu li').allTextContents(), done = p => p.context().close(), ready = p => p.waitForSelector('#dice.ready');
   const cards = p => p.locator('#tjTray .tjcard[data-c]').evaluateAll(l => l.map(e => e.dataset.c)), themed = p => p.evaluate(() => document.body.classList.contains('tj'));
@@ -33,11 +42,45 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
     const p = await open({ q: '?tj_cards=baodian,luoxue,tuisan' }); await act(p, 'tjmenu'); assert.equal(await p.locator('#modal .tjtag:visible').count(), 3, '標題與兩種單機模式掛小牌'); assert.equal(await themed(p), true); await shot(p, 'menu');
     await act(p, 'solo'); assert.equal(await p.locator('#modal h2 .tjtag').count(), 1); await shot(p, 'setup'); await act(p, 'tjcards'); assert.equal(await p.locator('.tjgal img').count(), 10); assert.ok((await p.$$eval('.tjgal img', async l => { await Promise.all(l.map(i => i.decode())); return l.map(i => i.naturalWidth); })).every(w => w > 300)); await shot(p, 'cards');
     await act(p, 'tjback'); await act(p, 'tjmode'); assert.equal(await themed(p), false, '關掉就恢復原本配色'); await act(p, 'tjmode'); await act(p, 'start'); await ready(p); assert.deepEqual(await cards(p), ['baodian', 'luoxue', 'tuisan']); assert.equal(await p.locator('#tjTag:visible').count(), 1); assert.match(await p.textContent('#modeTag'), /特鳩模式/); await p.waitForTimeout(300); await shot(p, 'game');
-    await p.reload(); assert.equal(await p.getAttribute('.tjentry', 'aria-checked'), 'true', '記得開關'); await act(p, 'resume'); await ready(p); assert.deepEqual(await cards(p), ['baodian', 'luoxue', 'tuisan']);
+    await p.reload(); await p.waitForSelector('.tjgm'); assert.equal(await p.getAttribute('.tjentry', 'aria-checked'), 'true', '記得開關'); await act(p, 'resume'); await ready(p); assert.deepEqual(await cards(p), ['baodian', 'luoxue', 'tuisan']);
     /* 換回一般模式開新局：乾乾淨淨 */
     await p.tap('#menuBtn'); await act(p, 'tjmenu'); await act(p, 'solo'); await act(p, 'start'); await ready(p); assert.equal((await state(p)).tj, undefined); assert.equal(await themed(p), false); assert.equal(await p.locator('#tjTray:visible,.tjseat,.tokm').count(), 0); await done(p);
     /* 兩人局沒有迴轉：指定給卡也拿不到 */
     const q = await open({ q: '?tj_cards=huizhuan,hudun' }); await act(q, 'tjmenu'); await act(q, 'solo'); await q.tap('#modal [data-k=total][data-v="2"]'); await act(q, 'start'); await ready(q); assert.deepEqual(await cards(q), ['hudun']); assert.equal(await q.locator('.tjdir').count(), 0); await done(q); console.log('ok 入口與開關');
+  }
+  /* 開放期間外：一般玩家完全沒有入口，記住的開關、特鳩存檔、測試參數都不生效；到了時間自己開關 */
+  async function closed() {
+    const hidden = async (p, w) => { assert.equal(await p.locator('.tjentry,.tjsw,.tjtag:visible,[data-tj]:visible').count(), 0, w); assert.doesNotMatch(await p.textContent('#modal'), /特鳩模式|功能卡|節慶|GM/, w); assert.equal(await themed(p), false, w); };
+    const sv = () => make({ pos: P, give: { 0: ['baodian'] } });
+    for (const [win, gm, w] of [[null, null, '沒有設定'], [{ from: TPE(-3), to: TPE(-1) }, null, '已結束'], [{ from: TPE(1), to: TPE(3) }, null, '還沒開始'], [null, OTHER, '自己產生同步碼的人不是 GM']]) {
+      const p = await open({ gm, db: { win, puts: [] }, prefs: { tj: 1 }, q: '?tj_cards=baodian&tejiu=1' }); await hidden(p, w + '・主選單'); await act(p, 'solo'); await hidden(p, w + '・開局設定'); if (!win && !gm) await shot(p, 'closed_setup'); await act(p, 'start'); await ready(p); assert.equal((await state(p)).tj, undefined, w + '：開出來是一般局'); assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('ld_prefs')).tj), 1, '記住的選擇保留'); await done(p);
+    }
+    { const ctxSave = { v: 1, humans: [0], level: 1, elapsed: 0, log: [], lastDie: 3, s: sv() }, p = await open({ gm: null }); await p.evaluate(v => localStorage.setItem('ld_save', JSON.stringify(v)), ctxSave); await p.reload(); await p.waitForTimeout(300); await hidden(p, '有特鳩存檔'); assert.equal(await p.locator('.menu-resume').count(), 0, '特鳩存檔不能續玩'); assert.ok((await state(p)).tj, '存檔留著'); await done(p); }
+    /* 離線：讀不到就當沒開放 */
+    { const p = await open({ gm: null, db: { off: true } }); await hidden(p, '離線'); await done(p); }
+    /* 開放期間：一般玩家看得到入口、玩得了，沒有 GM 按鈕，測試參數無效 */
+    { const p = await open({ gm: null, db: { win: { from: TPE(), to: TPE() }, puts: [] }, q: '?tj_cards=baodian' }); await p.waitForSelector('.tjentry'); assert.match(await p.textContent('.tjentry span'), /^開放到 \d+\/\d+$/); assert.equal(await p.locator('.tjgm').count(), 0); await shot(p, 'open_menu'); await act(p, 'tjmenu'); await act(p, 'solo'); await act(p, 'start'); await ready(p); assert.ok((await state(p)).tj); assert.deepEqual(await cards(p), [], '測試參數只有 GM 能用'); await done(p); }
+    /* 台北 0 點整開關：畫面開著不動也會自己變；已經開打的那一局可以打完 */
+    const at = Date.parse('2027-01-01T00:00:00+08:00'), p = await open({ gm: null, at: at - 20000, db: { win: { from: '2027-01-01', to: '2027-01-02' }, puts: [] } }); await hidden(p, '開放前 20 秒'); await p.clock.runFor(16000); await hidden(p, '開放前 4 秒'); await p.clock.runFor(6000); await p.waitForSelector('.tjentry'); await act(p, 'tjmenu');
+    await p.clock.setSystemTime(at + 2 * 864e5 - 5000); await p.clock.runFor(2500); assert.equal(await p.locator('.tjentry').count(), 1, '結束日整天都開'); await act(p, 'solo'); await act(p, 'start'); await p.clock.runFor(9000); assert.ok((await state(p)).tj); assert.equal(await themed(p), true, '開打後期間結束，照樣打完'); assert.equal(await p.locator('#tjTray:visible').count(), 1);
+    await p.tap('#menuBtn'); assert.equal(await p.locator('.tjentry').count(), 0); assert.doesNotMatch(await p.textContent('#modal'), /特鳩/); await act(p, 'close'); assert.equal(await themed(p), true, '繼續打'); await p.tap('#restartBtn'); await act(p, 'again'); await p.clock.runFor(1000); assert.equal((await state(p)).tj, undefined, '重開就是一般局'); await done(p); console.log('ok 開放期間');
+  }
+  /* GM：主選單一鍵設定起訖日，存到共用的 rk_tejiu；拉密那頁讀到同一份 */
+  async function gmset() {
+    const db = { win: null, puts: [] }, p = await open({ db }); assert.match(await p.textContent('.tjgm'), /GM 設定未開放/); await shot(p, 'gm_menu'); await act(p, 'tjgm'); assert.match(await p.textContent('.gmst'), /沒有開放，只有 GM 看得到/); assert.match(await p.textContent('.gmp'), /拉密與鳩特十字戲共用/); assert.equal(await p.inputValue('#gmFrom'), TPE()); assert.equal(await p.inputValue('#gmTo'), TPE(6));
+    const click = a => p.tap(`.gmp [data-tj=${a}]`), said = t => p.waitForFunction(x => document.querySelector('.gmsg').textContent.includes(x), t);
+    await p.fill('#gmFrom', TPE(5)); await p.fill('#gmTo', TPE(2)); await click('gmsave'); await said('結束日不能早於起始日'); assert.equal(await p.inputValue('#gmFrom'), TPE(5), '保留剛才選的日期'); assert.equal(db.puts.length, 0);
+    db.deny = true; await p.fill('#gmFrom', TPE()); await p.fill('#gmTo', TPE(2)); await click('gmsave'); await said('資料庫拒絕寫入'); assert.equal(db.win, null); db.deny = false;
+    await click('gmsave'); await said('已儲存'); assert.deepEqual([db.win.from, db.win.to, db.puts.at(-1).gm_proof.k], [TPE(), TPE(2), CODE]); assert.match(await p.textContent('.gmst'), /開放中/); await shot(p, 'gm_panel');
+    /* 同一份設定：拉密頁與十字戲的一般玩家都讀得到 */
+    { const q = await p.context().newPage(); await q.goto(`${BASE}/games/rummikub.html?ceremony=0`); await q.waitForFunction(() => window.RummikubTejiuGate.gm && window.RummikubTejiuGate.isOpen()); await q.waitForSelector('.hm [data-tj="gm"]'); assert.match(await q.textContent('.hm [data-tj="gm"]'), /開放中/); await q.close(); }
+    { const q = await open({ gm: null, db }); await q.waitForSelector('.tjentry'); await done(q); }
+    await p.tap('.gmp [data-act=menu]'); assert.match(await p.textContent('.tjgm'), /開放中/); await act(p, 'tjgm'); await click('gmclear'); await said('已關閉'); assert.equal(db.win, null); await p.tap('.gmp [data-act=menu]'); assert.equal(await p.locator('.tjentry').count(), 2, 'GM 永遠看得到入口與設定');
+    /* 連點標題六下是同步面板；停止同步後就不是 GM，入口跟著消失 */
+    await p.waitForTimeout(500); { await p.bringToFront(); const b = await p.locator('#modalTitle').boundingBox(); for (let i = 0; i < 6; i++) await p.touchscreen.tap(b.x + 40, b.y + b.height / 2); } await p.waitForSelector('#jutor-sync-host .b'); await p.locator('#jutor-sync-host [data-a=x]').tap(); await p.evaluate(() => localStorage.removeItem('jutor-sync-v1')); await p.waitForFunction(() => !document.querySelector('.tjentry')); await done(p);
+    /* 各種螢幕：GM 的主選單與設定面板都不用橫向捲動，選單不用直向捲動 */
+    for (const size of [[320, 480], [320, 568], [375, 553], [390, 664], [390, 844], [568, 320], [844, 390], [1280, 800]]) { const q = await open({ size, prefs: { tj: 1 } }); await q.waitForTimeout(120); const m = () => q.evaluate(() => { const m = document.querySelector('#modal'); return [m.scrollHeight - m.clientHeight, Math.max(0, m.scrollWidth - innerWidth), [...m.querySelectorAll('button,a')].filter(e => { const r = e.getBoundingClientRect(); return r.width < 43.5 || r.height < 43.5 || r.right > innerWidth + .5; }).map(e => e.textContent.trim())]; }); assert.deepEqual(await m(), [0, 0, []], '主選單 ' + size); await shot(q, 'gm_menu_' + size[0] + 'x' + size[1]); await act(q, 'tjgm'); assert.deepEqual((await m()).slice(1), [0, []], '設定面板 ' + size); await shot(q, 'gm_panel_' + size[0] + 'x' + size[1]); await done(q); }
+    console.log('ok GM 設定');
   }
   /* 一般卡：用完換人、棋子沒有移動 */
   async function weak(c, { pos, sel, who, check, after }) {
@@ -116,6 +159,6 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
       await p.tap('.tjcard[data-c=baodian]'); const m = await p.evaluate(() => { const r = document.querySelector('[data-tj=use]').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }); assert.ok(m, '使用按鈕看得到 ' + at); await shot(p, 'size_sheet_' + size[0]); await done(p);
     } console.log('ok 版面');
   }
-  const all = { normal, entry, cards1, cards2, dice, rules, party, layout, whole2: () => whole(2), whole4: () => whole(4) }, only = (process.env.ONLY || '').split(',').filter(Boolean); await Promise.all(Object.entries(all).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => { process.exitCode = 1; console.log(`FAIL ${k}: ${String(e.stack).slice(0, 700)}`); })));
+  const all = { normal, entry, closed, gmset, cards1, cards2, dice, rules, party, layout, whole2: () => whole(2), whole4: () => whole(4) }, only = (process.env.ONLY || '').split(',').filter(Boolean); await Promise.all(Object.entries(all).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => { process.exitCode = 1; console.log(`FAIL ${k}: ${String(e.stack).slice(0, 700)}`); })));
   await browser.close(); assert.deepEqual(errors, [], '沒有程式錯誤'); if (!process.exitCode) console.log('Ludo tejiu e2e checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

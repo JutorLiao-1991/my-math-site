@@ -48,6 +48,23 @@ class LudoTejiuTests(unittest.TestCase):
         self.assertNotRegex(CSS, r"(?m)^body\.ludo\{")
         self.assertIn("body.ludo.tj{--page:", CSS)
 
+    def test_same_gate_and_setting_as_rummikub(self):
+        """開放期間與 GM 辨識只有一套：兩頁載入同一支閘門與同一支隱藏同步，十字戲自己不讀寫資料庫。"""
+        for name in ("ludo", "rummikub"):
+            page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
+            self.assertIn('src="rummikub_tejiu_gate.js"', page)
+            self.assertIn('src="../sync.js"', page)
+        self.assertLess(PAGE.index('src="rummikub_tejiu_gate.js"'), PAGE.index('src="ludo.js"'))
+        self.assertIn("GATE = window.RummikubTejiuGate", SCRIPT)
+        self.assertIn("const tjOn = () => GATE.allowed() && !!OPT.tj;", SCRIPT)
+        for path in ("games/ludo.js", "games/ludo_tejiu.js", "games/ludo_tejiu_ui.js", "games/tejiu_cards.js"):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"rk_tejiu['\"/]|gm_keys|gm_proof|jutor-sync|get\('tejiu'\)", path)
+            self.assertNotRegex(text, r"\bJT[A-Z0-9]{22,38}\b", path)
+
+    def test_page_source_does_not_mention_the_mode(self):
+        self.assertNotIn("特鳩模式", PAGE)
+
     def test_online_play_never_sees_cards(self):
         """線上對決每台裝置重播同一份公開紀錄，手牌與落穴藏不住，所以這一版不開放。"""
         for name in ("board_online.js", "board_online_core.js", "board_net.js", "ludo_engine.js"):

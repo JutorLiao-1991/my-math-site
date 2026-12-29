@@ -1,9 +1,10 @@
 /* 鳩特十字戲：棋盤、棋兵、立體骰子，單機、本地多人、線上對決與新手教學；規則在 ludo_engine.js。
    節慶「特鳩模式」：對局有 s.tj 時才會用到 ludo_tejiu.js（規則）與 ludo_tejiu_ui.js（畫面），沒有就完全照一般模式。
+   入口只在開放期間或 GM 的裝置上出現：GATE（rummikub_tejiu_gate.js）與拉密共用同一份開放期間、同一套 GM 辨識。
    每位玩家的名牌直接放在棋盤上自己的基地裡，手機不用另外留位置。 */
 (function () {
   'use strict';
-  const E = window.LudoEngine, TJ = window.LudoTejiu, NAMES = ['紅', '綠', '黃', '藍'], COLORS = ['#d63c30', '#2c9a58', '#f0b429', '#2f74d6'], LEVELS = ['嬰兒鳩特', '青年鳩特', '大師鳩特'];
+  const E = window.LudoEngine, TJ = window.LudoTejiu, GATE = window.RummikubTejiuGate, NAMES = ['紅', '綠', '黃', '藍'], COLORS = ['#d63c30', '#2c9a58', '#f0b429', '#2f74d6'], LEVELS = ['嬰兒鳩特', '青年鳩特', '大師鳩特'];
   const INFO = ['隨意挑一枚棋走。', '會搶著擊飛對手、進終點和出發。', '還會衡量被追上的風險，保護走得遠的棋。'];
   let G = null, epoch = 0, X = null; // X：特鳩模式的畫面
   const S = window.BoardShell({
@@ -40,6 +41,7 @@
   S.routes.tut = T.action; S.routes.net = N.action;
   function names(g) { const out = {}; for (const x of g.seats) if (x.k === 'h') out[x.p] = x.uid === N.uid ? '你' : x.n + (x.ctl === 'b' ? '（電腦代走）' : ''); return out; }
   const eng = () => G.s.tj ? TJ : E; // 這局用哪一套規則
+  const tjOn = () => GATE.allowed() && !!OPT.tj; // 開局要不要用特鳩模式；OPT.tj 是裝置記住的選擇，不在開放期間時保留但不生效
   const human = seat => G.humans.includes(seat), local = () => G && !G.preview && !G.over && !G.tut && !G.net; // local：可以存檔續局的單機對局
   const label = seat => G.net ? G.names[seat] || NAMES[seat] + '・' + LEVELS[G.level] : G.tut ? (seat ? '黃方' : '你') : human(seat) ? (G.humans.length === 1 ? '你' : NAMES[seat] + '方') : NAMES[seat] + '・' + LEVELS[G.level];
 
@@ -177,8 +179,8 @@
     }
     g.view = copy(r.s.pos); place(); if (r.ends) X.news(r.s); if (!await hold(fell.length ? 700 : 260, e)) return; return next();
   }
-  /* 測試用網址參數（只在單機的特鳩模式有效）：?tj_cards=baodian,luoxue 我開局就有這些卡；?tj_bot=wugui 第一位電腦開局就有；?tj_draw=… 接下來抽卡依序出現的卡 */
-  function tjForce(s, humans) { const q = new URLSearchParams(location.search), l = k => (q.get(k) || '').split(',').filter(TJ.isCard), bot = s.seats.find(p => !humans.includes(p)); return { give: { [humans[0]]: l('tj_cards'), ...(bot === undefined ? {} : { [bot]: l('tj_bot') }) }, draw: l('tj_draw') }; }
+  /* GM 測試用網址參數（只在單機的特鳩模式有效）：?tj_cards=baodian,luoxue 我開局就有這些卡；?tj_bot=wugui 第一位電腦開局就有；?tj_draw=… 接下來抽卡依序出現的卡 */
+  function tjForce(s, humans) { if (!GATE.gm) return {}; const q = new URLSearchParams(location.search), l = k => (q.get(k) || '').split(',').filter(TJ.isCard), bot = s.seats.find(p => !humans.includes(p)); return { give: { [humans[0]]: l('tj_cards'), ...(bot === undefined ? {} : { [bot]: l('tj_bot') }) }, draw: l('tj_draw') }; }
   const hop = i => { const el = TOKS[i].firstElementChild; if (!S.RM && el.animate) el.animate([{ transform: 'none' }, { transform: 'translateY(-32%) scale(1.08)' }, { transform: 'none' }], { duration: 130, easing: 'ease-out' }); };
   /* 手機上棋兵比手指小又常擠在一起：點棋盤時挑離手指最近、可以走的棋（點亮起的落點也算） */
   $('board').addEventListener('click', e => {
@@ -222,43 +224,51 @@
   function newGame(total, humans, level, rush, tj) { T.stop(); epoch++; S.clearEmoji(); X.reset(); let s = E.start(total, rush); const order = total === 4 ? [0, 2, 1, 3] : s.seats; if (tj) s = TJ.init(s, Math.random() * 2 ** 32, tjForce(s, order.slice(0, humans))); G = fresh(s, { humans: order.slice(0, humans), level }); S.hideModal(); S.sfx('start'); save(); S.fit(); next(); }
   function load() {
     const v = LS.get('save', null); if (!v || v.v !== 1) return null;
+    if (v.s && v.s.tj && !GATE.allowed()) return null; // 特鳩模式的存檔：不在開放期間就當作沒有，但不刪除
     try { E.legal(v.s); if (v.s.tj && !TJ.valid(v.s)) throw new Error('bad tj'); return { s: v.s, view: copy(v.s.pos), humans: v.humans, level: v.level, elapsed: +v.elapsed || 0, log: v.log || [], lastDie: v.lastDie, over: false, busy: false }; } catch (e) { LS.del('save'); return null; }
   }
   function showMenu() {
     if (N.active) return N.menu(); if (T.on) { T.stop(); reset(); }
     save(); const cur = local(), sv = cur ? G : load();
     S.menu([['solo', '對戰鳩特', '你對一到三位電腦'], ['party', '本地多人', '同一台輪流，電腦補位'], ['netopen', '線上對決', '二到四人，和朋友連線'], ['tutmenu', '新手教學', '開局與結局，跟著走一次']],
-      sv && [cur ? 'close' : 'resume', `${sv.s.tj ? '特鳩模式・' : ''}${sv.s.seats.length} 人局・真人 ${sv.humans.length} 位`]);
+      sv && [cur ? 'close' : 'resume', `${sv.s.tj && GATE.allowed() ? '特鳩模式・' : ''}${sv.s.seats.length} 人局・真人 ${sv.humans.length} 位`]);
     tjMenu();
   }
-  /* 主選單：節慶企劃的入口；開啟後標題與兩種單機模式掛上「特鳩」小牌 */
+  /* 主選單：節慶企劃的入口，只有開放期間或 GM 才有；開啟後標題與兩種單機模式掛上「特鳩」小牌。GM 另有設定開放期間的按鈕 */
   function tjMenu() {
-    const on = !!OPT.tj; $('box').querySelector('.menu-items').insertAdjacentHTML('beforebegin', `<button class="tjentry ${on ? 'on' : ''}" data-act="tjmenu" role="switch" aria-checked="${on}"><span>節慶企劃</span><b>特鳩模式</b><i>${on ? '開' : '關'}</i></button>`);
-    if (on) { $('modalTitle').insertAdjacentHTML('beforeend', X.PLATE); for (const i of [0, 1]) $('box').querySelector(`.menu-item.i${i} b`).insertAdjacentHTML('beforeend', X.PLATE); } X.theme(on);
+    const on = tjOn(); X.theme(on); if (!GATE.allowed()) return;
+    $('box').querySelector('.menu-items').insertAdjacentHTML('beforebegin', `<div class="tjrow"><button class="tjentry ${on ? 'on' : ''}" data-act="tjmenu" role="switch" aria-checked="${on}"><span>${GATE.isOpen() ? `開放到 ${X.md(GATE.win.to)}` : '節慶企劃'}</span><b>特鳩模式</b><i>${on ? '開' : '關'}</i></button>${GATE.gm ? `<button class="tjentry tjgm" data-act="tjgm"><b>GM 設定</b><small>${{ none: '未開放', before: '還沒開始', open: '開放中', after: '已結束' }[GATE.phase()]}</small></button>` : ''}</div>`);
+    if (on) { $('modalTitle').insertAdjacentHTML('beforeend', X.PLATE); for (const i of [0, 1]) $('box').querySelector(`.menu-item.i${i} b`).insertAdjacentHTML('beforeend', X.PLATE); }
   }
+  function showGm(msg = '', bad = false) { S.modal(X.gmForm(GATE, { msg, bad, row: 'actions', back: '<button data-act="menu">返回主選單</button>' })); X.theme(tjOn()); }
+  /* 讀到新的開放期間、到了開關的時刻、辨識出 GM：更新正在看的選單；已經開打的那一局不動 */
+  GATE.on(() => {
+    if (N.active || !S.modalOpen()) return; const has = q => $('modal').querySelector(q);
+    if (has('.menu-items')) showMenu(); else if (has('[data-act=start]') || (has('.tjgal') && !GATE.allowed())) showSetup(); else if (has('.gmp') && !GATE.gm) showMenu();
+  });
   let party = false;
   function showSetup() {
     if (T.on) { T.stop(); reset(); }
-    if (!party) OPT.humans = 1; else OPT.humans = Math.max(2, OPT.humans); if (OPT.total < OPT.humans) OPT.total = OPT.humans; const bots = OPT.total - OPT.humans;
-    S.modal(`<h2 id="modalTitle">${party ? '本地多人' : '對戰鳩特'}${OPT.tj ? X.PLATE : ''}</h2><div class="sheet">${X.toggle(OPT.tj)}</div>${OPT.tj ? '<p class="note">不列入戰績與排行榜，線上對決暫不支援。<button class="tjlink" data-act="tjcards">看 10 張功能卡與規則</button></p>' : ''}${party ? `<h3>真人幾位</h3>${S.choice('humans', [[2, '2 位'], [3, '3 位'], [4, '4 位']], OPT.humans)}` : ''}
+    if (!party) OPT.humans = 1; else OPT.humans = Math.max(2, OPT.humans); if (OPT.total < OPT.humans) OPT.total = OPT.humans; const bots = OPT.total - OPT.humans, tj = tjOn();
+    S.modal(`<h2 id="modalTitle">${party ? '本地多人' : '對戰鳩特'}${tj ? X.PLATE : ''}</h2>${GATE.allowed() ? `<div class="sheet">${X.toggle(tj)}</div>` : ''}${tj ? '<p class="note">不列入戰績與排行榜，線上對決暫不支援。<button class="tjlink" data-act="tjcards">看 10 張功能卡與規則</button></p>' : ''}${party ? `<h3>真人幾位</h3>${S.choice('humans', [[2, '2 位'], [3, '3 位'], [4, '4 位']], OPT.humans)}` : ''}
       <h3>這局幾人</h3>${S.choice('total', [2, 3, 4].filter(n => n >= OPT.humans).map(n => [n, n + ' 人']), OPT.total)}<p class="note">${bots ? `其中 ${bots} 位由電腦補位。` : '全部都是真人，不需要電腦。'}</p>
       ${bots ? `<h3>電腦程度</h3>${S.levels(LEVELS, OPT.level, party ? {} : LS.get('record', {}))}<p class="note">${INFO[OPT.level]}</p>` : ''}
-      <h3>即刻出發</h3>${S.choice('rush', [[1, '開'], [0, '關']], OPT.rush)}<p class="note">沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰。</p><div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`); X.theme(OPT.tj);
+      <h3>即刻出發</h3>${S.choice('rush', [[1, '開'], [0, '關']], OPT.rush)}<p class="note">沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰。</p><div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`); X.theme(tj);
   }
   function showCards() { S.modal(`<h2 id="modalTitle">特鳩模式的 10 張功能卡</h2>${X.rules()}<div class="actions"><button class="pri" data-act="tjback">返回設定</button></div>`); }
   function action(a, el) {
     if (a === 'roll') { if (canRoll()) act('r'); else if (G.tut && !G.over) lost(); return; }
     if (a === 'menu') return showMenu();
     if (a === 'close') { if (N.active && G.preview) return; if (!G || G.preview) return showMenu(); S.hideModal(); return render(); }
-    if (a === 'tjmode' || a === 'tjmenu') { OPT.tj = OPT.tj ? 0 : 1; S.savePrefs(); return a === 'tjmenu' ? showMenu() : showSetup(); } if (a === 'tjcards') return showCards(); if (a === 'tjback') return showSetup();
+    if (a === 'tjgm') return GATE.gm ? showGm() : showMenu(); if (a === 'tjmode' || a === 'tjmenu') { if (GATE.allowed()) OPT.tj = OPT.tj ? 0 : 1; S.savePrefs(); return a === 'tjmenu' ? showMenu() : showSetup(); } if (a === 'tjcards') return showCards(); if (a === 'tjback') return showSetup();
     if (a === 'solo' || a === 'party') { party = a === 'party'; return showSetup(); }
     if (a === 'set') { OPT[el.dataset.k] = Number(el.dataset.v); S.savePrefs(); return showSetup(); }
-    if (a === 'start') { S.savePrefs(); return newGame(OPT.total, OPT.humans, OPT.level, OPT.rush, OPT.tj); }
+    if (a === 'start') { S.savePrefs(); return newGame(OPT.total, OPT.humans, OPT.level, OPT.rush, tjOn()); }
     if (a === 'resume') { const v = load(); if (!v) return showMenu(); X.reset(); G = v; G.cue = v.s.turn; S.hideModal(); S.sfx('start'); S.fit(); return next(); }
-    if (a === 'again') return newGame(G.s.seats.length, G.humans.length, G.level, G.s.rush ?? OPT.rush, !!G.s.tj); // 改版前的存檔沒有 rush
+    if (a === 'again') return newGame(G.s.seats.length, G.humans.length, G.level, G.s.rush ?? OPT.rush, !!G.s.tj && GATE.allowed()); // 改版前的存檔沒有 rush
     if (a === 'restart') { if (!G || G.preview) return showMenu(); if (G.over) return action('again'); return confirmBox('重新開始', '目前這局不會保留，確定要重開嗎？', 'again', '重開一局'); }
   }
-  X = window.LudoTejiuUI({ S, G: () => G, human, label, colors: COLORS, names: NAMES, toks: TOKS, stuck, use: tjUse, pick: tjPick, pass: () => { if (stuck()) skip(); }, redraw: render, free: () => !!G && !!G.s.tj && !G.preview && !G.over && !G.busy && human(G.s.turn) && !G.s.tj.offer });
+  X = window.LudoTejiuUI({ S, G: () => G, human, label, colors: COLORS, names: NAMES, toks: TOKS, stuck, gmRun: a => GATE.gm && X.gmRun(GATE, a, showGm, S.modalOpen), use: tjUse, pick: tjPick, pass: () => { if (stuck()) skip(); }, redraw: render, free: () => !!G && !!G.s.tj && !G.preview && !G.over && !G.busy && human(G.s.turn) && !G.s.tj.offer });
   addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   reset(); if (!N.resume()) showMenu();
 })();
