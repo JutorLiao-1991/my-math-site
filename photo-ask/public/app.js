@@ -13,7 +13,7 @@ const inApp = /\bLine\/|FBAN|FBAV|Instagram/.test(ua);
 const BEYOND = "此作法可能超綱，若有疑慮，請私訊鳩特確認";
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 私密瀏覽 */ } } };
 
-let me = null, meAt = 0, installPrompt = null, token = 0; // token：每換一次畫面加一，過期的非同步更新就不動畫面
+let me = null, fresh = false, installPrompt = null, token = 0; // token：每換一次畫面加一，過期的非同步更新就不動畫面
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
 
 // sheet = 蓋在書桌上的閱讀卡（拆信、小黑板、推播直達）；false 就是一般頁面
@@ -36,7 +36,7 @@ const math = (text, streaming) => el("div.math", { innerHTML: renderText(text, s
 
 // ---------- 進入、說明、安裝、通知 ----------
 async function loadMe() {
-  me = await api("/api/me"); meAt = Date.now();
+  me = await api("/api/me");
   const b = $("#badge");
   const n = me.unread + me.unread_lessons;
   b.hidden = !n; b.textContent = n;
@@ -111,6 +111,7 @@ function pushStep() {
 }
 
 function next() {
+  fresh = true;
   if (!me.consented) return consent();
   if (!standalone && !store.get("pa_install")) return installStep();
   if (canPush() && Notification.permission === "default" && !store.get("pa_push")) return pushStep();
@@ -151,8 +152,8 @@ async function refreshDesk() {
 function home() {
   token++; sheet = false; tabs.hidden = true; app.replaceChildren();
   desk.show(); desk.set({ me, tasks });
-  const here = token;
-  refreshDesk().catch((e) => { if (here === token) { if (e.code === "token") needLink(e.message); else toast(e.message); } });
+  const here = token, ready = fresh; fresh = false; // 開機剛拿過 /api/me，第一次不用再問
+  (ready ? Promise.resolve() : loadMe()).then(refreshDesk).catch((e) => { if (here === token) { if (e.code === "token") needLink(e.message); else toast(e.message); } });
 }
 
 // 重開 App 時還在解的題目：畫面上沒有串流可接，改用查詢等結果
@@ -574,7 +575,7 @@ async function route(over = false) {
   const [, page, id] = (location.hash || "#/").split("/");
   sheet = over === true && Boolean(id);
   tabs.hidden = sheet || !page;
-  if (!page) { home(); if (Date.now() - meAt > 3000) loadMe().catch((e) => { if (e.code === "token") needLink(e.message); }); return; }
+  if (!page) { home(); return; }
   const ready = sheet && page === "q" && desk.reply(id); // 書桌已經拿過內容，拆信不用再等
   if (sheet && !ready) paintBar(id, "鳩特老師的回覆");
   const loading = ready ? token : show(el("p.muted.center", {}, "載入中…"));

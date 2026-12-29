@@ -24,7 +24,7 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     pad: el("div.d-pad", { hidden: true }, L.pad),
     mail: el("button.d-mail", { hidden: true, ariaHasPopup: "dialog", onclick: openMail }, L.badge, L.sticky),
     task: el("button.d-task", { hidden: true, onclick: () => onTask(tasks.at(-1)) }, L.task),
-    book: el("button.d-book", { onclick: () => onBook() }, L.plate),
+    book: el("a.d-book", { href: "#/list" }, L.plate),
   };
   const bubble = el("p.bubble3", { role: "status" });
   items.append(...Object.values(B), bubble); door.append(L.plaque); for (const k of ["board", "plate"]) L[k].classList.add("on");
@@ -131,9 +131,10 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
   }
   function syncScene(now) { if (!scene || !state) return; scene.center(state, data?.unread > 1, now); scene.idle(state === "C"); }
   const put = (node, ...kids) => node.replaceChildren(...kids.filter(Boolean));
+  function greet() { $(".desk-name", root).textContent = shown && me ? `${me.name}的書桌` : ""; $("#desk-hello").textContent = shown && me ? `${me.name}，今天想問哪一題？` : "今天想問哪一題？"; } // 離開書桌就不留名字，分享的頁面截圖才乾淨
   function paint() {
     const left = me ? Math.max(0, me.limit - me.used) : null, shoot = $("#desk-shoot");
-    if (me) { $(".desk-name", root).textContent = `${me.name}的書桌`; $("#desk-hello").textContent = `${me.name}，今天想問哪一題？`; for (const b of root.querySelectorAll("[data-pick]")) b.disabled = !left; $("small", shoot).textContent = left ? `看 AI 解析・今天還能問 ${left} 題` : "今天的額度用完了，明天再來"; }
+    if (me) { greet(); for (const b of root.querySelectorAll("[data-pick]")) b.disabled = !left; const quota = left ? `今天還能問 ${left} 題` : "今天的額度用完了，明天再來"; $("small", shoot).textContent = left ? `看 AI 解析・${quota}` : quota; shoot.ariaLabel = `拍照提問，拍題目就看 AI 解析，${quota}`; }
     root.classList.toggle("waiting", !data);
     if (!data) return;
     const n = data.unread, latest = data.replies.get(data.queue[0]), next = deskState({ unread: n, tasks: tasks.length });
@@ -153,7 +154,8 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     put(L.board, el("span.k", {}, "鳩特老師的小黑板", l?.unread && el("span.new", {}, "★ 新講法")), el("b.t.clip", {}, l ? l.title : "老師的講法會寫在這裡"), l && el("span.m", {}, `${SUBJECTS[l.subject]}・${when(l.updated_at).split(" ")[0]}`));
     B.board.ariaLabel = l ? `鳩特老師的小黑板${l.unread ? "，有新講法" : ""}：${l.title}，${SUBJECTS[l.subject]}。點一下打開。` : "鳩特老師的小黑板，目前還沒有講法";
     const busy = tasks.filter((t) => t.stage !== "done").length;
-    put(L.plate, el("b.t", {}, "我的題目本"), el("span.m", {}, n > 0 ? `鳩特補充了 ${n} 題 ▸` : busy ? `${busy} 題 AI 解析中 ▸` : data.total ? `共 ${data.total}${data.more ? "+" : ""} 題 ▸` : "翻開看看 ▸"));
+    const line = n > 0 ? `鳩特補充了 ${n} 題 ▸` : me?.unread_lessons ? `鳩特給你 ${me.unread_lessons} 則新講法` : busy ? `${busy} 題 AI 解析中 ▸` : data.total ? `共 ${data.total}${data.more ? "+" : ""} 題 ▸` : "翻開看看 ▸";
+    put(L.plate, el("b.t", {}, "我的題目本"), el("span.m", {}, line)); B.book.ariaLabel = `我的題目本，列出所有我的問題。${line.replace(" ▸", "")}`;
     const changed = next !== state; state = next; root.dataset.state = next;
     if (shown) { if (!scene?.busy) layout(); paintArt(); syncScene(!changed); }
   }
@@ -196,7 +198,7 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
       if (!entered) { entered = true; boot.begin(true); html.dataset.enter = "none"; if (root.dataset.skin === "wait") root.dataset.skin = "2d"; layout(); (window.requestIdleCallback || ((f) => setTimeout(f, 600)))(() => load()?.then(() => { if (scene && shown) { scene.resize(W, H); syncScene(true); reveal(); if (html.dataset.layer === "sheet") scene.pause(); } })); }
       paint(); scene?.pause();
     },
-    hide() { if (!shown && html.dataset.layer !== "desk") return; leaveDoor(); shown = false; html.dataset.layer = "page"; root.inert = true; scene?.free(); },
+    hide() { if (!shown && html.dataset.layer !== "desk") return; leaveDoor(); shown = false; greet(); html.dataset.layer = "page"; root.inert = true; scene?.free(); },
     set(patch) { if ("me" in patch) me = patch.me; if ("tasks" in patch) tasks = patch.tasks; if ("data" in patch) { data = patch.data; data.queue = data.queue.filter((id) => !(seen.get(id) > data.at)); } if (me && data) data.unread = me.unread; paint(); },
     read(id) { seen.set(id, Date.now()); if (!data) return; data.queue = data.queue.filter((x) => x !== id); data.replies.delete(id); },
   };
