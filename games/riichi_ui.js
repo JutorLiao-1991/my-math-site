@@ -207,11 +207,11 @@
     const calls = (W.length * V.len(VO.CALLS[res.type]) + .15) * 1000;
     if (w.yakuman || w.limit === '累計役滿') {
       const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length), count = w.yakuman || 1;
-      /* 役名一個一個砸下來時跟著播，喊得長就等它喊完；蓋章時播幾倍。這裡播過的，結算不再重播 */
-      const says = w.yakuman ? w.yaku.map(VO.clip) : ['kazoe'], last = w.yakuman ? VO.limitClip(w) : '', voice = { names: says.map(V.timing), seal: V.len(last) }, plan = A.yakumanPlan(lens, count, voice);
+      /* 役名一個一個砸下來時跟著播，喊得長就等它喊完；接一段笑聲，蓋章時播幾倍。這裡播過的，結算不再重播 */
+      const says = w.yakuman ? w.yaku.map(VO.clip) : ['kazoe'], last = w.yakuman ? VO.limitClip(w) : '', ha = V.laugh(count), voice = { names: says.map(V.timing), laugh: V.len(ha), seal: V.len(last) }, plan = A.yakumanPlan(lens, count, voice);
       if (w.yakuman) told = { seat: w.seat, level: false };
       scene = SHOW.play({ type: 'yakuman', who: pname(w.seat) + (ron ? '榮和' : '自摸'), sub: by, color: COLORS[w.seat], yaku, titles: Array.from({ length: count }, (_, i) => C.timesName(i + 1)), plan }, opt);
-      cue('yakuman', { lens, count, voice }, () => { says.forEach((k, i) => at(plan.names[i].t, () => V.play(k))); if (last) at(plan.seal, () => { if (V.play(last)) told.level = true; }); }); return;
+      cue('yakuman', { lens, count, voice }, () => { says.forEach((k, i) => at(plan.names[i].t, () => V.play(k))); if (ha) at(plan.laugh, () => V.play(ha)); if (last) at(plan.seal, () => { if (V.play(last)) told.level = true; }); }); return;
     }
     scene = SHOW.play({ type: res.type, title: ron ? '榮和' : '自摸', who: W.map((x) => pname(x.seat)).join('、'), sub: by, color: COLORS[w.seat] }, opt);
     cue(res.type, { me: W.some((x) => x.seat === ME) ? 1 : !ron || res.loser === ME ? -1 : 0, big: W.some((x) => x.limit) });

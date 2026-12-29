@@ -94,16 +94,17 @@
   const ident = (c, o, t, v = 1) => { run(bell, c, o, t, GLOW, .085, .16 * v, .5); bell(c, o, t + .5, 93, .13 * v, .9); return 1.5; };
 
   /** 役滿演出的時間表：聲音與畫面共用。lens 是每個役名的字數，count 是幾倍役滿；
-      voice＝{ names:[每個役名的真人播報 {len 秒數, hits 第二聲以後的時間} 或 null], seal: 蓋章那句的秒數 }，播報比較長時整段跟著拉長，等它喊完。
-      {names:[{t 起點, gap 每字間隔, n 字數, len 整段多長, hits 再震一次的時間}], steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, bolts 有閃電的閃光, seal 蓋章, end}（秒） */
+      voice＝{ names:[每個役名的真人播報 {len 秒數, hits 第二聲以後的時間} 或 null], laugh: 最後一個役名之後那段笑聲的秒數, seal: 蓋章那句的秒數 }，播報比較長時整段跟著拉長，等它喊完。
+      {names:[{t 起點, gap 每字間隔, n 字數, len 整段多長, hits 再震一次的時間}], laugh 笑聲, steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, bolts 有閃電的閃光, seal 蓋章, end}（秒） */
   function yakumanPlan(lens, count = 1, voice = {}) {
     const names = [], flashes = [.35, 1.1], bolts = [.35, 1.1], say = voice.names || []; let t = 1.9;
     lens.forEach((n, k) => {
       const gap = Math.min(.24, 1.2 / n), x = say[k], len = Math.max(n * gap + 1.1, x ? x.len + .1 : 0), hits = (x ? x.hits : []).filter((h) => h > n * gap + .1 && h < len).map((h) => t + h);
       names.push({ t, gap, n, len, hits }); flashes.push(t, ...hits); if (k) bolts.push(t); bolts.push(...hits); t += len;
     });
+    const laugh = t; if (voice.laugh) t += voice.laugh + .1;      /* 笑的時候鼓和合唱都停，才聽得清楚 */
     const steps = Array.from({ length: count - 1 }, (_, i) => t + i * .36), seal = t + steps.length * .36;
-    flashes.push(seal); if (count > 1) bolts.push(seal); return { names, steps, flashes, bolts, seal, end: seal + Math.max(count > 1 ? 2.7 + count * .2 : 2.4, (voice.seal || 0) + .6) };
+    flashes.push(seal); if (count > 1) bolts.push(seal); return { names, laugh, steps, flashes, bolts, seal, end: seal + Math.max(count > 1 ? 2.7 + count * .2 : 2.4, (voice.seal || 0) + .6) };
   }
   const SFX = {
     tap: (c, o, t) => { wood(c, o, t, 84, .09); return .06; },

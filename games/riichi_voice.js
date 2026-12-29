@@ -1,20 +1,21 @@
-/* 鳩特立直麻將：真人日文播報。66 句由鳩特老師 Jutor 親錄，放在 games/voice/riichi/，檔名就是代號（對照見下面的 GROUPS）。
-   什麼時候播：吃碰槓、立直、榮和、自摸喊一聲；結算逐條列番名時一條播一句，寶牌類排在役名後面，滿貫以上最後才播級距；役滿的役名和演出同步。
+/* 鳩特立直麻將：真人日文播報。66 句和 3 段笑聲由鳩特老師 Jutor 親錄，放在 games/voice/riichi/，檔名就是代號（對照見下面的 GROUPS）。
+   什麼時候播：吃碰槓、立直、榮和、自摸喊一聲；結算逐條列番名時一條播一句，寶牌類排在役名後面，滿貫以上最後才播級距；役滿的役名和演出同步，最後一個役名喊完接一段笑聲。
    不播的：番數、符、點數、寶牌張數（只顯示），振聽、親、子。
    第一次碰畫面之前就先把檔案抓好，碰了畫面才解碼；沒抓到、還沒好、裝置不支援都安靜跳過，不擋牌局。
    用法：const V = RiichiVoice.create({ volume: 0～3, muted, ctx: () => 音訊環境, out: () => 接到哪裡 });
          V.unlock();（每次觸控都可以呼叫）  V.call('riichi', 座位);  V.play(代號, { seat, queue 排在前一句後面, done(有沒有播) });  V.stop(); */
 (function (root) {
   'use strict';
-  const DIR = 'voice/riichi/', VER = 1;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
-  /* 66 句：[組名, { 代號: 中文 }]。先抓前面的組，因為先用到 */
+  const DIR = 'voice/riichi/', VER = 2;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
+  /* 66 句＋3 段笑聲：[組名, { 代號: 中文 }]。先抓前面的組，因為先用到 */
   const GROUPS = [
     ['動作', { 'act-riichi': '立直', 'act-chi': '吃', 'act-pon': '碰', 'act-kan': '槓', 'act-ron': '榮和', 'act-tsumo': '自摸', 'act-ippatsu': '一發', 'act-ura': '裏寶牌' }],
     ['其他', { start: '對局開始', ryuukyoku: '流局', tenpai: '聽牌', noten: '不聽' }],
     ['寶牌', { dora: '寶牌' }],
     ['級距', { mangan: '滿貫', haneman: '跳滿', baiman: '倍滿', sanbaiman: '三倍滿', kazoe: '累計役滿', yakuman: '役滿', 'double-yakuman': '雙倍役滿', 'triple-yakuman': '三倍役滿', 'quadruple-yakuman': '四倍役滿', 'quintuple-yakuman': '五倍役滿', 'sextuple-yakuman': '六倍役滿' }],
     ['一般役', { 'yaku-riichi': '立直', 'yaku-double-riichi': '雙立直', 'yaku-ippatsu': '一發', 'yaku-menzen-tsumo': '門前清自摸和', 'yaku-tanyao': '斷么九', 'yaku-pinfu': '平和', 'yaku-iipeikou': '一盃口', 'yaku-yakuhai': '役牌', 'yaku-rinshan': '嶺上開花', 'yaku-chankan': '搶槓', 'yaku-haitei': '海底摸月', 'yaku-houtei': '河底撈魚', 'yaku-sanshoku': '三色同順', 'yaku-ittsuu': '一氣通貫', 'yaku-chanta': '混全帶么九', 'yaku-chiitoitsu': '七對子', 'yaku-toitoi': '對對和', 'yaku-sanankou': '三暗刻', 'yaku-sanshoku-doukou': '三色同刻', 'yaku-sankantsu': '三槓子', 'yaku-shousangen': '小三元', 'yaku-honroutou': '混老頭', 'yaku-ryanpeikou': '二盃口', 'yaku-junchan': '純全帶么九', 'yaku-honitsu': '混一色', 'yaku-chinitsu': '清一色' }],
-    ['役滿', { 'yakuman-kokushi': '國士無雙', 'yakuman-suankou': '四暗刻', 'yakuman-daisangen': '大三元', 'yakuman-shousuushi': '小四喜', 'yakuman-daisuushi': '大四喜', 'yakuman-tsuuiisou': '字一色', 'yakuman-ryuuiisou': '綠一色', 'yakuman-chinroutou': '清老頭', 'yakuman-chuuren': '九蓮寶燈', 'yakuman-suukantsu': '四槓子', 'yakuman-tenhou': '天和', 'yakuman-chiihou': '地和', 'yakuman-renhou': '人和', 'yakuman-kokushi-13': '國士無雙十三面', 'yakuman-suankou-tanki': '四暗刻單騎', 'yakuman-chuuren-junsei': '純正九蓮寶燈' }]
+    ['役滿', { 'yakuman-kokushi': '國士無雙', 'yakuman-suankou': '四暗刻', 'yakuman-daisangen': '大三元', 'yakuman-shousuushi': '小四喜', 'yakuman-daisuushi': '大四喜', 'yakuman-tsuuiisou': '字一色', 'yakuman-ryuuiisou': '綠一色', 'yakuman-chinroutou': '清老頭', 'yakuman-chuuren': '九蓮寶燈', 'yakuman-suukantsu': '四槓子', 'yakuman-tenhou': '天和', 'yakuman-chiihou': '地和', 'yakuman-renhou': '人和', 'yakuman-kokushi-13': '國士無雙十三面', 'yakuman-suankou-tanki': '四暗刻單騎', 'yakuman-chuuren-junsei': '純正九蓮寶燈' }],
+    ['笑聲', { 'yakuman-laugh-1': '笑聲 1（較長）', 'yakuman-laugh-2': '笑聲 2（較短）', 'yakuman-laugh-3': '笑聲 3' }]
   ];
   const ALL = GROUPS.flatMap(([, x]) => Object.keys(x));
   const CALLS = { riichi: 'act-riichi', chi: 'act-chi', pon: 'act-pon', kan: 'act-kan', ron: 'act-ron', tsumo: 'act-tsumo', ippatsu: 'act-ippatsu', draw: 'ryuukyoku', start: 'start' };
@@ -34,7 +35,9 @@
   /* 開頭空白較長的，從這一秒開始播，番名出現時才接得上 */
   const FROM = { dora: .7 };
   /* 役滿有幾句是分段喊的：第二聲以後從第幾秒開始（量波形得到），演出在這些時間再震一次 */
-  const HITS = { 'yakuman-kokushi': [1.06, 4.76, 6.26], 'yakuman-suankou': [1.64], 'yakuman-daisangen': [4.62], 'yakuman-tsuuiisou': [4.3], 'yakuman-chiihou': [1.82, 3.14], 'yakuman-renhou': [1.88] };
+  const HITS = { 'yakuman-kokushi': [1.06], 'yakuman-kokushi-13': [1.46], 'yakuman-suankou-tanki': [1.82, 3.14], 'yakuman-chuuren-junsei': [1.88] };
+  /* 役滿的笑聲。第一段最長，雙倍以上固定播它；一倍的隨機挑一段 */
+  const LAUGHS = ['yakuman-laugh-1', 'yakuman-laugh-2', 'yakuman-laugh-3'];
 
   /** 一個役的片假名讀音；y＝{id, name} */
   const kana = (y) => (YAKU[y.id] ? YAKU[y.id][1] + (y.id.endsWith('_wind') ? ' ' + WIND[y.name.slice(-1)] : '') : '');
@@ -83,11 +86,13 @@
       play, stop, load, ready, len, unlock: load, call: (k, seat = 0, opt = {}) => api.play(CALLS[k], { seat, ...opt }),
       /** 役滿演出要排時間表：這一句多長、第二聲以後在哪裡；不能播就回傳 null */
       timing: (k) => (ready(k) ? { len: len(k), hits: HITS[k] || [] } : null),
+      /** 這次役滿播哪一段笑聲；times 是幾倍。只挑抓好的，都不能播就回傳空字串 */
+      laugh(times) { const l = (times > 1 ? LAUGHS.slice(0, 1) : LAUGHS).filter(ready); return l[Math.floor(Math.random() * l.length)] || ''; },
       volume(v) { if (VOL[v] === undefined) return; vol = +v; if (gain) gain.gain.value = VOL[vol]; if (quiet()) stop(); else load(); }, mute(m) { muted = !!m; if (muted) stop(); else load(); },
       get on() { return !quiet(); }, get playing() { return now; }, get state() { return { vol, muted, ready: Object.keys(buf).length, failed: Object.keys(bad).filter((k) => !buf[k] && !raw[k]).length, all: ALL.length }; }
     };
     return api;
   }
-  const api = { create, GROUPS, ALL, CALLS, YAKU, LIMITS, TIMES, HITS, FROM, DIR, kana, clip, limitClip };
+  const api = { create, GROUPS, ALL, CALLS, YAKU, LIMITS, TIMES, HITS, FROM, LAUGHS, DIR, kana, clip, limitClip };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RiichiVoice = api;
 })(typeof self !== 'undefined' ? self : this);

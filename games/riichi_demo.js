@@ -182,16 +182,16 @@
 
   /* ───────── 清單 ───────── */
   const SOUNDS = [['draw', '摸牌', { me: 1 }], ['discard', '丟牌', { me: 1 }], ['chi', '吃'], ['pon', '碰'], ['kan', '槓'], ['dora', '翻寶牌'], ['riichi', '立直', { me: 1 }], ['rub', '搓牌'], ['glint', '秀出好牌'], ['turn', '輪到你決定'], ['ron', '榮和', { me: 1 }], ['tsumo', '自摸', { me: 1 }], ['stamp', '列番名'], ['stamp', '列合計', { big: 1 }], ['yakuman', '役滿', { lens: [4] }], ['yakuman', '二倍役滿', { lens: [3, 3] }], ['ryukyoku', '流局'], ['start', '開場'], ['win', '第一名'], ['deal', '發牌'], ['error', '不能這樣打']];
-  /* 真人播報逐句試聽。役滿排最前面，編號就是錄音切開的順序；CHECK 是切檔時還不能確定對不對的句子 */
-  const VGROUPS = [...VO.GROUPS].sort((a, b) => (b[0] === '役滿') - (a[0] === '役滿'));
-  const CHECK = { 'yakuman-kokushi': '中間停了約 3 秒', 'yakuman-daisangen': '中間停了約 3 秒', 'yakuman-tsuuiisou': '中間停了約 3 秒', 'yakuman-kokushi-13': '人聲只有約 0.4 秒', 'yakuman-suankou-tanki': '錄得較短', 'yakuman-chuuren-junsei': '錄得較短', 'yakuman-renhou': '遊戲沒有這個役' };
+  /* 真人播報逐句試聽。役滿排最前面，編號就是錄音切開的順序；CHECK 是試聽時要留意的句子 */
+  const VRANK = ['役滿', '笑聲'], VGROUPS = [...VRANK.map((g) => VO.GROUPS.find((x) => x[0] === g)), ...VO.GROUPS.filter((x) => !VRANK.includes(x[0]))];
+  const CHECK = { 'yakuman-kokushi': '開頭有笑聲', 'yakuman-chuuren-junsei': '開頭有笑聲', 'yakuman-renhou': '遊戲沒有這個役' };
   const readingOf = Object.fromEntries(Object.entries(VO.YAKU).map(([, [k, r]]) => [k, r]));
   const btn = (d, n, sub = '') => `<button type="button" data-do="demo:${d}">${n}${sub ? `<small>${sub}</small>` : ''}</button>`;
   const list = (g) => `<div class="dm wide">${Object.entries(SCENES).filter(([, x]) => x.g === g).map(([k, x]) => btn('go:' + k, x.name, x.tip)).join('')}</div>`;
   const TABS = {
     ym: ['役滿', () => list('ym')], yk: ['番種', () => list('yk')], fl: ['流程', () => list('fl')], mk: ['配牌', maker],
-    vo: ['播報', () => `<p>鳩特老師親錄，共 ${VO.ALL.length} 句，點一句播一句。小字是檔名。</p>
-      ${VGROUPS.map(([g, list], n) => { const ks = Object.keys(list); return `<h3>${g}（${ks.length} 句）</h3>${n ? '' : `<p>請核對喊的和按鈕寫的是不是同一個役。標紅字的切檔時還不確定，請優先聽。</p><div class="row lead"><button type="button" class="pri" data-do="demo:vo:all">16 句從頭連播</button><button type="button" data-do="demo:vo:stop">停止</button></div>`}<div class="dm wide vo">${ks.map((k, i) => `<button type="button" data-do="demo:vo:${k}" data-vo="${k}">${n ? '' : i + 1 + '. '}${list[k]}${n ? '' : `<small>${readingOf[k] || 'レンホー'}</small>`}<small>${k}</small>${CHECK[k] ? `<small class="ck">${CHECK[k]}</small>` : ''}</button>`).join('')}</div>`; }).join('')}`],
+    vo: ['播報', () => `<p>鳩特老師親錄，共 ${VO.ALL.length} 段，點一段播一段。小字是檔名。</p>
+      ${VGROUPS.map(([g, list], n) => { const ks = Object.keys(list); return `<h3>${g}（${ks.length} ${g === '笑聲' ? '段' : '句'}）</h3>${g === '笑聲' ? '<p>役滿喊完役名後接一段：一倍隨機播，雙倍以上固定播笑聲 1。</p>' : ''}${n ? '' : `<p>請核對喊的和按鈕寫的是不是同一個役。這是重切後的第 2 版。</p><div class="row lead"><button type="button" class="pri" data-do="demo:vo:all">16 句從頭連播</button><button type="button" data-do="demo:vo:stop">停止</button></div>`}<div class="dm wide vo">${ks.map((k, i) => `<button type="button" data-do="demo:vo:${k}" data-vo="${k}">${n ? '' : i + 1 + '. '}${list[k]}${n ? '' : `<small>${readingOf[k] || 'レンホー'}</small>`}<small>${k}</small>${CHECK[k] ? `<small class="ck">${CHECK[k]}</small>` : ''}</button>`).join('')}</div>`; }).join('')}`],
     snd: ['聲音', () => `<p>iPhone 請先關掉側邊的靜音鍵。</p>
       ${Object.values(window.RiichiAudio.SONGS).map((x) => `<h3>配樂：${x.name}〈${x.title}〉</h3><div class="dm wide">${x.moods.map((m, i) => btn(`mood:${x.id}:${i}`, m.name, m.bpm + ' 拍')).join('')}</div>`).join('')}<div class="dm" style="margin-top:7px">${btn('mood:x', '停止配樂')}</div>
       <h3>音效</h3><div class="dm">${SOUNDS.map((x, i) => btn('snd:' + i, x[1])).join('')}</div>`]
