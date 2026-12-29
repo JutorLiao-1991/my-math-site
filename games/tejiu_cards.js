@@ -7,7 +7,6 @@ window.TejiuCards = function (cfg) {
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const PLATE = '<em class="tjtag">特鳩</em>';
   const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* 不支援震動 */ } };
   const el = (id, cls) => { let e = document.getElementById(id); if (!e) { e = document.createElement('div'); e.id = id; if (cls) e.className = cls; e.hidden = true; document.body.appendChild(e); } return e; };
   const img = (c, cls) => `<img class="${cls || ''}" src="${T.imgOf(c)}" alt="${c === 'back' ? '特鳩卡背' : T.CARDS[c].name}" draggable="false">`;
@@ -105,5 +104,5 @@ window.TejiuCards = function (cfg) {
     if (!r.ok) { q('#gmFrom').value = from; q('#gmTo').value = to; }      /* 沒寫成功：保留剛才選的日期 */
   }
 
-  return { PLATE, esc, sleep, reduce, buzz, el, img, preload, tray, badge, gallery, offer, hidePick, clearFx, mid, fly, say, intro, note, reset, md, gmState, gmForm, gmRun };
+  return { esc, sleep, reduce, buzz, el, img, preload, tray, badge, gallery, offer, hidePick, clearFx, mid, fly, say, intro, note, reset, md, gmState, gmForm, gmRun };
 };

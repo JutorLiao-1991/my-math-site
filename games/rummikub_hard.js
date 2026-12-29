@@ -262,6 +262,7 @@
    * 回傳 {action:'play', table, hand} 或 {action:'draw'}；保證通過 validateTurn，否則退回普通 AI 的結果。
    */
   function aiChooseMoveHard(view, opts = {}) {
+    if (view.asleep) return C.planAwake(view, (v) => aiChooseMoveHard(v, opts));      /* 沉睡中的鳩牌不列入規劃 */
     const { timeLimitMs = 1500, maxK = 4, candCap = 9, nodeLimit = 40000, maxRounds = 4, maxDissolve = Infinity, now = defaultNow, onStats } = opts;
     const start = now(), deadline = start + timeLimitMs;
     const stats = { timedOut: false, solves: 0, rounds: 0, usedHard: false, fallback: null, invalidCandidate: 0, overCap: 0, elapsedMs: 0, error: null };

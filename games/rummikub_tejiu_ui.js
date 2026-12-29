@@ -8,22 +8,26 @@
   const ART = '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>';
   const JNAME = ['紅鬼牌', '黑鬼牌'];
   const K = window.TejiuCards({ T, snd: (n) => app.snd(n), pick: (k) => app.pick(k) });
-  const { esc, sleep, reduce, PLATE, buzz, el, img, preload, mid, fly, say, note, hidePick, clearFx } = K;
+  const { esc, sleep, reduce, buzz, el, img, preload, mid, fly, say, note, hidePick, clearFx } = K;
+  /* 遊戲標題：特鳩模式把「特鳩」印章蓋在「鳩特」上；螢幕閱讀讀 aria-label */
+  const title = (on) => (on ? '<span role="img" aria-label="鳩特拉密特鳩模式"><span class="tjold">鳩特<em class="tjtag">特鳩</em></span>拉密</span>' : '鳩特拉密');
+  /* 沉睡中的鳩牌：牌角的鎖頭＋剩餘回合數（只畫在自己的手牌上，對手看不到） */
+  const zzText = (k) => `鳩牌沉睡中，還剩 ${k} 回合`, zzTag = (k) => `<em class="zzt" aria-label="${zzText(k)}">🔒${k}</em>`;
 
-  /** app：rummikub_ui.js 提供的接口 {G, phase, names(p), seatEl(p), face(id), use(a), pick(k), modal, closeModal, snd, sorted(ids)} */
+  /** app：rummikub_ui.js 提供的接口 {G, phase, names(p), seatEl(p), face(id), use(a), pick(k), modal, closeModal, snd, sorted(ids), look() 依目前畫面套主題, home 主目錄是否開著} */
   let app = null, detT = 0;
   let sh = null;                                           /* 用卡面板：{c, tile, t} */
 
   function theme(on) {
     document.body.classList.toggle('tj', !!on);
-    const t = $('#tjTag'); if (t) t.hidden = !on;
+    const t = $('#rkTitle'); if (t && !!t.querySelector('.tjtag') !== !!on) t.innerHTML = title(on);
     if (on) preload();
   }
 
   /* ───────── 每次重畫牌桌時更新 ───────── */
   function paint() {
-    const G = app.G, tj = G && G.tj, live = !!tj && G.status === 'playing';
-    theme(!!tj);
+    const G = app.G, tj = !app.home && G && G.tj, live = !!tj && G.status === 'playing';      /* 主目錄開著時，背景的牌局不顯示任何特鳩畫面 */
+    app.look();
     const tray = $('#tjTray'); tray.hidden = !tj;
     el('tjIce').hidden = !(live && tj.frz[0]);
     if (!live) { hidePick(); if (sh) closeSheet(); }
@@ -65,7 +69,7 @@
     if (sh.t === null && ts.length === 1) sh.t = ts[0];
     if (sh.tile !== null && !G.hands[0].includes(sh.tile)) sh.tile = null;
     const top = box.scrollTop;
-    const tiles = !why && def.tile ? `<p class="stp"><b>選一張手牌</b></p><div class="tjtiles">${app.sorted(G.hands[0]).map((id) => `<button type="button" class="${sh.tile === id ? 'on' : ''}" data-tj="tile" data-id2="${id}">${app.face(id)}</button>`).join('')}</div>` : '';
+    const tiles = !why && def.tile ? `<p class="stp"><b>選一張手牌</b></p><div class="tjtiles">${app.sorted(G.hands[0]).map((id) => `<button type="button" class="${sh.tile === id ? 'on' : ''}" data-tj="tile" data-id2="${id}">${app.face(id, T.asleep(G, id))}</button>`).join('')}</div>` : '';
     const who = !why && def.target ? `<p class="stp"><b>指定${c === 'jiaohuan' ? '玩家' : '對手'}</b></p><div class="tjwho">${G.hands.map((h, i) => (i === 0 || (!h.length && !ts.includes(i)) ? '' : `<button type="button" class="${sh.t === i ? 'on' : ''}" data-tj="who" data-p="${i}" ${ts.includes(i) ? '' : 'disabled'}><b>${esc(app.names(i))}</b><small>${ts.includes(i) ? h.length + ' 張' : '🛡 這輪已被指定'}</small></button>`)).join('')}</div>` : '';
     const ok = !why && (!def.tile || sh.tile !== null) && (!def.target || sh.t !== null);
     box.innerHTML = `<div class="tjtop">${img(c, 'big')}<div><h2>${def.name}</h2><p>${def.desc}</p><p class="tjwarn">用卡後這回合直接結束，不能出牌也不能抽牌。</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : tiles + who}
@@ -74,7 +78,8 @@
   }
   /** 八張卡一覽（開局設定、規則說明用） */
   const rulesHTML = () => `<p>每 3 個自己的回合抽 2 張功能卡、選 1 張留下，手上最多 3 張。<b>用卡那回合不能出牌也不能抽牌</b>，用完就換下一位。</p>
-    <p>凍結、跳過、連抽、交換是指定型：同一位玩家一輪最多被指定一次（🛡）。</p>${K.gallery()}`;
+    <p>凍結、跳過、連抽、交換是指定型：同一位玩家一輪最多被指定一次（🛡）。</p>
+    <p>召喚來的鳩牌會先沉睡（🔒 旁邊的數字是還剩幾回合）：<b>召喚那回合不算，之後你自己的 ${T.LOCK} 個回合都不能打出</b>，再下一回合才能用。被換到別人手上時，剩下的回合由新主人接著數。</p>${K.gallery()}`;
 
   /* ───────── 動畫 ───────── */
   const bk = `<span class="tjbk">${ART}</span>`;
@@ -85,6 +90,7 @@
   async function fx(ev, before, after) {
     const { s, c, t } = ev, seat = (p) => (p === 0 ? $('#tjTray') : app.seatEl(p)), iAm = s === 0, hitMe = t === 0;
     const lost = before.hands[0].filter((id) => !after.hands[0].includes(id)), got = after.hands[0].filter((id) => !before.hands[0].includes(id));
+    const face = (id) => app.face(id, T.asleep(after, id));
     const { box, live, out, ms } = await K.intro(c, { from: seat(s), hot: hitMe, html: `<b>${esc(iAm ? '你' : app.names(s))}</b> 使用「${T.CARDS[c].name}」${t > 0 || hitMe ? ` → <b>${esc(hitMe ? '你' : app.names(t))}</b>` : ''}` });
     if (!live()) return;
     if (c === 'dongjie') {
@@ -95,7 +101,7 @@
     } else if (c === 'huanpai') {
       /* 麻將自摸式搓牌：牌先蓋著，拇指往下搓，牌面一點一點露出來，最後翻開 */
       out();
-      const old = iAm && lost.length ? app.face(lost[0]) : bk, nw = iAm && got.length ? app.face(got[0]) : bk, d = document.createElement('div');
+      const old = iAm && lost.length ? face(lost[0]) : bk, nw = iAm && got.length ? face(got[0]) : bk, d = document.createElement('div');
       d.className = 'tjrub' + (iAm ? '' : ' hid'); d.innerHTML = `<div class="old">${old}</div><div class="new">${nw}<span class="cover">${ART}</span><span class="thumb">👍</span></div>`; box.appendChild(d);
       await ms(450); if (!live()) return; d.classList.add('go'); app.snd('tjrub'); buzz([15, 60, 15, 60, 15, 60, 15]);
       await ms(1500); if (!live()) return; d.classList.add('done'); app.snd('tjget'); buzz(80);
@@ -104,7 +110,7 @@
     else if (c === 'huizhuan') { out(); app.snd('tjwhoosh'); const d = document.createElement('div'); d.className = 'tjspin' + (after.tj.dir < 0 ? ' rev' : ''); d.textContent = '↻'; box.appendChild(d); await ms(1200); }
     else if (c === 'jiaohuan') {
       out(); app.snd('tjwhoosh');
-      const mineIn = iAm || hitMe, give = mineIn && lost.length ? app.face(lost[0]) : bk, take = mineIn && got.length ? app.face(got[0]) : bk, o = iAm ? t : s;
+      const mineIn = iAm || hitMe, give = mineIn && lost.length ? face(lost[0]) : bk, take = mineIn && got.length ? face(got[0]) : bk, o = iAm ? t : s;
       if (mineIn) { fly(box, give, seat(0), seat(o), 0, 1000); fly(box, take, seat(o), seat(0), 150, 1000); say(box, `你送出 ${give} 換來 ${take}`); }
       else { fly(box, bk, seat(s), seat(t), 0, 1000); fly(box, bk, seat(t), seat(s), 150, 1000); }
       await ms(1650);
@@ -114,7 +120,7 @@
       say(box, `${hitMe ? '你' : esc(app.names(t))}抽了 ${n} 張牌`); await ms(1300);
     } else if (c === 'zhaohuan') {
       out(); app.snd('tjget'); buzz([30, 40, 90]);
-      const d = document.createElement('div'); d.className = 'tjrays'; d.innerHTML = app.face(C.JIU_BASE); box.appendChild(d); await ms(950); if (!live()) return; fly(box, app.face(C.JIU_BASE), d, seat(s), 0, 500); d.remove(); await ms(450);
+      const d = document.createElement('div'); d.className = 'tjrays'; d.innerHTML = app.face(C.JIU_BASE, after.tj.v ? T.LOCK : 0); box.appendChild(d); await ms(950); if (!live()) return; fly(box, d.innerHTML, d, seat(s), 0, 500); d.remove(); await ms(450);
     } else if (c === 'zhence') {
       if (iAm) { detect(after.tj.intel[0]); out(); } else say(box, '只有他看得到結果'); await ms(900);
     }
@@ -126,6 +132,8 @@
     e.innerHTML = `<div data-tj="det"><h3>🔍 偵測結果</h3>${loc.map((x, k) => `<p>${app.face(C.JOKER_IDS[k])}<span>${JNAME[k]}${at(x)}</span></p>`).join('')}<button type="button" class="pri" data-tj="det">知道了</button></div>`;
     e.hidden = false; app.snd('tjget'); clearTimeout(detT); detT = setTimeout(() => { e.hidden = true; }, 8000);
   }
+  /** 想打出沉睡中的鳩牌 */
+  const asleep = (id) => note(zzText(T.asleep(app.G, id)));
   el('tjIce').innerHTML = '<i>❄</i><i>❄</i><i>❄</i><i>❄</i>';
   function reset() { K.reset(); sh = null; el('tjDet').hidden = true; el('tjIce').hidden = true; }
 
@@ -144,5 +152,5 @@
     if (a === 'use') { const x = { c: sh.c }; if (T.CARDS[x.c].tile) x.tile = sh.tile; if (T.CARDS[x.c].target) x.t = sh.t; closeSheet(); return app.use(x); }
   });
 
-  window.RummikubTejiuUI = { md: K.md, gmState: K.gmState, gmForm: K.gmForm, gmRun: K.gmRun, init(a) { app = a; }, theme, paint, badge, fx, note, reset, rulesHTML, PLATE };
+  window.RummikubTejiuUI = { md: K.md, gmState: K.gmState, gmForm: K.gmForm, gmRun: K.gmRun, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, rulesHTML, title };
 })();

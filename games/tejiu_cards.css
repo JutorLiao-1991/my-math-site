@@ -1,9 +1,7 @@
-/* 節慶企劃「特鳩模式」共用的卡牌樣式（拉密、十字戲）：小牌、開關、卡牌列、抽 2 選 1、用卡面板、大卡圖動畫、短訊。
+/* 節慶企劃「特鳩模式」共用的卡牌樣式（拉密、十字戲）：開關、卡牌列、抽 2 選 1、用卡面板、大卡圖動畫、短訊。
    各款要提供 --fh 標題字、--gold 金、--mut 淡字、--line 框線、--ink 內文；版面位置與配色在 rummikub_tejiu.css、ludo_tejiu.css。 */
-.tjtag[hidden],#tjTray[hidden],#tjPick[hidden],#tjFx[hidden],#tjNote[hidden]{display:none}
-.tjtag{display:inline-block;font:700 11px/1.25 var(--fh);font-style:normal;letter-spacing:.06em;padding:1px 5px;margin-left:3px;border-radius:5px;background:#c62f2a;color:#ffe9b0;border:1px solid #ffcf57;transform:rotate(-6deg);vertical-align:-5px;box-shadow:0 1px 3px #0006}
+#tjTray[hidden],#tjPick[hidden],#tjFx[hidden],#tjNote[hidden]{display:none}
 
-.sheet h2 .tjtag{font-size:14px;vertical-align:-7px}
 /* 開局設定裡的開關 */
 .sheet button.tjsw{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border-radius:12px;padding:8px 12px;border:2px solid #a8742c;background:linear-gradient(120deg,#7d1a1c,#1d5a3b)!important;color:#fff3dc;min-height:58px}
 .tjsw img{width:36px;height:48px;border-radius:5px;flex:none}.tjsw span{flex:1;font-size:12.5px;line-height:1.35}.tjsw span b{display:block;font-size:15px}

@@ -5,6 +5,8 @@
 .ludo .tjseal{position:relative;white-space:nowrap}
 .ludo .tjseal::after{content:"特鳩";position:absolute;left:50%;top:50%;z-index:1;width:2.32em;height:1.32em;transform:translate(-52.5%,-50%) rotate(-7deg);display:grid;place-items:center;font:inherit;line-height:1;letter-spacing:.02em;text-indent:.02em;color:#fff1d6;text-shadow:none;border-radius:.16em;background:radial-gradient(circle at 18% 24%,#a81d18 0 .05em,#0000 .08em),radial-gradient(circle at 83% 78%,#a81d18 0 .06em,#0000 .09em),radial-gradient(circle at 64% 12%,#a81d18 0 .04em,#0000 .07em),#c9261f;box-shadow:inset 0 0 0 .045em #c9261f,inset 0 0 0 .09em #ffe3c0,0 0 0 .03em #8e1512,0 .06em .16em #0007}
 .ludo.tj .title b{overflow:visible}
+/* 選單項目與特鳩房名旁的小牌（拉密的 .tjtag 是標題印章，兩款各寫各的） */
+.tjtag{display:inline-block;font:700 11px/1.25 var(--fh);font-style:normal;letter-spacing:.06em;padding:1px 5px;margin-left:3px;border-radius:5px;background:#c62f2a;color:#ffe9b0;border:1px solid #ffcf57;transform:rotate(-6deg);vertical-align:-5px;box-shadow:0 1px 3px #0006}
 .box h2 .tjtag{font-size:14px;letter-spacing:.06em;vertical-align:6px;text-shadow:none}.menu-item b .tjtag{font-size:12px;vertical-align:4px;margin-left:7px;text-shadow:none}
 /* 主選單的節慶入口、設定頁的開關 */
 .tjentry{display:flex;align-items:center;gap:9px;width:min(440px,100%);min-height:44px;padding:4px 12px;border-radius:14px;color:#fff3dc;background:linear-gradient(120deg,#8c1f20,#1d5a3b);box-shadow:inset 0 0 0 2px #e0a64a,0 4px 0 #3c0d0f}

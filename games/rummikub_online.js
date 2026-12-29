@@ -242,7 +242,7 @@
         ${c.fill ? `<div class="cf"><b>電腦難度</b>${lvSeg}</div>` : ''}
         <small class="note">改設定會取消其他玩家的「準備」。</small>
       </div>` : `<div class="cfgs ro"><p>${cfgText(c)}</p><p>${fillText(c)}</p><small class="note">由房主決定；房主改設定時你的「準備」會被取消。</small></div>`;
-    sheet('lobby', `<h2>${esc(O.roomName(S.rid))}${c.tj ? '<em class="tjtag">特鳩</em>' : ''}</h2>
+    sheet('lobby', `<h2>${esc(O.roomName(S.rid))}${c.tj ? '・' + window.RummikubTejiuUI.title(true) : ''}</h2>
       <p class="sum">本場：<b>${RN[c.rds]}</b>・真人 ${mem.length}/${O.LIMITS.maxSeats}${nb ? `・電腦 ${nb}` : ''}・共 ${total} 人</p>
       <div class="nseats">${seats}</div>
       ${cfgHtml}
