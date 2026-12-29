@@ -77,5 +77,33 @@ window.TejiuCards = function (cfg) {
   function note(text) { const e = el('tjNote'); e.textContent = text; e.hidden = false; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); clearTimeout(noteT); noteT = setTimeout(() => { e.hidden = true; }, 1700); }
   function reset() { clearFx(); hidePick(); el('tjNote').hidden = true; }
 
-  return { PLATE, esc, sleep, reduce, buzz, el, img, preload, tray, badge, gallery, offer, hidePick, clearFx, mid, fly, say, intro, note, reset };
+  /* ───────── 開放期間與 GM 設定：g 是 rummikub_tejiu_gate.js 的閘門，拉密與十字戲讀寫同一份設定 ───────── */
+  const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+  /** 開放期間的一句話說明（GM 看的） */
+  function gmState(g) {
+    const w = g.win, span = w ? `${w.from.replace(/-/g, '/')}～${w.to.replace(/-/g, '/')}` : '';
+    return { none: '特鳩模式沒有開放，只有 GM 看得到', before: `特鳩模式還沒開始（${span}）`, open: `特鳩模式開放中（${span}）`, after: `特鳩模式已結束（${span}）` }[g.phase()];
+  }
+  /** 設定面板；row 是各款遊戲按鈕列的 class，back 是返回按鈕 */
+  function gmForm(g, { msg = '', bad = false, row = 'row', back = '' } = {}) {
+    const w = g.win, t = g.today(g.now());
+    return `<div class="gmp"><h2 id="modalTitle">GM 設定</h2><p class="stp"><b>特鳩模式開放期間</b></p>
+      <p class="gmst">${gmState(g)}</p>
+      <div class="gmd"><label>起始日<input type="date" id="gmFrom" value="${w ? w.from : t}"></label><label>結束日<input type="date" id="gmTo" value="${w ? w.to : g.addDays(t, 6)}"></label></div>
+      <p class="sum">鳩特拉密與鳩特十字戲共用這份設定。以台北時間為準：起始日 00:00 開放，結束日整天都能玩，隔天 00:00 關閉。</p>
+      <p class="gmsg ${bad ? 'err' : ''}" role="status">${esc(msg)}</p>
+      <div class="${row}"><button type="button" class="pri" data-tj="gmsave">儲存開放期間</button>${w ? '<button type="button" data-tj="gmclear">立即關閉</button>' : ''}</div>
+      <p class="sum">關閉後，已經開打的那一場可以打完。你是 GM，不受期間限制，隨時都能開特鳩模式測試。</p>
+      <div class="${row}">${back}</div></div>`;
+  }
+  /** 按下儲存或立即關閉（a 是 gmsave／gmclear）；show(訊息, 失敗) 由各款遊戲重畫面板，open() 面板還開著嗎 */
+  async function gmRun(g, a, show, open) {
+    const q = (s) => document.querySelector(s), box = q('.gmp'); if (!box) return; const from = q('#gmFrom').value, to = q('#gmTo').value;
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); box.querySelector('.gmsg').textContent = '儲存中…';
+    const r = await (a === 'gmsave' ? g.save(from, to) : g.clear()); if (!box.isConnected || !open()) return;
+    snd(r.ok ? 'tjget' : 'error'); show(!r.ok ? r.msg : a === 'gmsave' ? '已儲存，所有玩家的裝置都會照這個期間開放。' : '已關閉，一般玩家看不到特鳩模式了。', !r.ok);
+    if (!r.ok) { q('#gmFrom').value = from; q('#gmTo').value = to; }      /* 沒寫成功：保留剛才選的日期 */
+  }
+
+  return { PLATE, esc, sleep, reduce, buzz, el, img, preload, tray, badge, gallery, offer, hidePick, clearFx, mid, fly, say, intro, note, reset, md, gmState, gmForm, gmRun };
 };

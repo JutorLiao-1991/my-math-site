@@ -1,9 +1,9 @@
 /* 鳩特拉密「特鳩模式」規則引擎測試：八張卡、限制、防集火、鳩牌計分、電腦用卡與不偷看手牌、整局模擬。執行：node tests/test_rummikub_tejiu.cjs */
 const assert = require('node:assert/strict');
-const C = require('../games/rummikub_core.js'), T = require('../games/rummikub_tejiu.js');
+const C = require('../games/rummikub_core.js'), T = require('../games/rummikub_tejiu.js'), Gate = require('../games/rummikub_tejiu_gate.js');
 const stats = { games: 0, cards: {}, picks: 0, turns: 0, stale: 0, plays: 0 };
 let count = 0;
-const test = (name, fn) => { fn(); count++; console.log('ok ' + name); };
+const jobs = [], test = (name, fn) => jobs.push(async () => { await fn(); count++; console.log('ok ' + name); });
 const G0 = (o = {}) => {
   const s = C.newGame({ players: o.players || 4, seed: o.seed || 7, iceBreakPoints: o.ice === undefined ? 30 : o.ice });
   if (o.hands) {                                             /* 指定手牌，其餘進牌池 */
@@ -180,7 +180,7 @@ const rt = (r) => O.normRoom(wire(O.toDb(r)));
 const on = { on: true, t: 0 }, PRES = { ua: on, ub: on, uc: on };
 function room(cfg = {}, who = ['ua', 'ub']) {
   let r = null; const go = (x) => { assert.ok(x.ok, x.code); r = rt(x.room); };
-  who.forEach((u, i) => go(O.joinRoom(r, { rid: 'r1', uid: u, name: u, now: i, cfg: { fill: false, tl: 60, ...cfg }, tj: !!cfg.tj })));
+  who.forEach((u, i) => go(O.joinRoom(r, { rid: 'r1', uid: u, name: u, now: i, cfg: { fill: false, tl: 60, ...cfg }, gm: !!cfg.tj })));
   who.forEach((u) => go(O.setReady(r, u, true, 5))); go(O.startGame(r, who[0], { seed: 5, now: 10, pres: PRES }));
   return r;
 }
@@ -189,26 +189,55 @@ const cur = (r) => r.g.seats[r.g.turn].uid;
 
 test('連線：一般房間沒有任何特鳩欄位；房主開關特鳩模式會取消其他人的準備', () => {
   const n = room(); assert.ok(!('tj' in n.g) && !('tj' in n.cfg)); assert.equal(act(n, cur(n), { t: 'card', c: 'zhence' }).code, 'BAD_ARG'); assert.equal(act(n, cur(n), { t: 'pick', k: 0 }).code, 'BAD_ARG');
-  let r = O.joinRoom(null, { rid: 'r1', uid: 'ua', name: 'a', now: 0, tj: true }).room; r = O.joinRoom(r, { rid: 'r1', uid: 'ub', name: 'b', now: 0, tj: true }).room; r = O.setReady(r, 'ub', true, 1).room;
+  let r = O.joinRoom(null, { rid: 'r1', uid: 'ua', name: 'a', now: 0, gm: true }).room; r = O.joinRoom(r, { rid: 'r1', uid: 'ub', name: 'b', now: 0, gm: true }).room; r = O.setReady(r, 'ub', true, 1).room;
   const x = O.setCfg(r, 'ua', { tj: true }, 2); assert.equal(x.room.cfg.tj, true); assert.equal(x.room.mem.ub.rd, false);
   const y = O.setCfg(x.room, 'ua', { tj: false }, 3); assert.ok(y.ok && !('tj' in y.room.cfg)); assert.equal(O.setCfg(r, 'ub', { tj: true }, 2).code, 'NOT_HOST'); assert.equal(O.setCfg(r, 'ua', { tj: 1 }, 2).code, 'BAD_ARG');
 });
-test('隱藏閘門：只有 ?tejiu=1 才開；Node 與一般網址都是關的', () => {
-  assert.equal(T.OPEN, false);
-  for (const q of ['', '?', undefined, '?tejiu', '?tejiu=0', '?tejiu=true', '?tj_cards=dongjie', '?xtejiu=1']) assert.equal(T.gate(q), false, String(q));
-  for (const q of ['?tejiu=1', '?a=2&tejiu=1&tj_cards=dongjie']) assert.equal(T.gate(q), true, q);
+test('開放期間：台北時間起始日 00:00 開、結束日整天開、隔天 00:00 關；日期不合理就當沒設定', () => {
+  const w = Gate.normWin({ from: '2027-01-01', to: '2027-01-03', t: 1 }), at = (x) => Gate.phaseOf(w, Date.parse(x));
+  assert.deepEqual(w, { from: '2027-01-01', to: '2027-01-03' });
+  assert.equal(at('2026-12-31T23:59:59.999+08:00'), 'before'); assert.equal(at('2027-01-01T00:00:00+08:00'), 'open'); assert.equal(at('2026-12-31T16:00:00Z'), 'open');
+  assert.equal(at('2027-01-03T23:59:59.999+08:00'), 'open'); assert.equal(at('2027-01-04T00:00:00+08:00'), 'after'); assert.equal(Gate.phaseOf(null, 0), 'none');
+  assert.equal(Gate.phaseOf(Gate.normWin({ from: '2027-01-01', to: '2027-01-01' }), Date.parse('2027-01-01T12:00:00+08:00')), 'open', '同一天＝開一天');
+  for (const b of [null, {}, { from: '2027-01-02', to: '2027-01-01' }, { from: '2027-02-30', to: '2027-03-01' }, { from: '2027-1-1', to: '2027-01-02' }, { from: 1, to: 2 }]) assert.equal(Gate.normWin(b), null, JSON.stringify(b));
+  assert.equal(Gate.today(Date.parse('2026-12-31T16:00:00Z')), '2027-01-01'); assert.equal(Gate.addDays('2027-02-27', 2), '2027-03-01');
+  assert.equal(Gate.codeOf('{"code":"JTAAAABBBBCCCCDDDDEEEEFFFFGGGG","last":1}'), 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG'); for (const b of [null, '', '{}', '{"code":"abc"}', '{"code":"JTAAAABBBBCCCCDDDDEEEE/FFFFGGGG"}', 'x']) assert.equal(Gate.codeOf(b), '');
 });
-test('隱藏閘門・連線：一般玩家開不了、進不了特鳩房，成員資料也不變；測試網址的人全到齊才能開', () => {
-  const j = (r, uid, tj, cfg) => O.joinRoom(r, { rid: 'r1', uid, name: uid, now: 0, cfg, tj });
-  let r = rt(j(null, 'ua', undefined, { tj: true }).room);                              /* 記住的設定有 tj 也不生效 */
+test('開放期間：讀不到就維持原狀、換同步碼重新確認、GM 不受期間限制、非 GM 不送出寫入', async () => {
+  const A = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', B = 'JTBBBBBBBBCCCCDDDDEEEEFFFFGGGG', db = { rk_tejiu: { from: '2027-01-01', to: '2027-01-02' }, ['gm_keys/' + A]: true }, m = { 'jutor-sync-v1': null }, sent = [];
+  let now = Date.parse('2027-01-01T12:00:00+08:00'), mode = 'ok', fired = 0;
+  const res = (v, status = 200) => ({ ok: status < 400, status, json: async () => v });
+  const g = Gate.make({ now: () => now, get: (k) => m[k] || null, set: (k, v) => { if (v === null) delete m[k]; else m[k] = v; }, url: (p) => p,
+    fetch: async (p, o) => { if (mode === 'off') throw new Error('offline'); if (mode === 'deny') return res({}, 401); if (o.method === 'PATCH') { sent.push(JSON.parse(o.body)); return res({}); } return res(db[p] === undefined ? null : db[p]); } });
+  g.on(() => fired++); assert.equal(g.allowed(), false);
+  await g.refresh(true); assert.equal(g.isOpen(), true); assert.equal(g.gm, false); assert.equal(fired, 1);
+  now = Date.parse('2027-01-03T00:00:00+08:00'); g.tick(); assert.equal(g.allowed(), false); assert.equal(fired, 2, '時間到自己通知畫面');
+  assert.equal((await g.save('2027-01-01', '2027-02-01')).ok, false); assert.equal(sent.length, 0);
+  m['jutor-sync-v1'] = JSON.stringify({ code: B }); await g.tick(); assert.equal(g.gm, false, '自己產生的同步碼不是 GM');
+  m['jutor-sync-v1'] = JSON.stringify({ code: A }); await g.tick(); assert.equal(g.gm, true); assert.equal(g.allowed(), true); assert.equal(g.isOpen(), false);
+  mode = 'off'; await g.refresh(true); assert.equal(g.gm, true); assert.ok(g.win); assert.match((await g.save('2027-01-01', '2027-02-01')).msg, /連線失敗/); assert.equal(g.win.to, '2027-01-02');
+  mode = 'ok'; assert.equal((await g.save('2027-02-01', '2027-01-01')).ok, false); assert.equal((await g.save('', '')).ok, false); assert.equal(sent.length, 0);
+  assert.deepEqual(await g.save('2027-01-03', '2027-02-01'), { ok: true }); assert.equal(g.isOpen(), true); assert.equal(sent[0].gm_proof.k, A); assert.deepEqual(Object.keys(sent[0].rk_tejiu), ['from', 'to', 't']);
+  await g.clear(); assert.equal(sent[1].rk_tejiu, null); assert.equal(g.phase(), 'none');
+  mode = 'deny'; await g.refresh(true); assert.equal(g.gm, false); assert.match((await g.save('2027-01-03', '2027-02-01')).msg, /不是 GM/);
+  mode = 'ok'; m['jutor-sync-v1'] = null; await g.tick(); assert.equal(g.gm, false);
+});
+test('開放期間・連線：期間外一般玩家開不了、進不去；GM 可以；期間內大家都行；開打後照打完', () => {
+  const j = (r, uid, who = {}, cfg) => O.joinRoom(r, { rid: 'r1', uid, name: uid, now: 0, cfg, ...who }), GM = { gm: true }, OPEN = { open: true };
+  let r = rt(j(null, 'ua', {}, { tj: true }).room);                                       /* 記住的設定有 tj 也不生效 */
   assert.ok(!('tj' in r.cfg)); assert.deepEqual(r.mem.ua, { n: 'ua', j: 0, rd: false, at: 0 }); assert.equal(O.setCfg(r, 'ua', { tj: true }, 1).code, 'TJ_MEMBER');
-  r = rt(j(null, 'ua', true, { tj: true }).room); assert.equal(r.cfg.tj, true); assert.equal(r.mem.ua.tj, true);
-  assert.equal(j(r, 'ub').code, 'TJ_ONLY'); assert.equal(j(r, 'ua').code, 'TJ_ONLY'); assert.ok(j(r, 'ub', true).ok);
-  r = rt(O.setCfg(r, 'ua', { tj: false }, 1).room); r = rt(j(r, 'ub').room);              /* 關掉後一般玩家可以進來，但就不能再開 */
-  assert.equal(O.setCfg(r, 'ua', { tj: true }, 2).code, 'TJ_MEMBER'); assert.ok(O.setCfg(r, 'ua', { tl: 120 }, 2).ok);
-  r = rt(j(r, 'ub', true).room); assert.ok(O.setCfg(r, 'ua', { tj: true }, 3).ok);        /* 改用測試網址重新進來就可以 */
-  r = rt(j(r, 'ub').room); assert.ok(!('tj' in r.mem.ub));
-  const g = room({ tj: true }); assert.equal(j(g, 'ub').code, 'TJ_ONLY'); assert.ok(j(g, 'ub', true).ok); assert.equal(O.isTj(g), true); assert.equal(O.isTj(room()), false);
+  const o = O.setCfg(r, 'ua', { tj: true }, 1, true); assert.equal(o.room.cfg.tj, true); assert.deepEqual(Object.keys(o.room.mem.ua), ['n', 'j', 'rd', 'at']);      /* 期間內：一般玩家可以開，成員資料不變 */
+  r = rt(o.room); assert.ok(j(r, 'ub', OPEN).ok); assert.equal(j(r, 'ub').code, 'TJ_ONLY'); assert.ok(j(r, 'ub', GM).ok); assert.ok(j(r, 'ua').ok, '本來就在房裡的人回得來');
+  /* 期間結束、還沒開打：照一般模式開局；房主也能改別的設定、關掉特鳩 */
+  r = rt(j(r, 'ub', OPEN).room); assert.ok(O.setCfg(r, 'ua', { tl: 120 }, 2).ok); assert.ok(!('tj' in O.setCfg(r, 'ua', { tj: false }, 2).room.cfg));
+  r = rt(O.setCfg(r, 'ua', { fill: false }, 2, true).room); for (const u of ['ua', 'ub']) r = rt(O.setReady(r, u, true, 3).room);
+  const late = O.startGame(r, 'ua', { seed: 5, now: 10, pres: PRES }).room; assert.ok(!late.g.tj && !('tj' in late.cfg));
+  const on2 = rt(O.startGame(r, 'ua', { seed: 5, now: 10, pres: PRES, open: true }).room); assert.ok(on2.g.tj); assert.equal(O.isTj(on2), true);
+  assert.ok(j(on2, 'ub').ok, '開打後期間結束，斷線還能回來'); assert.equal(j(on2, 'uc').code, 'TJ_ONLY'); assert.ok(act(on2, cur(on2), { t: on2.g.tj.offer ? 'pick' : 'draw', k: 0 }).ok);
+  /* GM 房：期間外也能開，但混進一般玩家就不能再開 */
+  r = rt(j(null, 'ua', GM, { tj: true }).room); assert.equal(r.cfg.tj, true); assert.equal(r.mem.ua.tj, true); assert.ok(rt(j(r, 'ua').room).mem.ua.tj, 'GM 重新整理時標記還在');
+  r = rt(O.setCfg(r, 'ua', { tj: false }, 1).room); r = rt(j(r, 'ub').room); assert.equal(O.setCfg(r, 'ua', { tj: true }, 2).code, 'TJ_MEMBER');
+  r = rt(j(r, 'ub', GM).room); assert.ok(O.setCfg(r, 'ua', { tj: true }, 3).ok); assert.equal(O.isTj(room()), false);
 });
 test('連線：抽卡要先選、不公開選了哪張；用卡結束回合、下一位從動畫結束才計時', () => {
   let r = room({ tj: true }, ['ua', 'ub', 'uc']); const u = cur(r), s = r.g.turn;
@@ -251,4 +280,4 @@ test('連線：電腦補位整場三局打完（抽卡、用卡都走 bot 動作
   }
   assert.ok(O.matchDone(r) && used > 10 && picks > 10); console.log(`   三局共 ${steps} 步、用卡 ${used} 次、抽卡 ${picks} 次`);
 });
-console.log(count + ' Rummikub tejiu checks passed');
+(async () => { for (const j of jobs) await j(); console.log(count + ' Rummikub tejiu checks passed'); })().catch((e) => { console.error(e); process.exit(1); });

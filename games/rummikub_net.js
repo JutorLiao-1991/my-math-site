@@ -63,13 +63,13 @@
       },
       watchConn(cb) { subs.conn && subs.conn(); subs.conn = onValue(ref(db, '.info/connected'), (s) => cb(s.val() === true)); },
 
-      /** 加入固定房間（空房就建立，自己當房主）。tj＝用特鳩模式測試網址進來的 */
-      join: (rid, uid, name, cfg, tj) => txRoom(rid, (room) => O.joinRoom(room, { rid, uid, name, now: now(), cfg, tj })),
+      /** 加入固定房間（空房就建立，自己當房主）。who＝{open 特鳩模式開放中, gm 這台是 GM} */
+      join: (rid, uid, name, cfg, who = {}) => txRoom(rid, (room) => O.joinRoom(room, { rid, uid, name, now: now(), cfg, open: who.open, gm: who.gm })),
       leave: (rid, uid) => txRoom(rid, (room) => O.leaveRoom(room, uid, now())),
       ready: (rid, uid, on) => txRoom(rid, (room) => O.setReady(room, uid, on, now())),
-      setCfg: (rid, uid, patch) => txRoom(rid, (room) => O.setCfg(room, uid, patch, now())),
+      setCfg: (rid, uid, patch, open) => txRoom(rid, (room) => O.setCfg(room, uid, patch, now(), open)),
       kick: (rid, uid, target) => txRoom(rid, (room) => O.kick(room, uid, target, now())),
-      start: (rid, uid) => txRoom(rid, (room) => O.startGame(room, uid, { seed: (Math.random() * 2 ** 31) >>> 0, now: now(), pres: presAll[rid] || {} })),
+      start: (rid, uid, open) => txRoom(rid, (room) => O.startGame(room, uid, { seed: (Math.random() * 2 ** 31) >>> 0, now: now(), pres: presAll[rid] || {}, open })),
       act: (rid, uid, a) => txRoom(rid, (room) => O.act(room, uid, a, now(), presAll[rid] || {})),
       /**
        * 清理房間（看大廳的裝置呼叫，比照五子棋／花牌）：離線太久的人移出、沒人的房間刪掉；

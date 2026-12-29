@@ -1,6 +1,6 @@
 /* 鳩特拉密「特鳩模式」單人端到端：開關、抽卡、八張卡逐一使用、凍結、存檔續玩、整局打完、一般模式不受影響、手機版面。
    前置：python3 -m http.server 8123（不需要模擬器；外部連線一律擋掉）。執行：node tests/e2e_rummikub_tejiu.cjs [截圖資料夾]
-   強制給卡：?tj_cards=（自己開局的卡）、?tj_bot=（第一位電腦開局的卡）、?tj_draw=（接下來抽到的卡），以逗號分隔卡片代號。 */
+   GM 強制給卡：?tj_cards=（自己開局的卡）、?tj_bot=（第一位電腦開局的卡）、?tj_draw=（接下來抽到的卡），以逗號分隔卡片代號。 */
 const assert = require('node:assert/strict'), path = require('node:path');
 const { chromium } = require('playwright');
 const OUT = process.argv[2] || '/tmp', URL0 = 'http://127.0.0.1:8123/games/rummikub.html?ceremony=0';
@@ -9,12 +9,23 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 
 (async () => {
   const browser = await chromium.launch(), errors = [];
-  async function open(q = '', { viewport = { width: 390, height: 844 }, fast = 1, gate = true, ctx: old } = {}) {
-    const ctx = old || await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true });
-    await ctx.route(/gstatic|firebaseio|firebasedatabase/, (r) => r.abort());
+  const CODE = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', TPE = (n = 0) => new Date(Date.now() + 8 * 36e5 + n * 864e5).toISOString().slice(0, 10);
+  /** 假的資料庫：只有 CODE 是 GM；db.win 是開放期間。gm＝這台裝置輸入過 GM 的同步碼 */
+  async function open(q = '', { viewport = { width: 390, height: 844 }, fast = 1, gm = true, win = null, ctx: old, db = { win, puts: [] }, at } = {}) {
+    const ctx = old || await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true, timezoneId: 'America/Los_Angeles' });      /* 裝置時區不是台北也要照台北時間 */
+    await ctx.unrouteAll();
+    await ctx.route(/gstatic|firebaseio|firebasedatabase/, (r) => {
+      const u = new URL(r.request().url()), body = () => JSON.parse(r.request().postData()); if (!u.host.includes('firebaseio')) return r.abort();
+      if (u.pathname === '/rk_tejiu.json') return r.fulfill({ json: db.win }); if (u.pathname.startsWith('/gm_keys/')) return r.fulfill({ body: u.pathname === `/gm_keys/${CODE}.json` ? 'true' : 'null', contentType: 'application/json' });
+      if (u.pathname === '/.json' && r.request().method() === 'PATCH') { const b = body(); db.puts.push(b); if (db.deny || b.gm_proof.k !== CODE) return r.fulfill({ status: 401, json: { error: 'Permission denied' } }); db.win = b.rk_tejiu; return r.fulfill({ json: b }); }
+      if (u.pathname.startsWith('/sync/')) return r.fulfill({ json: {} }); return r.abort();
+    });
+    if (gm && !old) await ctx.addInitScript((c) => localStorage.setItem('jutor-sync-v1', JSON.stringify({ code: c })), CODE);
     if (fast > 1) await ctx.addInitScript((k) => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) / k, ...a); }, fast);
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(URL0 + (gate ? '&tejiu=1' : '') + q); await p.waitForFunction(() => window.JutorRummikub); p.setDefaultTimeout(15000);
+    if (at) await p.clock.install({ time: at });
+    const got = p.waitForResponse(/rk_tejiu\.json/); await p.goto(URL0 + q); await got; await p.waitForFunction(() => window.JutorRummikub);
+    if (gm) await p.waitForFunction(() => window.RummikubTejiuGate.gm); else await p.waitForTimeout(150); p.setDefaultTimeout(15000);
     if (fast === 1) await p.evaluate(() => { window.RummikubTejiu.aiCard = () => null; });      /* 逐卡測試時電腦不用卡，免得剛好凍結我；整局測試才讓電腦自由用卡 */
     return p;
   }
@@ -53,20 +64,48 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       await myTurn(p); assert.ok((await G(p)).tj); assert.ok(await p.locator('#tjTag').isVisible()); assert.equal(await p.locator('#tjTray .tjslot').count(), 3);
       ok('開局設定可開特鳩模式：標題出現「特鳩」小牌、八張卡說明、節慶配色');
     })(),
-    /* 隱藏閘門：一般網址完全沒有入口，記住的開關、特鳩存檔、測試參數都不生效；同一台裝置換回測試網址就能續玩 */
+    /* 開放期間外：一般玩家完全沒有入口，記住的開關、特鳩存檔、測試參數都不生效；開放後自動恢復 */
     (async () => {
-      const p = await open(); assert.ok(await p.locator('.hm .tjsw').isVisible()); await start(p); await myTurn(p); assert.ok((await G(p)).tj);
+      const db = { win: { from: TPE(-1), to: TPE(1) }, puts: [] };
+      const p = await open('', { gm: false, db }); await p.waitForSelector('.hm .tjsw'); assert.match(await p.locator('.hm .tjsw').innerText(), /開放到 \d+\/\d+/); assert.equal(await p.locator('[data-tj="gm"]').count(), 0);
+      await p.screenshot({ path: path.join(OUT, 'tj_open_home.png') }); await start(p); await myTurn(p); assert.ok((await G(p)).tj);
       assert.equal(JSON.parse(await p.evaluate(() => localStorage.getItem('rk_rules'))).tj, true); const ctx = p.context(); await p.close();
-      const q = await open('&tj_cards=dongjie', { gate: false, ctx }), none = async (w) => {
-        assert.equal(await q.locator('.tjsw,[data-tj],.tjtag:not([hidden])').count(), 0, w); assert.ok(!/特鳩|功能卡|鳩牌/.test(await q.locator('#modal').innerText()), w); assert.equal(await q.locator('body.tj').count(), 0, w); };
-      await none('主目錄'); assert.ok(!(await q.locator('[data-do="solo"]').innerText()).includes('上一局')); await q.screenshot({ path: path.join(OUT, 'tj_gate_home.png') });
-      await q.click('.hm [data-do="rules"]'); await none('規則'); await q.close();
-      const s = await open('', { gate: false, ctx }); await s.click('.hbtn[data-do="solo"]');
-      assert.equal(await s.locator('.tjsw,[data-tj]').count(), 0); assert.ok(!(await s.locator('#modal').innerText()).includes('特鳩')); assert.equal(await s.locator('[data-do="resume"]').count(), 0); await s.close();
-      const r = await open('', { ctx }); await r.click('.hbtn[data-do="solo"]'); await r.click('[data-do="resume"]'); await r.waitForFunction(() => window.JutorRummikub.state.G && window.JutorRummikub.state.G.tj); await r.close();
-      const f = await open('', { gate: false, ctx }); await start(f); await myTurn(f);                     /* 就算直接呼叫開局也開不了 */
-      assert.equal((await G(f)).tj, undefined); assert.equal(await f.locator('body.tj').count(), 0); assert.equal(JSON.parse(await f.evaluate(() => localStorage.getItem('rk_rules'))).tj, false);
-      ok('隱藏閘門：一般網址沒有任何入口，記住的開關、特鳩存檔、測試參數都不生效；換回 ?tejiu=1 可續玩');
+      const none = async (q, w) => { assert.equal(await q.locator('.tjsw,[data-tj],.tjtag:not([hidden])').count(), 0, w); assert.ok(!/特鳩|功能卡|鳩牌|GM/.test(await q.locator('#modal').innerText()), w); assert.equal(await q.locator('body.tj').count(), 0, w); };
+      for (const [win, w] of [[{ from: TPE(-3), to: TPE(-1) }, '已結束'], [{ from: TPE(1), to: TPE(3) }, '還沒開始'], [null, '沒有設定']]) {
+        db.win = win; const q = await open('&tj_cards=dongjie&tejiu=1', { gm: false, ctx, db }); await none(q, w + '・主目錄'); assert.ok(!(await q.locator('[data-do="solo"]').innerText()).includes('上一局'), w);
+        await q.click('.hbtn[data-do="solo"]'); await none(q, w + '・設定'); assert.equal(await q.locator('[data-do="resume"]').count(), 0); if (!win) await q.screenshot({ path: path.join(OUT, 'tj_closed.png') }); await q.close();
+      }
+      db.win = { from: TPE(), to: TPE() };                                            /* 重新開放：存檔可續玩 */
+      const r = await open('', { gm: false, ctx, db }); await r.click('.hbtn[data-do="solo"]'); await r.click('[data-do="resume"]'); await r.waitForFunction(() => window.JutorRummikub.state.G && window.JutorRummikub.state.G.tj); await r.close();
+      db.win = null; const f = await open('', { gm: false, ctx, db }); await start(f); await myTurn(f);          /* 就算直接呼叫開局也開不了；記住的選擇留著、只是不生效 */
+      assert.equal((await G(f)).tj, undefined); assert.equal(await f.locator('body.tj').count(), 0); assert.equal(JSON.parse(await f.evaluate(() => localStorage.getItem('rk_rules'))).tj, true); await f.close();
+      db.win = { from: TPE(), to: TPE() }; const h = await open('&tj_cards=dongjie', { gm: false, ctx, db }); await h.click('.hbtn[data-do="solo"]'); await h.waitForSelector('.tjsw.on'); await start(h); await myTurn(h); assert.equal((await G(h)).tj.cards[0].length, 0);
+      ok('開放期間外（未設定、還沒開始、已結束）沒有任何入口，記住的開關、存檔、參數都不生效；開放期間一般玩家可玩、但不能指定抽卡');
+    })(),
+    /* 台北時間零點：畫面開著不動也會自己開、自己關；開打中的那一場不受影響 */
+    (async () => {
+      const win = { from: '2027-01-01', to: '2027-01-02' };
+      const p = await open('', { gm: false, win, at: new Date('2026-12-31T23:59:55+08:00') }); assert.equal(await p.locator('.tjsw').count(), 0); await p.waitForSelector('.hm .tjsw', { timeout: 12000 });
+      const q = await open('', { gm: false, win, at: new Date('2027-01-02T23:59:50+08:00') }); await q.click('.hbtn[data-do="solo"]'); await q.waitForSelector('.tjsw'); await q.waitForSelector('.tjsw', { state: 'detached', timeout: 16000 });
+      const g = await open('', { gm: false, win, at: new Date('2027-01-02T23:59:50+08:00') }); await start(g); await g.waitForFunction(() => window.RummikubTejiuGate.phase() === 'after', null, { timeout: 16000 }); await g.waitForTimeout(300);
+      assert.ok((await G(g)).tj); assert.equal(await g.locator('body.tj').count(), 1); await g.evaluate(() => window.JutorRummikub.newRound()); assert.ok((await G(g)).tj, '多局賽的下一局也照打');
+      ok('台北時間 00:00 準時開放、結束日隔天 00:00 準時關閉（裝置在別的時區也一樣）；已經開打的照打完');
+    })(),
+    /* GM：連點標題六下輸入同步碼就認出來；設定、關閉、寫入被拒 */
+    (async () => {
+      const db = { win: null, puts: [] }, p = await open('', { gm: false, db });
+      const six = async () => { for (let k = 0; k < 6; k++) await p.locator('.hm h2').dispatchEvent('pointerdown'); await p.waitForSelector('#jutor-sync-host input'); };
+      p.on('dialog', (d) => d.accept()); await six(); await p.click('#jutor-sync-host [data-a="new"]'); await p.waitForSelector('#jutor-sync-host .code'); await p.waitForTimeout(2500);
+      assert.equal(await p.locator('[data-tj="gm"]').count(), 0, '自己產生同步碼的人不是 GM'); await p.click('#jutor-sync-host [data-a="off"]'); await p.fill('#jutor-sync-host input', CODE.replace(/(.{4})(?=.)/g, '$1-')); await p.click('#jutor-sync-host [data-a="join"]'); await p.waitForSelector('#jutor-sync-host .code');
+      await p.click('#jutor-sync-host [data-a="x"]'); await p.waitForSelector('[data-tj="gm"]'); assert.ok(await p.locator('.hm .tjsw').isVisible(), 'GM 不受期間限制'); await p.screenshot({ path: path.join(OUT, 'tj_gm_home.png') });
+      await p.click('[data-tj="gm"]'); assert.equal(await p.inputValue('#gmFrom'), TPE()); await p.fill('#gmFrom', TPE(5)); await p.fill('#gmTo', TPE(1)); await p.click('[data-tj="gmsave"]'); await p.waitForSelector('.gmsg.err:has-text("結束日不能早於起始日")'); assert.equal(await p.inputValue('#gmTo'), TPE(1)); assert.equal(db.puts.length, 0);
+      await p.fill('#gmFrom', TPE()); await p.click('[data-tj="gmsave"]'); await p.waitForSelector('.gmsg:has-text("已儲存")'); assert.deepEqual([db.win.from, db.win.to], [TPE(), TPE(1)]); assert.match(await p.locator('.gmst').innerText(), /開放中/); await p.screenshot({ path: path.join(OUT, 'tj_gm_panel.png') });
+      const [box] = await boxes(p, '.gmp'); for (const x of await boxes(p, '#gmFrom', '#gmTo')) assert.ok(x.x >= box.x && x.r <= box.r + 1);
+      const v = await open('', { gm: false, db }); await v.waitForSelector('.hm .tjsw'); assert.equal(await v.locator('[data-tj="gm"]').count(), 0);          /* 另一台一般玩家的裝置 */
+      db.deny = true; await p.click('[data-tj="gmclear"]'); await p.waitForSelector('.gmsg.err:has-text("資料庫拒絕寫入")'); assert.ok(db.win); db.deny = false;
+      await p.click('[data-tj="gmclear"]'); await p.waitForSelector('.gmsg:has-text("已關閉")'); assert.equal(db.win, null); await v.evaluate(() => window.RummikubTejiuGate.refresh(true)); await v.waitForSelector('.tjsw', { state: 'detached' });
+      await p.click('.gmp [data-do="home"]'); assert.ok(await p.locator('.hm .tjsw').isVisible());
+      ok('GM：在標題連點六下輸入同步碼就出現 GM 設定；可設起訖日、立即關閉，其他裝置跟著變；自己產生同步碼的人看不到');
     })(),
     /* ② 一般模式：沒有 tj 狀態、沒有卡牌列與配色 */
     (async () => {

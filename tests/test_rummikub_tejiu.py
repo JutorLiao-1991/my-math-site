@@ -1,3 +1,4 @@
+import json
 import pathlib
 import re
 import subprocess
@@ -32,10 +33,23 @@ class RummikubTejiuTests(unittest.TestCase):
         self.assertLess(srcs.index("rummikub_tejiu.js"), srcs.index("rummikub_ui.js"))
         self.assertIn('href="rummikub_tejiu.css"', PAGE)
 
-    def test_hidden_until_released(self):
-        # 還沒開放：入口只在 TJ.OPEN（網址帶 ?tejiu=1）時出現。正式開放時改 RELEASED 並更新這個測試
-        self.assertIn("const RELEASED = false;", ENGINE)
+    def test_hidden_outside_the_open_period(self):
+        # 入口由開放期間／GM 決定，不再有網址後門；同步碼不能寫在程式或文件裡
         self.assertNotIn("特鳩模式", PAGE)
+        for path in ["games/rummikub_tejiu.js", "games/rummikub_ui.js", "games/rummikub_online.js", "games/rummikub_tejiu_gate.js", "firebase/README.md"]:
+            text = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"get\('tejiu'\)", path)
+            self.assertNotRegex(text, r"\bJT[A-Z0-9]{22,38}\b", path)
+        self.assertLess(PAGE.index('src="rummikub_tejiu_gate.js"'), PAGE.index('src="rummikub_ui.js"'))
+        self.assertIn('src="../sync.js"', PAGE)
+
+    def test_rules_snippet(self):
+        rules = json.loads((ROOT / "firebase/rummikub_tejiu.database.rules.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(rules), ["gm_keys", "gm_proof", "rk_tejiu"])
+        self.assertIs(rules["gm_keys"]["$code"][".write"], False)
+        self.assertNotIn(".read", rules["gm_keys"])
+        self.assertIs(rules["gm_proof"][".read"], False)
+        self.assertIn("gm_keys", rules["rk_tejiu"][".write"])
 
     def test_normal_mode_starts_without_any_theme(self):
         for tag in re.findall(r'<[^>]+id="tj(?:Tag|Tray)"[^>]*>', PAGE):

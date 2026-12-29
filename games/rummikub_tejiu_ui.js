@@ -144,5 +144,5 @@
     if (a === 'use') { const x = { c: sh.c }; if (T.CARDS[x.c].tile) x.tile = sh.tile; if (T.CARDS[x.c].target) x.t = sh.t; closeSheet(); return app.use(x); }
   });
 
-  window.RummikubTejiuUI = { init(a) { app = a; }, theme, paint, badge, fx, note, reset, rulesHTML, PLATE };
+  window.RummikubTejiuUI = { md: K.md, gmState: K.gmState, gmForm: K.gmForm, gmRun: K.gmRun, init(a) { app = a; }, theme, paint, badge, fx, note, reset, rulesHTML, PLATE };
 })();
