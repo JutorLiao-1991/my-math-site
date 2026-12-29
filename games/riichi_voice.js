@@ -7,7 +7,7 @@
          V.unlock();（每次觸控都可以呼叫）  V.call('riichi', 座位);  V.play(代號, { seat, queue 排在前一句後面, done(有沒有播) });  V.stop(); */
 (function (root) {
   'use strict';
-  const DIR = 'voice/riichi/', VER = 3;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
+  const DIR = 'voice/riichi/', VER = 4;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
   /* 66 句＋3 段笑聲：[組名, { 代號: 中文 }]。先抓前面的組，因為先用到 */
   const GROUPS = [
     ['動作', { 'act-riichi': '立直', 'act-chi': '吃', 'act-pon': '碰', 'act-kan': '槓', 'act-ron': '榮和', 'act-tsumo': '自摸', 'act-ippatsu': '一發' }],
@@ -37,7 +37,7 @@
   /* 開頭空白較長的，從這一秒開始播，番名出現時才接得上 */
   const FROM = { dora: .7 };
   /* 役滿有幾句是分段喊的：第二聲以後從第幾秒開始（量波形得到），演出在這些時間再震一次 */
-  const HITS = { 'yakuman-kokushi-13': [1.46], 'yakuman-suankou-tanki': [1.82, 3.14] };
+  const HITS = { 'yakuman-kokushi-13': [1.485], 'yakuman-suankou-tanki': [1.845, 3.165] };
   /* 役滿的笑聲。第一段最長，雙倍以上固定播它；一倍的隨機挑一段 */
   const LAUGHS = ['yakuman-laugh-1', 'yakuman-laugh-2', 'yakuman-laugh-3'];
 

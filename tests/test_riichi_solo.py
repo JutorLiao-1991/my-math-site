@@ -45,12 +45,16 @@ class RiichiSoloTests(unittest.TestCase):
             self.assertNotRegex(text, r"\.(mp3|ogg|wav|m4a|aac|opus|mid)\b|new Audio\(|<audio|decodeAudioData|fetch\(", name)
 
     def test_voice_clips(self):
-        """66 句真人錄音和 3 段笑聲：都是正常的 MP3，整包不超過 1.5 MB。"""
+        """66 句真人錄音和 3 段笑聲：都是正常的 MP3、格式一致，整包不超過 1.5 MB。"""
         clips = sorted((GAMES / "voice" / "riichi").glob("*.mp3"))
         self.assertEqual(len(clips), 69)
         for clip in clips:
             head = clip.read_bytes()[:3]
             self.assertTrue(head == b"ID3" or (head[0] == 0xFF and head[1] & 0xE0 == 0xE0), clip.name)
+            # 統一格式：MPEG-1 Layer III、96 kbps、44.1 kHz、單聲道（只查格式，有沒有降噪看不出來）
+            data = clip.read_bytes()
+            at = 10 + sum(b << s for b, s in zip(data[6:10], (21, 14, 7, 0))) if head == b"ID3" else 0
+            self.assertEqual((data[at], data[at + 1] & 0xFE, data[at + 2] & 0xFC, data[at + 3] >> 6), (0xFF, 0xFA, 0x70, 3), clip.name)
         self.assertLess(sum(c.stat().st_size for c in clips), 1_500_000)
 
     def test_han_is_written_as_fan(self):
