@@ -18,6 +18,7 @@ async function open(browser, size, fast = 25) {
 /** 版面：不捲動、手牌與按鈕都在畫面內、牌桌與手牌不重疊、可點的東西夠大 */
 async function layout(p, name) {
   const r = await p.evaluate(() => {
+    document.querySelectorAll('#acts .fu').forEach((e) => e.getAnimations().forEach((x) => x.finish()));      /* 徽章跳出來的動畫從 0.4 倍開始，量定位後的大小 */
     const q = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect()), W = innerWidth, H = innerHeight, bad = [];
     const inside = (b, w) => { if (b.left < -0.5 || b.right > W + 0.5 || b.top < -0.5 || b.bottom > H + 0.5) bad.push(w + ' 超出畫面 ' + [b.left, b.top, b.right, b.bottom].map(Math.round)); };
     q('#hand button').forEach((b) => inside(b, '手牌')); q('#acts button').forEach((b) => inside(b, '按鈕')); q('#sq').forEach((b) => inside(b, '牌桌'));
