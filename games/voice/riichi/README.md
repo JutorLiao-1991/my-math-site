@@ -12,7 +12,7 @@
 | `mangan`～`sextuple-yakuman` | 11 | 滿貫以上，結算最後一句 |
 | `ryuukyoku`、`tenpai`、`noten` | 3 | 流局、聽牌、不聽 |
 
-- 開局先不喊：「對局開始」還沒錄到。錄好放進 `start.mp3`，在 `riichi_voice.js` 的 `GROUPS`「其他」那組加回 `start`，就會自動播。
+- 開局不用人聲：播合成的開場音效（太鼓一擊、拍子木兩敲），寫在 `riichi_audio.js` 的 `SFX.start`，音量與靜音跟著播報。
 - 番數與寶牌張數不念，只顯示。振聽、親、子也不念。
 - `yakuman-renhou`（人和）目前沒有用到：遊戲的規則沒有這個役。
 - `spare/` 是留著備用、遊戲不會載入的錄音：`furiten`（振聽）、`act-ura`（原本的裏寶牌，聽起來是「ドラ」）、`laugh-kokushi` 和 `laugh-chuuren-junsei`（從那兩個役名開頭剪下來的笑聲）。

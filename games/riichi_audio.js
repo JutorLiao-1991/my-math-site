@@ -47,6 +47,10 @@
   const wood = (c, o, t, m, v) => { tone(c, o, t, hz(m), { a: .001, d: .045, v }); tone(c, o, t, hz(m) * 2.7, { type: 'triangle', a: .001, d: .02, v: v * .4 }); };
   const strings = (c, o, t, m, v, d) => { const f = hz(m); sus(c, o, t, f, { type: 'triangle', a: .12, d, r: .25, v, det: .003 }); sus(c, o, t, f, { type: 'triangle', a: .16, d, r: .25, v: v * .8, det: -.003 }); };
   const crash = (c, o, t, m, v, d = 1.5) => { noise(c, o, t, { type: 'highpass', f: 4200, q: .5, d, v, at: .3 }); noise(c, o, t, { f: 7600, q: .6, d: d * .6, v: v * .6, at: .05 }); };
+  /** 大太鼓：鼓皮的泛音不成倍數，低音拖得長；200 赫茲上下多留一點，手機喇叭放不出低音也聽得到鼓聲 */
+  const odaiko = (c, o, t, f, v) => { for (const [k, r, d] of [[1, .9, 1.2], [1.59, .6, .8], [2.14, .55, .62], [2.65, .55, .55], [3.16, .42, .42], [3.6, .34, .3]]) tone(c, o, t, f * k * 1.3, { a: .003, d, v: v * r, to: f * k, bend: .07 }); noise(c, o, t, { type: 'lowpass', f: 1100, to: 200, q: .7, a: .002, d: .14, v: v * 1.1, at: .31 }); };
+  /** 拍子木：硬木棒對敲，清脆，後面拖著廳堂裡越來越輕的回音 */
+  const ki = (c, o, t, v) => { for (const [at, k] of [[0, 1], [.047, .24], [.103, .15], [.181, .09], [.27, .05]]) { for (const [f, r, d] of [[1480, 1, .17], [2210, .5, .11], [4080, .36, .055]]) tone(c, o, t + at, f, { a: .001, d, v: v * r * k }); noise(c, o, t + at, { f: 3300, q: .9, a: .001, d: .012, v: v * .9 * k, at: .47 }); } };
   /** 梵鐘：不成倍數的泛音，兩兩略差一點，拖出「嗡——」的拍頻 */
   const bonsho = (c, o, t, m, v, d = 3) => { const f = hz(m); for (const [k, r, l] of [[.5, .5, 1], [1, 1, .9], [1.006, .7, .9], [1.19, .34, .6], [1.52, .28, .5], [2.01, .4, .45], [2.56, .2, .3], [3.03, .16, .22], [4.2, .08, .12]]) tone(c, o, t, f * k, { a: .004, d: d * l, v: v * r }); noise(c, o, t, { type: 'lowpass', f: 900, q: .7, d: .07, v: v * .9 }); };
   /** 人聲「啊」：兩把略差一點的鋸齒波，經過三個共振峰 */
@@ -180,7 +184,8 @@
     },
     /* 流局：尺八往下，遠處一聲鐘 */
     ryukyoku: (c, o, t) => { shaku(c, o, t, 69, .13, .35); shaku(c, o, t + .42, 65, .12, .35); shaku(c, o, t + .84, 62, .12, .7); bonsho(c, o, t + .84, 50, .15, 1.8); return 2.6; },
-    start: (c, o, t) => { taiko(c, o, t, 82, .35); const d = ident(c, o, t + .1); clack(c, o, t + .75, .5); return d + .1; },
+    /* 開場：大太鼓一擊，餘音裡拍子木「鏘、鏘」兩敲，像歌舞伎開幕。走播報的音量（見 riichi_ui.js） */
+    start: (c, o, t) => { odaiko(c, o, t, 68, .5); ki(c, o, t + .56, .2); ki(c, o, t + .9, .36); return 1.45; },
     win: (c, o, t) => { ident(c, o, t); taiko(c, o, t + .9, 82, .4); taiko(c, o, t + 1.05, 74, .5); [62, 66, 69, 74, 78].forEach((m, i) => koto(c, o, t + 1.05 + i * .014, m, .13, 1.4)); return 2.6; },
     over: (c, o, t) => { taiko(c, o, t, 78, .4); run(koto, c, o, t + .08, [62, 69, 74], .13, .16, 1); return 1.4; }
   };

@@ -24,7 +24,7 @@
   if (!SND.SONGS[pref.song]) pref.song = 'jpop'; pref.peek = pref.peek !== false;
   const savePref = () => write(PREF, pref);
   const A = SND.create({ bgm: pref.bgm, sfx: pref.sfx, muted: pref.muted, song: pref.song }), snd = (n, p) => A.play(n, p);
-  const V = VO.create({ volume: pref.voice, muted: pref.muted, ctx: () => A.ctx(), out: () => A.bus() });
+  const V = VO.create({ volume: pref.voice, muted: pref.muted, ctx: () => A.ctx(), out: () => A.bus(), synth: { start: SND.SFX.start } });
   /* 手機瀏覽器要使用者碰過畫面才准出聲；每次觸控都確認一次，切換 App 或來電後才接得回來 */
   ['touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, () => { A.unlock(); V.unlock(); }, { capture: true, passive: true }));
 
@@ -97,10 +97,16 @@
     G = C.newGame({ seed: [...seed], dealer: seed[0] % 4, rules: { length: pref.len } });
     begin();
   }
-  function enter() { stop(); paused = fuWas = false; fuAt = 0; hushAll(); clearSel(); bubs = []; shown = false; newest = null; scene = 0; seen = null; SHOW.stop(); closeModal(); A.music(true); }
+  function enter() { stop(); paused = fuWas = false; fuAt = 0; hushAll(); clearSel(); bubs = []; shown = false; newest = null; scene = 0; seen = null; SHOW.stop(); closeModal(); music(true); }
+  let overture = 0;
+  const music = (v) => { clearTimeout(overture); A.music(v); };
   /** 收掉還在唸的播報與排好的台詞 */
   function hushAll() { reading++; cues.forEach(clearTimeout); cues = []; V.stop(); }
-  function begin() { demo = guide = null; enter(); snd('start'); cues.push(setTimeout(() => V.call('start', ME, { queue: true }), 650)); pump(); }
+  /** 開新的一場：太鼓、拍子木開場，播完配樂才進來。剛碰到畫面時音訊環境可能還沒醒，最多試 0.6 秒 */
+  function begin() {
+    demo = guide = null; enter(); const open = (n) => { if (!V.call('start', ME, { queue: true }) && V.on && n) cues.push(setTimeout(open, 80, n - 1)); }; open(8);
+    if (V.on) { music(false); overture = setTimeout(() => A.music(true), 1500); } pump();
+  }
   /** 配樂的張力：看牌河裡誰宣告過立直。0 沒有、1 別家一人、2 自己、3 兩人以上；這局結束就回到 0 */
   function tension(v) { if (v.phase === 'end' || v.phase === 'over') return 0; const r = [0, 1, 2, 3].filter((s) => v.rivers[s].some((x) => x.r)); return r.length > 1 ? 3 : r.includes(ME) ? 2 : r.length; }
   const clearSel = () => { sel = -1; riichiMode = false; sub = null; };
@@ -342,7 +348,7 @@
   function closeModal() { $('#modal').hidden = true; if (paused) { paused = false; if (G) pump(); } }
   const seg = (key, val, items) => `<div class="seg">${items.map(([id, n]) => `<button type="button" data-do="set:${key}:${id}" aria-pressed="${val === id}">${n}</button>`).join('')}</div>`;
   function showHome() {
-    stop(); SHOW.stop(); A.hush(); A.music(false); demo = guide = null; const sv = load();
+    stop(); SHOW.stop(); A.hush(); music(false); demo = guide = null; const sv = load();
     modal(`<div class="hero" aria-hidden="true">${mini(['m1', 'm9', 'p1', 'p9', 's1', 'z1', 'z6', 'z7'])}</div>
       <div class="ttl"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><h2>鳩特立直麻將</h2></div>
       ${hog('和三隻鳩特刺蝟打日式麻將：湊成四組加一對，還要有役才能和牌。')}
@@ -421,7 +427,7 @@
   }
   function showFinal() {
     const f = G.final, place = f.order.indexOf(ME) + 1;
-    A.music(false);
+    music(false);
     modal(`<h2>${LEN[G.rules.length]}結束：你是第 ${place} 名</h2>${hog(['拿下第一！鳩特刺蝟以你為榮。', '第二名，下一場把第一搶過來！', '第三名，下次多守一點看看。', '這次牌運不好，再打一場討回來！'][place - 1])}
       <table class="res"><thead><tr><th>名次</th><th style="text-align:left">玩家</th><th>點數</th><th>結算分</th></tr></thead><tbody>${f.order.map((s, i) => `<tr class="${s === ME ? 'me' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(pname(s))}</td><td>${num(f.scores[s])}</td><td class="${f.points[s] >= 0 ? 'pos' : 'neg'}">${f.points[s] > 0 ? '+' : f.points[s] < 0 ? '−' : ''}${Math.abs(f.points[s]).toFixed(1)}</td></tr>`).join('')}</tbody></table>
       <p>結算分＝（點數－30,000）÷1,000，再加順位點 +20、+10、−10、−20；第一名補足差額，四家合計為 0。</p>

@@ -28,9 +28,9 @@ async function freeze(p, t) {
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   const sound = async () => {
     const { p, errs, ctx } = await open(browser, DEV.iPhone); assert.equal((await st(p)).ctx, 'none'); assert.deepEqual(errs, []);
-    await tap(p, '[data-do=start]'); await p.waitForFunction(() => JutorRiichi.audio.state.ctx === 'running'); assert.equal((await st(p)).playing, true); const base = await tempo(p); assert.ok(Math.abs(base - 112) < 9, '平常 ' + base);
+    await tap(p, '[data-do=start]'); await p.waitForFunction(() => window.said[0] === 'start', null, { timeout: 2000 }); assert.equal((await st(p)).playing, false, '開場音效先播，配樂等它'); await p.waitForFunction(() => JutorRiichi.audio.state.ctx === 'running' && JutorRiichi.audio.playing, null, { timeout: 3000 }); assert.equal(await p.evaluate(() => window.said.filter((k) => k === 'start').length), 1); const base = await tempo(p); assert.ok(Math.abs(base - 112) < 9, '平常 ' + base);
     await tap(p, '[data-act=menu]'); await tap(p, '[data-do="set:bgm:3"]'); await tap(p, '[data-do="set:sfx:1"]'); await tap(p, '[data-do="set:voice:1"]'); await p.screenshot({ path: `${OUT}/riichi_menu.png` }); await tap(p, '[data-do=close]'); await tap(p, '[data-act=snd]'); assert.equal((await st(p)).playing, false); assert.equal(await p.locator('#bSnd').innerText(), '🔇');
-    await p.reload(); await p.waitForSelector('[data-do=start]'); assert.equal(await p.locator('.hsnd').innerText(), '🔇'); let s = await st(p); assert.deepEqual([s.bgm, s.sfx], [3, 1]); assert.equal(await p.evaluate(() => JutorRiichi.voice.state.vol), 1, '播報音量分開記'); await tap(p, '[data-do=start]'); await p.waitForTimeout(200); assert.equal((await st(p)).playing, false, '靜音記得住');
+    await p.reload(); await p.waitForSelector('[data-do=start]'); assert.equal(await p.locator('.hsnd').innerText(), '🔇'); let s = await st(p); assert.deepEqual([s.bgm, s.sfx], [3, 1]); assert.equal(await p.evaluate(() => JutorRiichi.voice.state.vol), 1, '播報音量分開記'); await tap(p, '[data-do=start]'); await p.waitForTimeout(200); assert.equal((await st(p)).playing, false, '靜音記得住'); assert.equal(await p.evaluate(() => JutorRiichi.voice.playing), '', '靜音時沒有開場音效');
     await tap(p, '[data-act=snd]'); await p.waitForTimeout(150); assert.equal((await st(p)).playing, true); await tap(p, '[data-act=menu]'); await tap(p, '[data-do="set:bgm:0"]'); assert.equal((await st(p)).playing, false); await tap(p, '[data-do=home]'); assert.deepEqual(errs, []); await ctx.close();
     ok(`碰到畫面前沒有音訊環境也沒有警告；開始後配樂 ${base.toFixed(0)} 拍；音量與靜音重新整理後仍記得`);
   };
@@ -85,8 +85,8 @@ async function freeze(p, t) {
     const s = await said(), y = await p.evaluate(() => JutorRiichi.G.result.winners[0]), clip = await p.evaluate(() => JutorRiichi.G.result.winners[0].yaku.map(RiichiVoice.clip)); assert.deepEqual(s, ['act-ron', 'act-ippatsu', ...clip, await p.evaluate(() => RiichiVoice.limitClip(JutorRiichi.G.result.winners[0]))]); assert.deepEqual(clip.slice(-3), ['dora', 'aka-dora', 'ura-dora'], '寶牌、赤寶牌、裏寶牌排在役名後 ' + clip); assert.ok(y.limit);
     const t = await p.locator('#modal').innerText(); assert.match(t, /赤寶牌\s*アカドラ\s*1 張\s*1 番/); assert.notEqual(await p.evaluate(() => getComputedStyle(document.querySelector('.yk .aka td')).color), await p.evaluate(() => getComputedStyle(document.querySelector('.yk tr:not(.aka) td')).color), '赤寶牌紅字'); await p.screenshot({ path: `${OUT}/riichi_result_voice.png` });
     await go(p, 'draw'); await clear(); await p.waitForSelector('#modal .hog', { timeout: 15000 }); await all(); await p.waitForTimeout(200); const d = await said(), n = await p.evaluate(() => JutorRiichi.G.result.tenpai.filter(Boolean).length); assert.deepEqual(d, ['ryuukyoku', ...(n ? ['tenpai'] : []), ...(n < 4 ? ['noten'] : [])]);
-    /* 開局不喊（等補錄）；單句壞掉時安靜跳過，結算照樣列完 */
-    await tap(p, '[data-do=demo]'); await tap(p, '[data-do=home]'); await clear(); await tap(p, '[data-do=start]'); await p.waitForTimeout(1500); assert.deepEqual((await said()).filter((k) => !k.startsWith('act-')), [], '開局先不喊'); assert.deepEqual(errs, []); await ctx.close();
+    /* 開局播開場音效；單句壞掉時安靜跳過，結算照樣列完 */
+    await tap(p, '[data-do=demo]'); await tap(p, '[data-do=home]'); await clear(); await tap(p, '[data-do=start]'); await p.waitForFunction(() => window.said.length); assert.equal((await said())[0], 'start', '開局播開場音效'); await tap(p, '[data-act=menu]'); await tap(p, '[data-do=home]'); await p.evaluate(() => JutorRiichi.voice.volume(0)); await clear(); await tap(p, '[data-do=start]'); await p.waitForTimeout(700); assert.deepEqual(await said(), [], '播報關掉就沒有開場音效'); assert.equal((await st(p)).playing, true, '沒有開場音效時配樂直接開始'); assert.deepEqual(errs, []); await ctx.close();
     const c = await open(browser, DEV.iPhone, '?test=1', {}, (u) => /yaku-pinfu/.test(u)); await go(c.p, 'ron'); await tap(c.p, '[data-act=ron]'); await c.p.waitForFunction(() => document.querySelectorAll('#modal .ln').length && !document.querySelectorAll('#modal .ln:not(.on)').length, null, { timeout: 9000 }); assert.deepEqual(await c.p.evaluate(() => window.said), ['act-ron', 'yaku-tanyao'], '缺一句也不卡住'); await c.ctx.close();
     ok(`播報順序：榮和、一發 → 役名 → 寶牌、赤寶牌、裏寶牌 → ${y.limit}；番數與張數只顯示；流局念聽牌與不聽；少一句也不卡住`);
   };
@@ -109,10 +109,10 @@ async function freeze(p, t) {
   };
   /* 測試模式逐句試聽：66 句和 3 段笑聲都播得出來，播的那一句亮起來；役滿連播照順序 */
   const listen = async () => {
-    const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'); await tap(p, '[data-do="demo:tab:vo"]'); const keys = await p.evaluate(() => [...document.querySelectorAll('[data-vo]')].map((e) => e.dataset.vo)); assert.equal(keys.length, 69);
+    const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'); await tap(p, '[data-do="demo:tab:vo"]'); const keys = await p.evaluate(() => [...document.querySelectorAll('[data-vo]')].map((e) => e.dataset.vo)); assert.equal(keys.length, 70);
     const got = await p.evaluate((l) => l.map((k) => { document.querySelector(`[data-vo="${k}"]`).click(); return [window.said.at(-1), document.querySelector('.vo .now')?.dataset.vo]; }), keys); got.forEach((x, i) => assert.deepEqual(x, [keys[i], keys[i]])); await p.screenshot({ path: `${OUT}/riichi_demo_voice.png` });
     await p.evaluate(() => { window.said.length = 0; }); await tap(p, '[data-do="demo:vo:all"]'); await p.waitForFunction(() => window.said.length === 3, null, { timeout: 15000 }); await tap(p, '[data-do="demo:vo:stop"]'); await p.waitForTimeout(700); assert.deepEqual(await p.evaluate(() => window.said), keys.slice(0, 3)); assert.equal(await p.locator('.vo .now').count(), 0); assert.deepEqual(errs, []); await ctx.close();
-    ok('測試模式：66 句和 3 段笑聲都試聽得到，播的那句會亮；役滿 16 句可以連播、可以停');
+    ok('測試模式：66 句、3 段笑聲和開場音效都試聽得到，播的那句會亮；役滿 16 句可以連播、可以停');
   };
   const parts = { sound, riichi, timing, peek, voice, order, big, listen, ...Object.fromEntries(Object.entries(DEV).map((d) => [d[0], () => shows(d)])) }, only = (process.env.ONLY || Object.keys(parts).join()).split(',');
   await Promise.all(only.map((k) => parts[k]()));

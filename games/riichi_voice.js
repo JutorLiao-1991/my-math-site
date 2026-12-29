@@ -2,7 +2,8 @@
    什麼時候播：吃碰槓、立直、榮和、自摸喊一聲；結算逐條列番名時一條播一句，寶牌類排在役名後面，滿貫以上最後才播級距；役滿的役名和演出同步，最後一個役名喊完接一段笑聲。
    不播的：番數、符、點數、寶牌張數（只顯示），振聽、親、子。
    第一次碰畫面之前就先把檔案抓好，碰了畫面才解碼；沒抓到、還沒好、裝置不支援都安靜跳過，不擋牌局。
-   用法：const V = RiichiVoice.create({ volume: 0～3, muted, ctx: () => 音訊環境, out: () => 接到哪裡 });
+   用法：const V = RiichiVoice.create({ volume: 0～3, muted, ctx: () => 音訊環境, out: () => 接到哪裡, synth: { 代號: (c, o, t) => 秒數 } });
+         synth 是用播報音量播的合成音效，不用下載；目前只有 start（開場）。
          V.unlock();（每次觸控都可以呼叫）  V.call('riichi', 座位);  V.play(代號, { seat, queue 排在前一句後面, done(有沒有播) });  V.stop(); */
 (function (root) {
   'use strict';
@@ -18,7 +19,7 @@
     ['笑聲', { 'yakuman-laugh-1': '笑聲 1（較長）', 'yakuman-laugh-2': '笑聲 2（較短）', 'yakuman-laugh-3': '笑聲 3' }]
   ];
   const ALL = GROUPS.flatMap(([, x]) => Object.keys(x));
-  /* start（對局開始）還沒錄到，所以開局不喊；錄好放進 start.mp3，在上面「其他」那組加回 start 就會播 */
+  /* start 沒有錄音：開局播合成的開場音效（riichi_audio.js 的 SFX.start），走同一個播報音量 */
   const CALLS = { riichi: 'act-riichi', chi: 'act-chi', pon: 'act-pon', kan: 'act-kan', ron: 'act-ron', tsumo: 'act-tsumo', ippatsu: 'act-ippatsu', draw: 'ryuukyoku', start: 'start' };
   /* 役的 id → [代號, 讀音]；讀音只顯示在畫面上 */
   const YAKU = {
@@ -48,7 +49,7 @@
   const limitClip = (w) => (w.yakuman ? TIMES[Math.min(w.yakuman, 6)] : LIMITS[w.limit] || '');
 
   const VOL = [0, .35, .62, 1], PAN = [0, .4, 0, -.4], AGAIN = 8000;
-  function create({ volume = 2, muted = false, ctx = () => null, out = () => null } = {}) {
+  function create({ volume = 2, muted = false, ctx = () => null, out = () => null, synth = {} } = {}) {
     const raw = {}, buf = {}, busy = {}, bad = {}; let going = 0, token = 0, live = [], timers = [], end = 0, gain = null, vol = VOL[volume] === undefined ? 2 : +volume, now = '';
     const quiet = () => muted || !vol;
     /** 先抓檔案（一次最多四個，照 GROUPS 的順序），有音訊環境就解碼。抓不到的隔幾秒再試 */
@@ -67,7 +68,7 @@
       try { const p = c.decodeAudioData(a, fin, () => fin(null)); if (p && p.catch) p.catch(() => fin(null)); } catch (_) { fin(null); }
     }
     function stop() { token++; timers.forEach(clearTimeout); timers = []; live.forEach((s) => { try { s.stop(); } catch (_) { /* 已經播完 */ } }); live = []; end = 0; now = ''; }
-    const ready = (k) => !!buf[k] && !quiet();
+    const ready = (k) => !!(buf[k] || synth[k]) && !quiet();
     const len = (k) => (buf[k] ? buf[k].duration - (FROM[k] || 0) : 0);
     /** 播一句；播完（或不能播）呼叫 done(有沒有播)。queue＝排在前一句後面，不打斷 */
     function play(k, { seat = 0, queue = false, done } = {}) {
@@ -76,9 +77,14 @@
       try {
         if (!gain || gain.context !== c) { gain = c.createGain(); gain.connect(out() || c.destination); }
         gain.gain.value = VOL[vol];
-        const s = c.createBufferSource(), t = Math.max(c.currentTime + .005, queue ? end : 0), d = len(k); s.buffer = buf[k];
-        if (PAN[seat] && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = PAN[seat]; s.connect(p); p.connect(gain); } else s.connect(gain);
-        s.start(t, FROM[k] || 0); live.push(s); end = t + d; now = k; const wait = (end - c.currentTime) * 1000;
+        const t = Math.max(c.currentTime + .005, queue ? end : 0); let d = len(k);
+        if (synth[k]) { const g = c.createGain(); g.connect(gain); d = synth[k](c, g, t); live.push({ stop: () => g.disconnect() }); }
+        else {
+          const s = c.createBufferSource(); s.buffer = buf[k];
+          if (PAN[seat] && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = PAN[seat]; s.connect(p); p.connect(gain); } else s.connect(gain);
+          s.start(t, FROM[k] || 0); live.push(s);
+        }
+        end = t + d; now = k; const wait = (end - c.currentTime) * 1000;
         timers.push(setTimeout(() => { if (my === token && now === k) now = ''; }, wait)); return fin(wait, true);
       } catch (_) { return fin(0, false); }
     }
