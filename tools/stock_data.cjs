@@ -205,13 +205,25 @@ async function settleLocked(meta, index, days, lastClose, now, auth) {
   const accts = {};
   for (const [uid, u0] of Object.entries(users)) {
     if (!u0 || typeof u0 !== 'object' || typeof u0.n !== 'string') continue;
-    accts[uid] = { u0, hist: Object.assign({}, u0.hist || {}), u: { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {} } };
+    accts[uid] = { u0, hist: Object.assign({}, u0.hist || {}), u: { cash: +u0.cash || 0, hold: u0.hold || {}, ord: u0.ord || {}, gifts: u0.gifts || null } };
   }
-  /* 今日損益金額 dv = 這次估值 − 前一個交易日收盤後的總資產（沒有就用開戶時的 100 萬） */
+  /* u/{uid}/hist 存的是「總資產 − 已領贈禮」。贈禮剛上線時的舊版會把贈禮算進去：收盤紀錄沒有 net 標記、
+     而且在那次收盤前就領了的，這裡扣回來一次並補上標記（每個交易日只會校正一次）。 */
+  const fix = {};
+  for (const [d, l] of Object.entries(m.log || {})) {
+    if (!l || !l.c || l.c.net) continue;
+    for (const [uid, a] of Object.entries(accts)) {
+      const g = SC.giftOf(a.u);
+      if (g && +g.claimedAt < +l.c.at && a.hist[d] != null) fix[`u/${uid}/hist/${d}`] = a.hist[d] = +a.hist[d] - SC.giftAmt(a.u);
+    }
+    if (Object.keys(fix).length) fix[`meta/log/${d}/c/net`] = true;
+  }
+  if (Object.keys(fix).length) { await fb('PATCH', '', auth, fix); log(`每日歷史校正：扣掉誤算的贈禮，共 ${Object.keys(fix).filter(k => k.startsWith('u/')).length} 筆。`); }
+  /* 今日損益金額 dv = 這次估值 − 前一個交易日收盤後的資產（沒有就用開戶時的 100 萬），兩邊都不含贈禮 */
   const prevValue = (a, d) => { const ks = Object.keys(a.hist).filter(x => x < d).sort(); return ks.length ? +a.hist[ks[ks.length - 1]] : SC.START; };
   const sumOf = (a, px, idx, d, k) => {
-    const v = SC.value(a.u, px), b0 = baseIndex(a.u0.t0, index.d, index.c);
-    return { v, r: v / SC.START - 1, dv: Math.round(v - prevValue(a, d)), b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
+    const v = SC.value(a.u, px), net = SC.netValue(a.u, px), b0 = baseIndex(a.u0.t0, index.d, index.c);
+    return { v, r: SC.returnOf(net), dv: Math.round(net - prevValue(a, d)), b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
   };
   /* 依這次的估值價格重算每個人的資產並寫排行榜 */
   const boardUp = (up, px, idx, d, k) => {
@@ -262,12 +274,12 @@ async function settleLocked(meta, index, days, lastClose, now, auth) {
     const up = {}, st = tally();
     for (const [uid, a] of Object.entries(accts)) {
       st.add(uid, a, apply(up, uid, a, SC.settle(a.u, d, days[d])));
-      up[`u/${uid}/hist/${d}`] = SC.value(a.u, Object.assign({}, lastClose.at(d)));
+      up[`u/${uid}/hist/${d}`] = SC.netValue(a.u, Object.assign({}, lastClose.at(d)));
     }
     boardUp(up, lastClose.at(d), idxAt(d), d, 'c');
-    for (const a of Object.values(accts)) a.hist[d] = SC.value(a.u, Object.assign({}, lastClose.at(d)));
+    for (const a of Object.values(accts)) a.hist[d] = SC.netValue(a.u, Object.assign({}, lastClose.at(d)));
     up['meta/settled'] = d;
-    up[`meta/log/${d}/c`] = { at: Date.now(), f: st.f, r: st.r, acc: st.acc.size, ko: st.ko };
+    up[`meta/log/${d}/c`] = { at: Date.now(), f: st.f, r: st.r, acc: st.acc.size, ko: st.ko, net: true };
     up['meta/at'] = Date.now();
     await fb('PATCH', '', auth, up);
     m.settled = d; did = true;

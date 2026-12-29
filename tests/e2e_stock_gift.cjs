@@ -79,6 +79,7 @@ const get = async uid => (await own('GET', 'stk/u/' + uid)).j;
   ok(u.ord.o1.st === 'f' && u.cash === 1000000 - 21430 + 50000, '結算讀取與寫回之間領取：成交扣款正確，贈禮沒被蓋掉');
   await settle();
   const row = (await own('GET', 'stk/board')).j.list[0];
+  ok(Math.abs(row.r - 0.00007) < 1e-9 && row.dv === 70 && (await get('s')).hist['2026-12-10'] === 1000070, `排行榜損益只計交易的 70 元，不含贈禮（報酬率 ${(row.r * 100).toFixed(3)}%、今日損益 ${row.dv}）`);
   ok(row.v === u.cash + 21500 && (await get('s')).cash === u.cash, `下一次排程後排行榜總資產含贈禮（${row.v}）`);
 
   /* ---------- 瀏覽器 ---------- */
@@ -113,6 +114,7 @@ const get = async uid => (await own('GET', 'stk/u/' + uid)).j;
   ok(await d.pg.innerText('#popBox h4') === '遲來的聖誕禮物🎁', '首次登入：彈窗標題完全相同');
   ok((await d.pg.innerText('#popBox')).includes('虛擬幣 50,000 元'), '內文告知虛擬幣 50,000 元');
   ok((await d.pg.innerText('.hero .big')).startsWith('1,050,000') && (await d.pg.innerText('.hero .grid')).includes('1,050,000'), '總資產與可用現金都是 1,050,000');
+  ok((await d.pg.innerText('.hero .ret')).trim() === '0 元（0.00%）', '總資產 1,050,000、沒有交易：損益 0 元、報酬率 0.00%');
   const box = await d.pg.locator('#popBox').boundingBox();
   ok(box.x >= 0 && box.x + box.width <= 375 && box.y >= 0 && box.y + box.height <= 667, '375×667 手機：彈窗完整在畫面內');
   await d.pg.waitForTimeout(400);
@@ -125,6 +127,25 @@ const get = async uid => (await own('GET', 'stk/u/' + uid)).j;
   ok(!await pop(d.pg).count() && (await get('l')).cash === 1050000 && d.log.length === 1, '換頁、重新整理：不重複跳、不重複發');
   const d2 = await device(); await loginAs(d2.pg, '登入生'); await settled(d2.pg);
   ok(!await pop(d2.pg).count() && (await get('l')).cash === 1050000, '之後用另一台裝置登入：不發、不跳');
+
+  /* 損益：同一個有持股的帳戶，領取前後對照 */
+  for (const [id, nick, cost, want] of [['pw', '有賺', 100000, '▲ +7,500 元（+0.75%）'], ['pl', '有賠', 120000, '▼ -12,500 元（-1.25%）']]) {
+    await user(id, nick, { cash: 1000000 - cost, hold: { 2330: { q: 50, cost } }, hist: { '2026-12-09': 1000000, '2026-12-10': 1000000 - cost + 107500 },
+      ord: { f1: { c: '2330', s: 'b', q: 50, t: T('2026-12-09T08:00:00'), st: 'f', d: '2026-12-09', k: 'o', p: cost / 50, tot: cost } } });
+    const seenAt = async opt => {
+      const x = await device(Object.assign({ sess: [id, nick] }, opt));
+      await x.pg.addInitScript(() => { window.__txt = []; const f = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (t) { window.__txt.push(String(t)); return f.apply(this, arguments); }; });
+      await x.pg.goto(URL0); await settled(x.pg); await x.pg.waitForSelector('.hero');
+      const o = { big: (await x.pg.innerText('.hero .big')).split(' ')[0], ret: (await x.pg.innerText('.hero .ret')).trim(), chart: (await x.pg.evaluate(() => window.__txt)).filter(t => /%$/.test(t) && t !== '0%').pop() };
+      if (await pop(x.pg).count()) await x.pg.click('#popBox button');
+      await x.pg.waitForTimeout(250); await shot(x.pg, `pl_${id}_${opt ? 'before' : 'after'}.png`);
+      return o;
+    };
+    const pre0 = await seenAt({ now: '2027-01-01T10:00:00+08:00' });          // 時鐘設在期限後：看得到領取前的畫面
+    const post = await seenAt();
+    ok(pre0.ret === want && post.ret === want && post.chart === pre0.chart && want.includes(post.chart), `${nick}：領取前 ${pre0.big}、領取後 ${post.big}，損益都是 ${post.ret}，曲線終點都是 ${post.chart}`);
+    ok(+post.big.replace(/,/g, '') === +pre0.big.replace(/,/g, '') + 50000, `${nick}：總資產有加 50,000`);
+  }
 
   await user('k', '保持登入');
   d = await device({ sess: ['k', '保持登入'] }); await d.pg.goto(URL0 + '#/market'); await pop(d.pg).waitFor();
