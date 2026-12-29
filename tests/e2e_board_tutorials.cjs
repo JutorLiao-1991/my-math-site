@@ -49,7 +49,9 @@ const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2],
   /* 己方兩枚相距 3 格、擲出 3：後面那枚不能走（畫面不亮、點了說明原因），另一枚可以 */
   async function overlap() {
     const p = await open('ludo', [390, 844], () => { if (!localStorage.getItem('ld_save')) localStorage.setItem('ld_save', JSON.stringify({ v: 1, s: { seats: [0, 2], turn: 0, die: 3, sixes: 0, winner: null, pos: [[10, 13, -1, -1], [], [5, -1, -1, -1], []] }, humans: [0, 2], level: 1, elapsed: 0, log: [], lastDie: 3 })); });
-    await p.tap('#modal [data-act=resume]'); await p.waitForSelector('.tok.can'); const can = () => p.evaluate(() => [...document.querySelectorAll('.tok')].map((e, i) => e.classList.contains('can') ? i : -1).filter(i => i >= 0));
+    await p.tap('#modal [data-act=resume]'); await p.waitForSelector('.tok.can'); // 續玩時棋子會從基地滑到存檔的位置，停下來再點
+    await p.waitForFunction(() => { const r = document.querySelector('.tok').getBoundingClientRect(), k = r.x + ',' + r.y, same = window.tokAt === k; window.tokAt = k; window.tokStill = same ? (window.tokStill || 0) + 1 : 0; return window.tokStill > 5; });
+    const can = () => p.evaluate(() => [...document.querySelectorAll('.tok')].map((e, i) => e.classList.contains('can') ? i : -1).filter(i => i >= 0));
     assert.deepEqual(await can(), [1]); await p.locator('.tok').nth(0).tap({ force: true }); await p.waitForSelector('#toast.show'); const why = await p.textContent('#toast'); assert.match(why, /自己的棋/); assert.deepEqual(await can(), [1], '沒有走動'); await shot(p, 'ludo_overlap'); await p.locator('.tok').nth(1).tap({ force: true }); await p.waitForFunction(() => !document.querySelector('.tok.can')); console.log('ludo overlap ok：', why); await p.context().close();
   }
   /* 動畫走到一半就跳段、回上一步、離開或開新局：舊的一步不能落到新的棋盤上 */
