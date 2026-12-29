@@ -64,7 +64,7 @@ def solve(q):
         is_tsumo=q["tsumo"], is_riichi=o["riichi"] == 1, is_daburu_riichi=o["riichi"] == 2, is_ippatsu=o["ippatsu"], is_rinshan=o["rinshan"], is_chankan=o["chankan"],
         is_haitei=o["last"] and q["tsumo"], is_houtei=o["last"] and not q["tsumo"], is_tenhou=o["first"] and o["seatWind"] == 0, is_chiihou=o["first"] and o["seatWind"] != 0,
         player_wind=27 + o["seatWind"], round_wind=27 + o["roundWind"], tsumi_number=o["honba"], kyoutaku_number=o["sticks"],
-        options=OptionalRules(has_open_tanyao=True, has_aka_dora=True, has_double_yakuman=False),
+        options=OptionalRules(has_open_tanyao=True, has_aka_dora=True, has_double_yakuman=True, limit_to_sextuple_yakuman=True),
     )
     return HandCalculator.estimate_hand_value(tiles, win, melds=melds, dora_indicators=[indicator(p) for p in o["dora"]], ura_dora_indicators=[indicator(p) for p in o["ura"]], config=cfg)
 
@@ -84,7 +84,7 @@ def compare(q):
             key = NAMES.get(name) or NAMES.get(name.split(" (")[0]) or name
         han = (y.han_open if is_open else y.han_closed) or 0
         if ykm:
-            han = 1
+            han //= 13
         theirs[key] = theirs.get(key, 0) + han
     ours = {}
     for k, h in r["yaku"]:
