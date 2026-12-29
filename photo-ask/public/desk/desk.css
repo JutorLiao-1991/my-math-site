@@ -64,7 +64,7 @@ html:not([data-enter="door"]) .desk.waiting .d-skel { opacity: 1; } .d-skel::aft
 .desk-load { position: absolute; left: 50%; bottom: calc(var(--cta) + 6px); transform: translateX(-50%); width: 190px; text-align: center; font-size: .84rem; color: #dbe3f4; text-shadow: 0 1px 3px #000; }
 .desk-load i { display: block; height: 4px; margin-top: 6px; border-radius: 9px; background: #ffffff2e; overflow: hidden; } .desk-load i::after { content: ""; display: block; height: 100%; width: 100%; background: #fbbf24; transform-origin: 0 0; transform: scaleX(var(--p, .08)); transition: transform .25s; }
 .desk-door.live .desk-load { opacity: 0; transition: opacity .2s; }
-html[data-enter="door"] .desk-top { opacity: 0; } .desk-top { transition: opacity .3s; }
+html[data-enter="door"] .desk-top { opacity: 0; } .desk.settling :is(.desk-items, .desk-top) { pointer-events: none; } .desk-top { transition: opacity .3s; }
 
 /* 當日回訪：0.45 秒暖燈快入。減少動態：0.3 秒淡入 */
 .desk-dim { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: #0d0704; opacity: 0; }

@@ -87,13 +87,13 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     })());
     return job;
   }
-  const reveal = () => { if (scene) skin("3d"); };
+  const reveal = () => { if (!scene) return; scene.resize(W, H); syncScene(true); skin("3d"); scene.settle(); }; // 沒播開門就接上 3D
 
   // ---------- 進場 ----------
   function leaveDoor(fast = true) { // 跳過、點門、點拍照都走這裡
     if (html.dataset.enter !== "door") return;
     html.dataset.enter = "done"; door.classList.add("gone"); door.style.display = "block"; if (!fast) door.classList.add("slow");
-    root.classList.add("inked"); L.plaque.classList.remove("on");
+    root.classList.add("inked", "settling"); L.plaque.classList.remove("on"); setTimeout(() => root.classList.remove("settling"), 450);
     setTimeout(() => { door.style.display = "none"; }, fast ? 130 : 320);
     if (scene) scene.closeDoor(); playing?.(); playing = null; mark("seated");
   }
@@ -102,12 +102,12 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     if (kind !== "door") root.classList.add("inked");
     layout();
     const job = load();
-    if (kind !== "door") { await job; if (scene && shown) { scene.resize(W, H); syncScene(true); reveal(); } if (kind !== "none") mark("seated"); return; }
+    if (kind !== "door") { await job; if (shown) reveal(); if (kind !== "none") mark("seated"); return; }
     // 門關著的時候就是載入畫面。2.5 秒還沒好就先入座（靜態圖和 3D 同一個取景，3D 晚到也只是淡入）
     const skipped = new Promise((r) => { playing = r; });
     await Promise.race([job, sleep(Math.max(0, 2500 - (performance.now() - t0))), skipped]);
-    if (html.dataset.enter !== "door") { await job; if (scene) { scene.resize(W, H); syncScene(true); reveal(); } return; }
-    if (!scene) { leaveDoor(false); await job; if (scene) { scene.resize(W, H); syncScene(true); reveal(); } return; }
+    if (html.dataset.enter !== "door") { await job; reveal(); return; }
+    if (!scene) { leaveDoor(false); await job; reveal(); return; }
     scene.resize(W, H); syncScene(true); scene.busy = true; scene.prepareDoor(); skin("3d");
     await sleep(0); if (html.dataset.enter !== "door") { scene.busy = false; return; }
     door.classList.add("live"); mark("door-start");
@@ -115,7 +115,11 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     await scene.door(from); if (scene) scene.busy = false;
     leaveDoor();
   }
-  door.addEventListener("pointerdown", (e) => { e.preventDefault(); leaveDoor(); });
+  door.addEventListener("pointerdown", (e) => { // 門一收起來，放開手指的那一下不可以點到底下的信封
+    e.preventDefault(); leaveDoor();
+    const eat = (ev) => { ev.stopPropagation(); ev.preventDefault(); }; root.addEventListener("click", eat, true);
+    const end = () => setTimeout(() => root.removeEventListener("click", eat, true), 60); addEventListener("pointerup", end, { once: true }); addEventListener("pointercancel", end, { once: true });
+  });
   $(".desk-skip", door).addEventListener("click", () => leaveDoor()); // 鍵盤與報讀軟體
 
   // ---------- 內容 ----------
@@ -169,7 +173,7 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
   modeBtn.addEventListener("click", async () => {
     if (scene) { set("localStorage", PREF, "2d"); flat("user"); return; }
     set("localStorage", PREF, "3d"); set("localStorage", SLOW, "0"); delete root.dataset.why; modeBtn.disabled = true; await load(); modeBtn.disabled = false;
-    if (scene) { scene.resize(W, H); syncScene(true); reveal(); } else toast("這台裝置開不了 3D，先用簡易畫面");
+    if (scene) reveal(); else toast("這台裝置開不了 3D，先用簡易畫面");
   });
   // 叫出相機時釋放繪圖記憶體，回來再接上
   root.addEventListener("click", (e) => { if (!e.target.closest("[data-pick]")) return; leaveDoor(); if (e.target.closest('[data-pick="cam"]')) setTimeout(() => scene?.free(), 600); });
@@ -190,14 +194,14 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
       set("localStorage", "jutor_desk_home", "1");
       const first = !entered, closing = html.dataset.layer === "sheet"; shown = true; html.dataset.layer = "desk"; root.inert = false;
       if (first) enter(boot.begin(false), performance.now());
-      else if (scene) { layout(); scene.resume(); } else { layout(); if (root.dataset.why === "lost" && lost < 3) load().then(() => { if (scene && shown) { scene.resize(W, H); syncScene(true); reveal(); } }); }
+      else if (scene) { layout(); scene.resume(); } else { layout(); if (root.dataset.why === "lost" && lost < 3) load().then(() => { if (shown) reveal(); }); }
       paint();
       if (closing) (opener?.isConnected && !opener.hidden ? opener : $("#desk-shoot")).focus({ preventScroll: true });
     },
     under() { // 閱讀卡蓋在上面：桌面留著但停止重畫
       if (root.contains(document.activeElement)) opener = document.activeElement;
       shown = true; html.dataset.layer = "sheet"; root.inert = true; root.classList.add("inked");
-      if (!entered) { entered = true; boot.begin(true); html.dataset.enter = "none"; if (root.dataset.skin === "wait") root.dataset.skin = "2d"; layout(); (window.requestIdleCallback || ((f) => setTimeout(f, 600)))(() => load()?.then(() => { if (scene && shown) { scene.resize(W, H); syncScene(true); reveal(); if (html.dataset.layer === "sheet") scene.pause(); } })); }
+      if (!entered) { entered = true; boot.begin(true); html.dataset.enter = "none"; if (root.dataset.skin === "wait") root.dataset.skin = "2d"; layout(); (window.requestIdleCallback || ((f) => setTimeout(f, 600)))(() => load()?.then(() => { if (scene && shown) { reveal(); if (html.dataset.layer === "sheet") scene.pause(); } })); }
       paint(); scene?.pause();
     },
     hide() { if (!shown && html.dataset.layer !== "desk") return; leaveDoor(); shown = false; greet(); html.dataset.layer = "page"; root.inert = true; scene?.free(); },

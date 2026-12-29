@@ -38,12 +38,13 @@ sql.push(`INSERT INTO daily_usage (student_id, day, used, attempts) VALUES ('${w
 S.sql(sql.join("; "));
 
 // ---------- 工具 ----------
-async function phone(p, { init, ...opt } = {}) {
+async function phone(p, { init, force = true, ...opt } = {}) { // force：軟體算圖很慢，不指定 3D 的話會被判定成慢機而改用 2D
   const c = await browser.newContext({ ...PHONE, deviceScaleFactor: 2, locale: "zh-TW", ...opt });
   await c.addInitScript(() => {
     localStorage.setItem("pa_install", "1"); localStorage.setItem("pa_push", "1");
     window.cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.cls += e.value; }).observe({ type: "layout-shift", buffered: true });
   });
+  if (force) await c.addInitScript(() => { localStorage.getItem("jutor_desk_3d") || localStorage.setItem("jutor_desk_3d", "3d"); });
   if (init) await c.addInitScript(init);
   const [name, value] = p.cookie.split("="); await c.addCookies([{ name, value, url: S.base }]);
   return c;
@@ -59,6 +60,7 @@ const until = (page, want) => page.waitForFunction((w) => { const d = { ...docum
 const marks = (page) => page.evaluate(() => Object.fromEntries(performance.getEntriesByType("mark").map((m) => [m.name.replace("desk:", ""), m.startTime])));
 // 拍照鈕：四角與中心在畫面最上層，而且沒有停用
 const free = (page) => page.evaluate(() => { const b = document.querySelector("#desk-shoot"), r = b.getBoundingClientRect(); return !b.disabled && r.height >= 56 && [[0.5, 0.5], [0.06, 0.2], [0.94, 0.2], [0.06, 0.8], [0.94, 0.8]].every(([x, y]) => b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))); });
+const skip = (page) => page.evaluate(() => document.querySelector(".desk-skip").click()); // 門可能剛好播完，用程式點才不會撲空
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
 const flat = async (page, what) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0, `${what} 橫向溢出`);
 
@@ -79,7 +81,9 @@ const cases = {
     await until(q, { state: "B" }); assert.ok((await marks(q))["door-start"] === undefined);
     await q.evaluate(() => localStorage.setItem("jutor_desk_last_door_date", "2026-01-01"));
     const r = await open(c); assert.equal((await look(r)).enter, "door", "隔天再播一次");
-    await r.locator(".desk-skip").click(); await until(r, { enter: "done" }); await until(r, { state: "B" }); assert.ok((await marks(r)).seated < 2500, "跳過後立刻入座");
+    await r.locator(".desk-items > .d-mail").waitFor({ state: "attached" }); const at = await r.evaluate(() => { const q = document.querySelector(".d-book").getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
+    const before = await r.evaluate(() => performance.now()); await r.touchscreen.tap(...at); await until(r, { enter: "done" }); await until(r, { state: "B" }); assert.ok((await marks(r)).seated - before < 800, "跳過後立刻入座"); await sleep(300);
+    assert.equal(new URL(r.url()).hash, "", "點門跳過時不會誤開底下的題目本");
     step(`進場：每日首次完整開門（實測 ${Math.round(t)}ms）、同分頁 0 秒、回訪 0.45 秒、可跳過、版面跳動 ${cls.toFixed(4)}`); await c.close();
   },
   async 拍照() {
@@ -103,7 +107,7 @@ const cases = {
     step("拍照鈕：app.js 載入前、開門途中都能按，選好的照片不會被蓋掉"); await c.close();
   },
   async 信封() {
-    const c = await phone(who.信), p = await open(c); await p.locator(".desk-skip").click(); await until(p, { state: "B", skin: "3d" });
+    const c = await phone(who.信), p = await open(c); await skip(p); await until(p, { state: "B", skin: "3d" });
     const reads = []; p.on("request", (r) => { if (r.url().endsWith("/read")) reads.push(new URL(r.url()).pathname); });
     const mail = p.getByRole("button", { name: /^老師回覆信封/ }); assert.match(await mail.getAttribute("aria-label"), /4 則未讀回覆.*空間平面與直線/);
     const note = await p.locator(".lb-sticky").innerText(); assert.match(note, /法向量外積算對了！卡住是因為忘記先把兩平行平…/); assert.doesNotMatch(note, /7/);
@@ -124,8 +128,9 @@ const cases = {
     const board = p.locator(".d-board"); await p.getByText("★ 新講法").waitFor(); await board.click(); await p.getByText("先提出根號，再對照係數。").waitFor(); await sleep(900);
     await p.getByRole("button", { name: "關閉，回到書桌" }).click(); await until(p, { layer: "desk" }); await p.waitForFunction(() => !document.querySelector(".lb-board .new")); assert.match(await board.innerText(), /三角函數疊合/);
     // 刺蝟：平時安靜，點了浮現 2.2 秒
-    const talk = p.locator(".bubble3"), on = () => talk.evaluate((b) => b.classList.contains("on")); assert.equal(await on(), false);
-    await p.getByRole("button", { name: /^陪讀小刺蝟/ }).click(); assert.ok(await on()); assert.ok((await talk.innerText()).length > 8); await sleep(1700); assert.ok(await on()); await sleep(900); assert.equal(await on(), false);
+    const talk = p.locator(".bubble3"); assert.equal(await talk.evaluate((b) => b.classList.contains("on")), false);
+    await p.evaluate(() => { const b = document.querySelector(".bubble3"); let t = 0; new MutationObserver(() => { if (b.classList.contains("on")) t ||= performance.now(); else if (t) window.talked = performance.now() - t; }).observe(b, { attributes: true }); });
+    await p.getByRole("button", { name: /^陪讀小刺蝟/ }).click(); assert.ok((await talk.innerText()).length > 8); await p.waitForFunction(() => window.talked); const talked = await p.evaluate(() => window.talked); assert.ok(talked > 2100 && talked < 2800, `字卡 ${talked}ms`);
     const lamp = p.getByRole("button", { name: /^檯燈/ }); await lamp.click(); assert.equal(await lamp.getAttribute("aria-pressed"), "false"); await lamp.click();
     await p.getByRole("link", { name: /^我的題目本/ }).click(); await p.locator("a.q-item").first().waitFor(); assert.ok(await p.getByRole("link", { name: "大家的補充" }).isVisible());
     step("信封逐封已讀（停留 400ms 才算）、下一則、全部標已讀；小黑板常駐；刺蝟 2.2 秒；檯燈；題目本"); await c.close();
@@ -142,7 +147,7 @@ const cases = {
   },
   async 解題() {
     S.ai.delay = 420;
-    const c = await phone(who.解), p = await open(c); await p.locator(".desk-skip").click(); await until(p, { state: "B" });
+    const c = await phone(who.解), p = await open(c); await skip(p); await until(p, { state: "B" });
     const send = async () => { const [f] = await Promise.all([p.waitForEvent("filechooser"), p.locator("#desk-shoot").click()]); await f.setFiles(photo); await p.getByRole("button", { name: "就問這題" }).click(); await p.getByRole("button", { name: /^先回書桌/ }).click(); await until(p, { layer: "desk", state: "C" }); };
     await send(); assert.ok(await free(p), "解題時可以再拍下一題"); await p.getByText("AI 正在解這一題").waitFor(); await p.getByText(/鳩特補充了 1 題/).waitFor(); await sleep(500); await shot(p, "d4-solving");
     await send(); await p.getByText("還有 1 題在排隊").waitFor();
@@ -155,7 +160,7 @@ const cases = {
       await until(p, { skin: "2d", state: "B" }); assert.equal((await look(p)).why, why); assert.ok(await free(p)); assert.match(await p.locator(".lb-sticky").innerText(), /空間平面與直線/);
       assert.ok(await p.locator(".desk-gl").evaluate((g) => getComputedStyle(g).opacity === "0" || getComputedStyle(g).opacity < 0.05).catch(() => true)); await p.waitForFunction(() => document.querySelector("#desk").classList.contains("arted"));
     };
-    const visit = async (init, opt) => { const c = await phone(who.平, { init, ...opt }); return [c, await open(c)]; };
+    const visit = async (init) => { const c = await phone(who.平, { init, force: !init }); return [c, await open(c)]; };
     await Promise.all([
       (async () => { const [c, p] = await visit(() => { delete window.WebGL2RenderingContext; }); await check(p, "webgl"); assert.equal(await p.locator("#desk-mode").isVisible(), false); await sleep(400); await shot(p, "d5-desk-2d"); await c.close(); })(),
       (async () => { const [c, p] = await visit(() => { HTMLCanvasElement.prototype.getContext = () => null; }); await check(p, "webgl"); await c.close(); })(),
@@ -165,7 +170,7 @@ const cases = {
         const days = await p.evaluate(() => (Number(localStorage.getItem("jutor_desk_slow_until")) - Date.now()) / 864e5); assert.ok(days > 13.9 && days <= 14); await p.reload(); await check(p, "device"); await c.close();
       })(),
     ]);
-    const [c, p] = await visit(); await p.locator(".desk-skip").click(); await until(p, { skin: "3d", state: "B" });
+    const [c, p] = await visit(); await skip(p); await until(p, { skin: "3d", state: "B" });
     await p.evaluate(() => document.querySelector(".desk-gl").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()); await check(p, "lost");
     await p.getByRole("button", { name: /^3D 畫面/ }).click(); await until(p, { skin: "3d" }); await p.getByRole("button", { name: /^3D 畫面/ }).click(); await check(p, "user");
     await p.reload(); await check(p, "user"); await p.locator(".d-mail").click(); await p.getByRole("heading", { name: "鳩特的補充" }).waitFor();
@@ -184,7 +189,7 @@ const cases = {
     await until(p, { enter: "done" }); await p.locator(".d-hog").click(); step("額度用完：按鈕說明原因，書桌其他功能照常"); await c.close();
   },
   async 尺寸() {
-    const c = await phone(who.量), p = await open(c); await until(p, { enter: "done", state: "B" });
+    const c = await phone(who.量), p = await open(c); await until(p, { enter: "done", state: "B" }); await p.waitForFunction(() => !document.querySelector(".settling"));
     for (const [width, height] of [[320, 568], [360, 560], [360, 640], [390, 664], [430, 932], [844, 390], [1280, 800]]) {
       await p.setViewportSize({ width, height }); await sleep(250); const at = `${width}×${height}`;
       const r = await p.evaluate(() => { // 每個可點物件都夠大、在畫面內，中心點真的點得到

@@ -189,7 +189,7 @@ export async function createScene(canvas, { force = false, low = false, still = 
   const light = { at: LAMP.head.map((v, k) => v + LAMP_DIR[k] * 0.12), dir: LAMP_DIR, lamp: 1, glow: 0.72, hall: 0 };
   light.vp = mul(new Float32Array([0.62, 0, 0, 0, 0, 0.62, 0, 0, 0, 0, -1.05, -1, 0, 0, -0.62, 0]), look(light.at, LIGHT_TO));
   // 狀態：center 是桌面中央的東西（A 紙墊、B 信封、C 夾板、null 還在載入）
-  const S = { center: null, multi: false, shown: { A: 0, B: 0, C: 0 }, bright: 1, dim: 1, lift: 0, flap: 0, letter: 0, ear: 0, breath: 0, pose: { yaw: -18, nod: 16, sit: 0 }, eyes: "closed", door: null };
+  const S = { center: null, multi: false, shown: { A: 0, B: 0, C: 0 }, bright: 1, dim: 1, warm: 1, lift: 0, flap: 0, letter: 0, ear: 0, breath: 0, pose: { yaw: -18, nod: 16, sit: 0 }, eyes: "closed", door: null };
   const POSE = { A: { yaw: -18, nod: 16, sit: 0 }, B: { yaw: -52, nod: 6, sit: 1 }, C: { yaw: -46, nod: 20, sit: 0.7 } };
   let W = 1, Hh = 1, dpr = 1, cap = density || Math.min(low ? 1.25 : 2, devicePixelRatio || 1), camera = null, dirty = true, shadows = true, raf = 0, timer = 0, paused = false, dead = false, freed = false;
 
@@ -230,7 +230,7 @@ export async function createScene(canvas, { force = false, low = false, still = 
   function draw() {
     dirty = false;
     const c = camera || (camera = { eye: SEAT.eye, v: look(SEAT.eye, SEAT.at), fit: seat(W, Hh) });
-    light.lamp = S.bright * S.dim;
+    light.lamp = S.bright * S.dim * S.warm;
     G.render(items(), { eye: c.eye, v: c.v, p: projection(c.fit, W, Hh) }, light, { shadows });
     shadows = false; onView(c.v, c.fit, S.door && mul(S.door.m, at(LEAF / 2, 0.35, 0.27)));
   }
@@ -268,6 +268,8 @@ export async function createScene(canvas, { force = false, low = false, still = 
     return "ok";
   }
 
+  const meter = () => { let n = 0, last = "wait"; return () => { if (n < 3) { const r = tune(); if (r !== "wait") { n++; last = r; frames.splice(0, Math.max(0, frames.length - 1)); } } return last; }; }; // 最多下三次結論
+
   const cam = (eye, to, fit) => { camera = { eye, v: look(eye, to), fit }; };
   const seated = () => { camera = null; };
   const blend = (a, b, k) => ({ s: a.s * (b.s / a.s) ** k, ox: mix(a.ox, b.ox, k), oy: mix(a.oy, b.oy, k) });
@@ -291,11 +293,10 @@ export async function createScene(canvas, { force = false, low = false, still = 
     },
     async door(from = 0) {
       let stop = false; leave = () => { stop = true; };
-      frames.length = 0;
-      let checked = 0;
+      frames.length = 0; const speed = meter();
       await play((t) => {
         t += from; if (stop) return true;
-        if (checked < 3) { const r = tune(); if (r === "slow") return true; if (r !== "wait") { checked++; frames.splice(0, frames.length - 1); } }
+        if (speed() === "slow") return true;
         doorAt(Math.min(t, 2200));
         const k = clamp((t - 1850) / 350); S.lift = 0.06 * (1 - out(k)); S.ear = 3 * wave(k); if (t > 1850) shadows = true; // 信封落到架上，影子要跟著
         return t >= 2200;
@@ -303,6 +304,13 @@ export async function createScene(canvas, { force = false, low = false, still = 
       api.closeDoor();
     },
     closeDoor() { leave?.(); leave = null; if (!S.door) return; S.door = null; S.dim = 1; S.lift = S.ear = 0; light.hall = 0; for (const k of ["hall", "leaf", "handle", "spill"]) M[k].free(); seated(); redraw(); },
+    // 沒播開門就入座時（回訪、3D 晚到），用燈光漸亮的這一小段量速度
+    async settle() {
+      if (still) return;
+      frames.length = 0; const speed = meter();
+      await play((t) => { const r = speed(); S.warm = mix(0.86, 1, out(t / 450)); return r === "slow" || (t >= 450 && (r === "ok" || t > 3000)); });
+      S.warm = 1;
+    },
     burn: (ms) => { frames.length = 0; return play((t) => { shadows = true; return t >= ms; }); }, // 量極限用：每格都重畫，含陰影
     async center(kind, multi = false, now = false) {
       const old = S.center, p = POSE[kind || "A"], from = { ...S.pose };
