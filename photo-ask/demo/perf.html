@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>自習室 3D 效能測試（內部驗收用）</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1a1210; color: #f5f0e6; font: 14px/1.5 system-ui, "PingFang TC", "Noto Sans TC", sans-serif; overflow: hidden; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #panel { position: fixed; inset: auto 0 0; padding: 8px 10px calc(10px + env(safe-area-inset-bottom)); background: rgba(20, 14, 12, .86); }
+    #row { display: flex; flex-wrap: wrap; gap: 6px; } button { font: inherit; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #6b5140; background: #3a2a20; color: inherit; }
+    pre { margin: 8px 0 0; white-space: pre-wrap; font: 12px/1.45 ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="panel"><div id="row"></div><pre id="out" role="status">載入中…</pre></div>
+  <script type="module">
+    // 只有 3D 場景、沒有任何資料。用來在真手機上量載入與幀率
+    const t0 = performance.now(), out = document.getElementById("out"), row = document.getElementById("row"), canvas = document.getElementById("c");
+    const { createScene } = await import("../public/desk/scene.js"), { seatFit } = await import("../public/desk/layout.js");
+    const loaded = performance.now();
+    const S = await createScene(canvas, { force: true, seat: (w, h) => seatFit(w, h, 104) });
+    if (!S) { out.textContent = "這台裝置沒有 WebGL2，正式 App 會改用 2D 靜態版。"; throw new Error("no webgl2"); }
+    S.resize(innerWidth, innerHeight); addEventListener("resize", () => S.resize(innerWidth, innerHeight));
+    const ready = performance.now(), info = canvas.getContext("webgl2"), dbg = info.getExtension("WEBGL_debug_renderer_info");
+    const report = (title, f) => {
+      const g = f.slice(1).map((t, k) => t - f[k]).sort((a, b) => a - b), at = (p) => g[Math.min(g.length - 1, Math.floor(g.length * p))] || 0, s = S.stats();
+      window.result = { title, frames: g.length, median: at(0.5), p95: at(0.95), max: at(1), fps: 1000 / at(0.5), module_ms: loaded - t0, ready_ms: ready - t0, draws: s.draws, triangles: s.triangles, buffers_kb: s.buffers / 1024, dpr: s.dpr, size: s.size.join("×"), gpu: dbg ? info.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : "?" };
+      const r = window.result;
+      out.textContent = `${title}：${r.fps.toFixed(0)} fps（中位 ${r.median.toFixed(1)}ms，p95 ${r.p95.toFixed(1)}ms，${r.frames} 格）\n模組 ${r.module_ms.toFixed(0)}ms，第一格 ${r.ready_ms.toFixed(0)}ms；${r.size}＠${r.dpr}x\n${r.draws} 次繪製、${r.triangles} 三角形、頂點 ${r.buffers_kb.toFixed(0)}KB\n${r.gpu}`;
+      return r;
+    };
+    const run = async (title, fn) => { const a = performance.now(); await fn(); return report(title, S.stats().frames.filter((t) => t >= a)); };
+    window.S = S;
+    window.tests = {
+      "完整開門": () => run("完整開門 2.2 秒", async () => { S.prepareDoor(); await new Promise((r) => setTimeout(r, 200)); await S.door(); await S.center("B", true); }),
+      "暖燈快入": () => run("暖燈快入 0.45 秒", S.warm),
+      "A 紙墊": () => run("換到 A", () => S.center("A")), "B 信封": () => run("換到 B", () => S.center("B", true)), "C 解題中": () => run("換到 C", () => S.center("C")), "拆信": () => run("拆信 0.28 秒", async () => { await S.center("B", true); await S.open(); }),
+      "滿載 4 秒": () => run("連續重畫 4 秒", () => S.burn(4000)),
+    };
+    for (const [name, fn] of Object.entries(window.tests)) { const b = document.createElement("button"); b.textContent = name; b.onclick = async () => { for (const x of row.children) x.disabled = true; await fn(); for (const x of row.children) x.disabled = false; }; row.append(b); }
+    await S.center("B", true); report("就緒", S.stats().frames); window.ready = true;
+  </script>
+</body>
+</html>
