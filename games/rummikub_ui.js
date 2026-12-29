@@ -845,7 +845,7 @@
     tjClamp();
     const inGame = su.inGame, sv = !inGame && su.step === 'ice' ? loadSave() : null;
     TU.theme(rules.tj);
-    const iceName = (rules.tj ? '特鳩模式・' : '') + (rules.ice === 0 ? '免破冰點數' : '標準破冰') + '・' + C.ROUND_NAMES[rules.rounds || 1], title = `<h2>鳩特拉密${rules.tj ? TU.PLATE : ''}</h2>`;
+    const iceName = (rules.tj ? '特鳩模式・' : '') + (rules.ice === 0 ? '免破冰點數' : '標準破冰') + '・' + C.ROUND_NAMES[rules.rounds || 1], title = `<h2>${TU.title(rules.tj)}</h2>`;
     const ranked = !rules.tj && rules.ice === 30 && C.RANK_ROUNDS.includes(rules.rounds || 1);
     if (su.step === 'ice') {
       const svRound = (sv && (sv.tj || (sv.G && sv.G.tj)) ? '特鳩模式・' : '') + (sv && sv.M && sv.M.rounds > 1 ? `${C.ROUND_NAMES[sv.M.rounds]}賽第 ${sv.next ? sv.M.round + 1 : sv.M.round} 局・` : '');
@@ -1015,7 +1015,7 @@
     if (G && phase !== 'over' && phase !== 'idle') save();
     tjClamp(); TU.reset(); TU.theme(rules.tj);
     modal(`<div class="hm">
-      <div class="hhd"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div><h2>鳩特拉密${rules.tj ? TU.PLATE : ''}</h2><p>把數字牌排成順子與同號組，先出完的人獲勝</p></div></div>
+      <div class="hhd"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div><h2>${TU.title(rules.tj)}</h2><p>把數字牌排成順子與同號組，先出完的人獲勝</p></div></div>
       <div class="hmenu">
         <button type="button" class="hbtn" data-do="solo"><i aria-hidden="true">👤</i><b>單人模式</b><small>${sv ? '有上一局可以繼續・' : ''}選破冰規則、局數與三位電腦對手</small></button>
         <button type="button" class="hbtn" data-do="online"><i aria-hidden="true">🌐</i><b>多人對戰</b><small>進大廳選房間，和其他玩家連線對戰</small></button>

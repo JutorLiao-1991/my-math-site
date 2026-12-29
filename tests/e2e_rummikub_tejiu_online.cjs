@@ -38,7 +38,7 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   await a.click('[data-net="cfg"][data-k="tj"][data-v="true"]'); await b.waitForFunction(() => document.querySelector('#modal').innerText.includes('特鳩模式'));
   await a.click('[data-net="fill"][data-v="1"]'); await a.waitForFunction(() => /補 1 位/.test(document.querySelector('[data-net="fill"].on').innerText));
   await a.click('[data-net="cfg"][data-k="tl"][data-v="0"]'); await a.waitForFunction(() => document.querySelector('[data-k="tl"].on').innerText === '無限制');
-  assert.ok(await b.locator('#modal h2 .tjtag').isVisible()); await a.screenshot({ path: path.join(OUT, 'tjnet_lobby.png') });
+  assert.ok(await b.locator('#modal h2 .tjtag').isVisible()); assert.equal(await b.locator('#modal h2 [role="img"]').getAttribute('aria-label'), '鳩特拉密特鳩模式'); await a.screenshot({ path: path.join(OUT, 'tjnet_lobby.png') });
   await x.waitForSelector('.rcard[data-room="r1"] button:has-text("暫不開放")'); assert.ok(!(await x.locator('#modal').innerText()).includes('特鳩')); assert.equal(await x.locator('.rcard[data-room="r1"] button').isDisabled(), true);
   assert.equal((await x.evaluate(() => window.RKNet.join('r1', window.JutorRummikubOnline.uid, 'x', {}))).code, 'TJ_ONLY'); await x.screenshot({ path: path.join(OUT, 'tjnet_gate.png') });
   ok('開放期間外：一般玩家的大廳看不到特鳩字樣，特鳩房顯示「暫不開放」、進不去');

@@ -8,7 +8,8 @@
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const PLATE = '<em class="tjtag">特鳩</em>';
+  /* 遊戲標題：特鳩模式把「特鳩」印章蓋在「鳩特」上；螢幕閱讀讀 aria-label */
+  const title = (on) => (on ? '<span role="img" aria-label="鳩特拉密特鳩模式"><span class="tjold">鳩特<em class="tjtag">特鳩</em></span>拉密</span>' : '鳩特拉密');
   const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* 不支援震動 */ } };
   const el = (id, cls) => { let e = document.getElementById(id); if (!e) { e = document.createElement('div'); e.id = id; if (cls) e.className = cls; e.hidden = true; document.body.appendChild(e); } return e; };
   const img = (c, cls) => `<img class="${cls || ''}" src="${T.imgOf(c)}" alt="${c === 'back' ? '特鳩卡背' : T.CARDS[c].name}" draggable="false">`;
@@ -24,7 +25,7 @@
   function preload() { if (loaded) return; loaded = true; for (const c of ['back', ...T.IDS]) { const i = new Image(); i.src = T.imgOf(c); } }
   function theme(on) {
     document.body.classList.toggle('tj', !!on);
-    const t = $('#tjTag'); if (t) t.hidden = !on;
+    const t = $('#rkTitle'); if (t && !!t.querySelector('.tjtag') !== !!on) t.innerHTML = title(on);
     if (on) preload();
   }
 
@@ -199,5 +200,5 @@
     return { none: '特鳩模式沒有開放，只有 GM 看得到', before: `特鳩模式還沒開始（${span}）`, open: `特鳩模式開放中（${span}）`, after: `特鳩模式已結束（${span}）` }[g.phase()];
   }
 
-  window.RummikubTejiuUI = { md, gmState, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, gallery, rulesHTML, PLATE };
+  window.RummikubTejiuUI = { md, gmState, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, gallery, rulesHTML, title };
 })();
