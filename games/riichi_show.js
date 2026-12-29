@@ -17,7 +17,7 @@
   };
   const chars = (s) => [...String(s)];
   const hog = (cls = '') => `<span class="hg ${cls}" aria-hidden="true">🦔</span>`;
-  let el = null, onSkip = null, born = 0, shaken = null, buzzed = false;
+  let el = null, onSkip = null, born = 0, shaken = null, buzzed = false, turn = 0;
   function host() {
     if (el) return el;
     el = document.createElement('div'); el.id = 'show'; el.hidden = true; document.body.appendChild(el);
@@ -69,7 +69,14 @@
     else if (o.type === 'ron') shake([.18, .62], reduce, .8); else if (o.type === 'tsumo') shake([.01, .62], reduce, .5);
     return S.ms;
   }
-  function stop() { endSqueeze(); stopShake(); if (el) { el.hidden = true; el.innerHTML = ''; } onSkip = null; if (buzzed) buzz(0); }
+  /** 動畫真的開始跑了才呼叫 fn：大畫面第一次畫出來要一點時間，手機越慢越久，聲音要從那一刻起算才對得上。
+      瀏覽器不回報就最多等 0.6 秒；中途跳過或換了別的演出就不呼叫 */
+  function begun(fn) {
+    const me = ++turn, a = el && el.getAnimations ? el.getAnimations({ subtree: true })[0] : null; let t = 0;
+    const go = () => { clearTimeout(t); if (turn !== me || !el || el.hidden) return; turn++; fn(); };
+    t = setTimeout(go, a ? 600 : 30); if (a) a.ready.then(go, () => { });
+  }
+  function stop() { endSqueeze(); stopShake(); turn++; if (el) { el.hidden = true; el.innerHTML = ''; } onSkip = null; if (buzzed) buzz(0); }
   /* ───────── 立直後用拇指秀出摸到的牌 ───────── */
   /* 每一格：[時間比例, 露出比例]。中間停兩次，最後一下抽開 */
   const PEEK = [[0, 0], [.14, 0], [.34, .2], [.44, .22], [.64, .52], [.74, .55], [.9, .86], [1, 1]];
@@ -94,6 +101,6 @@
   }
   function endSqueeze() { if (!sq) return; clearTimeout(sq.t); sq.anims.forEach((a) => a.cancel()); sq.e.remove(); sq = null; }
 
-  const api = { play, stop, squeeze, LINES, get peeking() { return !!sq; }, get on() { return !!el && !el.hidden; } };
+  const api = { play, begun, stop, squeeze, LINES, get peeking() { return !!sq; }, get on() { return !!el && !el.hidden; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RiichiShow = api;
 })(typeof self !== 'undefined' ? self : this);
