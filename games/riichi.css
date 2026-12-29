@@ -196,7 +196,7 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 @keyframes hog{25%{rotate:-9deg}75%{rotate:9deg}}
 .mark{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;font:700 17px/1 var(--fh);letter-spacing:.3em;color:var(--gold)}.mark svg{width:34px;height:34px;--sw:40px}
 .dm{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px}.dm.wide{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.dm button{min-height:46px;white-space:normal;line-height:1.3;font-weight:600}.vo small{overflow-wrap:anywhere}.vo .ck{color:#ff9d91!important;font-weight:600!important}.vo .now{outline:3px solid var(--gold);background:#3a5f3f}.sheet .row.lead{margin:6px 0 9px}
+.dm button{min-height:46px;white-space:normal;line-height:1.3;font-weight:600}.vo small{overflow-wrap:anywhere}.vo .now{outline:3px solid var(--gold);background:#3a5f3f}.sheet .row.lead{margin:6px 0 9px}
 .dm small{display:block;font-size:12px;font-weight:400;color:var(--mut)}
 details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;padding:6px 0;color:var(--mut)}
 .res{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;margin-top:10px}
