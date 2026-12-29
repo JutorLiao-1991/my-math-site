@@ -180,7 +180,7 @@ const rt = (r) => O.normRoom(wire(O.toDb(r)));
 const on = { on: true, t: 0 }, PRES = { ua: on, ub: on, uc: on };
 function room(cfg = {}, who = ['ua', 'ub']) {
   let r = null; const go = (x) => { assert.ok(x.ok, x.code); r = rt(x.room); };
-  who.forEach((u, i) => go(O.joinRoom(r, { rid: 'r1', uid: u, name: u, now: i, cfg: { fill: false, tl: 60, ...cfg } })));
+  who.forEach((u, i) => go(O.joinRoom(r, { rid: 'r1', uid: u, name: u, now: i, cfg: { fill: false, tl: 60, ...cfg }, tj: !!cfg.tj })));
   who.forEach((u) => go(O.setReady(r, u, true, 5))); go(O.startGame(r, who[0], { seed: 5, now: 10, pres: PRES }));
   return r;
 }
@@ -189,9 +189,26 @@ const cur = (r) => r.g.seats[r.g.turn].uid;
 
 test('連線：一般房間沒有任何特鳩欄位；房主開關特鳩模式會取消其他人的準備', () => {
   const n = room(); assert.ok(!('tj' in n.g) && !('tj' in n.cfg)); assert.equal(act(n, cur(n), { t: 'card', c: 'zhence' }).code, 'BAD_ARG'); assert.equal(act(n, cur(n), { t: 'pick', k: 0 }).code, 'BAD_ARG');
-  let r = O.joinRoom(null, { rid: 'r1', uid: 'ua', name: 'a', now: 0 }).room; r = O.joinRoom(r, { rid: 'r1', uid: 'ub', name: 'b', now: 0 }).room; r = O.setReady(r, 'ub', true, 1).room;
+  let r = O.joinRoom(null, { rid: 'r1', uid: 'ua', name: 'a', now: 0, tj: true }).room; r = O.joinRoom(r, { rid: 'r1', uid: 'ub', name: 'b', now: 0, tj: true }).room; r = O.setReady(r, 'ub', true, 1).room;
   const x = O.setCfg(r, 'ua', { tj: true }, 2); assert.equal(x.room.cfg.tj, true); assert.equal(x.room.mem.ub.rd, false);
   const y = O.setCfg(x.room, 'ua', { tj: false }, 3); assert.ok(y.ok && !('tj' in y.room.cfg)); assert.equal(O.setCfg(r, 'ub', { tj: true }, 2).code, 'NOT_HOST'); assert.equal(O.setCfg(r, 'ua', { tj: 1 }, 2).code, 'BAD_ARG');
+});
+test('隱藏閘門：只有 ?tejiu=1 才開；Node 與一般網址都是關的', () => {
+  assert.equal(T.OPEN, false);
+  for (const q of ['', '?', undefined, '?tejiu', '?tejiu=0', '?tejiu=true', '?tj_cards=dongjie', '?xtejiu=1']) assert.equal(T.gate(q), false, String(q));
+  for (const q of ['?tejiu=1', '?a=2&tejiu=1&tj_cards=dongjie']) assert.equal(T.gate(q), true, q);
+});
+test('隱藏閘門・連線：一般玩家開不了、進不了特鳩房，成員資料也不變；測試網址的人全到齊才能開', () => {
+  const j = (r, uid, tj, cfg) => O.joinRoom(r, { rid: 'r1', uid, name: uid, now: 0, cfg, tj });
+  let r = rt(j(null, 'ua', undefined, { tj: true }).room);                              /* 記住的設定有 tj 也不生效 */
+  assert.ok(!('tj' in r.cfg)); assert.deepEqual(r.mem.ua, { n: 'ua', j: 0, rd: false, at: 0 }); assert.equal(O.setCfg(r, 'ua', { tj: true }, 1).code, 'TJ_MEMBER');
+  r = rt(j(null, 'ua', true, { tj: true }).room); assert.equal(r.cfg.tj, true); assert.equal(r.mem.ua.tj, true);
+  assert.equal(j(r, 'ub').code, 'TJ_ONLY'); assert.equal(j(r, 'ua').code, 'TJ_ONLY'); assert.ok(j(r, 'ub', true).ok);
+  r = rt(O.setCfg(r, 'ua', { tj: false }, 1).room); r = rt(j(r, 'ub').room);              /* 關掉後一般玩家可以進來，但就不能再開 */
+  assert.equal(O.setCfg(r, 'ua', { tj: true }, 2).code, 'TJ_MEMBER'); assert.ok(O.setCfg(r, 'ua', { tl: 120 }, 2).ok);
+  r = rt(j(r, 'ub', true).room); assert.ok(O.setCfg(r, 'ua', { tj: true }, 3).ok);        /* 改用測試網址重新進來就可以 */
+  r = rt(j(r, 'ub').room); assert.ok(!('tj' in r.mem.ub));
+  const g = room({ tj: true }); assert.equal(j(g, 'ub').code, 'TJ_ONLY'); assert.ok(j(g, 'ub', true).ok); assert.equal(O.isTj(g), true); assert.equal(O.isTj(room()), false);
 });
 test('連線：抽卡要先選、不公開選了哪張；用卡結束回合、下一位從動畫結束才計時', () => {
   let r = room({ tj: true }, ['ua', 'ub', 'uc']); const u = cur(r), s = r.g.turn;

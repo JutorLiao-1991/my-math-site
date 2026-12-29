@@ -45,7 +45,8 @@
   const ready = () => { if (!net) net = window.RKNet || null; return !!net; };
   const RN = window.RummikubCore.ROUND_NAMES;
   const TJ = window.RummikubTejiu;
-  const cfgText = (c) => `${c.tj ? '特鳩模式・' : ''}${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
+  const shut = (room) => !TJ.OPEN && O.isTj(room);          /* 特鳩模式還沒開放：一般玩家的大廳不提它，也不能進那間房 */
+  const cfgText = (c) => `${c.tj && TJ.OPEN ? '特鳩模式・' : ''}${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
   /** 對局中的規則文字：局數用房間這一場的設定（m.rds），多局時加上「第 X/N 局」 */
   const playCfg = (r) => ({ ice: r.g.iceBreakPoints, tl: r.g.tl, rds: r.m ? r.m.rds : 1, tj: !!r.g.tj });
   const roundTag = (r) => (r && r.m && r.m.rds > 1 ? `第 ${r.m.rd}/${r.m.rds} 局` : '');
@@ -113,6 +114,7 @@
   /* ───────── 大廳：三間固定房間 ───────── */
   function roomState(room) {
     if (!room) return { cls: 'empty', text: '空房', can: true, btn: '加入（成為房主）' };
+    if (shut(room)) return { cls: 'play', text: '暫不開放', can: false, btn: '暫不開放' };
     const n = O.humans(room);
     if (room.st === 'play') return mine(room) ? { cls: 'play', text: '對戰中', can: true, btn: '回到對局' } : { cls: 'play', text: '對戰中', can: false, btn: '對戰中' };
     if (room.mem[uid]) return { cls: 'wait', text: '等待玩家', can: true, btn: '回到房間' };
@@ -150,7 +152,7 @@
     if (!name) return nameForm();
     useNet();
     let cfg = null; try { cfg = JSON.parse(LS.get('rk_net_cfg')); } catch (_) { /* 用預設 */ }
-    const r = await net.join(rid, uid, name, O.normCfg(cfg));
+    const r = await net.join(rid, uid, name, O.normCfg(cfg), TJ.OPEN);
     if (!r.ok) { if (S.screen === 'list') err(r.msg); else toast(r.msg); if (LS.get(ROOM_KEY) === rid) LS.del(ROOM_KEY); return; }
     enter(rid);
   }
@@ -191,7 +193,7 @@
     if (S.rid) { onRoom(rooms[S.rid]); return; }
     if (S.auto) {                                          /* 重新整理或斷線回來：我還在某間房裡就直接回去 */
       S.auto = false;
-      const back = O.ROOMS.map((x) => x.id).find((id) => mine(rooms[id]));
+      const back = O.ROOMS.map((x) => x.id).find((id) => mine(rooms[id]) && !shut(rooms[id]));
       if (back && name) { busy(() => join(back)); return; }
       if (LS.get(ROOM_KEY)) LS.del(ROOM_KEY);
       if (S.resume) { S.resume = false; if (S.screen === 'resume') { quit(); UI.showHome(); } return; }   /* 已經不在任何房間：留在主目錄 */
@@ -206,6 +208,7 @@
       const removed = room.g && room.g.seats.some((s) => s.uid === uid && s.out);
       exit(removed ? '你已被房主移出這一局。' : '你已離開這個房間。', false); return;
     }
+    if (shut(room)) { exit(O.ERR.TJ_ONLY, true); return; }     /* 同一台裝置另開一般網址：不顯示特鳩房間 */
     S.room = room;
     if (room.st === 'lobby') { if (S.gkey) { S.gkey = ''; S.screen = ''; UI.setOnline(adapter); } roomView(); bar(); return; }
     if (seat < 0) { lobbyWait(); return; }                    /* 房間在對局中、但我不在這局（理論上不會發生） */
@@ -234,7 +237,7 @@
         <div class="cf"><b>局數</b>${seg('rds', O.ROUND_OPTS.map((k) => [k, RN[k]]))}<small>${c.rds > 1 ? `連打 ${c.rds} 局，每局零和計分累計，先手每局輪替；打完 ${c.rds} 局看總分排名` : '打一局定勝負'}</small></div>
         <div class="cf"><b>30 點破冰</b>${seg('ice', [[30, '開'], [0, '關']])}<small>${c.ice ? '第一次出牌要用自己的牌組成合計 30 點以上，破冰前不能接桌上的牌' : '不限點數，第一手就能接桌上的牌'}</small></div>
         <div class="cf"><b>每人時間</b>${seg('tl', [[60, '60 秒'], [120, '120 秒'], [0, '無限制']])}<small>${c.tl ? '時間到自動抽一張牌並結束回合' : '不倒數'}</small></div>
-        <div class="cf"><b>特鳩模式</b><div class="seg" role="group">${[[true, '開'], [false, '關']].map(([v, label]) => `<button type="button" class="${!!c.tj === v ? 'on' : ''}" data-net="cfg" data-k="tj" data-v="${v}" ${dis}>${label}</button>`).join('')}</div><small>${c.tj ? '每 3 回合抽功能卡，用卡那回合不能出牌也不能抽牌' : '節慶企劃：抽功能卡整對手'}</small></div>
+        ${TJ.OPEN ? `<div class="cf"><b>特鳩模式</b><div class="seg" role="group">${[[true, '開'], [false, '關']].map(([v, label]) => `<button type="button" class="${!!c.tj === v ? 'on' : ''}" data-net="cfg" data-k="tj" data-v="${v}" ${v && !O.tjReady(r) ? 'disabled data-off="1"' : dis}>${label}</button>`).join('')}</div><small>${!O.tjReady(r) ? O.ERR.TJ_MEMBER : c.tj ? '每 3 回合抽功能卡，用卡那回合不能出牌也不能抽牌' : '節慶企劃：抽功能卡整對手'}</small></div>` : ''}
         <div class="cf"><b>電腦補位</b>${fillSeg}<small>${c.fill ? `真人 ${mem.length} 位，開局時電腦補 ${nb} 位；真人進房會先占用空位` : '只有真人玩家'}</small></div>
         ${c.fill ? `<div class="cf"><b>電腦難度</b>${lvSeg}</div>` : ''}
         <small class="note">改設定會取消其他玩家的「準備」。</small>

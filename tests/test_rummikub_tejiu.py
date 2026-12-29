@@ -32,6 +32,11 @@ class RummikubTejiuTests(unittest.TestCase):
         self.assertLess(srcs.index("rummikub_tejiu.js"), srcs.index("rummikub_ui.js"))
         self.assertIn('href="rummikub_tejiu.css"', PAGE)
 
+    def test_hidden_until_released(self):
+        # 還沒開放：入口只在 TJ.OPEN（網址帶 ?tejiu=1）時出現。正式開放時改 RELEASED 並更新這個測試
+        self.assertIn("const RELEASED = false;", ENGINE)
+        self.assertNotIn("特鳩模式", PAGE)
+
     def test_normal_mode_starts_without_any_theme(self):
         for tag in re.findall(r'<[^>]+id="tj(?:Tag|Tray)"[^>]*>', PAGE):
             self.assertIn("hidden", tag)

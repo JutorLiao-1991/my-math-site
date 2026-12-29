@@ -49,7 +49,7 @@
   let tmarks = new Map(), tmShow = new Set();
   let showT = null, showF = [], fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
   let rules = { ice: 30, rounds: 1, tj: false };
-  try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: r.tj === true }; } catch (_) { /* 用預設 */ }
+  try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: TJ.OPEN && r.tj === true }; } catch (_) { /* 用預設 */ }   /* 特鳩模式沒開放時，記住的開關不生效 */
   /* 單人一場（一／三／五局）：M = {rounds, round 目前第幾局, hist:[每局四人的得失分]}；累計＝hist 加總。連線對局與新手教學不用 M */
   let M = null;
   const totals = () => [0, 1, 2, 3].map((i) => (M ? M.hist : []).reduce((a, d) => a + (d[i] || 0), 0));
@@ -161,14 +161,14 @@
     try {
       const s = JSON.parse(localStorage.getItem(SAVE)); if (!s || s.v !== 1) return null;
       if (s.M !== undefined && !okMatch(s.M)) return null;
-      if (s.next) return s.M && s.M.hist.length === s.M.round && s.M.round < s.M.rounds && [0, 30].includes(s.ice) && C.botsComplete(s.bots) ? s : null;
+      if (s.next) return s.M && s.M.hist.length === s.M.round && s.M.round < s.M.rounds && [0, 30].includes(s.ice) && C.botsComplete(s.bots) && (TJ.OPEN || s.tj !== true) ? s : null;
       if (!s.G) return null;
       const g = s.G;
       if (s.M && s.M.hist.length !== s.M.round - 1) return null;
       if (g.players !== 4 || g.status !== 'playing' || !(g.turn >= 0 && g.turn < 4) || ![0, 30].includes(g.iceBreakPoints)) return null;
       if (![g.hands, g.pool, g.table, g.iceBroken].every(Array.isArray) || g.hands.length !== 4 || g.iceBroken.length !== 4) return null;
       const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
-      if (g.tj !== undefined) { g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; }
+      if (g.tj !== undefined) { if (!TJ.OPEN) return null; g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; }
       const jiu = g.tj ? g.tj.jn : 0;                     /* 特鳩模式：召喚過的鳩牌編號接在 106 之後 */
       if (all.length !== C.RULES.tileCount + jiu || new Set(all).size !== all.length || !all.every((id) => C.isTileId(id) && id < C.JIU_BASE + jiu)) return null;
       if (!g.table.every((m) => Array.isArray(m) && C.isValidMeld(m))) return null;
@@ -234,7 +234,7 @@
   function start(r, levels) {
     if (!C.botsComplete(levels)) return false;               /* 三位對手都選好才能開局 */
     setBots(levels);
-    if (r) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: r.tj === true };
+    if (r) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: TJ.OPEN && r.tj === true };
     try { localStorage.setItem('rk_rules', JSON.stringify(rules)); } catch (_) { /* */ }
     M = { rounds: rules.rounds, round: 1, hist: [] };
     newRound();
@@ -697,7 +697,7 @@
     get G() { return G; }, get phase() { return phase; }, names: (p) => (p === 0 ? '你' : bots[p - 1].name), seatEl: (p) => document.querySelector(`.opp[data-p="${p}"]`),
     face: (id) => `<span class="tile ${C.isJiu(id) ? 'jk ju' : C.isJoker(id) ? 'jk ' + (id === 104 ? 'jr' : 'jb') : 'c' + C.colorOf(id)}">${C.isJoker(id) ? '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>' : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`}</span>`,
     sorted: (ids) => arrange(ids), use: tjUse, pick: tjPick, modal, closeModal, snd,
-    toggle: () => { rules = { ...rules, tj: !rules.tj }; snd('tap'); if (document.querySelector('#modal .hm')) showSetup(false); else drawSetup(); },
+    toggle: () => { if (!TJ.OPEN) return; rules = { ...rules, tj: !rules.tj }; snd('tap'); if (document.querySelector('#modal .hm')) showSetup(false); else drawSetup(); },
     cards: () => modal(`<div class="tut"><h2>特鳩模式的 8 張功能卡</h2>${TU.rulesHTML()}<div class="row"><button type="button" class="pri" data-tj="back">返回設定</button></div></div>`, true),
   });
   document.addEventListener('click', (e) => { if (e.target.closest('[data-tj="back"]')) drawSetup(); });
@@ -813,8 +813,8 @@
       </div>
       <p class="stp">局數</p>
       <div class="seg rnds">${C.MATCH_ROUNDS.map((r) => `<button type="button" class="${(rules.rounds || 1) === r ? 'on' : ''}" data-rounds="${r}">${C.ROUND_NAMES[r]}</button>`).join('')}</div>
-      <p class="stp">節慶特別企劃</p>
-      <button type="button" class="tjsw ${rules.tj ? 'on' : ''}" data-tj="mode" role="switch" aria-checked="${rules.tj}"><img src="${TJ.imgOf('back')}" alt=""><span><b>特鳩模式</b>每 3 回合抽功能卡：凍結、跳過、換牌、召喚鳩牌…</span><i>${rules.tj ? '開' : '關'}</i></button>
+      ${TJ.OPEN ? `<p class="stp">節慶特別企劃</p>
+      <button type="button" class="tjsw ${rules.tj ? 'on' : ''}" data-tj="mode" role="switch" aria-checked="${rules.tj}"><img src="${TJ.imgOf('back')}" alt=""><span><b>特鳩模式</b>每 3 回合抽功能卡：凍結、跳過、換牌、召喚鳩牌…</span><i>${rules.tj ? '開' : '關'}</i></button>` : ''}
       ${rules.tj ? '<p class="sum"><button type="button" class="lnk" data-tj="cards">看 8 張功能卡與規則</button></p>' : ''}
       <p class="sum" id="rkHint">${ranked ? '這個設定的成績可以登上排行榜。' : rules.tj ? '特鳩模式不列入排行榜。' : '排行榜只收「標準破冰」的一局、三局；這個設定不列入排行榜。'}</p>
       <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>
@@ -975,7 +975,7 @@
         <button type="button" class="hbtn" data-do="online"><i aria-hidden="true">🌐</i><b>多人對戰</b><small>進大廳選房間，和其他玩家連線對戰</small></button>
         <button type="button" class="hbtn" data-do="tutorial"><i aria-hidden="true">📖</i><b>新手教學</b><small>和幼年小廖打一場 1 對 1 教學局，一步一步學會出牌</small></button>
         <button type="button" class="hbtn" data-do="rank"><i aria-hidden="true">🏆</i><b>戰功彪炳</b><small>單人模式本季排行榜與歷屆前三名人堂</small></button>
-      </div>${rules.tj ? '' : `<p></p><button type="button" class="tjsw" data-tj="mode"><img src="${TJ.imgOf('back')}" alt=""><span><b>節慶企劃：特鳩模式</b>抽功能卡、整對手，和電腦熱鬧打一場</span><i>試試看</i></button>`}<div class="row"><button type="button" class="lnk" data-do="rules">規則說明</button></div></div>`, true);
+      </div>${rules.tj || !TJ.OPEN ? '' : `<p></p><button type="button" class="tjsw" data-tj="mode"><img src="${TJ.imgOf('back')}" alt=""><span><b>節慶企劃：特鳩模式</b>抽功能卡、整對手，和電腦熱鬧打一場</span><i>試試看</i></button>`}<div class="row"><button type="button" class="lnk" data-do="rules">規則說明</button></div></div>`, true);
   }
 
   /* ───────── 新手教學：比照鳩特花牌，寫死的 1 對 1 教學局（固定發牌、固定牌堆、對手照劇本走），聚光燈＋箭頭＋說明 ─────────
