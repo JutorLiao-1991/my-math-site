@@ -19,8 +19,8 @@
 - 69 段都降過噪（錄音時有充電座的風扇聲），處理前的檔案在 PR #243 的 commit `92a7d71`。同一個檔案不要處理兩次。`spare/` 裡的沒有處理，要用之前先跑一次：
 
   ```bash
-  ffmpeg -i 原檔.mp3 -af "highpass=f=90,afftdn=nr=10:nf=-30:tn=1,loudnorm=I=-14:TP=-2:LRA=11" -ac 1 -ar 44100 -b:a 96k 新檔.mp3
+  ffmpeg -i 原檔.mp3 -af "highpass=f=90,bandreject=f=522:t=h:w=30,bandreject=f=522:t=h:w=30,afftdn=nr=10:nf=-30:tn=1,loudnorm=I=-14:TP=-2:LRA=11" -ac 1 -ar 44100 -b:a 96k 新檔.mp3
   ```
 
-  降噪濾鏡會讓聲音晚 0.025 秒，`HITS` 的時間已經加上去了。
+  兩道 `bandreject` 是去掉那台風扇固定在 522 赫茲的哨音；換地方錄音就不一定需要。降噪濾鏡會讓聲音晚 0.025 秒，`HITS` 的時間已經加上去了。
 - 重錄某一句：先照上面處理，用同樣的檔名蓋掉，再把 `riichi_voice.js` 的 `VER` 加 1（玩家的瀏覽器才會抓新的）。役滿那幾句如果喊的節奏變了，同檔案的 `HITS` 也要改。

@@ -7,7 +7,7 @@
          V.unlock();（每次觸控都可以呼叫）  V.call('riichi', 座位);  V.play(代號, { seat, queue 排在前一句後面, done(有沒有播) });  V.stop(); */
 (function (root) {
   'use strict';
-  const DIR = 'voice/riichi/', VER = 4;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
+  const DIR = 'voice/riichi/', VER = 5;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
   /* 66 句＋3 段笑聲：[組名, { 代號: 中文 }]。先抓前面的組，因為先用到 */
   const GROUPS = [
     ['動作', { 'act-riichi': '立直', 'act-chi': '吃', 'act-pon': '碰', 'act-kan': '槓', 'act-ron': '榮和', 'act-tsumo': '自摸', 'act-ippatsu': '一發' }],
