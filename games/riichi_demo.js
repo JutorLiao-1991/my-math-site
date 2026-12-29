@@ -184,7 +184,8 @@
   const SOUNDS = [['draw', '摸牌', { me: 1 }], ['discard', '丟牌', { me: 1 }], ['chi', '吃'], ['pon', '碰'], ['kan', '槓'], ['dora', '翻寶牌'], ['riichi', '立直', { me: 1 }], ['rub', '搓牌'], ['glint', '秀出好牌'], ['turn', '輪到你決定'], ['ron', '榮和', { me: 1 }], ['tsumo', '自摸', { me: 1 }], ['stamp', '列番名'], ['stamp', '列合計', { big: 1 }], ['yakuman', '役滿', { lens: [4] }], ['yakuman', '二倍役滿', { lens: [3, 3] }], ['ryukyoku', '流局'], ['start', '開場'], ['win', '第一名'], ['deal', '發牌'], ['error', '不能這樣打']];
   /* 真人播報逐句試聽。役滿排最前面，編號就是錄音切開的順序；CHECK 是試聽時要留意的句子 */
   const VRANK = ['役滿', '笑聲'], VGROUPS = [...VRANK.map((g) => VO.GROUPS.find((x) => x[0] === g)), ...VO.GROUPS.filter((x) => !VRANK.includes(x[0]))];
-  const CHECK = { 'yakuman-kokushi': '開頭有笑聲', 'yakuman-chuuren-junsei': '開頭有笑聲', 'yakuman-renhou': '遊戲沒有這個役' };
+  const CHECK = { 'yakuman-kokushi': '開頭有笑聲', 'yakuman-chuuren-junsei': '開頭有笑聲', 'yakuman-renhou': '遊戲沒有這個役',
+    start: '聽起來像「流局」', ryuukyoku: '聽起來像「聽牌」', tenpai: '聽起來像「不聽」', noten: '聽起來像「振聽」', 'act-ura': '聽起來像「寶牌」' };
   const readingOf = Object.fromEntries(Object.entries(VO.YAKU).map(([, [k, r]]) => [k, r]));
   const btn = (d, n, sub = '') => `<button type="button" data-do="demo:${d}">${n}${sub ? `<small>${sub}</small>` : ''}</button>`;
   const list = (g) => `<div class="dm wide">${Object.entries(SCENES).filter(([, x]) => x.g === g).map(([k, x]) => btn('go:' + k, x.name, x.tip)).join('')}</div>`;
