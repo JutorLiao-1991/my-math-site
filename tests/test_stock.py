@@ -467,6 +467,53 @@ class StockAdminTest(unittest.TestCase):
         self.assertNotIn("${{", run_line)                          # 不把輸入直接塞進指令，避免注入
 
 
+class LoginGiftTest(unittest.TestCase):
+    """遲來的聖誕禮物：期限前登入的雲端帳戶各領一次 50,000 元。
+    領取本身（規則、競態、彈窗）用 Firebase 模擬器和真瀏覽器測，見 tests/e2e_stock_gift.cjs。"""
+
+    def test_deadline_and_once_only(self):
+        t = [utc("2026-12-29T12:00:00"), utc("2026-12-31T23:59:59"), utc("2027-01-01T00:00:00")]
+        r = core("[%s.map(x => SC.giftDue({ cash: 1 }, x)), SC.giftDue({ gifts: { christmas2026Late: { claimedAt: 1, amount: 50000 } } }, %d), SC.giftDue(null, %d), SC.GIFT]" % (json.dumps(t), t[0], t[0]))
+        self.assertEqual(r[0], [True, True, False])
+        self.assertEqual(r[1:3], [False, False])
+        self.assertEqual((r[3]["title"], r[3]["amount"]), ("遲來的聖誕禮物🎁", 50000))
+
+    def test_database_rules_match_the_page(self):
+        g = core("SC.GIFT")
+        rules = json.loads((ROOT / "firebase" / "stock_gift.database.rules.json").read_text(encoding="utf-8"))
+        gift = rules["gifts"][g["id"]]
+        for rule in (rules["cash"][".write"], rules["cash"][".validate"], gift[".write"]):
+            self.assertIn("now < %d" % g["until"], rule)
+        for rule in (rules["cash"][".write"], rules["cash"][".validate"], gift[".validate"]):
+            self.assertIn("+ %d" % g["amount"], rule)
+        self.assertIn("!data.exists()", gift[".write"])
+
+    def test_marker_and_money_are_one_write(self):
+        block = HTML[HTML.index("async function claimGift()"):HTML.index("function showGift()")]
+        self.assertEqual(block.count("fb("), 1)
+        self.assertIn("increment: G.amount", block)
+        self.assertEqual(HTML.count("await claimGift()"), 3)          # 登入、開戶、已登入開頁
+
+    def test_settlement_does_not_wipe_a_gift_claimed_meanwhile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "db.json"
+            db.write_text(json.dumps({"meta": {"settled": "2026-12-09"}, "u": {"u1": {"n": "小明", "pw": "x" * 64, "cash": 1000000, "t0": utc("2026-12-07T20:00:00"), "ord": {
+                "o1": {"c": "2330", "s": "b", "q": 10, "t": utc("2026-12-10T08:00:00"), "st": "p"},      # 開盤價 2140
+                "o2": {"c": "2330", "s": "s", "q": 4, "t": utc("2026-12-10T10:00:00"), "st": "p"}}}}}), encoding="utf-8")  # 收盤價 2150
+            env = dict(os.environ, FAKE_NOW=str(utc("2026-12-10T15:00:00")), MOCK_DB=str(db), STOCK_THROTTLE_MS="0", FIREBASE_DB_SECRET="test", FIREBASE_SA="")
+            run = lambda e: subprocess.run(["node", "-r", "./tests/stock_mock.cjs", "tools/stock_data.cjs", "--out", tmp + "/data"], cwd=ROOT, env=e, capture_output=True, text=True, timeout=60)
+            p = run(dict(env, MOCK_GIFT_RACE="u1"))
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            st = json.loads(db.read_text(encoding="utf-8"))
+            cash = 1000000 - (21400 + 30) + (8600 - 12 - 25) + 50000    # 買、賣各一筆，加上中途領的贈禮
+            self.assertEqual(st["u"]["u1"]["cash"], cash)
+            self.assertEqual({o["st"] for o in st["u"]["u1"]["ord"].values()}, {"f"})
+            self.assertEqual(run(env).returncode, 0)                     # 下一次排程刷新排行榜：贈禮算進總資產
+            st = json.loads(db.read_text(encoding="utf-8"))
+            self.assertEqual(st["u"]["u1"]["cash"], cash)
+            self.assertEqual(st["board"]["list"][0]["v"], cash + 6 * 2150)
+
+
 class StockPageTest(unittest.TestCase):
     def test_listed_with_thumbnail_and_scripts(self):
         data = (ROOT / "data.js").read_text(encoding="utf-8")
