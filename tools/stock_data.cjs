@@ -224,10 +224,12 @@ async function settleLocked(meta, index, days, lastClose, now, auth) {
     board.sort((a, b) => b.r - a.r || a.t0 - b.t0);
     up.board = { d, k, at: Date.now(), idx, list: board.slice(0, 300) };
   };
+  /* 現金寫「增減多少」而不是算好的餘額：讀帳戶到寫回之間，學生可能剛好領了登入贈禮，寫絕對值會把那筆錢蓋掉 */
   const apply = (up, uid, a, r) => {
+    const diff = r.acct.cash - a.u.cash;
     a.u = r.acct;
     for (const id of r.changed) up[`u/${uid}/ord/${id}`] = a.u.ord[id];
-    if (r.changed.length) { up[`u/${uid}/cash`] = a.u.cash; up[`u/${uid}/hold`] = a.u.hold; }
+    if (r.changed.length) { if (diff) up[`u/${uid}/cash`] = { '.sv': { increment: diff } }; up[`u/${uid}/hold`] = a.u.hold; }
     return r.changed;
   };
   /* 每個階段的成交統計（寫進 log 和 stk/meta/log，方便事後核對） */

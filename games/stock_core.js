@@ -183,6 +183,12 @@
     return { K, D };
   }
 
+  /* ---------- 登入贈禮 ---------- */
+  /* 期限前登入的雲端帳戶各領一次。金額、期限、領取標記的位置要和 firebase/stock_gift.database.rules.json 一致（真正把關的是資料庫規則） */
+  const GIFT = { id: 'christmas2026Late', title: '遲來的聖誕禮物🎁', amount: 50000, until: Date.parse('2027-01-01T00:00:00+08:00') };
+  const giftOf = acct => (acct && acct.gifts && acct.gifts[GIFT.id]) || null;
+  const giftDue = (acct, nowMs) => !!acct && !giftOf(acct) && nowMs < GIFT.until;
+
   /* ---------- 帳號 ---------- */
   const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   function makeCode(rand) {
@@ -208,7 +214,7 @@
     return n.length >= 1 && n.length <= 10 && /^[\p{L}\p{N}_]+$/u.test(n);
   }
 
-  const SC = { START, FEE_PPM, OPEN, CLOSE, WD, tp, md, mdw, wdOf, tradable, kind, taxPermille, taxLabel, amountOf, fee, tax, buy, sell, reserve, whenFill, timing, settleDay, settle, value, reserved, pendingSell, sma, kd, makeCode, normCode, nickOk, badWord, BAD_WORDS };
+  const SC = { START, FEE_PPM, OPEN, CLOSE, WD, tp, md, mdw, wdOf, tradable, kind, taxPermille, taxLabel, amountOf, fee, tax, buy, sell, reserve, whenFill, timing, settleDay, settle, value, reserved, pendingSell, sma, kd, makeCode, normCode, nickOk, badWord, BAD_WORDS, GIFT, giftOf, giftDue };
   if (typeof module === 'object' && module.exports) module.exports = SC;
   else root.StockCore = SC;
 })(typeof window !== 'undefined' ? window : globalThis);

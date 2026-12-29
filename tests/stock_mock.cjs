@@ -38,6 +38,7 @@ function t86(date) {
 const DB = process.env.MOCK_DB ? JSON.parse(fs.readFileSync(process.env.MOCK_DB, 'utf8')) : {};
 const at = (p, create) => { let o = DB; for (const k of p.split('/').filter(Boolean)) { if (o[k] == null) { if (!create) return undefined; o[k] = {}; } o = o[k]; } return o; };
 function setPath(p, v) {
+  if (v && v['.sv'] && v['.sv'].increment) v = (+at(p) || 0) + v['.sv'].increment;
   const ks = p.split('/').filter(Boolean), last = ks.pop();
   let o = DB; for (const k of ks) { if (o[k] == null || typeof o[k] !== 'object') o[k] = {}; o = o[k]; }
   if (v === null || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length)) delete o[last]; else o[last] = JSON.parse(JSON.stringify(v));
@@ -74,6 +75,12 @@ global.fetch = async (url, opt) => {
     const h = Object.fromEntries(Object.entries((opt && opt.headers) || {}).map(([k, v]) => [k.toLowerCase(), v]));
     if (h['if-match'] && h['if-match'] !== etagOf(at(p))) return reply({ error: 'ETag mismatch' }, 412, { etag: etagOf(at(p)) });
     if (process.env.MOCK_LOCK_RACE && p === 'meta/lock' && m === 'PUT') { setPath(p, { id: 'other', until: Date.now() + 6e5 }); return reply({ error: 'ETag mismatch' }, 412); }
+    /* MOCK_GIFT_RACE=uid：結算剛讀完所有帳戶，這個學生就領了登入贈禮 */
+    if (m === 'GET' && p === 'u' && process.env.MOCK_GIFT_RACE) {
+      const seen = JSON.parse(JSON.stringify(at('u'))), id = process.env.MOCK_GIFT_RACE;
+      setPath(`u/${id}/cash`, { '.sv': { increment: 50000 } }); setPath(`u/${id}/gifts/christmas2026Late`, { claimedAt: Date.now(), amount: 50000 });
+      return reply(seen);
+    }
     if (m === 'GET') return reply(at(p) == null ? null : at(p), 200, h['x-firebase-etag'] ? { etag: etagOf(at(p)) } : {});
     if (m === 'PUT') { setPath(p, JSON.parse(opt.body)); return reply(JSON.parse(opt.body), 200, { etag: etagOf(at(p)) }); }
     if (m === 'DELETE') { setPath(p, null); return reply(null); }

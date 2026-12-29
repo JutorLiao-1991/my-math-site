@@ -1,0 +1,24 @@
+{
+  "cash": {
+    ".write": "data.exists() && newData.val() === data.val() + 50000 && !data.parent().child('gifts/christmas2026Late').exists() && newData.parent().child('gifts/christmas2026Late/claimedAt').val() === now && now < 1798732800000",
+    ".validate": "(!data.exists() && newData.val() == 1000000) || (data.exists() && newData.val() === data.val() + 50000 && !data.parent().child('gifts/christmas2026Late').exists() && newData.parent().child('gifts/christmas2026Late/claimedAt').val() === now && now < 1798732800000)"
+  },
+  "gifts": {
+    "christmas2026Late": {
+      ".write": "!data.exists() && newData.exists() && now < 1798732800000 && data.parent().parent().child('cash').exists()",
+      ".validate": "newData.hasChildren(['claimedAt', 'amount']) && data.parent().parent().child('cash').exists() && newData.parent().parent().child('cash').val() === data.parent().parent().child('cash').val() + 50000",
+      "claimedAt": {
+        ".validate": "newData.val() === now"
+      },
+      "amount": {
+        ".validate": "newData.val() === 50000"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "$other": {
+      ".validate": false
+    }
+  }
+}

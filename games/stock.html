@@ -439,6 +439,31 @@ async function settleLocal() {
 function saveLocal() { if (A && A.mode === 'local') { const o = Object.assign({}, A); delete o.mode; LS.set(LOCAL, o); } }
 async function refreshAccount() { if (A && A.mode === 'cloud') await loadAccount(); }
 
+/* ================= 登入贈禮（遲來的聖誕禮物） ================= */
+/* 領取標記和加錢放在同一個 PATCH：資料庫一次全寫或全不寫，而且規則只准「標記還不存在」時寫入，
+   所以重新整理、多台裝置同時登入都只會成功一次。加錢用伺服器端的 increment，不會蓋掉同時進行的結算。 */
+async function claimGift() {
+  if (!A || A.mode !== 'cloud' || A.offline || !SC.giftDue(A, Date.now())) return;
+  const uid = A.uid, G = SC.GIFT;
+  let won = false, lost = false;
+  try {
+    await fb('PATCH', 'u/' + uid, { cash: { '.sv': { increment: G.amount } }, ['gifts/' + G.id]: { claimedAt: TS, amount: G.amount } });
+    won = true;
+  } catch (e) { lost = !e.status; /* 有狀態碼＝被規則拒絕（別台已領、過期）；沒有＝斷線，不確定有沒有寫進去，看重讀的結果 */ }
+  await loadAccount();
+  if (!A || A.uid !== uid) return;
+  if (/^(#\/home.*)?$/.test(location.hash)) viewHome();
+  if (won || (lost && SC.giftOf(A))) showGift();
+}
+function showGift() {
+  const G = SC.GIFT;
+  $('popBox').innerHTML = `<div style="text-align:center"><h4 style="font-size:21px">${G.title}</h4>
+    <div class="num up" style="font-size:32px;font-weight:900;margin:10px 0 4px">+${fmt(G.amount)}</div>
+    <div style="font-size:16px;line-height:1.85">你獲得虛擬幣 ${fmt(G.amount)} 元，<br>已經加到可用現金。<br>祝你新的一年投資順利！</div>
+    <button class="btn pri wide" style="margin-top:14px" data-act="pclose">收下禮物</button></div>`;
+  $('pop').classList.add('show');
+}
+
 /* ================= 下單 ================= */
 function refPrice(code) { return closeOf(code); }
 /* 收盤後、資料還沒更新前下的單，會用「明天開盤」成交，可能已經連漲兩天，所以多圈一點 */
@@ -606,9 +631,11 @@ function viewHome() {
   h += `</section>`;
   /* 成交紀錄 */
   h += `<section class="card"><h2>成交紀錄 ${term('成交', '？')}</h2>`;
-  if (!done.length) h += `<div class="empty">還沒有成交紀錄。</div>`;
+  const gift = SC.giftOf(A), recs = gift ? done.concat({ gift, d: SC.tp(+gift.claimedAt).date, t: +gift.claimedAt }).sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.t - a.t) : done;
+  if (!recs.length) h += `<div class="empty">還沒有成交紀錄。</div>`;
   const known = (D.meta && D.meta.dates) || [];
-  for (const o of done.slice(0, 30)) {
+  for (const o of recs.slice(0, 30)) {
+    if (o.gift) { h += `<div class="item" style="cursor:default"><div class="nm"><b><span class="tag gold">贈禮</span> ${SC.GIFT.title}</b><span>${SC.mdw(o.d)} · 登入贈禮</span></div><div class="px"><b>+${fmt(+o.gift.amount)}</b></div></div>`; continue; }
     if (o.st === 'r') { h += `<div class="item" style="cursor:default"><div class="nm"><b><span class="tag gray">沒成交</span> ${o.s === 'b' ? '買進' : '賣出'} ${esc(nameOf(o.c))} ${qty(o.q)}</b><span>${SC.mdw(o.d)} · ${esc(o.why || '')}</span></div></div>`; continue; }
     const det = o.s === 'b' ? SC.buy(+o.p, +o.q) : SC.sell(+o.p, +o.q, o.c, o.d), sd = SC.settleDay(o.d, known);
     const rows = o.s === 'b' ? buyRows(det) : sellRows(det, o.c);
@@ -1131,12 +1158,12 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   if (f.id === 'fLogin') {
     const msg = $('lgMsg'); msg.textContent = '登入中…';
-    try { const old = await login($('lgN').value, $('lgC').value); await loadAccount(); route(); if (old) await afterOldLogin(old); else toast(`歡迎回來，${A.n}！`); }
+    try { const old = await login($('lgN').value, $('lgC').value); await loadAccount(); route(); if (old) await afterOldLogin(old); else toast(`歡迎回來，${A.n}！`); await claimGift(); }
     catch (err) { msg.textContent = err.status ? '連不上雲端帳戶，等一下再試。' : err.message; }
   }
   if (f.id === 'fReg') {
     const msg = $('rgMsg'), btn = f.querySelector('button'); btn.disabled = true; msg.textContent = '開戶中…';
-    try { const code = await register($('rgN').value); await loadAccount(); renderTop(); showCode(code, true); viewLesson('open', LSTATE.i); }
+    try { const code = await register($('rgN').value); await loadAccount(); renderTop(); showCode(code, true); viewLesson('open', LSTATE.i); await claimGift(); }
     catch (err) { btn.disabled = false; msg.textContent = err.status === 401 ? '雲端帳戶還沒開通，可以先用本機帳戶試玩。' : (err.status ? '連不上雲端帳戶，等一下再試。' : err.message); if (err.status === 401) { cloud = false; renderAct('register', $('act')); } }
   }
   if (f.id === 'fARn') {
@@ -1163,6 +1190,7 @@ setInterval(renderTop, 60000);
   await Promise.all([loadData(), probeCloud()]);
   await loadAccount();
   route();
+  await claimGift();   /* 已保持登入的人，開頁就視同登入 */
 })();
 })();
 </script>
