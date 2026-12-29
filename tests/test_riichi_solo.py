@@ -35,15 +35,23 @@ class RiichiSoloTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("Riichi guided match checks passed", result.stdout)
 
-    def test_sound_is_synthesised_only(self):
-        """配樂與音效全部程式合成、不載入音檔；只有日文播報用裝置內建語音。"""
+    def test_sound_sources(self):
+        """配樂與音效全部程式合成；只有日文播報載入真人錄音，任何地方都不用裝置的合成語音。"""
         for name in SCRIPTS + LAZY + ["riichi.html"]:
-            if name in ("riichi_majiang.js", "board_game_audio.js"):
-                continue
             text = (GAMES / name).read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"speechSynthesis|SpeechSynthesisUtterance", name)
+            if name in ("riichi_majiang.js", "board_game_audio.js", "riichi_voice.js"):
+                continue
             self.assertNotRegex(text, r"\.(mp3|ogg|wav|m4a|aac|opus|mid)\b|new Audio\(|<audio|decodeAudioData|fetch\(", name)
-            if name != "riichi_voice.js":
-                self.assertNotIn("speechSynthesis", text, name)
+
+    def test_voice_clips(self):
+        """66 句真人錄音：都是正常的 MP3，整包不超過 1.5 MB。"""
+        clips = sorted((GAMES / "voice" / "riichi").glob("*.mp3"))
+        self.assertEqual(len(clips), 66)
+        for clip in clips:
+            head = clip.read_bytes()[:3]
+            self.assertTrue(head == b"ID3" or (head[0] == 0xFF and head[1] & 0xE0 == 0xE0), clip.name)
+        self.assertLess(sum(c.stat().st_size for c in clips), 1_500_000)
 
     def test_han_is_written_as_fan(self):
         """計分單位一律寫「番」；「翻」只留給翻開牌。"""

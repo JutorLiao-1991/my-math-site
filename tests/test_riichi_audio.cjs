@@ -53,7 +53,15 @@ class Ctx {
     const P = A.yakumanPlan(lens, count), f = P.flashes; assert.equal(P.names.length, lens.length); assert.ok(P.seal > P.names.at(-1).t && P.end > P.seal);
     f.forEach((t, i) => assert.ok(f.filter((x) => x >= t && x < t + 1).length <= 3, `一秒內閃 ${lens}`)); assert.ok(f.every((t, i) => !i || t - f[i - 1] >= .7));
   }
-  ok('役滿閃光間隔至少 0.7 秒，任何一秒內不超過 3 次');
+  /* 真人播報喊得長，演出就跟著拉長：下一個役名、蓋章都等它喊完；分段喊的第二聲有雷，閃光間隔照樣守住 */
+  const VO = require('../games/riichi_voice.js'), sec = { 'yakuman-kokushi': 7.42, 'yakuman-suankou': 2.82, 'yakuman-daisangen': 5.72, 'yakuman-tsuuiisou': 5.72, 'yakuman-chiihou': 4.13, 'yakuman-renhou': 3.71, 'yakuman-kokushi-13': .63 };
+  for (const k in VO.HITS) assert.ok(VO.HITS[k].every((h, i, l) => h > (l[i - 1] || 0) && h < sec[k]), k);
+  for (const a in sec) for (const b in sec) {
+    const voice = { names: [a, null, b].map((k) => k && { len: sec[k], hits: VO.HITS[k] || [] }), seal: 2.04 }, lens = [3, 3, 7], P = A.yakumanPlan(lens, 6, voice), Q = A.yakumanPlan(lens, 6), at = [...P.names.map((x) => x.t), P.steps[0]];
+    assert.ok(at[1] - at[0] >= sec[a] && at[3] - at[2] >= sec[b] && P.end - P.seal >= 2.04); assert.ok(P.names.every((x, i) => x.len >= Q.names[i].len)); assert.ok(P.flashes.every((t, i) => !i || t - P.flashes[i - 1] >= .7), a + b); assert.ok(P.bolts.every((t) => P.flashes.includes(t))); assert.equal(P.names[0].hits.length, (VO.HITS[a] || []).length);
+    const c = new Ctx(); assert.ok(Math.abs(A.SFX.yakuman(c, c.createGain(), 0, { lens, count: 6, voice }) - P.end) < 1e-9);
+  }
+  ok('役滿閃光間隔至少 0.7 秒，任何一秒內不超過 3 次；播報喊得長，演出就等它喊完');
 }
 
 /* ── 播放器 ── */

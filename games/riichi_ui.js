@@ -16,18 +16,19 @@
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } };
   const write = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 無痕模式存不了就算了 */ } };
 
-  const pref = { speed: 'mid', rows: 'auto', nocall: false, len: 'east', levels: ['easy', 'easy', 'easy'], bgm: 2, sfx: 2, muted: false, song: 'jpop', voice: true, peek: true, ...(read(PREF) || {}) };
+  const pref = { speed: 'mid', rows: 'auto', nocall: false, len: 'east', levels: ['easy', 'easy', 'easy'], bgm: 2, sfx: 2, muted: false, song: 'jpop', voice: 2, peek: true, ...(read(PREF) || {}) };
   if (!SPEED[pref.speed]) pref.speed = 'mid'; if (!LEN[pref.len]) pref.len = 'east';
   if (!Array.isArray(pref.levels) || pref.levels.length !== 3 || !pref.levels.every((l) => AI.LEVELS.some((x) => x.id === l))) pref.levels = ['easy', 'easy', 'easy'];
-  for (const k of ['bgm', 'sfx']) if (![0, 1, 2, 3].includes(pref[k])) pref[k] = 2;
-  if (!SND.SONGS[pref.song]) pref.song = 'jpop'; pref.voice = pref.voice !== false; pref.peek = pref.peek !== false;
+  if (typeof pref.voice === 'boolean') pref.voice = pref.voice ? 2 : 0;       /* 舊版只有開關 */
+  for (const k of ['bgm', 'sfx', 'voice']) if (![0, 1, 2, 3].includes(pref[k])) pref[k] = 2;
+  if (!SND.SONGS[pref.song]) pref.song = 'jpop'; pref.peek = pref.peek !== false;
   const savePref = () => write(PREF, pref);
   const A = SND.create({ bgm: pref.bgm, sfx: pref.sfx, muted: pref.muted, song: pref.song }), snd = (n, p) => A.play(n, p);
-  const V = VO.create({ on: pref.voice && !pref.muted, ctx: () => A.ctx() });
+  const V = VO.create({ volume: pref.voice, muted: pref.muted, ctx: () => A.ctx(), out: () => A.bus() });
   /* 手機瀏覽器要使用者碰過畫面才准出聲；每次觸控都確認一次，切換 App 或來電後才接得回來 */
-  ['touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, () => { A.unlock(); if (V.on) V.unlock(); }, { capture: true, passive: true }));
+  ['touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, () => { A.unlock(); V.unlock(); }, { capture: true, passive: true }));
 
-  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null, guide = null, peek = false, seen = null, told = false, reading = 0, cues = [];
+  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null, guide = null, peek = false, seen = null, told = null, reading = 0, cues = [], paused = false, fuAt = 0, fuWas = false;
 
   /* ───────── 牌 ───────── */
   (function css() {
@@ -96,10 +97,10 @@
     G = C.newGame({ seed: [...seed], dealer: seed[0] % 4, rules: { length: pref.len } });
     begin();
   }
-  function enter() { stop(); hushAll(); clearSel(); bubs = []; shown = false; newest = null; scene = 0; seen = null; SHOW.stop(); closeModal(); A.music(true); }
+  function enter() { stop(); paused = fuWas = false; fuAt = 0; hushAll(); clearSel(); bubs = []; shown = false; newest = null; scene = 0; seen = null; SHOW.stop(); closeModal(); A.music(true); }
   /** 收掉還在唸的播報與排好的台詞 */
   function hushAll() { reading++; cues.forEach(clearTimeout); cues = []; V.stop(); }
-  function begin() { demo = guide = null; enter(); snd('start'); pump(); }
+  function begin() { demo = guide = null; enter(); snd('start'); cues.push(setTimeout(() => V.call('start', ME, { queue: true }), 650)); pump(); }
   /** 配樂的張力：看牌河裡誰宣告過立直。0 沒有、1 別家一人、2 自己、3 兩人以上；這局結束就回到 0 */
   function tension(v) { if (v.phase === 'end' || v.phase === 'over') return 0; const r = [0, 1, 2, 3].filter((s) => v.rivers[s].some((x) => x.r)); return r.length > 1 ? 3 : r.includes(ME) ? 2 : r.length; }
   const clearSel = () => { sel = -1; riichiMode = false; sub = null; };
@@ -185,10 +186,9 @@
       perform(); return;
     }
     if (guide && guide.quiet) return;                                    /* 跟著打一場：每一步的說明已經講了 */
-    if (a.seat === ME && a.t === 'pass' && v0.options && v0.options.ron) return toast(G.riichi[ME] ? '放過了榮和：立直後放過，這一局都不能再榮和，只能自摸。' : '放過了榮和：到你下次打牌之前都算振聽，不能榮和。');
-    /* 別家打出我在等的牌，卻不能榮和：說明原因 */
+    /* 別家打出我在等的牌，卻不能榮和：振聽就讓紅色徽章跳一下（點了看說明），沒有役才用文字提醒 */
     const open = G.last && (a.t === 'discard' || (a.t === 'kan' && G.last.kind === 'kakan')) && a.seat !== ME;
-    if (open && v0.waits.includes(C.norm(G.last.p))) { const o = C.optionsOf(G, ME); if (!o || !o.ron) toast(whyNoRon(v0, G.last.p)); }
+    if (open && v0.waits.includes(C.norm(G.last.p))) { const o = C.optionsOf(G, ME); if (!o || !o.ron) { if (v0.furiten) fuAt = Date.now(); else toast(noYaku(v0, G.last.p)); } }
     /* 自己摸到等的牌，卻沒有役 */
     if (G.phase === 'act' && G.turn === ME && G.v !== g0.v && a.seat !== ME) {
       const v = view(), t = AI.concealed(v.hand), p = t[t.length - 1];
@@ -200,27 +200,33 @@
     const res = G.result, W = res.winners, skip = () => { A.hush(); showResult(); }, at = (sec, fn) => cues.push(setTimeout(fn, sec * 1000)), opt = { box: $('#sq'), reduce: REDUCE, skip, buzz: !pref.muted && pref.sfx > 0 };
     /* 畫面先出來再排聲音：役滿一次要排幾百個音，先排會讓開頭卡一下 */
     const cue = (n, p) => requestAnimationFrame(() => { if (SHOW.on) snd(n, p); });
-    bubs = []; hushAll(); told = false;
+    bubs = []; hushAll(); told = null;
     if (!W.length) { const n = res.tenpai.filter(Boolean).length; cue('ryukyoku'); V.call('draw'); scene = SHOW.play({ type: 'draw', title: '流局', sub: n ? `${n} 家聽牌` : '四家都沒聽牌' }, opt); return; }
     const w = W.slice().sort((a, b) => (b.yakuman || 0) - (a.yakuman || 0) || b.points - a.points)[0], ron = res.type === 'ron', by = ron ? `${pname(res.loser)}放銃` : '';
     W.forEach((x, i) => V.call(res.type, x.seat, { queue: i > 0 }));
+    const calls = (W.length * V.len(VO.CALLS[res.type]) + .15) * 1000;
     if (w.yakuman || w.limit === '累計役滿') {
-      const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length), count = w.yakuman || 1; cue('yakuman', { lens, count });
-      /* 役名一個一個砸下來時跟著唸；整段演完，結算就只唸合計 */
-      const plan = A.yakumanPlan(lens, count); if (w.yakuman) w.yaku.forEach((y, k) => at(plan.names[k].t, () => V.say(VO.speech(y), { key: y.id, seat: w.seat }))); at(plan.seal, () => { V.say(VO.limitKana(w), { key: w.limit, seat: w.seat }); told = W.length === 1 && !!w.yakuman; });
+      const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length), count = w.yakuman || 1;
+      /* 役名一個一個砸下來時跟著播，喊得長就等它喊完；蓋章時播幾倍。這裡播過的，結算不再重播 */
+      const says = w.yakuman ? w.yaku.map(VO.clip) : ['kazoe'], last = w.yakuman ? VO.limitClip(w) : '', voice = { names: says.map(V.timing), seal: V.len(last) }, plan = A.yakumanPlan(lens, count, voice);
+      cue('yakuman', { lens, count, voice }); if (w.yakuman) told = { seat: w.seat, level: false };
+      says.forEach((k, i) => at(plan.names[i].t, () => V.play(k))); if (last) at(plan.seal, () => { if (V.play(last)) told.level = true; });
       scene = SHOW.play({ type: 'yakuman', who: pname(w.seat) + (ron ? '榮和' : '自摸'), sub: by, color: COLORS[w.seat], yaku, titles: Array.from({ length: count }, (_, i) => C.timesName(i + 1)), plan }, opt); return;
     }
     cue(res.type, { me: W.some((x) => x.seat === ME) ? 1 : !ron || res.loser === ME ? -1 : 0, big: W.some((x) => x.limit) });
     scene = SHOW.play({ type: res.type, title: ron ? '榮和' : '自摸', who: W.map((x) => pname(x.seat)).join('、'), sub: by, color: COLORS[w.seat] }, opt);
+    /* 一發：喊完榮和、自摸再補一聲 */
+    if (W.some((x) => x.yaku.some((y) => y.id === 'ippatsu')) && V.call('ippatsu', w.seat, { queue: true })) scene = Math.max(scene, calls + V.len('act-ippatsu') * 1000); else scene = Math.max(scene, V.on ? calls : 0);
   }
-  function whyNoRon(v, p) {
-    const n = tname(C.norm(p));
-    if (!v.furiten) return `${n}可以湊齊牌型，但這手牌沒有役，不能榮和。${v.melds[ME].some((m) => /[+=-]/.test(m)) ? '鳴牌後不能立直，要靠役牌、斷么九這類的役。' : '門前清可以先立直，立直本身就是役。'}`;
-    const mine = v.waits.filter((w) => v.rivers[ME].some((r) => C.norm(r.p) === w));
-    if (mine.length) return `不能榮和${n}：你打過${mine.map(tname).join('、')}，所以是振聽。只要聽的牌裡有一種自己打過，就只能自摸。`;
-    return `不能榮和${n}：你剛才放過了可以和的牌，還在振聽。` + (v.riichi[ME] ? '立直後放過，這一局只能自摸。' : '等你下次打牌後就解除。');
+  const noYaku = (v, p) => `${tname(C.norm(p))}可以湊齊牌型，但這手牌沒有役，不能榮和。${v.melds[ME].some((m) => /[+=-]/.test(m)) ? '鳴牌後不能立直，要靠役牌、斷么九這類的役。' : '門前清可以先立直，立直本身就是役。'}`;
+  /** 點「振聽！」：先講這一手為什麼振聽、怎麼解，再講三種振聽。看的時候牌局暫停 */
+  function showFuriten() {
+    const v = view(); if (!v.furiten) return; stop(); paused = true;
+    const mine = v.waits.filter((w) => v.rivers[ME].some((r) => C.norm(r.p) === w)), rii = !!v.riichi[ME];
+    modal(INFO.furitenHTML({ why: mine.length ? 'own' : rii ? 'riichi' : 'turn', rii, mine: mine.map(tname).join('、'), waits: v.waits.map(tname).join('、'), open: v.melds[ME].some((m) => /[+=-]/.test(m)), hog }));
   }
-  function toast(m, ms = 4200) { const e = $('#toast'); e.textContent = m; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms); }
+  /** 提示疊在手牌上方的說明列，不擋對手的牌，也不擋按鈕 */
+  function toast(m, ms = 4200) { const e = $('#toast'), r = $('#hint').getBoundingClientRect(); e.style.left = r.left + r.width / 2 + 'px'; e.style.bottom = Math.max(8, innerHeight - r.bottom) + 'px'; e.style.maxWidth = Math.min(460, r.width - 16) + 'px'; e.textContent = m; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms); }
 
   /* ───────── 畫面 ───────── */
   const drawnOf = (v) => !!v.options && v.options.kind === 'turn' && v.options.discard.some((p) => p.length > 2);
@@ -281,7 +287,7 @@
       const fu = ws.some((w) => w.p === C.norm(list[sel].p) || v.rivers[ME].some((r) => C.norm(r.p) === w.p));
       h = ws.length ? `打${n}就聽牌${fu ? '<span class="bad">會振聽</span>' : ''}：${waitHTML(ws)}` : `再點一次打出<b>${n}</b>`;
     } else if (turn && riichiMode) h = '選亮框的牌，點兩下打出並宣告立直';
-    else if (v.waits.length && !turn) h = `${v.furiten ? '<span class="bad">振聽</span>只能自摸：' : '等'}${waitHTML(AI.waitsAfter(v, null))}`;
+    else if (v.waits.length && !turn) h = `${v.furiten ? '<span class="bad">只能自摸</span>' : '等'}${waitHTML(AI.waitsAfter(v, null))}`;
     else if (turn && v.riichi[ME]) h = '已立直，只能打剛摸的牌';
     else if (turn) h = '<b>輪到你</b>點一下選牌，再點一次打出';
     else if (o) h = `要拿${pname(v.last.seat)}打的<b>${tname(v.last.p)}</b>嗎？`;
@@ -308,7 +314,10 @@
       if (o.riichi.length && !(guide && guide.gate(G, { t: 'riichi' }))) add('riichi', riichiMode ? '' : 'rii', riichiMode ? '取消立直' : '立直');
       if (v.riichi[ME] && (o.tsumo || o.kan.length) && !guide) add('cut', '', '不和不槓，打出');
     }
-    $('#acts').innerHTML = (guide ? (guide.skip ? `<button type="button" class="tog" data-do="${guide.skip}">跳過這段</button>` : '') : `<button type="button" class="tog" data-act="nocall" aria-pressed="${pref.nocall}">不鳴牌</button>`) + b.join('');
+    /* 振聽徽章：振聽期間一直在，解除就消失；剛變成振聽、或又錯過一張時跳一下。按鈕多的時候先收起「不鳴牌」，讓出位置 */
+    const fu = v.furiten && v.phase !== 'end' && v.phase !== 'over'; if (fu && !fuWas) fuAt = Date.now(); fuWas = fu; const ago = Date.now() - fuAt;
+    const tog = guide ? (guide.skip ? `<button type="button" class="tog" data-do="${guide.skip}">跳過這段</button>` : '') : fu && b.length > 2 ? '' : `<button type="button" class="tog" data-act="nocall" aria-pressed="${pref.nocall}">不鳴牌</button>`;
+    $('#acts').innerHTML = `<span class="lt">${tog}${fu ? `<button type="button" class="fu ${ago < 900 ? 'hit' : ''}" style="animation-delay:-${ago}ms" data-act="furiten" aria-label="振聽，只能自摸。點一下看說明">振聽！</button>` : ''}</span>` + b.join('');
   }
 
   /* ───────── 尺寸 ───────── */
@@ -330,7 +339,7 @@
 
   /* ───────── 視窗 ───────── */
   function modal(html, lock) { hushAll(); const m = $('#modal'); m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; m.dataset.lock = lock ? '1' : ''; m.hidden = false; return m.firstChild; }
-  function closeModal() { $('#modal').hidden = true; }
+  function closeModal() { $('#modal').hidden = true; if (paused) { paused = false; if (G) pump(); } }
   const seg = (key, val, items) => `<div class="seg">${items.map(([id, n]) => `<button type="button" data-do="set:${key}:${id}" aria-pressed="${val === id}">${n}</button>`).join('')}</div>`;
   function showHome() {
     stop(); SHOW.stop(); A.hush(); A.music(false); demo = guide = null; const sv = load();
@@ -351,7 +360,7 @@
       <h3>配樂音量</h3>${seg('bgm', String(pref.bgm), VOLS)}
       <h3>音效音量</h3>${seg('sfx', String(pref.sfx), VOLS)}
       <h3>配樂風格</h3>${seg('song', pref.song, Object.values(SND.SONGS).map((x) => [x.id, x.name]))}
-      <h3>日文播報</h3>${seg('voice', pref.voice ? '1' : '0', ONOFF)}${V.able ? '' : '<p>這台裝置沒有日文語音，番名只會列出來，不會唸。</p>'}
+      <h3>日文播報音量（鳩特老師親錄）</h3>${seg('voice', String(pref.voice), VOLS)}
       <h3>立直後用拇指秀牌</h3>${seg('peek', pref.peek ? '1' : '0', ONOFF)}
       <h3>手牌排成</h3>${seg('rows', String(pref.rows), [['auto', '自動'], ['1', '一排'], ['2', '兩排']])}
       <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="close">繼續打牌</button></div>
@@ -362,7 +371,7 @@
   function winHTML(w, wi) {
     const v = view(), res = G.result, ron = res.type === 'ron', t = AI.concealed(w.hand), ms = C.meldsOf(w.hand);
     const body = ron ? t : t.slice(0, -1), last = ron ? w.tile : t[t.length - 1];
-    const extra = w.delta[w.seat] - w.points, dealer = w.seat === v.dealer, line = (text, key) => `data-say="${esc(text)}" data-key="${esc(key)}" data-seat="${w.seat}"`;
+    const extra = w.delta[w.seat] - w.points, dealer = w.seat === v.dealer, line = (key) => `data-key="${key}" data-seat="${w.seat}"`, bonus = (y) => ['dora', 'aka', 'ura'].includes(y.id);
     setDora(res.dora.concat(res.ura && G.riichi[w.seat] ? res.ura : []));
     const how = w.yakuman ? w.limit : `${w.fu} 符 ${w.han} 番${LIMIT_RON[w.limit] ? '・' + w.limit : ''}`;
     let pay = '';
@@ -370,8 +379,8 @@
     return `<h2>${esc(pname(w.seat))}${ron ? '榮和' : '自摸'}${ron ? `　<small style="font-size:14px;color:var(--mut)">${esc(pname(res.loser))}放銃</small>` : ''}</h2>
       <div class="wh"><span class="g">${mini(body, dt)}</span>${ms.map((m) => meld(m)).join('')}<span class="g">${dt(last, 'win')}</span><span class="lb">${tname(last)}和牌</span></div>
       <div class="dr"><span>寶牌指示 ${mini(res.dora)}</span>${res.ura && G.riichi[w.seat] ? `<span>裏寶牌指示 ${mini(res.ura)}</span>` : ''}</div>
-      <table class="yk"><tbody>${w.yaku.map((y) => `<tr class="ln" ${line(VO.speech(y), y.id)}><td>${y.name}<small>${VO.kana(y)}</small></td><td>${y.yakuman ? C.timesName(y.yakuman) : y.han + ' 番'}</td></tr>`).join('')}</tbody></table>
-      <div class="tot ln" ${line(VO.total(w), '')}><span>${how}　<button type="button" class="tiny" data-do="pts:${wi}">查點數表</button><br><small style="color:var(--mut)">${dealer ? '莊家' : '閒家'}${ron ? '榮和' : '自摸'}${pay ? '：' + pay : ''}${extra ? `，另加本場與立直棒 ${num(extra)}` : ''}</small></span><strong>${num(w.points)} 點</strong></div>
+      <table class="yk"><tbody>${w.yaku.map((y) => `<tr class="ln ${y.id === 'aka' ? 'aka' : ''}" ${line(VO.clip(y))}><td>${y.name}<small>${VO.kana(y)}${bonus(y) ? `　${y.han} 張` : ''}</small></td><td>${y.yakuman ? C.timesName(y.yakuman) : y.han + ' 番'}</td></tr>`).join('')}</tbody></table>
+      <div class="tot ln" ${line(VO.limitClip(w))}><span>${how}　<button type="button" class="tiny" data-do="pts:${wi}">查點數表</button><br><small style="color:var(--mut)">${dealer ? '莊家' : '閒家'}${ron ? '榮和' : '自摸'}${pay ? '：' + pay : ''}${extra ? `，另加本場與立直棒 ${num(extra)}` : ''}</small></span><strong>${num(w.points)} 點</strong></div>
       ${w.fuDetail ? `<details open><summary>符怎麼算</summary>${w.fuDetail.items.map((x) => `${x.name} ${x.fu}`).join('　＋　')}${w.fuDetail.raw !== w.fuDetail.fu ? `　＝　${w.fuDetail.raw}，進位成 ${w.fuDetail.fu} 符` : `　＝　${w.fuDetail.fu} 符`}</details>` : ''}`;
   }
   function deltaTable() {
@@ -386,14 +395,14 @@
     if (res.loser === ME) return '放銃了。有人立直時，先找對方打過的牌。';
     return res.type === 'tsumo' ? '被自摸了，大家一起付點。' : '這次和你無關，先喘口氣。';
   }
-  /** 番名一條一條列出來，邊列邊用日文唸；點一下視窗就全部列完 */
+  /** 番名一條一條列出來，邊列邊播；順序是役名、寶牌類、合計（滿貫以上播級距，不到滿貫只蓋章）。點一下視窗就全部列完 */
   function announce(quiet) {
     const rows = [...document.querySelectorAll('#modal .ln')], my = ++reading; let k = 0;
     const show = (e) => e.classList.add('on'); if (quiet) return rows.forEach(show);
-    if (told) rows.forEach((e) => { if (!e.classList.contains('tot')) show(e); });
+    if (told) rows.forEach((e) => { if (+e.dataset.seat === told.seat && !e.classList.contains('tot')) show(e); });      /* 役滿的役名在演出時播過了 */
     const list = rows.filter((e) => !e.classList.contains('on')), step = () => {
       if (my !== reading || k >= list.length) return; const e = list[k++], t0 = Date.now(), big = e.classList.contains('tot'); show(e); snd('stamp', { big }); e.scrollIntoView({ block: 'nearest' });
-      V.say(e.dataset.say, { key: e.dataset.key, seat: +e.dataset.seat, done: (spoke) => cues.push(setTimeout(step, spoke ? 80 : Math.max(0, 380 - (Date.now() - t0)))) });
+      V.play(big && told && told.level && +e.dataset.seat === told.seat ? '' : e.dataset.key, { done: (spoke) => cues.push(setTimeout(step, spoke ? 0 : Math.max(0, 380 - (Date.now() - t0)))) });
     };
     cues.push(setTimeout(step, 260));
   }
@@ -403,7 +412,7 @@
     if (res.type === 'tsumo') res.honbaEach = G.honba * 100;
     if (res.type === 'draw') {
       const n = res.tenpai.filter(Boolean).length;
-      h = `<h2>流局</h2><p>牌摸完了，沒有人和牌。${n === 0 || n === 4 ? '四家' + (n ? '都聽牌' : '都沒聽牌') + '，點數不變。' : `沒聽牌的人合計付 3,000 點給聽牌的人。`}</p><div class="wt4">${(setDora(res.dora || view().dora), res.hands).map((x, i) => (x ? `<div><b>${esc(pname(i))}</b>　聽 ${G.waits[i].map(tname).join('、')}<div class="wh"><span class="g">${mini(AI.concealed(x), dt)}</span>${C.meldsOf(x).map((m) => meld(m)).join('')}</div></div>` : '')).join('')}</div>`;
+      h = `<h2>流局</h2><p>牌摸完了，沒有人和牌。${n === 0 || n === 4 ? '四家' + (n ? '都聽牌' : '都沒聽牌') + '，點數不變。' : `沒聽牌的人合計付 3,000 點給聽牌的人。`}</p>${n ? `<div class="wt4 ln" data-key="tenpai"><h3>聽牌</h3>${(setDora(res.dora || view().dora), res.hands).map((x, i) => (x ? `<div><b>${esc(pname(i))}</b>　聽 ${G.waits[i].map(tname).join('、')}<div class="wh"><span class="g">${mini(AI.concealed(x), dt)}</span>${C.meldsOf(x).map((m) => meld(m)).join('')}</div></div>` : '')).join('')}</div>` : ''}${n < 4 ? `<div class="ln" data-key="noten"><h3>沒聽牌</h3><p>${[0, 1, 2, 3].filter((i) => !res.tenpai[i]).map((i) => esc(pname(i))).join('、')}</p></div>` : ''}`;
     } else h = res.winners.map(winHTML).join('<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">');
     const nx = res.next;
     h = hog(guide ? guide.comment(res) : comment(res)) + h + deltaTable() + `<div class="row stick">${guide && !(guide.more && guide.more(G)) ? `<button type="button" class="pri" data-do="${guide.done || 'tut:done'}">繼續</button>` : `${demo && !guide ? '<button type="button" data-do="demo">回測試模式</button>' : ''}<button type="button" class="pri" data-do="${nx ? 'next' : 'final'}">${nx ? `下一局：${C.WINDS[nx.wind]}${'一二三四'[nx.kyoku]}局${nx.honba ? ` ${nx.honba} 本場` : ''}` : '看總成績'}</button>`}</div>`;
@@ -422,7 +431,7 @@
   }
   /* ───────── 說明：役種、點數表、規則 ───────── */
   let info = null;
-  const KANA = Object.fromEntries(Object.values(C.YAKU).map(([id, name]) => [name, VO.YAKU[id]]));
+  const KANA = Object.fromEntries(Object.values(C.YAKU).map(([id, name]) => [name, (VO.YAKU[id] || [])[1]]));
   const SAY = (n) => (n === '役牌' ? 'ヤクハイ' : KANA[n] || '');
   /** back：關掉說明後回哪裡（close 牌桌、home 開始畫面、result 結算） */
   function showInfo(tab, back, opt = {}) {
@@ -446,12 +455,13 @@
 
   /* ───────── 操作 ───────── */
   function sndIcon() { document.querySelectorAll('#bSnd,.hsnd').forEach((b) => { b.textContent = pref.muted ? '🔇' : '🔊'; b.setAttribute('aria-pressed', String(!pref.muted)); }); }
-  function setMuted(m) { pref.muted = m; savePref(); A.mute(m); V.on = pref.voice && !m; sndIcon(); if (!m) snd('tap'); }
+  function setMuted(m) { pref.muted = m; savePref(); A.mute(m); V.mute(m); sndIcon(); if (!m) snd('tap'); }
   function doAct(a) {
     if (a === 'snd') return setMuted(!pref.muted);
     if (a === 'rules') return showInfo('yaku', 'close');
     if (a === 'ok') { if (guide) { $('#toast').hidden = true; guide.ok(G); if (G) pump(); } return; }
     if (a === 'menu') return showMenu();
+    if (a === 'furiten') return showFuriten();
     if (a === 'nocall') { pref.nocall = !pref.nocall; savePref(); if (G && G.phase === 'call') pump(); else render(); return; }
     if (!G) return;
     const o = C.optionsOf(G, ME); if (!o) return;
@@ -469,7 +479,7 @@
   function doModal(d) {
     if (d.startsWith('set:')) {
       const [, k, val] = d.split(':');
-      if (k.startsWith('lv')) pref.levels[+k[2]] = val; else if (VOLS.some((x) => x[0] === val) && (k === 'bgm' || k === 'sfx')) { pref[k] = +val; A.volume(k, +val); if (+val && pref.muted) setMuted(false); if (k === 'sfx') snd('discard', { me: true }); } else if (k === 'voice' || k === 'peek') { pref[k] = val === '1'; if (k === 'voice') { V.on = pref.voice && !pref.muted; if (V.on) { V.unlock(); V.call('riichi'); } } } else if (k === 'song') { pref.song = val; A.song(val); } else pref[k] = val;
+      if (k.startsWith('lv')) pref.levels[+k[2]] = val; else if (VOLS.some((x) => x[0] === val) && (k === 'bgm' || k === 'sfx' || k === 'voice')) { pref[k] = +val; if (k === 'voice') V.volume(+val); else A.volume(k, +val); if (+val && pref.muted) setMuted(false); if (k === 'sfx') snd('discard', { me: true }); if (k === 'voice') V.call('riichi'); } else if (k === 'peek') pref[k] = val === '1'; else if (k === 'song') { pref.song = val; A.song(val); } else pref[k] = val;
       savePref(); document.querySelectorAll(`[data-do^="set:${k}:"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.do === d)));
       if (G && k === 'rows') render(); return;
     }

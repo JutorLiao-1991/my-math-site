@@ -99,7 +99,7 @@
     pon: real('fl', '碰，再加槓', '按「碰」、打一張，下一輪摸到第四張白可以加槓。', () => offer({ h: ['m23499p456s7z5512'], d: ['z5', 'z7', 'z7', 'z7', 'z5'] })),
     kan: real('fl', '明槓', '按「槓」。打牌時才翻新的寶牌指示牌。', () => offer({ h: ['m23499p456s78z333'], d: ['z3'] })),
     ankan: real('fl', '暗槓', '按「槓」。馬上翻新的寶牌指示牌。', () => ({ s: deal({ h: ['m23499p456s78z333'], d: ['z3'] }) })),
-    furiten: real('fl', '振聽', '你打過八索，下家打出五索也不能榮和，會跳出說明。', () => { let s = deal({ h: [WAIT, T, T, T], d: ['s8', 's5'] }); s = cut(s); return { s, then: (x) => ({ seat: 1, t: 'discard', p: last(x) }) }; }),
+    furiten: real('fl', '振聽', '你打過八索，下家打出五索也不能榮和。左下角紅色「振聽！」點了看說明。', () => { let s = deal({ h: [WAIT, T, T, T], d: ['s8', 's5'] }); s = cut(s); return { s, then: (x) => ({ seat: 1, t: 'discard', p: last(x) }) }; }),
     noyaku: real('fl', '湊齊但沒有役', '下家打出你缺的七萬，但沒有役，會跳出說明。', () => { let s = deal({ h: ['m12368p456s789z77'], dora: ['p1'], d: ['z6', 'm7'] }); s = cut(s); return { s, then: (x) => ({ seat: 1, t: 'discard', p: last(x) }) }; }),
     double: real('fl', '一炮雙響', '上家同時放銃給你和下家。' + RON, () => offer({ h: [WAIT, 'p234567m23488s67', T, T], d: ['s8'] })),
     lose: real('fl', '放銃', '你打出五索，下家榮和。', () => ({ s: deal({ h: ['m159p159s5z123456', WAIT, T, T], d: ['z7'] }), then: () => ({ seat: 0, t: 'discard', p: 's5' }) })),
@@ -182,15 +182,18 @@
 
   /* ───────── 清單 ───────── */
   const SOUNDS = [['draw', '摸牌', { me: 1 }], ['discard', '丟牌', { me: 1 }], ['chi', '吃'], ['pon', '碰'], ['kan', '槓'], ['dora', '翻寶牌'], ['riichi', '立直', { me: 1 }], ['rub', '搓牌'], ['glint', '秀出好牌'], ['turn', '輪到你決定'], ['ron', '榮和', { me: 1 }], ['tsumo', '自摸', { me: 1 }], ['stamp', '列番名'], ['stamp', '列合計', { big: 1 }], ['yakuman', '役滿', { lens: [4] }], ['yakuman', '二倍役滿', { lens: [3, 3] }], ['ryukyoku', '流局'], ['start', '開場'], ['win', '第一名'], ['deal', '發牌'], ['error', '不能這樣打']];
-  const CALLS = [['riichi', '立直'], ['chi', '吃'], ['pon', '碰'], ['kan', '槓'], ['ron', '榮和'], ['tsumo', '自摸'], ['draw', '流局']];
-  const YAKU = Object.values(C.YAKU).map(([id, name]) => ({ id, name, han: 1 }));
+  /* 真人播報逐句試聽。役滿排最前面，編號就是錄音切開的順序；CHECK 是切檔時還不能確定對不對的句子 */
+  const VGROUPS = [...VO.GROUPS].sort((a, b) => (b[0] === '役滿') - (a[0] === '役滿'));
+  const CHECK = { 'yakuman-kokushi': '中間停了約 3 秒', 'yakuman-daisangen': '中間停了約 3 秒', 'yakuman-tsuuiisou': '中間停了約 3 秒', 'yakuman-kokushi-13': '人聲只有約 0.4 秒', 'yakuman-suankou-tanki': '錄得較短', 'yakuman-chuuren-junsei': '錄得較短', 'yakuman-renhou': '遊戲沒有這個役' };
+  const readingOf = Object.fromEntries(Object.entries(VO.YAKU).map(([, [k, r]]) => [k, r]));
   const btn = (d, n, sub = '') => `<button type="button" data-do="demo:${d}">${n}${sub ? `<small>${sub}</small>` : ''}</button>`;
   const list = (g) => `<div class="dm wide">${Object.entries(SCENES).filter(([, x]) => x.g === g).map(([k, x]) => btn('go:' + k, x.name, x.tip)).join('')}</div>`;
   const TABS = {
     ym: ['役滿', () => list('ym')], yk: ['番種', () => list('yk')], fl: ['流程', () => list('fl')], mk: ['配牌', maker],
+    vo: ['播報', () => `<p>鳩特老師親錄，共 ${VO.ALL.length} 句，點一句播一句。小字是檔名。</p>
+      ${VGROUPS.map(([g, list], n) => { const ks = Object.keys(list); return `<h3>${g}（${ks.length} 句）</h3>${n ? '' : `<p>請核對喊的和按鈕寫的是不是同一個役。標紅字的切檔時還不確定，請優先聽。</p><div class="row lead"><button type="button" class="pri" data-do="demo:vo:all">16 句從頭連播</button><button type="button" data-do="demo:vo:stop">停止</button></div>`}<div class="dm wide vo">${ks.map((k, i) => `<button type="button" data-do="demo:vo:${k}" data-vo="${k}">${n ? '' : i + 1 + '. '}${list[k]}${n ? '' : `<small>${readingOf[k] || 'レンホー'}</small>`}<small>${k}</small>${CHECK[k] ? `<small class="ck">${CHECK[k]}</small>` : ''}</button>`).join('')}</div>`; }).join('')}`],
     snd: ['聲音', () => `<p>iPhone 請先關掉側邊的靜音鍵。</p>
       ${Object.values(window.RiichiAudio.SONGS).map((x) => `<h3>配樂：${x.name}〈${x.title}〉</h3><div class="dm wide">${x.moods.map((m, i) => btn(`mood:${x.id}:${i}`, m.name, m.bpm + ' 拍')).join('')}</div>`).join('')}<div class="dm" style="margin-top:7px">${btn('mood:x', '停止配樂')}</div>
-      <h3>日文播報</h3>${J.voice.able ? '' : '<p>這台裝置沒有日文語音，所以不會唸。</p>'}<div class="dm">${CALLS.map(([k, n]) => btn('say:c:' + k, n, VO.CALLS[k])).join('')}${btn('say:stop', '停止播報')}</div><div class="dm" style="margin-top:7px">${YAKU.map((y, i) => btn('say:y:' + i, y.name, VO.kana(y))).join('')}</div>
       <h3>音效</h3><div class="dm">${SOUNDS.map((x, i) => btn('snd:' + i, x[1])).join('')}</div>`]
   };
   function open(t = tab) {
@@ -198,6 +201,13 @@
     const e = J.modal(`<h2>測試模式</h2>${tab === 'mk' ? '' : '<p>每個按鈕都是真的牌局，牌先排好，按一兩下就看得到結果，不會動到存檔。對局中按「選單」可以指定下一張牌。</p>'}
       <div class="seg tabs">${Object.entries(TABS).map(([k, x]) => `<button type="button" data-do="demo:tab:${k}" aria-pressed="${k === tab}">${x[0]}</button>`).join('')}</div>${TABS[tab][1]()}${tab === 'mk' ? '' : '<div class="row stick"><button type="button" data-do="home">回開始畫面</button></div>'}`, true);
     e.classList.add('lab2'); e.scrollTop = same;
+  }
+  /** 試聽一句或 16 句連播；正在播的按鈕會亮起來。這裡不能安靜跳過，沒播出來要說原因 */
+  function listen(k) {
+    const V = J.voice, mark = (x) => document.querySelectorAll('[data-vo]').forEach((e) => { e.classList.toggle('now', e.dataset.vo === x); if (x && e.dataset.vo === x) e.scrollIntoView({ block: 'nearest' }); });
+    const one = (x, next) => { mark(x); if (!V.play(x, { done: () => { mark(''); if (next) next(); } })) { mark(''); V.stop(); J.toast(V.on ? '這一句還沒載入好，等一下再點。' : '播報是關著的：請到開始畫面打開聲音，或在對局的選單調播報音量。'); } };
+    clearTimeout(timer); V.stop(); mark(''); if (k === 'stop') return; if (k !== 'all') return one(k);
+    const list = Object.keys(VGROUPS[0][1]); let i = 0; const step = () => { if (i < list.length && document.querySelector('[data-vo]')) one(list[i++], () => { timer = setTimeout(step, 500); }); }; step();
   }
   function act(d) {
     const [k, x, y] = d.split(':');
@@ -207,7 +217,7 @@
     if (k === 't') return tool(x);
     if (k === 'mood') { if (x === 'x') { A.music(false); return A.song(J.pref.song); } A.duck(1); A.song(x); A.mood(+y); return A.music(true); }
     if (k === 'snd') { A.hush(); return A.play(SOUNDS[+x][0], SOUNDS[+x][2]); }
-    if (k === 'say') return x === 'stop' ? J.voice.stop() : x === 'c' ? J.voice.call(y) : J.voice.say(VO.speech(YAKU[+y]), { key: YAKU[+y].id });
+    if (k === 'vo') return listen(x);
     open();
   }
   window.RiichiDemo = { act, open, tools, custom, SCENES };

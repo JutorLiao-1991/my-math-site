@@ -101,7 +101,13 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 #acts .win{background:var(--red);color:#fff}
 #acts .rii{background:var(--gold);color:#2a1e08}
 #acts .call{background:#2f7d6b}
-#acts .tog{margin-right:auto;font-size:13px;font-weight:600;min-width:0;background:#1c3236;color:var(--mut)}
+#acts .lt{display:flex;gap:7px;margin-right:auto}
+#acts .fu{min-width:0;padding:4px 13px;border-radius:99px;font:700 19px/1 var(--fh);letter-spacing:.04em;color:#fff;background:#d3271a;box-shadow:0 0 0 2px #ffb9ad,0 0 12px #ff3b2a88}
+#acts .fu.hit{animation:fu .9s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes fu{0%{transform:scale(.4);opacity:0}22%{transform:scale(1.22);opacity:1}38%{transform:scale(.95)}55%{transform:scale(1.12)}75%,100%{transform:none}}
+#acts .tog{font-size:13px;font-weight:600;min-width:0;background:#1c3236;color:var(--mut)}
+/* 吃、碰、槓同時能選（五格）：手機上縮一點，字才不會擠出按鈕 */
+@media (max-width:430px){#acts:has(>:nth-child(5)) button{--w:13px;min-width:46px;padding:4px 6px;font-size:15px;gap:4px}#acts:has(>:nth-child(5)) .fu{padding:4px 9px;font-size:17px}}
 #acts .tog[aria-pressed=true]{background:var(--gold);color:#2a1e08}
 #hand{display:flex;flex-wrap:wrap;align-content:flex-end;justify-content:center;gap:12px 3px;padding:12px 6px 10px;--w:var(--hw);min-height:calc(var(--hw)*1.36*var(--rows,2) + 22px + (var(--rows,2) - 1)*12px)}
 #hand .hr{display:flex;gap:3px;justify-content:center;width:100%}
@@ -128,7 +134,7 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
  #board{grid-area:bd}#hint{grid-area:ht;height:30px;font-size:13px}#acts{grid-area:ac;min-height:48px;padding-block:1px}#acts button{min-height:44px}#hand{grid-area:hn;padding-block:11px 6px}
 }
 
-#toast{position:fixed;z-index:40;left:50%;top:18%;transform:translateX(-50%);width:max-content;max-width:min(92vw,460px);padding:10px 16px;border-radius:12px;background:#fff6dd;color:#33240a;font-weight:600;font-size:15px;box-shadow:0 6px 22px #0009}
+#toast{position:fixed;z-index:40;left:50%;bottom:30%;transform:translateX(-50%);width:max-content;max-width:min(92vw,460px);pointer-events:none;padding:10px 16px;border-radius:12px;background:#fff6dd;color:#33240a;font-weight:600;font-size:15px;box-shadow:0 6px 22px #0009}
 #toast[hidden]{display:none}
 
 #modal{position:fixed;inset:0;z-index:60;background:#050c10cc;display:flex;align-items:center;justify-content:center;padding:12px}
@@ -158,6 +164,7 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .dr{display:flex;align-items:center;gap:3px 10px;flex-wrap:wrap;font-size:13px;color:var(--mut);--w:22px}.dr span{display:inline-flex;gap:3px;align-items:center}
 .ln{scroll-margin-bottom:96px}.ln:not(.on)>*{opacity:0}.ln.on>*{animation:ln .22s cubic-bezier(.2,1.5,.5,1)}
 @keyframes ln{from{opacity:0;transform:translateX(-14px)}}
+.yk .aka td{color:#ff7a6b}.yk .aka small{color:#ff9d91}
 .yk small{margin-left:.7em;font-size:12px;color:var(--mut)}.tiny{min-height:30px;padding:2px 10px;font-size:13px}
 /* 台麻玩家的教學 */
 .tbar{display:flex;gap:4px;margin:0 0 10px}.tbar i{flex:1;height:5px;border-radius:9px;background:#ffffff1f}.tbar .d{background:#4fae8c}.tbar .n{background:var(--gold)}
@@ -171,6 +178,7 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .tabs{position:sticky;top:-16px;z-index:2;margin:0 -16px 10px;padding:8px 16px;background:#18292f}.tabs button{font-size:14px}.pal{display:flex;gap:2px;justify-content:center;margin:4px 0;--w:min(34px,8.1vw)}.tb{display:inline-block;min-height:0;padding:0;background:none;border-radius:4px;line-height:0}.tb.off{opacity:.25}.tb.none{width:var(--w);height:calc(var(--w)*1.36);border:1px dashed #ffffff40}
 .mk{display:flex;flex-wrap:wrap;gap:6px 12px;--w:min(30px,5.6vw)}.mk .g{display:flex;gap:1px;width:100%}.slot{display:flex;align-items:center;gap:6px;--w:30px}.slot small{font-size:13px;color:var(--mut)}.lab2 .mk+.say{position:static}
 /* 點數表 */
+.fz{width:100%;border-collapse:separate;border-spacing:3px;font-size:14px;line-height:1.45;text-align:left}.fz thead th{padding:2px 6px;font-size:13px;font-weight:500;color:var(--mut)}.fz tbody th{width:27%;font-weight:700}.fz tbody>tr>*{padding:7px 8px;vertical-align:top;border-radius:5px;background:#ffffff0f}.fz td:last-child{width:29%}.fz small,.fz em{display:block;font-size:12px;font-weight:500;font-style:normal;color:var(--mut)}.fz .on>*{background:#7c2219}.fz .on em{color:#ffd9c9}.fz .on small{color:#f3c3b8}
 .ptb{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;margin:6px 0;text-align:center;font-variant-numeric:tabular-nums}.ptb th{padding:2px 0;font-size:13px;color:var(--mut);font-weight:600}.ptb:not(.lim) tr>:first-child{width:34px}
 .ptb td{padding:0;height:44px;border-radius:7px;background:#ffffff0f;font-size:14px}.ptb td.na{color:#6d8583}.ptb td button{display:block;width:100%;min-height:44px;padding:2px 0;border-radius:7px;background:none;line-height:1.25;font-size:11px;color:#d6e2e0}
 .ptb b{display:block;font-size:15px;color:var(--ink)}.ptb small{display:block;font-size:11px;letter-spacing:-.02em;color:var(--mut)}.ptb .mg{background:#4a3a1c}.ptb .on,.ptb .on td{background:var(--gold)!important;color:#2a1e08}.ptb .on b,.ptb .on small,.ptb.lim .on th{color:#2a1e08}.ptb .on th{background:var(--gold);border-radius:7px}
@@ -188,7 +196,8 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 @keyframes hog{25%{rotate:-9deg}75%{rotate:9deg}}
 .mark{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;font:700 17px/1 var(--fh);letter-spacing:.3em;color:var(--gold)}.mark svg{width:34px;height:34px;--sw:40px}
 .dm{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px}.dm.wide{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.dm button{min-height:46px;white-space:normal;line-height:1.3;font-weight:600}.dm small{display:block;font-size:12px;font-weight:400;color:var(--mut)}
+.dm button{min-height:46px;white-space:normal;line-height:1.3;font-weight:600}.vo small{overflow-wrap:anywhere}.vo .ck{color:#ff9d91!important;font-weight:600!important}.vo .now{outline:3px solid var(--gold);background:#3a5f3f}.sheet .row.lead{margin:6px 0 9px}
+.dm small{display:block;font-size:12px;font-weight:400;color:var(--mut)}
 details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;padding:6px 0;color:var(--mut)}
 .res{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums;margin-top:10px}
 .res td,.res th{padding:6px 4px;border-bottom:1px solid #ffffff18;text-align:right}.res th{font-size:12px;color:var(--mut);font-weight:600}
@@ -240,6 +249,7 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 #show .hg.xl{font-size:22cqmin;filter:drop-shadow(0 0 2.5cqmin var(--g3));animation:rise 1s ease-in-out infinite alternate}
 #show .seal{padding:.18em .42em .24em .5em;font:700 clamp(34px,13cqmin,84px)/1.1 var(--fh);letter-spacing:.08em;white-space:nowrap;color:#ffe9dc;background:#b8210f;border-radius:.14em;rotate:-7deg;box-shadow:inset 0 0 0 .07em #ffd9c088,0 0 5cqmin #ff4a2a99;animation:slam .28s var(--at) cubic-bezier(.2,.9,.3,1) both}
 #show.multi .seal{font-size:clamp(28px,10.5cqmin,72px);background:linear-gradient(135deg,#7a1fd0,#d0216f 55%,#e09a1e)}
+#show .sk{position:absolute;z-index:3;left:0;right:0;bottom:max(1%,env(safe-area-inset-bottom)*.4);margin:0;text-align:center;font-size:12px;color:#ffffff9c;animation:in .4s 2.4s both}
 #show .seals{display:grid}#show .seals>*{grid-area:1/1;justify-self:center}#show .seal.st{animation:step .37s var(--at) both}
 @keyframes step{0%{opacity:0;transform:scale(2)}30%{opacity:1;transform:scale(.95)}45%{transform:none}96%{opacity:1}100%{opacity:0}}
 @keyframes in{from{opacity:0}to{opacity:1}}
@@ -268,4 +278,4 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 /* 減少動態效果：不閃、不轉、不震，只淡入 */
 #show.calm .fl,#show.calm .bl,#show.calm .pt,#show.calm .slash{display:none}
 #show.calm .rays{animation:in .5s var(--at,.5s) both}#show.calm .big,#show.calm .nm i,#show.calm .seal,#show.calm .aura{animation-name:in}#show.calm .hg{animation:none}#show.calm .seal.st{display:none}
-@media (prefers-reduced-motion:reduce){.bub,.hog span,#board .pet,#board #sq::after,.ln.on>*,#sqz.hit .fc{animation:none!important}#hand button{transition:none}}
+@media (prefers-reduced-motion:reduce){.bub,.hog span,#board .pet,#board #sq::after,.ln.on>*,#sqz.hit .fc,#acts .fu{animation:none!important}#hand button{transition:none}}

@@ -93,13 +93,17 @@
   const run = (inst, c, o, t, notes, gap, v, d) => { notes.forEach((m, i) => inst(c, o, t + i * gap, m, v, d)); return (notes.length - 1) * gap + d; };
   const ident = (c, o, t, v = 1) => { run(bell, c, o, t, GLOW, .085, .16 * v, .5); bell(c, o, t + .5, 93, .13 * v, .9); return 1.5; };
 
-  /** 役滿演出的時間表：聲音與畫面共用。lens 是每個役名的字數，count 是幾倍役滿。
-      {names:[{t 起點, gap 每字間隔, n 字數}], steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, seal 蓋章, end}（秒） */
-  function yakumanPlan(lens, count = 1) {
-    const names = [], flashes = [.35, 1.1]; let t = 1.9;
-    for (const n of lens) { const gap = Math.min(.24, 1.2 / n); names.push({ t, gap, n }); flashes.push(t); t += n * gap + 1.1; }
+  /** 役滿演出的時間表：聲音與畫面共用。lens 是每個役名的字數，count 是幾倍役滿；
+      voice＝{ names:[每個役名的真人播報 {len 秒數, hits 第二聲以後的時間} 或 null], seal: 蓋章那句的秒數 }，播報比較長時整段跟著拉長，等它喊完。
+      {names:[{t 起點, gap 每字間隔, n 字數, len 整段多長, hits 再震一次的時間}], steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, bolts 有閃電的閃光, seal 蓋章, end}（秒） */
+  function yakumanPlan(lens, count = 1, voice = {}) {
+    const names = [], flashes = [.35, 1.1], bolts = [.35, 1.1], say = voice.names || []; let t = 1.9;
+    lens.forEach((n, k) => {
+      const gap = Math.min(.24, 1.2 / n), x = say[k], len = Math.max(n * gap + 1.1, x ? x.len + .1 : 0), hits = (x ? x.hits : []).filter((h) => h > n * gap + .1 && h < len).map((h) => t + h);
+      names.push({ t, gap, n, len, hits }); flashes.push(t, ...hits); if (k) bolts.push(t); bolts.push(...hits); t += len;
+    });
     const steps = Array.from({ length: count - 1 }, (_, i) => t + i * .36), seal = t + steps.length * .36;
-    flashes.push(seal); return { names, steps, flashes, seal, end: seal + (count > 1 ? 2.7 + count * .2 : 2.4) };
+    flashes.push(seal); if (count > 1) bolts.push(seal); return { names, steps, flashes, bolts, seal, end: seal + Math.max(count > 1 ? 2.7 + count * .2 : 2.4, (voice.seal || 0) + .6) };
   }
   const SFX = {
     tap: (c, o, t) => { wood(c, o, t, 84, .09); return .06; },
@@ -148,20 +152,21 @@
       if (p.big) { bonsho(c, o, h, 50, .2, 2.2); crash(c, o, h, 0, .1, 1.2); }
       return p.big ? 2.9 : 2.2;
     },
-    /* 役滿：p.lens＝每個役名的字數，p.count＝幾倍，時間表見 yakumanPlan */
+    /* 役滿：p.lens＝每個役名的字數，p.count＝幾倍，p.voice＝真人播報多長，時間表見 yakumanPlan */
     yakuman: (c, o, t, p) => {
-      const lens = p.lens && p.lens.length ? p.lens : [3], count = p.count || 1, P = yakumanPlan(lens, count), n = lens.length, multi = count > 1;
+      const lens = p.lens && p.lens.length ? p.lens : [3], count = p.count || 1, P = yakumanPlan(lens, count, p.voice), n = lens.length, multi = count > 1;
       /* 前奏：天色暗下來，兩道雷，太鼓由慢到快 */
       taiko(c, o, t, 60, .8); tone(c, o, t, 62, { a: .3, d: 1.5, v: .3, to: 46 }); noise(c, o, t + .1, { type: 'lowpass', f: 90, to: 900, q: .8, a: 1.5, d: .25, v: .4 }); noise(c, o, t + .6, { f: 300, to: 6500, q: .9, a: 1.15, d: .1, v: .16 });
       thunder(c, o, t + .35, .36, 1.1); thunder(c, o, t + 1.1, .42, 1.2);
       for (let x = .7, g = .2; x < 1.85; x += g, g = Math.max(.055, g * .84)) taiko(c, o, t + x, 84 + x * 14, .14 + x * .14);
       /* 每個役名一段：梵鐘＋合唱＋一字一鼓；下一段整個升高全音 */
       P.names.forEach((s, k) => {
-        const at = t + s.t, up = k * 2, len = s.n * s.gap + 1.1, minor = [50, 57, 62, 65].map((m) => m + up);
+        const at = t + s.t, up = k * 2, len = s.len, minor = [50, 57, 62, 65].map((m) => m + up);
         bonsho(c, o, at, 45 + up, .34, 2.6); crash(c, o, at, 0, .15, 1.3); if (k) thunder(c, o, at, .3, 1);
         minor.forEach((m) => choir(c, o, at, m, .1, len * .92)); if (k) choir(c, o, at, 74 + up, .07, len * .9);
         for (let i = 0; i < s.n; i++) { taiko(c, o, at + i * s.gap, 76 + i * 5, .52); koto(c, o, at + i * s.gap, [62, 65, 69, 74, 77, 81, 86][i % 7] + up, .15, .7); }
         for (let x = s.n * s.gap + .1; x < len - .06; x += .125) { bass(c, o, at + x, 38 + up, .13, .12); if (k) taiko(c, o, at + x, 96, .12); }
+        s.hits.forEach((h) => { thunder(c, o, t + h, .3, 1); taiko(c, o, t + h, 66, .8); crash(c, o, t + h, 0, .1, 1); });     /* 播報喊第二聲：再一道雷 */
       });
       /* 蓋章：轉成大調，靈光五音；複合時雙鐘、兩層靈光、再一道雷 */
       const h = t + P.seal, up = (n - 1) * 2, tail = P.end - P.seal;
@@ -253,7 +258,7 @@
       duck(v) { duck = v; if (timer) slide(mus, want(), .15); },
       volume(k, v) { if (k in vol && VOL[v] !== undefined) { vol[k] = +v; sync(); } },
       mute(v) { muted = !!v; if (muted) hush(); sync(); },
-      get muted() { return muted; }, get playing() { return !!timer; }, get state() { return { song: S.id, mood: cur, bpm: S.moods[cur].bpm, step, count, at: next, on, duck, ...vol, ctx: c ? c.state : 'none' }; }, ctx: () => c
+      get muted() { return muted; }, get playing() { return !!timer; }, get state() { return { song: S.id, mood: cur, bpm: S.moods[cur].bpm, step, count, at: next, on, duck, ...vol, ctx: c ? c.state : 'none' }; }, ctx: () => c, bus: () => out
     };
   }
   const api = { create, SFX, VOICES, SONGS, yakumanPlan, midi, GLOW, STAGE, VOL, BGM, SFXV };

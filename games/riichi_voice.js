@@ -1,63 +1,93 @@
-/* 鳩特立直麻將：日文播報。立直、吃、碰、槓、榮和、自摸，以及和牌時一條一條唸出番名，做法和鳩特花牌相同：用裝置內建的日文語音。
-   沒有日文語音的裝置就不唸，番名照樣一條一條列出來。
-   以後要換成真人錄音：把檔案放進 games/voice/，在下面的 REC 填「代號: 檔名」，填了的就播錄音，沒填的繼續用內建語音。
-     代號是 CALLS 的鍵、YAKU 的鍵（役的 id）、LIMITS 的鍵；數字（番、符、點）仍由內建語音唸。
-   用法：const V = RiichiVoice.create({ on, ctx });  V.unlock(); V.call('riichi', 座位); V.say(文字, { key, seat, done }); V.stop(); */
+/* 鳩特立直麻將：真人日文播報。66 句由鳩特老師 Jutor 親錄，放在 games/voice/riichi/，檔名就是代號（對照見下面的 GROUPS）。
+   什麼時候播：吃碰槓、立直、榮和、自摸喊一聲；結算逐條列番名時一條播一句，寶牌類排在役名後面，滿貫以上最後才播級距；役滿的役名和演出同步。
+   不播的：番數、符、點數、寶牌張數（只顯示），振聽、親、子。
+   第一次碰畫面之前就先把檔案抓好，碰了畫面才解碼；沒抓到、還沒好、裝置不支援都安靜跳過，不擋牌局。
+   用法：const V = RiichiVoice.create({ volume: 0～3, muted, ctx: () => 音訊環境, out: () => 接到哪裡 });
+         V.unlock();（每次觸控都可以呼叫）  V.call('riichi', 座位);  V.play(代號, { seat, queue 排在前一句後面, done(有沒有播) });  V.stop(); */
 (function (root) {
   'use strict';
-  const REC = {};
-  const CALLS = { riichi: 'リーチ', chi: 'チー', pon: 'ポン', kan: 'カン', ron: 'ロン', tsumo: 'ツモ', draw: 'リュウキョク' };
-  /* 役的讀音：畫面上也顯示這個片假名 */
+  const DIR = 'voice/riichi/', VER = 1;                                    /* 重錄後加 1，玩家的瀏覽器才會抓新的 */
+  /* 66 句：[組名, { 代號: 中文 }]。先抓前面的組，因為先用到 */
+  const GROUPS = [
+    ['動作', { 'act-riichi': '立直', 'act-chi': '吃', 'act-pon': '碰', 'act-kan': '槓', 'act-ron': '榮和', 'act-tsumo': '自摸', 'act-ippatsu': '一發', 'act-ura': '裏寶牌' }],
+    ['其他', { start: '對局開始', ryuukyoku: '流局', tenpai: '聽牌', noten: '不聽' }],
+    ['寶牌', { dora: '寶牌' }],
+    ['級距', { mangan: '滿貫', haneman: '跳滿', baiman: '倍滿', sanbaiman: '三倍滿', kazoe: '累計役滿', yakuman: '役滿', 'double-yakuman': '雙倍役滿', 'triple-yakuman': '三倍役滿', 'quadruple-yakuman': '四倍役滿', 'quintuple-yakuman': '五倍役滿', 'sextuple-yakuman': '六倍役滿' }],
+    ['一般役', { 'yaku-riichi': '立直', 'yaku-double-riichi': '雙立直', 'yaku-ippatsu': '一發', 'yaku-menzen-tsumo': '門前清自摸和', 'yaku-tanyao': '斷么九', 'yaku-pinfu': '平和', 'yaku-iipeikou': '一盃口', 'yaku-yakuhai': '役牌', 'yaku-rinshan': '嶺上開花', 'yaku-chankan': '搶槓', 'yaku-haitei': '海底摸月', 'yaku-houtei': '河底撈魚', 'yaku-sanshoku': '三色同順', 'yaku-ittsuu': '一氣通貫', 'yaku-chanta': '混全帶么九', 'yaku-chiitoitsu': '七對子', 'yaku-toitoi': '對對和', 'yaku-sanankou': '三暗刻', 'yaku-sanshoku-doukou': '三色同刻', 'yaku-sankantsu': '三槓子', 'yaku-shousangen': '小三元', 'yaku-honroutou': '混老頭', 'yaku-ryanpeikou': '二盃口', 'yaku-junchan': '純全帶么九', 'yaku-honitsu': '混一色', 'yaku-chinitsu': '清一色' }],
+    ['役滿', { 'yakuman-kokushi': '國士無雙', 'yakuman-suankou': '四暗刻', 'yakuman-daisangen': '大三元', 'yakuman-shousuushi': '小四喜', 'yakuman-daisuushi': '大四喜', 'yakuman-tsuuiisou': '字一色', 'yakuman-ryuuiisou': '綠一色', 'yakuman-chinroutou': '清老頭', 'yakuman-chuuren': '九蓮寶燈', 'yakuman-suukantsu': '四槓子', 'yakuman-tenhou': '天和', 'yakuman-chiihou': '地和', 'yakuman-renhou': '人和', 'yakuman-kokushi-13': '國士無雙十三面', 'yakuman-suankou-tanki': '四暗刻單騎', 'yakuman-chuuren-junsei': '純正九蓮寶燈' }]
+  ];
+  const ALL = GROUPS.flatMap(([, x]) => Object.keys(x));
+  const CALLS = { riichi: 'act-riichi', chi: 'act-chi', pon: 'act-pon', kan: 'act-kan', ron: 'act-ron', tsumo: 'act-tsumo', ippatsu: 'act-ippatsu', draw: 'ryuukyoku', start: 'start' };
+  /* 役的 id → [代號, 讀音]；讀音只顯示在畫面上 */
   const YAKU = {
-    riichi: 'リーチ', double_riichi: 'ダブルリーチ', ippatsu: 'イッパツ', tsumo: 'メンゼンツモ', pinfu: 'ピンフ', tanyao: 'タンヤオ', iipeikou: 'イーペーコー',
-    haku: 'ハク', hatsu: 'ハツ', chun: 'チュン', haitei: 'ハイテイ', houtei: 'ホウテイ', rinshan: 'リンシャンカイホウ', chankan: 'チャンカン',
-    chiitoitsu: 'チートイツ', sanshoku: 'サンショクドウジュン', ittsuu: 'イッキツウカン', chanta: 'チャンタ', sanshoku_doukou: 'サンショクドウコウ', sanankou: 'サンアンコウ',
-    sankantsu: 'サンカンツ', toitoi: 'トイトイ', shousangen: 'ショウサンゲン', honroutou: 'ホンロウトウ', ryanpeikou: 'リャンペーコー', junchan: 'ジュンチャン', honitsu: 'ホンイツ', chinitsu: 'チンイツ',
-    kokushi: 'コクシムソウ', kokushi13: 'コクシムソウ ジュウサンメンマチ', suuankou: 'スーアンコウ', suuankou_tanki: 'スーアンコウ タンキ', daisangen: 'ダイサンゲン', tsuuiisou: 'ツーイーソー', ryuuiisou: 'リューイーソー',
-    chinroutou: 'チンロウトウ', shousuushii: 'ショウスーシー', daisuushii: 'ダイスーシー', chuuren: 'チューレンポウトウ', chuuren9: 'ジュンセイ チューレンポウトウ', suukantsu: 'スーカンツ', tenhou: 'テンホー', chiihou: 'チーホー',
-    dora: 'ドラ', aka: 'アカドラ', ura: 'ウラドラ'
+    riichi: ['yaku-riichi', 'リーチ'], double_riichi: ['yaku-double-riichi', 'ダブルリーチ'], ippatsu: ['yaku-ippatsu', 'イッパツ'], tsumo: ['yaku-menzen-tsumo', 'メンゼンツモ'], pinfu: ['yaku-pinfu', 'ピンフ'], tanyao: ['yaku-tanyao', 'タンヤオ'], iipeikou: ['yaku-iipeikou', 'イーペーコー'],
+    haku: ['yaku-yakuhai', 'ハク'], hatsu: ['yaku-yakuhai', 'ハツ'], chun: ['yaku-yakuhai', 'チュン'], round_wind: ['yaku-yakuhai', 'バカゼ'], seat_wind: ['yaku-yakuhai', 'ジカゼ'],
+    haitei: ['yaku-haitei', 'ハイテイ'], houtei: ['yaku-houtei', 'ホウテイ'], rinshan: ['yaku-rinshan', 'リンシャンカイホウ'], chankan: ['yaku-chankan', 'チャンカン'],
+    chiitoitsu: ['yaku-chiitoitsu', 'チートイツ'], sanshoku: ['yaku-sanshoku', 'サンショクドウジュン'], ittsuu: ['yaku-ittsuu', 'イッキツウカン'], chanta: ['yaku-chanta', 'チャンタ'], sanshoku_doukou: ['yaku-sanshoku-doukou', 'サンショクドウコウ'], sanankou: ['yaku-sanankou', 'サンアンコウ'],
+    sankantsu: ['yaku-sankantsu', 'サンカンツ'], toitoi: ['yaku-toitoi', 'トイトイ'], shousangen: ['yaku-shousangen', 'ショウサンゲン'], honroutou: ['yaku-honroutou', 'ホンロウトウ'], ryanpeikou: ['yaku-ryanpeikou', 'リャンペーコー'], junchan: ['yaku-junchan', 'ジュンチャン'], honitsu: ['yaku-honitsu', 'ホンイツ'], chinitsu: ['yaku-chinitsu', 'チンイツ'],
+    kokushi: ['yakuman-kokushi', 'コクシムソウ'], kokushi13: ['yakuman-kokushi-13', 'コクシムソウ ジュウサンメンマチ'], suuankou: ['yakuman-suankou', 'スーアンコウ'], suuankou_tanki: ['yakuman-suankou-tanki', 'スーアンコウ タンキ'], daisangen: ['yakuman-daisangen', 'ダイサンゲン'], tsuuiisou: ['yakuman-tsuuiisou', 'ツーイーソー'], ryuuiisou: ['yakuman-ryuuiisou', 'リューイーソー'],
+    chinroutou: ['yakuman-chinroutou', 'チンロウトウ'], shousuushii: ['yakuman-shousuushi', 'ショウスーシー'], daisuushii: ['yakuman-daisuushi', 'ダイスーシー'], chuuren: ['yakuman-chuuren', 'チューレンポウトウ'], chuuren9: ['yakuman-chuuren-junsei', 'ジュンセイ チューレンポウトウ'], suukantsu: ['yakuman-suukantsu', 'スーカンツ'], tenhou: ['yakuman-tenhou', 'テンホー'], chiihou: ['yakuman-chiihou', 'チーホー'],
+    dora: ['dora', 'ドラ'], aka: ['dora', 'アカドラ'], ura: ['act-ura', 'ウラドラ']
   };
   const WIND = { 東: 'トン', 南: 'ナン', 西: 'シャー', 北: 'ペー' };
-  const LIMITS = { 滿貫: 'マンガン', 跳滿: 'ハネマン', 倍滿: 'バイマン', 三倍滿: 'サンバイマン', 累計役滿: 'カゾエヤクマン', 役滿: 'ヤクマン' };
-  const NUM = ['', 'イチ', 'ニ', 'サン', 'ヨン', 'ゴ', 'ロク', 'ナナ', 'ハチ', 'キュウ', 'ジュウ', 'ジュウイチ', 'ジュウニ'], HAN = ['', 'イーハン', 'リャンハン', 'サンハン', 'スーハン'];
-  const FU = { 20: 'ニジュップ', 25: 'ニジュウゴフ', 30: 'サンジュップ', 40: 'ヨンジュップ', 50: 'ゴジュップ', 60: 'ロクジュップ', 70: 'ナナジュップ', 80: 'ハチジュップ', 90: 'キュウジュップ', 100: 'ヒャップ', 110: 'ヒャクジュップ' };
-  const TIMES = ['', 'ヤクマン', 'ダブルヤクマン', 'トリプルヤクマン', 'ヨンバイヤクマン', 'ゴバイヤクマン', 'ロクバイヤクマン'];
-  /** 一個役的片假名讀音；y＝{id, name, han} */
-  const kana = (y) => (y.id === 'round_wind' ? 'バカゼ ' + WIND[y.name.slice(-1)] : y.id === 'seat_wind' ? 'ジカゼ ' + WIND[y.name.slice(-1)] : YAKU[y.id] || '');
-  /** 唸出來的字：寶牌類後面加張數 */
-  const speech = (y) => kana(y) + (['dora', 'aka', 'ura'].includes(y.id) ? ' ' + (NUM[y.han] || y.han) : '');
-  const limitKana = (w) => (w.yakuman ? TIMES[w.yakuman] || w.yakuman + 'バイヤクマン' : LIMITS[w.limit] || '');
-  /** 合計：「サンジュップ サンハン、3900点」「マンガン、8000点」 */
-  const total = (w) => (limitKana(w) || `${FU[w.fu] || w.fu + '符'} ${HAN[w.han] || w.han}`) + `、${w.points}点`;
+  const LIMITS = { 滿貫: 'mangan', 跳滿: 'haneman', 倍滿: 'baiman', 三倍滿: 'sanbaiman', 累計役滿: 'kazoe' }, TIMES = ['', 'yakuman', 'double-yakuman', 'triple-yakuman', 'quadruple-yakuman', 'quintuple-yakuman', 'sextuple-yakuman'];
+  /* 開頭空白較長的，從這一秒開始播，番名出現時才接得上 */
+  const FROM = { dora: .7 };
+  /* 役滿有幾句是分段喊的：第二聲以後從第幾秒開始（量波形得到），演出在這些時間再震一次 */
+  const HITS = { 'yakuman-kokushi': [1.06, 4.76, 6.26], 'yakuman-suankou': [1.64], 'yakuman-daisangen': [4.62], 'yakuman-tsuuiisou': [4.3], 'yakuman-chiihou': [1.82, 3.14], 'yakuman-renhou': [1.88] };
 
-  const PITCH = [1.1, .75, 1.4, .92];                                       /* 四家聲音高低不同，聽得出是誰 */
-  function create({ on = true, ctx } = {}) {
-    const synth = root.speechSynthesis; let primed = false, token = 0, timer = 0, wake = 0;
-    const rec = root.JutorVoice && Object.keys(REC).length ? root.JutorVoice(ctx || (() => null), Object.fromEntries(Object.entries(REC).map(([k, f]) => [k, 'voice/' + f]))) : null;
-    const voices = () => { try { return synth ? synth.getVoices() || [] : []; } catch (_) { return []; } };
-    const ja = () => voices().find((v) => /^ja/i.test(v.lang));
-    voices();                                                               /* 有些瀏覽器要先問一次才會開始載入清單 */
-    /** 有清單卻沒有日文：確定不能唸。清單還沒載入時先當作可以 */
-    const able = () => !!synth && !(voices().length && !ja());
-    /** 每次觸控都可以呼叫；iPhone 要在觸控當下先唸一句空白，之後才准自動出聲 */
-    function unlock() { if (rec) rec.load(); if (primed || !synth) return; primed = true; try { const u = new root.SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch (_) { /* 不支援就不唸 */ } }
-    function stop() { token++; clearTimeout(timer); clearTimeout(wake); try { if (synth && (synth.speaking || synth.pending)) synth.cancel(); } catch (_) { /* 略 */ } }
-    /** 唸一句；唸完（或不能唸、逾時）呼叫 done(有沒有唸)。queue＝排在前一句後面，不打斷 */
-    function say(text, { key, seat = 0, done, queue = false } = {}) {
-      if (!queue) stop(); const my = token; let over = false;
-      const fin = (spoke) => { if (over) return; over = true; clearTimeout(wake); if (my === token && done) done(spoke); };
-      if (!on || !text) { if (done) timer = setTimeout(() => fin(false), 0); return false; }
-      if (rec && key && rec.play(key, { queue })) { const poll = () => { if (rec.busy()) timer = setTimeout(poll, 60); else fin(true); }; timer = setTimeout(poll, 120); return true; }
-      if (!able()) { if (done) timer = setTimeout(() => fin(false), 0); return false; }
-      try {
-        const u = new root.SpeechSynthesisUtterance(text), v = ja(); u.lang = 'ja-JP'; u.pitch = PITCH[seat] || 1; u.rate = 1.12; if (v) u.voice = v; u.onend = () => fin(true); u.onerror = () => fin(false); say.hold = u;   /* 留住物件，有些瀏覽器會提早回收而不通知 */
-        synth.speak(u);
-        if (done) wake = setTimeout(() => fin(true), 900 + text.length * 190);   /* 有的瀏覽器唸完不通知 */
-        return true;
-      } catch (_) { fin(false); return false; }
+  /** 一個役的片假名讀音；y＝{id, name} */
+  const kana = (y) => (YAKU[y.id] ? YAKU[y.id][1] + (y.id.endsWith('_wind') ? ' ' + WIND[y.name.slice(-1)] : '') : '');
+  /** 這個役播哪一句 */
+  const clip = (y) => (YAKU[y.id] ? YAKU[y.id][0] : '');
+  /** 級距播哪一句；滿貫以下不播，回傳空字串 */
+  const limitClip = (w) => (w.yakuman ? TIMES[Math.min(w.yakuman, 6)] : LIMITS[w.limit] || '');
+
+  const VOL = [0, .35, .62, 1], PAN = [0, .4, 0, -.4], AGAIN = 8000;
+  function create({ volume = 2, muted = false, ctx = () => null, out = () => null } = {}) {
+    const raw = {}, buf = {}, busy = {}, bad = {}; let going = 0, token = 0, live = [], timers = [], end = 0, gain = null, vol = VOL[volume] === undefined ? 2 : +volume, now = '';
+    const quiet = () => muted || !vol;
+    /** 先抓檔案（一次最多四個，照 GROUPS 的順序），有音訊環境就解碼。抓不到的隔幾秒再試 */
+    function load() {
+      if (quiet() || !root.fetch) return; const c = ctx();
+      for (const k of ALL) {
+        if (buf[k] || busy[k]) continue;
+        if (raw[k]) { if (c) decode(c, k); continue; }
+        if (going >= 4 || (bad[k] && Date.now() - bad[k] < AGAIN)) continue;
+        busy[k] = true; going++;
+        root.fetch(`${DIR}${k}.mp3?v=${VER}`, { priority: 'low' }).then((r) => { if (!r.ok) throw new Error(k); return r.arrayBuffer(); }).then((a) => { raw[k] = a; }, () => { bad[k] = Date.now(); }).then(() => { busy[k] = false; going--; load(); });
+      }
     }
-    return { say, stop, unlock, call: (k, seat = 0, opt = {}) => say(CALLS[k], { key: k, seat, ...opt }), set on(v) { on = !!v; if (!on) stop(); }, get on() { return on; }, get able() { return able(); } };
+    function decode(c, k) {
+      busy[k] = true; const a = raw[k], fin = (b) => { if (!busy[k]) return; busy[k] = false; delete raw[k]; if (b) buf[k] = b; else bad[k] = Date.now(); };
+      try { const p = c.decodeAudioData(a, fin, () => fin(null)); if (p && p.catch) p.catch(() => fin(null)); } catch (_) { fin(null); }
+    }
+    function stop() { token++; timers.forEach(clearTimeout); timers = []; live.forEach((s) => { try { s.stop(); } catch (_) { /* 已經播完 */ } }); live = []; end = 0; now = ''; }
+    const ready = (k) => !!buf[k] && !quiet();
+    const len = (k) => (buf[k] ? buf[k].duration - (FROM[k] || 0) : 0);
+    /** 播一句；播完（或不能播）呼叫 done(有沒有播)。queue＝排在前一句後面，不打斷 */
+    function play(k, { seat = 0, queue = false, done } = {}) {
+      if (!queue) stop(); const my = token, c = ctx(), fin = (ms, did) => { if (done) timers.push(setTimeout(() => { if (my === token) done(did); }, ms)); return did; };
+      if (!ready(k) || !c || c.state !== 'running') { if (k) load(); return fin(0, false); }
+      try {
+        if (!gain || gain.context !== c) { gain = c.createGain(); gain.connect(out() || c.destination); }
+        gain.gain.value = VOL[vol];
+        const s = c.createBufferSource(), t = Math.max(c.currentTime + .005, queue ? end : 0), d = len(k); s.buffer = buf[k];
+        if (PAN[seat] && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = PAN[seat]; s.connect(p); p.connect(gain); } else s.connect(gain);
+        s.start(t, FROM[k] || 0); live.push(s); end = t + d; now = k; const wait = (end - c.currentTime) * 1000;
+        timers.push(setTimeout(() => { if (my === token && now === k) now = ''; }, wait)); return fin(wait, true);
+      } catch (_) { return fin(0, false); }
+    }
+    load();
+    const api = {
+      play, stop, load, ready, len, unlock: load, call: (k, seat = 0, opt = {}) => api.play(CALLS[k], { seat, ...opt }),
+      /** 役滿演出要排時間表：這一句多長、第二聲以後在哪裡；不能播就回傳 null */
+      timing: (k) => (ready(k) ? { len: len(k), hits: HITS[k] || [] } : null),
+      volume(v) { if (VOL[v] === undefined) return; vol = +v; if (gain) gain.gain.value = VOL[vol]; if (quiet()) stop(); else load(); }, mute(m) { muted = !!m; if (muted) stop(); else load(); },
+      get on() { return !quiet(); }, get playing() { return now; }, get state() { return { vol, muted, ready: Object.keys(buf).length, failed: Object.keys(bad).filter((k) => !buf[k] && !raw[k]).length, all: ALL.length }; }
+    };
+    return api;
   }
-  const api = { create, CALLS, YAKU, LIMITS, REC, kana, speech, limitKana, total };
+  const api = { create, GROUPS, ALL, CALLS, YAKU, LIMITS, TIMES, HITS, FROM, DIR, kana, clip, limitClip };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RiichiVoice = api;
 })(typeof self !== 'undefined' ? self : this);

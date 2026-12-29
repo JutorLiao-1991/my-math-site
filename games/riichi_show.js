@@ -42,10 +42,10 @@
     const P = o.plan, T = o.titles, multi = T.length > 1;
     const names = o.yaku.map((n, k) => { const s = P.names[k], end = k + 1 < P.names.length ? P.names[k + 1].t : 0; return `<div class="nm ${end ? 'up' : ''}" style="--n:${s.n};--k:${k};--out:${(end - .3).toFixed(2)}s"><b>${chars(n).map((c, i) => `<i style="${at(s.t + i * s.gap)}">${esc(c)}</i>`).join('')}</b><small style="${at(s.t + s.n * s.gap + .1)}">${esc(LINES[n] || '')}</small></div>`; }).join('');
     return { ms: P.end * 1000, h: `<div class="veil"></div><div class="rays" style="${at(P.names[0].t)}"></div>${multi ? `<div class="rays b" style="${at(P.names[1] ? P.names[1].t : P.seal)}"></div>` : ''}
-      ${P.flashes.map((t, k) => `<div class="fl" style="${at(t)}"></div>${k < 2 || (multi && k > 2) ? `<div class="bl" style="${at(t)}">${bolt(k)}</div>` : ''}`).join('')}
+      ${P.flashes.map((t, k) => `<div class="fl" style="${at(t)}"></div>${P.bolts.includes(t) ? `<div class="bl" style="${at(t)}">${bolt(k)}</div>` : ''}`).join('')}
       <p class="who" style="--c:${o.color};--at:.5s"><span>${esc(o.who)}<small>${esc(o.sub || '')}</small></span></p>
       <div class="nms" style="${o.yaku.length > 3 ? '--y:52%;--up:33' : '--y:44%;--up:25'}">${names}</div>
-      <div class="ft"><div class="aura" style="${at(P.names[0].t)}">${hog('xl')}</div><div class="seals">${T.map((x, k) => (k < T.length - 1 ? `<div class="seal st" style="${at(P.steps[k])}">${x}</div>` : `<div class="seal" style="${at(P.seal)}">${x}</div>`)).join('')}</div></div>` };
+      <div class="ft"><div class="aura" style="${at(P.names[0].t)}">${hog('xl')}</div><div class="seals">${T.map((x, k) => (k < T.length - 1 ? `<div class="seal st" style="${at(P.steps[k])}">${x}</div>` : `<div class="seal" style="${at(P.seal)}">${x}</div>`)).join('')}</div></div><p class="sk">點一下跳過</p>` };
   }
   /** 牌桌跟著震：每個重拍一次 */
   function shake(times, reduce, k) {
@@ -63,7 +63,9 @@
     e.setAttribute('aria-label', full ? `${o.who}：${o.yaku.join('、')}` : `${o.who || ''}${o.title || ''}`);
     const r = !full && box ? box.getBoundingClientRect() : null; e.style.cssText = r ? `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px` : 'inset:0';
     e.hidden = false; born = Date.now(); onSkip = skip || null;
-    if (full) { const P = o.plan; shake([.02, ...P.names.flatMap((s) => Array.from({ length: s.n }, (_, i) => s.t + i * s.gap).filter((_, i) => i % 2 === 0)), ...P.steps, P.seal, ...(P.steps.length ? [P.seal + .42, P.seal + 1.55] : [])], reduce, 1 + Math.min(.5, P.steps.length * .2)); if (!reduce && shakePhone) buzz([80, 270, 60, 690, 60, 740, ...P.names.flatMap(() => [160, 200])]); }
+    if (full) { const P = o.plan; shake([.02, ...P.names.flatMap((s) => Array.from({ length: s.n }, (_, i) => s.t + i * s.gap).filter((_, i) => i % 2 === 0).concat(s.hits)), ...P.steps, P.seal, ...(P.steps.length ? [P.seal + .42, P.seal + 1.55] : [])], reduce, 1 + Math.min(.5, P.steps.length * .2)); if (!reduce && shakePhone) buzz([80, 270, 60, 690, 60, 740, ...P.names.flatMap(() => [160, 200])]);
+      /* 播報喊第二聲時，役名跟著再撞一次 */
+      if (!reduce && shaken) e.querySelectorAll('.nm b').forEach((b, k) => P.names[k].hits.forEach((h) => shaken.push(b.animate([{ scale: '1' }, { scale: '1.14' }, { scale: '.98' }, { scale: '1' }], { duration: 420, delay: h * 1000, easing: 'ease-out' })))); }
     else if (o.type === 'ron') shake([.18, .62], reduce, .8); else if (o.type === 'tsumo') shake([.01, .62], reduce, .5);
     return S.ms;
   }

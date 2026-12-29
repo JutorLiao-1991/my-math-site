@@ -44,9 +44,23 @@
   const rulesHTML = () => `<p>輪到你時先摸一張，再打一張。湊成「四組＋一對」而且有役就能和：別人打的牌叫榮和，自己摸的叫自摸。</p>
       <p><b>寶牌：</b>桌子中央的指示牌，下一張就是寶牌（黃底），每張加 1 番；赤五也是。寶牌只加番數，不算役。</p>
       <p><b>鳴牌：</b>吃只能拿上家（左邊）的牌，碰和槓誰的都可以。鳴牌後就不能立直，要靠其他役和牌。</p>
-      <p><b>振聽：</b>聽的牌裡只要有一種自己打過，或剛放過可以和的牌，就不能榮和，只能自摸。</p>
+      <p><b>振聽：</b>聽的牌裡只要有一種自己打過，或剛放過可以和的牌，就不能榮和，只能自摸。振聽時手牌上方會亮出紅色的「振聽！」，點一下看原因和解法。</p>
       <p><b>向聽：</b>還差幾張有用的牌才聽牌。一向聽＝再進一張就聽牌。</p>
       <p><b>這裡的規則：</b>25,000 點起、三張赤寶牌、可食斷、一炮可以多響、役滿最多複合到六倍、低於 0 點就結束。</p>`;
-  const api = { cell, limitCell, pointsHTML, yakuHTML, rulesHTML, YK, FUS, LIMITS };
+  /** 點「振聽！」的說明。why：own 自己打過、turn 剛放過（同巡）、riichi 立直後放過；rii 有沒有立直；mine 自己打過的聽牌；waits 全部的聽牌；open 有沒有鳴牌 */
+  function furitenHTML({ why, rii, mine = '', waits = '', open = false, hog = (x) => `<p>${x}</p>` }) {
+    const now = why === 'own' ? `你聽${waits}，但${mine === waits ? '' : `其中的${mine}`}自己打過，所以別人打出來${mine === waits ? '' : '，不管是哪一張'}都不能榮和。${rii ? '已經立直，不能換牌，這一局只能等自摸。' : '等自摸，或是換牌改聽沒打過的。'}`
+      : why === 'riichi' ? `你立直後放過了能和的牌，這一局都不能再榮和，只能等自摸${waits}。` : `剛才有人打出你等的牌，你沒有和。等你自己再打一張牌，振聽就解除。`;
+    const row = (k, n, a, b) => `<tr class="${k === why ? 'on' : ''}"><th>${n}${k === why ? '<em>你現在</em>' : ''}</th><td>${a}</td><td>${b}</td></tr>`;
+    return `<h2>振聽</h2>${hog(now)}
+      <h3>振聽是什麼</h3><p>已經聽牌，卻不能榮和（胡別人打的牌），只能自摸。很像台麻的「過水」，但管得更嚴，連自己打過的牌都算。</p>
+      <table class="fz"><thead><tr><th></th><th>怎麼來的</th><th>什麼時候解除</th></tr></thead><tbody>
+      ${row('own', '自己打過', '聽的牌裡，有一種自己打過，被吃碰走的也算。沒打過的那幾種也一起不能榮和', '換牌，改聽全都沒打過的')}
+      ${row('turn', '剛放過<small>同巡振聽</small>', '別人打出你等的牌，你沒和。因為沒有役而不能和，也算放過', '自己再打出一張牌')}
+      ${row('riichi', '立直後放過<small>立直振聽</small>', '立直以後，放過一次能和的牌', '這一局都不解除')}</tbody></table>
+      <h3>怎麼破解</h3><p><b>等自摸：</b>振聽時照樣可以自摸。${open ? '你有鳴牌，自摸也要有役才能和。' : ''}</p><p><b>還沒立直：</b>剛放過的，自己再打一張就解除；自己打過的，就換牌改聽沒打過的。</p><p><b>已經立直：</b>不能換牌，只能等自摸。所以立直前先看一下，要聽的牌自己有沒有打過；選牌時會提醒「會振聽」。</p>
+      <div class="row stick"><button type="button" class="pri" data-do="close">知道了</button></div>`;
+  }
+  const api = { cell, limitCell, pointsHTML, yakuHTML, rulesHTML, furitenHTML, YK, FUS, LIMITS };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.RiichiInfo = api;
 })(typeof self !== 'undefined' ? self : globalThis);
