@@ -133,16 +133,16 @@ function hog() {
     const p = [d[0] * 0.47, 0.42 + d[1] * 0.39, -0.05 + d[2] * 0.41], up = unit([d[0], d[1] + 0.25, d[2] - 0.38]), x = unit([up[1], -up[0], 0.001]), z = [x[1] * up[2] - x[2] * up[1], x[2] * up[0] - x[0] * up[2], x[0] * up[1] - x[1] * up[0]];
     body.add({ ...tube([[0, 0, 0], [0, 0.1, 0], [0, 0.23, 0]], [0.045, 0.036, 0.003], 5) }, ["#6b4527", "#7d5230", "#533319"][k % 3], 8, new Float32Array([...x, 0, ...up, 0, ...z, 0, ...p, 1]), tint(shift("#e2bf8f", 0.9 + (k % 4) * 0.06)));
   }
-  const cream = "#f3dcbd";
-  head.add(ellipsoid(0.34, 0.29, 0.25, 18), cream, 8, at(0, 0, 0)); head.add(ellipsoid(0.13, 0.105, 0.15, 14), "#f7e6cc", 8, at(0, -0.07, 0.22)); head.add(ellipsoid(0.055, 0.045, 0.045, 12), "#2a1c16", 11, at(0, -0.035, 0.37));
+  const cream = "#f2cfa4";
+  head.add(ellipsoid(0.34, 0.29, 0.25, 18), cream, 8, at(0, 0, 0)); head.add(ellipsoid(0.13, 0.105, 0.15, 14), "#f6dcba", 8, at(0, -0.07, 0.22)); head.add(ellipsoid(0.055, 0.045, 0.045, 12), "#2a1c16", 11, at(0, -0.035, 0.37));
   for (const x of [-1, 1]) {
-    head.add(ellipsoid(0.065, 0.04, 0.02, 10), "#e79a86", 0, place({ at: [x * 0.2, -0.08, 0.175], ry: x * 38 }));
-    open.add(ellipsoid(0.043, 0.05, 0.03, 12), "#1c1412", 11, at(x * 0.125, 0.045, 0.205)); open.add(ellipsoid(0.014, 0.014, 0.01, 6), "#ffffff", 6, at(x * 0.125 + 0.015, 0.066, 0.234));
+    head.add(ellipsoid(0.06, 0.038, 0.02, 10), "#f08a72", 0, place({ at: [x * 0.215, -0.075, 0.182], ry: x * 44 }));
+    open.add(ellipsoid(0.048, 0.056, 0.034, 12), "#1c1412", 11, at(x * 0.125, 0.05, 0.219)); open.add(ellipsoid(0.016, 0.016, 0.01, 6), "#ffffff", 6, at(x * 0.125 + 0.015, 0.072, 0.247));
     closed.add(tube(arc(0.05, 200, 340, 8, [x * 0.125, 0.06, 0.226]), 0.011, 6), "#2a1c16", 0);
-    specs.add(tube(arc(0.092, 0, 360, 22, [x * 0.125, 0.045, 0.262]), 0.013, 7), "#c98a2e", 3); specs.add(tube([[x * 0.215, 0.05, 0.255], [x * 0.33, 0.07, 0.02]], 0.01, 6), "#c98a2e", 3);
+    specs.add(tube(arc(0.092, 0, 360, 22, [x * 0.125, 0.045, 0.272]), 0.013, 7), "#c98a2e", 3); specs.add(tube([[x * 0.215, 0.05, 0.265], [x * 0.33, 0.07, 0.02]], 0.01, 6), "#c98a2e", 3);
     body.add(ellipsoid(0.1, 0.06, 0.13, 10), "#e3c39c", 8, at(x * 0.2, 0.07, 0.34)); // 腳掌
   }
-  specs.add(tube([[-0.035, 0.055, 0.268], [0, 0.07, 0.272], [0.035, 0.055, 0.268]], 0.011, 6), "#c98a2e", 3);
+  specs.add(tube([[-0.035, 0.055, 0.278], [0, 0.07, 0.282], [0.035, 0.055, 0.278]], 0.011, 6), "#c98a2e", 3);
   ear.add(ellipsoid(0.1, 0.115, 0.05, 12), "#d6ac80", 8, at(0, 0.08, 0)); ear.add(ellipsoid(0.06, 0.07, 0.03, 10), "#eab8a0", 8, at(0, 0.075, 0.032));
   const cushion = new Batch().add(lathe([[0.001, 0], [0.42, 0], [0.55, 0.04], [0.57, 0.09], [0.52, 0.14], [0.3, 0.17], [0.001, 0.15]], 28), "#a8402e", 9, at(0, HOG.pile, 0));
   let y = 0; for (const [c, h, w, ry] of [["#3f6259", 0.2, 1.24, 7], ["#b98544", 0.16, 1.16, -5], ["#4a5a78", 0.2, 1.2, 3]]) { const m = place({ at: [0, y + h / 2, 0], ry }); cushion.add(box(w, h, 0.95, 0.03), c, 9, m).add(box(w - 0.04, h - 0.07, 0.03, 0.005), "#efe6d2", 0, mul(m, at(0.03, 0, 0.47))); y += h; }
@@ -297,7 +297,7 @@ export async function createScene(canvas, { force = false, low = false, still = 
         t += from; if (stop) return true;
         if (checked < 3 && frames.length >= 9) { checked++; if (tune() === "slow") return true; if (frames.length > 9) frames.splice(0, frames.length - 1); }
         doorAt(Math.min(t, 2200));
-        const k = clamp((t - 1850) / 350); S.lift = t > 1850 ? 0.06 * (1 - out(k)) : 0.06; S.ear = 3 * wave(k);
+        const k = clamp((t - 1850) / 350); S.lift = 0.06 * (1 - out(k)); S.ear = 3 * wave(k); if (t > 1850) shadows = true; // 信封落到架上，影子要跟著
         return t >= 2200;
       });
       api.closeDoor();

@@ -145,6 +145,7 @@ async function refreshDesk() {
   const data = await loadSummary(api, me);
   for (const id of data.solving) if (!tasks.some((t) => t.id === id)) watchTask(id);
   desk.set({ data, tasks });
+  if (sheet && barArgs) paintBar(...barArgs); // 推播直達時，未讀數比回覆晚到
 }
 
 function home() {
@@ -178,13 +179,15 @@ const stayed = async (view, fn) => { // 內容真的畫出來、停留滿 400ms 
   setTimeout(check, 400);
 };
 
+let barArgs = null;
 function paintBar(id, title) {
-  const rest = desk.ids.filter((x) => x !== id), left = rest.length;
+  barArgs = [id, title];
+  const rest = desk.ids.filter((x) => x !== id), left = desk.ready ? rest.length : Math.max(0, me.unread - (id ? 1 : 0)); // 清單還沒到就先用總數佔好位置
   const go = (x) => { history.replaceState({ desk: true }, "", `/#/q/${x}`); route(true); };
   bar.replaceChildren(el("strong", {}, title), el("button.close", { onclick: closeSheet, ariaLabel: "關閉，回到書桌" }, "✕ 回書桌"),
     ...(left ? [el("div.more", {}, el("span.left", {}, `還有 ${left} 則未讀`),
-      el("button.quiet", { onclick: guard(async () => { await Promise.all(rest.map(async (x) => { await api(`/api/questions/${x}/read`, { method: "POST" }); desk.read(x); })); await loadMe(); paintBar(id, title); desk.say("已全部標為已讀，信封已收進我的題目本。"); }) }, "全部標為已讀"),
-      el("button", { onclick: () => go(rest[0]) }, "下一則 ▸"))] : []));
+      el("button.quiet", { disabled: !rest.length, onclick: guard(async () => { await Promise.all(rest.map(async (x) => { await api(`/api/questions/${x}/read`, { method: "POST" }); desk.read(x); })); await loadMe(); paintBar(id, title); desk.say("已全部標為已讀，信封已收進我的題目本。"); }) }, "全部標為已讀"),
+      el("button", { disabled: !rest.length, onclick: () => go(rest[0]) }, "下一則 ▸"))] : []));
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape" && sheet && !$("dialog[open]")) closeSheet(); });
 document.addEventListener("click", (e) => { if (sheet && (e.target === document.body || e.target === document.documentElement)) closeSheet(); }); // 點卡片外面（書桌是 inert）

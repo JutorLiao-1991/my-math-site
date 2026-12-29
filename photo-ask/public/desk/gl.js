@@ -39,7 +39,7 @@ export function box(w, h, d, r = 0.03, k = 1) {
   return { p, n, i };
 }
 export const ellipsoid = (rx, ry, rz, k = 14) => { // 法線用解析解
-  const o = grid(k, Math.ceil(k * 0.7), (u, v) => { const a = u * 2 * Math.PI, b = v * Math.PI; return [-rx * Math.cos(a) * Math.sin(b), -ry * Math.cos(b), -rz * Math.sin(a) * Math.sin(b)]; });
+  const o = grid(k, Math.ceil(k * 0.7), (u, v) => { const a = u * 2 * Math.PI, b = v * Math.PI; return [-rx * Math.cos(a) * Math.sin(b), -ry * Math.cos(b), rz * Math.sin(a) * Math.sin(b)]; });
   for (let q = 0; q < o.p.length; q += 3) { const u = unit([o.p[q] / rx ** 2, o.p[q + 1] / ry ** 2, o.p[q + 2] / rz ** 2]); o.n[q] = u[0]; o.n[q + 1] = u[1]; o.n[q + 2] = u[2]; }
   return o;
 };

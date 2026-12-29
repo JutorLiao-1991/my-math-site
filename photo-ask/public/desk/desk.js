@@ -54,7 +54,7 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
   new ResizeObserver(layout).observe(stage);
 
   // ---------- 3D 載入與降級 ----------
-  const skin = (s) => { root.dataset.skin = s; modeBtn.textContent = s === "3d" ? "3D 畫面：開" : "3D 畫面：關"; modeBtn.ariaPressed = String(s === "3d"); };
+  const skin = (s) => { root.dataset.skin = s; modeBtn.textContent = { "3d": "3D 畫面：開", "2d": "3D 畫面：關" }[s] || "3D 準備中"; modeBtn.ariaPressed = String(s === "3d"); };
   const capable = () => pick3D({ webgl2: "WebGL2RenderingContext" in window, pref: get("localStorage", PREF), slowUntil: Number(get("localStorage", SLOW)) || 0, memory: navigator.deviceMemory, saveData: navigator.connection?.saveData });
   const progress = (p) => { door.style.setProperty("--p", p); $(".desk-load", door).ariaValueNow = Math.round(p * 100); };
   function flat(why) { // 改用 2D 靜態版。原因留在屬性上，方便驗收與回報
@@ -122,12 +122,18 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     bubble.textContent = WORDS[word++ % WORDS.length]; bubble.classList.add("on"); scene?.twitch();
     clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => bubble.classList.remove("on"), 2200);
   }
-  function paintArt() { if (root.dataset.skin !== "2d" || !state) return; art.style.backgroundImage = `url(${new URL(`./still-${state === "B" && data.unread > 1 ? "b2" : state.toLowerCase()}.webp`, import.meta.url)})`; art.classList.add("on"); }
+  function paintArt() { // 2D 版依狀態換圖；圖到了才換上，沒到或離線缺圖時字下面有紙色
+    if (root.dataset.skin !== "2d" || !state) return;
+    const name = state === "B" && data.unread > 1 ? "b2" : state.toLowerCase();
+    if (art.dataset.name === name) return;
+    const img = new Image(); img.src = new URL(`./still-${name}.webp`, import.meta.url); art.dataset.name = name; root.classList.remove("arted");
+    img.decode().then(() => { if (art.dataset.name !== name) return; art.style.backgroundImage = `url(${img.src})`; art.classList.add("on"); root.classList.add("arted"); }, () => { delete art.dataset.name; });
+  }
   function syncScene(now) { if (!scene || !state) return; scene.center(state, data?.unread > 1, now); scene.idle(state === "C"); }
   const put = (node, ...kids) => node.replaceChildren(...kids.filter(Boolean));
   function paint() {
     const left = me ? Math.max(0, me.limit - me.used) : null, shoot = $("#desk-shoot");
-    if (me) { $(".desk-name", root).textContent = `${me.name}的書桌`; $("#desk-hello").textContent = `${me.name}，今天想問哪一題？`; for (const b of root.querySelectorAll("[data-pick]")) b.disabled = !left; $("small", shoot).textContent = left ? `拍題目就看 AI 解析・今天還能問 ${left} 題` : "今天的額度用完了，明天再來"; }
+    if (me) { $(".desk-name", root).textContent = `${me.name}的書桌`; $("#desk-hello").textContent = `${me.name}，今天想問哪一題？`; for (const b of root.querySelectorAll("[data-pick]")) b.disabled = !left; $("small", shoot).textContent = left ? `看 AI 解析・今天還能問 ${left} 題` : "今天的額度用完了，明天再來"; }
     root.classList.toggle("waiting", !data);
     if (!data) return;
     const n = data.unread, latest = data.replies.get(data.queue[0]), next = deskState({ unread: n, tasks: tasks.length });
@@ -175,7 +181,7 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
   let opener = null; const seen = new Map(); // 剛讀過的信：晚到的舊資料不可以把它放回桌上
   return {
     say,
-    get ids() { return data?.queue || []; }, reply: (id) => data?.replies.get(id),
+    get ready() { return Boolean(data); }, get ids() { return data?.queue || []; }, reply: (id) => data?.replies.get(id),
     show() { // 回到書桌。第一次才有進場動畫
       set("localStorage", "jutor_desk_home", "1");
       const first = !entered, closing = html.dataset.layer === "sheet"; shown = true; html.dataset.layer = "desk"; root.inert = false;
