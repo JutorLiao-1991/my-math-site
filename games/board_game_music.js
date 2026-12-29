@@ -66,25 +66,30 @@
 
   function create(name) {
     const S = SONGS[name]; if (!S) throw new Error('沒有這款遊戲的配樂：' + name);
-    let ctx = null, bus = null, on = false, timer = 0, song = null, idx = 0, zero = 0; const spb = 60 / S.bpm, LEVEL = api.LEVEL;
+    let ctx = null, bus = null, on = false, timer = 0, song = null, idx = 0, zero = 0, held = false; const spb = 60 / S.bpm, LEVEL = api.LEVEL;
     function unlock() {
       if (!ctx) { const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return null; try { ctx = new AC(); } catch (e) { return null; } }
-      if (ctx.state !== 'running') try { Promise.resolve(ctx.resume()).catch(() => { }); } catch (e) { /* 還不能發聲，下次觸控再試 */ }
+      const G = root.JutorAudioGuard, failed = e => console.warn('配樂喚醒失敗，下次觸碰再試：', e);
+      if (G) G.wake(ctx); else if (ctx.state !== 'running') try { Promise.resolve(ctx.resume()).catch(failed); } catch (e) { failed(e); }
       return ctx;
     }
     const when = i => zero + (Math.floor(i / song.list.length) * song.len + swung(S, song.list[i % song.list.length].b)) * spb;
-    /* 每 200 毫秒往前排 0.7 秒的音符；分頁被凍結後醒來，錯過的直接跳過，不補播 */
+    const follow = () => { zero += ctx.currentTime + .15 - when(idx); }; // 把下一個音對到現在之後，樂曲從原位接續
+    /* 每 200 毫秒往前排 0.7 秒的音符；分頁被凍結後醒來，錯過的直接跳過，不補播。
+       被系統中斷（切 App、來電）時不排，醒來後從停下的那個音接著排 */
     function pump() {
+      if (ctx.state !== 'running') { held = true; return; }
+      if (held) { held = false; follow(); }
       const now = ctx.currentTime; if (when(idx) < now - .1) { if (now - when(idx) > song.len * spb) { zero = now + .2; idx = 0; } else while (when(idx) < now) idx++; }
       for (let n = 0; when(idx) < now + .7 && n < 90; idx++, n++) { const e = song.list[idx % song.list.length]; VOICES[e.i](ctx, bus, Math.max(now + .005, when(idx)), e.m, e.v, e.d * spb); }
     }
-    function start() {
+    function start(again) {
       if (timer || !unlock()) return; song = song || events(name);
       bus = ctx.createGain(); bus.gain.setValueAtTime(.0001, ctx.currentTime); bus.gain.setTargetAtTime(LEVEL, ctx.currentTime, .35); bus.connect(A.chain(ctx));
-      zero = ctx.currentTime + .15; idx = 0; pump(); timer = setInterval(pump, 200);
+      if (again) follow(); else { zero = ctx.currentTime + .15; idx = 0; } pump(); timer = setInterval(pump, 200);
     }
     function stop() { if (!timer) return; clearInterval(timer); timer = 0; const b = bus; b.gain.cancelScheduledValues(ctx.currentTime); b.gain.setTargetAtTime(0, ctx.currentTime, .12); setTimeout(() => { try { b.disconnect(); } catch (e) { /* 已經收掉 */ } }, 1200); }
-    if (root.document) root.document.addEventListener('visibilitychange', () => { if (on) root.document.hidden ? stop() : start(); });
+    if (root.document) root.document.addEventListener('visibilitychange', () => { if (on) root.document.hidden ? stop() : start(true); });
     return { title: S.title, unlock, music(v) { on = !!v; on ? start() : stop(); }, get playing() { return !!timer; } };
   }
   const api = { LEVEL: .36 /* 配樂最大聲的一瞬間也比主要音效小，兩者同時出現也不爆音 */, SONGS, VOICES, events, create, midi };

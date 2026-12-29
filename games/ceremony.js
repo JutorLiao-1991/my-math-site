@@ -56,9 +56,11 @@
       mus = ctx.createGain(); mus.gain.value = .55; mus.connect(out);
       sfx = ctx.createGain(); sfx.gain.value = .9; sfx.connect(out);
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (window.JutorAudioGuard) JutorAudioGuard.wake(ctx); else if (ctx.state !== 'running') ctx.resume();
     return ctx;
   }
+  /* 典禮的每一段聲音：醒著才排；中途切走就跳過，回來從當下那一段接著響，不會一次湧出來 */
+  function cue(fn) { if (ctx && !(window.JutorAudioGuard && JutorAudioGuard.defer(ctx, fn))) fn(); }
   function load(insts) {
     if (!audio()) return Promise.resolve();
     return Promise.all(insts.map(inst => loading[inst] || (loading[inst] = Promise.all(SETS[inst][1].split(' ').map(n =>
@@ -309,10 +311,10 @@
       if (entered) return; entered = true;
       const a = audio();
       const ready = a ? Promise.race([load(M.insts.concat(th.climax === 'chime' && !M.insts.includes('bells') ? ['bells'] : [])), new Promise(r => setTimeout(r, 1800))]) : Promise.resolve();
-      if (a) PERC.roll(th.roll, now(), .9);
+      if (a) cue(() => PERC.roll(th.roll, now(), .9));
       await ready; if (!alive) return;
       root.classList.add('open');
-      if (a) { PERC.climax(th.climax, now()); M.intro(now() + .15); }
+      if (a) cue(() => { PERC.climax(th.climax, now()); M.intro(now() + .15); });
       await wait(1700); if (!alive) return;
       await sequence();
     };
@@ -342,21 +344,21 @@
         <div class="podium">${[1, 0, 2].map(i => `<div class="col c${i + 1}">${i === 0 ? '<div class="crown">👑</div>' : ''}${cardHTML(main.list[i], i, main.B)}<div class="blk">${th.num[i]}</div></div>`).join('')}</div><div class="floor"></div>`;
       await wait(250); if (!alive) return;
       st.querySelector('.podium').classList.add('up'); st.querySelector('.spot').classList.add('on');
-      if (ctx) PERC.hit(th.roll, now(), 1);
+      cue(() => PERC.hit(th.roll, now(), 1));
       await wait(1000);
       for (const i of [2, 1, 0]) {
         if (!alive) return;
         const has = !!main.list[i], dur = i === 0 ? 2.2 : 1.3;
-        if (ctx) { PERC.roll(th.roll, now(), dur); if (M.pad) M.pad(now(), dur + .6); }
+        cue(() => { PERC.roll(th.roll, now(), dur); if (M.pad) M.pad(now(), dur + .6); });
         await wait(dur * 1000); if (!alive) return;
         const card = st.querySelector(`.c${i + 1} .card`); card.classList.add('in');
         if (i === 0) {
           st.querySelector('.crown').classList.add('in');
           if (has) { flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go'); confetti(70, true); }
-          if (ctx) { PERC.climax(th.climax, now()); if (has) M.champion(now() + .05); else PERC.hit(th.roll, now(), .6); }
+          cue(() => { PERC.climax(th.climax, now()); if (has) M.champion(now() + .05); else PERC.hit(th.roll, now(), .6); });
           await wait(has ? 3600 : 1800);
         } else {
-          if (ctx) { PERC.hit(th.roll, now(), 1); if (has) PERC.small(th.climax, now() + .02); }
+          cue(() => { PERC.hit(th.roll, now(), 1); if (has) PERC.small(th.climax, now() + .02); });
           if (has) confetti(14, false);
           await wait(1100);
         }
@@ -368,15 +370,15 @@
         st.innerHTML = `<div class="head"><small>${season.label}</small><h3>${rest.length ? '其他項目' : '下一季的挑戰'}</h3></div>
           <div class="grid">${vac}${full.map(x => `<div class="mini"><b>${esc(x.B.n)}</b>${[0, 1, 2].map(i => x.list[i] ? `${MEDAL[i]} ${esc(x.list[i].n)}` : `<span class="x">${MEDAL[i]} 從缺</span>`).join('<br>')}</div>`).join('')}
           ${empty ? `<div class="mini"><b>其餘 ${empty} 項</b><span class="x">全部從缺</span></div>` : ''}</div>`;
-        if (ctx) M.calm(now(), Math.min(9, 2 + st.querySelectorAll('.mini').length * .3));
+        cue(() => M.calm(now(), Math.min(9, 2 + st.querySelectorAll('.mini').length * .3)));
         const minis = st.querySelectorAll('.mini');
-        for (const m of minis) { if (!alive) return; m.classList.add('in'); if (ctx) PERC.tick(now()); await wait(260); }
+        for (const m of minis) { if (!alive) return; m.classList.add('in'); cue(() => PERC.tick(now())); await wait(260); }
         await wait(2400); if (!alive) return;
       }
       const c = S.cur();
       st.innerHTML = `<div class="fin"><h3>恭喜得獎者！</h3><p>${season.label}的前三名已刻進名人堂。<br>${c.label}開始了，${S.leftText()}。</p><p style="font-size:14px;opacity:.8">下一季，換你站上頒獎台！</p><button type="button">進入遊戲</button></div>`;
       st.querySelector('.fin button').addEventListener('click', finish);
-      if (ctx) M.end(now());
+      cue(() => M.end(now()));
       confetti(26, true);
     }
   }

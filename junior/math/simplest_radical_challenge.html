@@ -289,6 +289,7 @@
 </style>
 <script src="../../battle_log.js"></script>
 <script src="../../scratchpad.js" defer></script>
+<script src="../../audio_guard.js" defer></script>
 <script src="../../page_views.js" defer></script>
 <script src="../../answer_sounds.js"></script>
 </head>
@@ -445,8 +446,8 @@
             if (AudioContext && !audioCtx) {
                 audioCtx = new AudioContext();
             }
-            if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
+            if (audioCtx) {
+                if (window.JutorAudioGuard) JutorAudioGuard.wake(audioCtx); else if (audioCtx.state !== 'running') audioCtx.resume();
             }
         } catch(e) {
             console.log("Audio Context Error: ", e);
@@ -460,6 +461,7 @@
     if ((type === "correct" || type === "wrong") && window.JutorSound) { window.JutorSound.play(type); return; } // 全站統一答對／答錯音效
         try {
             if (!audioCtx) return;
+            if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audioCtx, () => playSound(type))) return; } else if (audioCtx.state !== 'running') audioCtx.resume(); // 沒醒就先叫醒，醒了才播
             const oscillator = audioCtx.createOscillator();
             const gainNode = audioCtx.createGain();
             oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);

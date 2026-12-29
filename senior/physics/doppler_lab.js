@@ -163,9 +163,10 @@
 
   // ---------- 聲音：點動畫裡的圖案開始播放，持續到使用者關閉；新的聲音覆蓋正在播的 ----------
   let audio = null, voice = null, seqTimer = 0, seqOn = false;
-  const ac = () => { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); return audio; };
+  const ac = () => { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (window.JutorAudioGuard) JutorAudioGuard.wake(audio); else if (audio.state !== 'running') audio.resume(); return audio; };
   function tone(freq, start, dur, gain = 0.15) { // 短嗶聲（波前抵達）
-    const a = ac(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start;
+    const a = ac(); if (window.JutorAudioGuard && JutorAudioGuard.defer(a, () => tone(freq, start, dur, gain))) return; // 醒了才播
+    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start;
     o.type = 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.01); g.gain.linearRampToValueAtTime(0, t + dur);
     o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.02);
   }

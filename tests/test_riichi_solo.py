@@ -7,7 +7,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 GAMES = ROOT / "games"
-SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
+SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "../audio_guard.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
 LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
 
 

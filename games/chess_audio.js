@@ -19,7 +19,7 @@
     sfxBus=ctx.createGain();sfxBus.connect(master);const ss=ctx.createGain();ss.gain.value=.12;sfxBus.connect(ss).connect(rev);
     newMusicBus();return ctx}
   function newMusicBus(){musicBus=ctx.createGain();musicBus.gain.value=0;musicBus.connect(master);const s=ctx.createGain();s.gain.value=.5;musicBus.connect(s).connect(rev)}
-  function unlock(){const a=init();if(a&&a.state==='suspended')a.resume().catch(()=>{});return a}
+  function unlock(){const a=init();if(a){if(window.JutorAudioGuard)JutorAudioGuard.wake(a);else if(a.state!=='running')Promise.resolve(a.resume()).catch(e=>console.warn('音效喚醒失敗：',e))}return a}
   /* 教堂殘響：較長、較亮 */
   function impulse(sec,decay){const r=ctx.sampleRate,n=Math.floor(r*sec),b=ctx.createBuffer(2,n,r);
     for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){const x=Math.random()*2-1;lp+=(x-lp)*.62;d[i]=lp*Math.pow(1-i/n,decay)*(i<r*.02?i/(r*.02):1)}}return b}
@@ -96,7 +96,7 @@
     organ(ev.m,t,ev.len*spb*.98,.24);if(ev.dbl)organ(ev.m-12,t,ev.len*spb*.98,.14)}
   function schedule(){
     if(!ctx||!musicOn)return;
-    if(document.hidden){schedTime=Math.max(schedTime,ctx.currentTime+.15);return}
+    if(document.hidden||ctx.state!=='running'){schedTime=Math.max(schedTime,ctx.currentTime+.15);return}
     if(schedTime<ctx.currentTime)schedTime=ctx.currentTime+.08;
     const horizon=ctx.currentTime+.35;
     while(schedTime<horizon){
@@ -115,7 +115,9 @@
   function bell(t,notes,vol=.5){loadSamples();let ok=true;for(const [m,d] of notes)ok=samp('bells',m,t+d,{vol,dur:3,attack:.002,release:1.2,out:sfxBus})&&ok;if(!ok)notes.forEach(([m,d])=>synthBell(t+d,440*Math.pow(2,(m-69)/12),.1))}
   function chord(t,ms,dur,vol){for(const m of ms)if(!samp('organ',m,t,{vol,dur,attack:.03,release:.5,out:sfxBus}))synthOrgan(t,m,dur,vol*.18,sfxBus)}
   function sfx(type){
-    if(!init())return;unlock();const t=ctx.currentTime+.01;
+    if(!init())return;unlock();
+    if(window.JutorAudioGuard&&JutorAudioGuard.defer(ctx,()=>sfx(type)))return; /* 音效引擎醒了才播 */
+    const t=ctx.currentTime+.01;
     switch(type){
       case 'tap':noiseHit(t,{freq:4200,q:3,vol:.14,decay:.016});tone(t,1600,1450,.045,.022);break;
       case 'lift':noiseHit(t,{freq:3000,q:2,vol:.06,decay:.02});break;

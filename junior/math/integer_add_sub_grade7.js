@@ -83,7 +83,7 @@
     if (window.JutorSound) { window.JutorSound.play(correct ? 'correct' : 'wrong'); return; } // 全站統一答對／答錯音效
     try {
       if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audio, () => playSound(correct))) return; } else if (audio.state !== 'running') audio.resume(); // 沒醒就先叫醒，醒了才播
       const oscillator = audio.createOscillator(), gain = audio.createGain(), now = audio.currentTime;
       oscillator.connect(gain); gain.connect(audio.destination);
       oscillator.type = correct ? 'sine' : 'triangle';

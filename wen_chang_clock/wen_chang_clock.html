@@ -171,6 +171,7 @@
             75% { transform: translateX(10px); }
         }
     </style>
+<script src="../audio_guard.js" defer></script>
 <script src="../page_views.js" defer></script>
 </head>
 <body>
@@ -500,10 +501,16 @@
             document.getElementById('study-screen').classList.remove('hidden');
             
             bgm.volume = 0.6;
-            bgm.play().catch(e => console.log("需使用者互動"));
+            playBgm();
             requestWakeLock();
             updateUI();
             startTimer();
+        }
+
+        // 切回來時 iPhone 可能擋下播放：記下來，下次觸碰再播；已經離席或又切走就不播
+        function playBgm() {
+            if (window.JutorAudioGuard) JutorAudioGuard.play(bgm, () => isStudying && !document.hidden);
+            else bgm.play().catch(e => console.warn("配樂被擋下，需使用者互動：", e));
         }
 
         function startTimer() {
@@ -567,7 +574,7 @@
                 releaseWakeLock(); 
             } else {
                 startTimer();
-                bgm.play();
+                playBgm();
                 stick.style.filter = "grayscale(0%)";
                 document.title = "文昌帝君陪讀中...";
                 requestWakeLock();

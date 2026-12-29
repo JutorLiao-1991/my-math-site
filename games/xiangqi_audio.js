@@ -7,7 +7,7 @@
 (function(){
   'use strict';
   let ctx=null,master,sfxBus,musicBus,rev,noiseBuf=null,wave=null,curve=null;
-  let musicOn=false,timer=0,schedTime=0,schedBeat=0,bpm=66,targetBpm=66,tense=0,score=[],evIdx=0,loopLen=0,loopNo=0,flute=null;
+  let musicOn=false,timer=0,schedTime=0,schedBeat=0,bpm=66,targetBpm=66,tense=0,score=[],evIdx=0,loopLen=0,loopNo=0,flute=null,resting=false;
   const BASE_BPM=66,TENSE_BPM=100;
 
   function init(){
@@ -20,7 +20,7 @@
     sfxBus=ctx.createGain();sfxBus.connect(master);const ss=ctx.createGain();ss.gain.value=.14;sfxBus.connect(ss).connect(rev);
     newMusicBus();return ctx}
   function newMusicBus(){musicBus=ctx.createGain();musicBus.gain.value=0;musicBus.connect(master);const s=ctx.createGain();s.gain.value=.42;musicBus.connect(s).connect(rev)}
-  function unlock(){const a=init();if(a&&a.state==='suspended')a.resume().catch(()=>{});return a}
+  function unlock(){const a=init();if(a){if(window.JutorAudioGuard)JutorAudioGuard.wake(a);else if(a.state!=='running')Promise.resolve(a.resume()).catch(e=>console.warn('音效喚醒失敗：',e))}return a}
   function impulse(sec,decay){const r=ctx.sampleRate,n=Math.floor(r*sec),b=ctx.createBuffer(2,n,r);
     for(let c=0;c<2;c++){const d=b.getChannelData(c);let lp=0;for(let i=0;i<n;i++){const x=Math.random()*2-1;lp+=(x-lp)*.5;d[i]=lp*Math.pow(1-i/n,decay)*(i<r*.015?i/(r*.015):1)}}return b}
   function noise(){if(noiseBuf)return noiseBuf;const n=ctx.sampleRate*2;noiseBuf=ctx.createBuffer(1,n,ctx.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;return noiseBuf}
@@ -170,7 +170,8 @@
     if(sub%2===0)drum(t,sub%4===0?.35:.2,musicBus);else muyu(t,.08,musicBus)}
   function schedule(){
     if(!ctx||!musicOn)return;
-    if(document.hidden){if(flute)fluteRest(flute,ctx.currentTime);schedTime=Math.max(schedTime,ctx.currentTime+.15);return}
+    if(document.hidden||ctx.state!=='running'){if(flute&&!resting)fluteRest(flute,ctx.currentTime);resting=true;schedTime=Math.max(schedTime,ctx.currentTime+.15);return}
+    resting=false;
     if(schedTime<ctx.currentTime)schedTime=ctx.currentTime+.08;
     const horizon=ctx.currentTime+.35;
     while(schedTime<horizon){
@@ -194,7 +195,9 @@
   /* ---------- 音效入口 ---------- */
   function diziPhrase(t,notes,vol=.16){if(bank.flute){let tt=t;notes.forEach(([m,len])=>{samp('flute',m,tt,{vol:vol*2.2,dur:len+.15,attack:.03,release:.12,out:sfxBus});tt+=len});return}const v=makeFlute(sfxBus);let tt=t;notes.forEach(([m,len,slur])=>{fluteNote(v,tt,hz(m),len,{vol,slur});tt+=len});fluteRest(v,tt);v.stop(tt+.6)}
   function sfx(type){
-    if(!init())return;unlock();const t=ctx.currentTime+.01;
+    if(!init())return;unlock();
+    if(window.JutorAudioGuard&&JutorAudioGuard.defer(ctx,()=>sfx(type)))return; /* 音效引擎醒了才播 */
+    const t=ctx.currentTime+.01;
     switch(type){
       case 'tap':noiseHit(t,{freq:3600,q:3,vol:.16,decay:.018});tone(t,1300,1150,.05,.025);break;
       case 'select':noiseHit(t,{freq:4200,q:3,vol:.12,decay:.015});break;

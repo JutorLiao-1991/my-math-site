@@ -121,6 +121,7 @@
     limit.threshold.value = -9; limit.knee.value = 6; limit.ratio.value = 14; limit.attack.value = .002; limit.release.value = .14; out.gain.value = .82;
     input.connect(limit); limit.connect(out); out.connect(c.destination); return input;
   }
+  const failed = e => console.warn('音效喚醒失敗，下次觸碰再試：', e);
   function create(name, opt = {}) {
     const pack = PACKS[name]; if (!pack) throw new Error('unknown sound pack: ' + name);
     let c = null, bus = null, muted = false; const last = {}; let live = [];
@@ -138,10 +139,11 @@
       if (muted || !pack[n]) return false; const a = ctx(); if (!a) return false;
       if (a.state === 'running') return fire(n, p);
       /* 還沒喚醒（或被來電中斷）：先喚醒，太晚才醒就不補播，避免一次湧出一堆聲音 */
-      const asked = Date.now(); try { Promise.resolve(a.resume()).then(() => { if (!muted && Date.now() - asked < 350) fire(n, p); }, () => { }); } catch (e) { /* 同上 */ }
+      const G = root.JutorAudioGuard; if (G) { G.defer(a, () => { if (!muted) fire(n, p); }, 350); return false; }
+      const asked = Date.now(); try { Promise.resolve(a.resume()).then(() => { if (!muted && Date.now() - asked < 350) fire(n, p); }, failed); } catch (e) { failed(e); }
       return false;
     }
-    function unlock() { const a = ctx(); if (a && a.state !== 'running') try { Promise.resolve(a.resume()).catch(() => { }); } catch (e) { /* 同上 */ } }
+    function unlock() { const a = ctx(), G = root.JutorAudioGuard; if (a && G) G.wake(a); else if (a && a.state !== 'running') try { Promise.resolve(a.resume()).catch(failed); } catch (e) { failed(e); } }
     function mute(on) { muted = !!on; if (bus) { bus.gain.cancelScheduledValues(c.currentTime); bus.gain.setTargetAtTime(muted ? 0 : LEVEL, c.currentTime, .015); } }
     return { play, unlock, mute, ctx: () => c, names: Object.keys(pack) };
   }

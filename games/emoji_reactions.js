@@ -55,7 +55,8 @@
     function pop() {
       if (cfg.muted && cfg.muted()) return;
       try {
-        const AC = root.AudioContext || root.webkitAudioContext, c = (cfg.audio && cfg.audio()) || own || (own = new AC()); if (c.state === 'suspended') c.resume();
+        const AC = root.AudioContext || root.webkitAudioContext, c = (cfg.audio && cfg.audio()) || own || (own = new AC()), G = root.JutorAudioGuard;
+        if (G) { if (G.defer(c, pop)) return; } else if (c.state !== 'running') c.resume(); // 醒了才播
         const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .005; o.frequency.setValueAtTime(380, t); o.frequency.exponentialRampToValueAtTime(920, t + .07);
         g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .13); o.connect(g).connect(c.destination); o.start(t); o.stop(t + .15);
       } catch (e) { /* 沒有聲音也照常顯示 */ }

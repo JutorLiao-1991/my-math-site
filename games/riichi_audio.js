@@ -196,6 +196,7 @@
 
   /* ───────── 播放 ───────── */
   const VOL = [0, .4, .7, 1], BGM = .5, SFXV = .62, AHEAD = .32, TICK = 80, MAX = 16;
+  const failed = (e) => console.warn('音效喚醒失敗，下次觸碰再試：', e);
   function create(opt = {}) {
     let c = null, out = null, sfx = null, stage = null, mus = null, timer = 0, on = false, step = 0, count = 0, jump = null, next = 0, cur = 0, duck = 1, muted = !!opt.muted, live = [], S = SONGS[opt.song] || SONGS.jpop;
     const vol = { bgm: 2, sfx: 2 }, last = {}; for (const k in vol) if (VOL[opt[k]] !== undefined) vol[k] = +opt[k];
@@ -217,7 +218,7 @@
     /** 只在使用者操作時呼叫：第一次建立音訊環境，之後被中斷（切換 App、來電）就喚醒 */
     function unlock() {
       if (!c) { const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return false; try { c = new AC(); build(); } catch (_) { c = null; return false; } }
-      if (c.state !== 'running') try { Promise.resolve(c.resume()).then(sync, () => { }); } catch (_) { /* 下次觸控再試 */ }
+      if (root.JutorAudioGuard) root.JutorAudioGuard.wake(c); else if (c.state !== 'running') try { Promise.resolve(c.resume()).then(sync, failed); } catch (e) { failed(e); }
       sync(); return true;
     }
     function fire(n, p) {
@@ -232,7 +233,8 @@
     function play(n, p = {}) {
       if (!c || muted || !vol.sfx || !SFX[n] || hidden()) return false;
       if (running()) return fire(n, p);
-      const asked = Date.now(); try { Promise.resolve(c.resume()).then(() => { if (running() && !muted && Date.now() - asked < 400) fire(n, p); }, () => { }); } catch (_) { /* 還不能發聲 */ }
+      if (root.JutorAudioGuard) { root.JutorAudioGuard.defer(c, () => { if (!muted) fire(n, p); }, 400); return false; }
+      const asked = Date.now(); try { Promise.resolve(c.resume()).then(() => { if (running() && !muted && Date.now() - asked < 400) fire(n, p); }, failed); } catch (e) { failed(e); }
       return false;
     }
     /** 收掉還在響的演出音效 */
@@ -255,7 +257,7 @@
     }
     if (root.document && root.document.addEventListener) root.document.addEventListener('visibilitychange', () => {
       if (!c) return; sync();
-      try { Promise.resolve(hidden() ? c.suspend() : c.resume()).then(sync, () => { }); } catch (_) { /* iPhone 要再碰一下畫面才會恢復 */ }
+      try { Promise.resolve(hidden() ? c.suspend() : c.resume()).then(sync, failed); } catch (e) { failed(e); } /* iPhone 可能要再碰一下畫面才會恢復 */
     });
     return {
       play, unlock, hush, yakumanPlan,

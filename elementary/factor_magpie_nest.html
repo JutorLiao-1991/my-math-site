@@ -442,6 +442,7 @@
   </style>
 <script src="../battle_log.js"></script>
 <script src="../scratchpad.js" defer></script>
+<script src="../audio_guard.js" defer></script>
 <script src="../page_views.js" defer></script>
 <script src="../answer_sounds.js"></script>
 </head>
@@ -886,6 +887,7 @@
       if (window.JutorSound) { window.JutorSound.play(correct ? 'correct' : 'wrong'); return; } // 全站統一答對／答錯音效
       try {
         audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+        if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audioContext, () => playTone(correct))) return; } else if (audioContext.state !== 'running') audioContext.resume(); // 沒醒就先叫醒，醒了才播
         const osc = audioContext.createOscillator();
         const gain = audioContext.createGain();
         osc.connect(gain); gain.connect(audioContext.destination);

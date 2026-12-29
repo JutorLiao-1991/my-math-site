@@ -153,6 +153,7 @@ header h1 small{font-size:12px;font-weight:700;opacity:.7;letter-spacing:.05em;m
 @media (max-width:520px){header h1{font-size:18px}header h1 small{display:none}.btn{padding:8px 10px;font-size:13px}.crate,.watch{min-width:96px}.crate b,.watch b{font-size:24px}}
 @media (prefers-reduced-motion:reduce){.c.o.rv,.c.f::after,.c.m::after,.tag,.ftitle,.seal,.fsub,.fstat,.fbtns,.newrec{animation:none!important;opacity:1}.radar,.blast,.smoke{display:none}.crack path{animation:none;stroke-dashoffset:0}}
 </style>
+<script src="../audio_guard.js" defer></script>
 <script src="../page_views.js" defer></script>
 <script src="../sync.js" defer></script>
 <script src="season.js"></script>
@@ -313,7 +314,7 @@ function texture(){if(SIM)return;
  st.setProperty('--sand',`url(${s.toDataURL()})`);st.setProperty('--flag',svgUri(FLAG_SVG));st.setProperty('--mine',svgUri(MINE_SVG));st.setProperty('--logo',`url(${BRAND.gold})`)}
 /* ===== 聲音 ===== */
 let AC=null,MUTE=LS.get('ms_mute',false),NB=null;
-function ac(){if(SIM)return null;if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();const sr=AC.sampleRate;NB=AC.createBuffer(1,sr*2,sr);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){return null}}if(AC.state==='suspended')AC.resume();return AC}
+function ac(){if(SIM)return null;if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();const sr=AC.sampleRate;NB=AC.createBuffer(1,sr*2,sr);const d=NB.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){return null}}if(window.JutorAudioGuard)JutorAudioGuard.wake(AC);else if(AC.state!=='running')AC.resume();return AC}
 /* 預熱：頁面空閒時先建好音效引擎，第一次點格子不會卡一下 */
 if(typeof window!=='undefined')(window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{try{ac()}catch(e){}},{timeout:3000});
 function noise(dur,freq,q,gain,type,t0=0,bus){const a=ac();if(!a)return;const s=a.currentTime+t0,src=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain();src.buffer=NB;src.loop=true;f.type=type||'bandpass';f.frequency.value=freq;f.Q.value=q;g.gain.setValueAtTime(gain,s);g.gain.exponentialRampToValueAtTime(.0008,s+dur);src.connect(f);f.connect(g);g.connect(bus||a.destination);src.start(s,Math.random());src.stop(s+dur+.05);return f}
@@ -337,13 +338,14 @@ const SFX={
  ok(){tone(880,.08,.1);tone(1320,.14,.1,.08)},
  clink(){tone(2300+Math.random()*600,.08,.05,0,'triangle')}
 };
-const sfx=n=>{if(!SIM&&!MUTE)try{SFX[n]()}catch(e){}};
+const sfx=n=>{if(!SIM&&!MUTE)try{const a=ac();if(a&&window.JutorAudioGuard&&JutorAudioGuard.defer(a,()=>sfx(n)))return;SFX[n]()}catch(e){}}; /* 音效引擎醒了才播 */
 /* 配樂：軍鼓行進＋低音號 */
 const BGM={on:LS.get('ms_bgm',true),timer:null,step:0,next:0,bus:null,
  start(){const a=ac();if(!a||!this.on||this.timer)return;if(!this.bus){this.bus=a.createGain();this.bus.gain.value=.32;this.bus.connect(a.destination)}
   this.next=a.currentTime+.1;this.step=0;this.timer=setInterval(()=>this.pump(),40)},
  stop(){clearInterval(this.timer);this.timer=null},
- pump(){const a=AC,spb=60/104/4;while(this.next<a.currentTime+.15){this.play(this.step,this.next-a.currentTime);this.next+=spb;this.step=(this.step+1)%64}},
+ /* 背景或被系統中斷時不排；醒來後從現在接著排，不補播錯過的 */
+ pump(){const a=AC,spb=60/104/4;if(document.hidden||a.state!=='running')return;if(this.next<a.currentTime)this.next=a.currentTime+.05;while(this.next<a.currentTime+.15){this.play(this.step,this.next-a.currentTime);this.next+=spb;this.step=(this.step+1)%64}},
  play(st,t){const b=this.bus,s16=st%16,bar=(st/16)|0;
   const sn=[0,0,0,0,1,0,0,.35,0,0,.35,0,1,0,.5,.5],roll=bar===3&&s16>=12;
   if(sn[s16]||roll){noise(.09,2400,.7,(roll?.5:sn[s16])*.7,'bandpass',t,b);noise(.07,5200,.6,(roll?.3:sn[s16])*.4,'highpass',t,b);tone(190,.05,.12*(sn[s16]||.4),t,'triangle',b)}
