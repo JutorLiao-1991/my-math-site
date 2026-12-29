@@ -1,8 +1,11 @@
 /* 鳩特十字戲「特鳩模式」：節慶配色（紅、金、綠）、棋子標記、骰子樣式與十張卡的動畫；卡牌列、抽卡、大卡圖等共用樣式在 tejiu_cards.css。
    配色與版面都掛在 body.tj 底下，一般模式不受影響。棋盤與四家的顏色不變。 */
 .ludo{--fh:var(--kai);--gold:#ffcf57;--mut:#f0cfa0;--line:#a8742c;--ink:#fff3dc}
-.title #tjTag{flex:none;font-style:normal;margin-left:-3px}
-.box h2 .tjtag{font-size:14px;letter-spacing:.06em;vertical-align:6px;text-shadow:none}.menu-item b .tjtag{font-size:12px;vertical-align:4px;margin-left:7px;text-shadow:none}.menu h2 .tjtag{font-size:17px;vertical-align:14px}
+/* 標題的「特鳩」印章：不透明的印泥蓋住底下的「鳩特」，不佔位置，標題的寬度與「十字戲」的位置都不變。尺寸用 em，跟著標題字級走 */
+.ludo .tjseal{position:relative;white-space:nowrap}
+.ludo .tjseal::after{content:"特鳩";position:absolute;left:50%;top:50%;z-index:1;width:2.32em;height:1.32em;transform:translate(-52.5%,-50%) rotate(-7deg);display:grid;place-items:center;font:inherit;line-height:1;letter-spacing:.02em;text-indent:.02em;color:#fff1d6;text-shadow:none;border-radius:.16em;background:radial-gradient(circle at 18% 24%,#a81d18 0 .05em,#0000 .08em),radial-gradient(circle at 83% 78%,#a81d18 0 .06em,#0000 .09em),radial-gradient(circle at 64% 12%,#a81d18 0 .04em,#0000 .07em),#c9261f;box-shadow:inset 0 0 0 .045em #c9261f,inset 0 0 0 .09em #ffe3c0,0 0 0 .03em #8e1512,0 .06em .16em #0007}
+.ludo.tj .title b{overflow:visible}
+.box h2 .tjtag{font-size:14px;letter-spacing:.06em;vertical-align:6px;text-shadow:none}.menu-item b .tjtag{font-size:12px;vertical-align:4px;margin-left:7px;text-shadow:none}
 /* 主選單的節慶入口、設定頁的開關 */
 .tjentry{display:flex;align-items:center;gap:9px;width:min(440px,100%);min-height:44px;padding:4px 12px;border-radius:14px;color:#fff3dc;background:linear-gradient(120deg,#8c1f20,#1d5a3b);box-shadow:inset 0 0 0 2px #e0a64a,0 4px 0 #3c0d0f}
 .tjrow{display:flex;gap:8px;width:min(440px,100%)}.tjrow .tjentry{flex:1;min-width:0;width:auto}.tjrow .tjgm{flex:none;flex-direction:column;justify-content:center;gap:0;padding:3px 12px}.tjentry b{white-space:nowrap}.tjrow .tjgm b{flex:none;font-size:15px;line-height:1.25}.tjgm small{white-space:nowrap;font-size:11.5px;line-height:1.25;color:#ffe2ae}
@@ -19,8 +22,6 @@
 body.ludo.tj{--page:radial-gradient(circle at 12% 9%,#ffcf5738 0 3px,#0000 4px) 0 0/74px 74px,radial-gradient(circle at 60% 70%,#6fdc8c30 0 3px,#0000 4px) 0 0/74px 74px,repeating-linear-gradient(45deg,#ffffff0a 0 2px,#0000 2px 26px),linear-gradient(180deg,#a3262a,#5c1319) #7d1a1f;--card:#a5352f;--edge:#4a0f13;--bar:#6b1316;--soft:#ffd9b0;--log:#3f0d1299;--turn:#ffd25c;--m-veil:#2c070ad9}
 body.ludo.tj header{position:relative}
 body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:7px;z-index:2;pointer-events:none;background:radial-gradient(circle,#ffd75e 0 2.4px,#0000 3px) 0 0/22px 7px,radial-gradient(circle,#6fdc8c 0 2.4px,#0000 3px) 11px 0/22px 7px}
-@media(max-width:380px){body.ludo.tj .title b{font-size:14.5px}body.ludo.tj .icon-btn{min-width:35px;padding:5px}body.ludo.tj #tjTag{font-size:10px;padding-inline:3px}}
-@media(max-width:340px){body.ludo.tj .title b{font-size:12.5px}body.ludo.tj .icon-btn{min-width:33px;padding:4px}}
 
 /* 卡牌列：狀態列下方自成一列，不蓋棋盤與按鈕 */
 .ludo #tjTray{display:flex;align-items:center;gap:10px;width:100%;max-width:600px;height:62px;padding:3px 10px;border-radius:15px;background:#4a1014b8;box-shadow:inset 0 0 0 1.5px #ffcf5755}

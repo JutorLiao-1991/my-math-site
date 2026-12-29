@@ -9,14 +9,20 @@ window.LudoTejiuUI = function (app) {
     hudun: '<svg viewBox="0 0 40 44" aria-hidden="true"><path d="M20 2l16 5v13c0 11-7 18-16 22C11 38 4 31 4 20V7z" fill="#2f74d6" stroke="#fff" stroke-width="3.5"/><path d="M12 21l6 6 11-12" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     tonggui: '<svg viewBox="0 0 40 44" aria-hidden="true"><circle cx="18" cy="27" r="14.5" fill="#241014" stroke="#fff" stroke-width="3.5"/><path d="M27 15l5-6" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M33 1l1.8 5L40 8l-5.2 2L33 15l-1.8-5L26 8l5.2-2z" fill="#ffcf57"/><path d="M12 23l5 5m0-5l-5 5M20 23l5 5m0-5l-5 5" stroke="#ff6b57" stroke-width="2.6" stroke-linecap="round"/></svg>'
   };
-  const board = $('board'), tag = document.createElement('em'), tray = document.createElement('section'), aimArt = document.createElement('div'); let sh = null, aim = null, peek = '';
-  tag.id = 'tjTag'; tag.className = 'tjtag'; tag.hidden = true; tag.textContent = '特鳩'; document.querySelector('header .title b').after(tag);
+  const board = $('board'), title = document.querySelector('header .title b'), tray = document.createElement('section'), aimArt = document.createElement('div'); let sh = null, aim = null, peek = '';
+  /* 遊戲標題：特鳩模式時在「鳩特」兩個字上蓋「特鳩」印章，讀作「特鳩十字戲」。印章是 CSS 畫的，原本的字留在底下不動，位置與寬度都不變；關掉就還原成純文字 */
+  const NAME = title.textContent;
+  function stamp(el, on = true) {
+    if (!el || !!el.querySelector('.tjseal') === on) return; const i = el.textContent.indexOf('鳩特'), t = el.textContent; if (i < 0) return;
+    if (!on) { el.textContent = t; el.removeAttribute('aria-label'); if (el.tagName !== 'H2') el.removeAttribute('role'); return; }
+    const s = document.createElement('span'); s.className = 'tjseal'; s.textContent = '鳩特'; el.replaceChildren(t.slice(0, i), s, t.slice(i + 2)); el.setAttribute('aria-label', t === NAME ? NAME + '・特鳩模式' : t); if (el.tagName !== 'H2') el.setAttribute('role', 'img');
+  }
   tray.id = 'tjTray'; tray.hidden = true; tray.setAttribute('aria-label', '我的功能卡'); $('say').after(tray); aimArt.id = 'tjAim'; aimArt.hidden = true; board.append(aimArt);
   const tj = () => { const G = app.G(); return G && !G.preview && G.s.tj ? G : null; }, dot = p => `<span class="seat-dot" style="--c:${app.colors[p]}"></span>`;
   /** 卡牌列顯示誰的卡：一位真人時固定是他；同一台裝置輪流玩時是輪到的那位，而且要自己翻開 */
   const mine = G => G.humans.length === 1 ? G.humans[0] : app.human(G.s.turn) ? G.s.turn : null, shared = G => G.humans.length > 1, turnKey = G => G.s.turn + '.' + G.s.tj.n;
 
-  function theme(on) { const was = document.body.classList.contains('tj'); document.body.classList.toggle('tj', !!on); tag.hidden = !on; if (on) K.preload(); if (was !== !!on) S.fit(); }
+  function theme(on) { const was = document.body.classList.contains('tj'); document.body.classList.toggle('tj', !!on); stamp(title, !!on); if (on) K.preload(); if (was !== !!on) S.fit(); }
 
   /* ---------- 每次重畫時更新 ---------- */
   function paint() {
@@ -123,5 +129,5 @@ window.LudoTejiuUI = function (app) {
     if (a === 'who') { sh.p = +b.dataset.p; S.sfx('tap'); return draw(); }
     if (a === 'use') { const { c, p } = sh; closeSheet(); if (!app.free()) return app.redraw(); if (T.CARDS[c].tok || T.CARDS[c].cell) { S.sfx('tap'); return startAim(c); } return app.use(T.CARDS[c].target ? { c, p } : { c }); }
   });
-  return { PLATE: K.PLATE, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
+  return { PLATE: K.PLATE, stamp, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
 };

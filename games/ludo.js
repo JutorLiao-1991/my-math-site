@@ -227,7 +227,7 @@
       <p class="reason">${label(w)}最先讓四枚棋子全部到達終點，用時 ${S.fmt(G.elapsed)}。</p>
       <ol class="places">${rank.map((k, i) => `<li><b>${i + 1}</b><span class="seat-dot" style="--c:${COLORS[k]}"></span><span>${label(k)}</span><small>到終點 ${E.done(G.s, k)} 枚</small></li>`).join('')}</ol><div id="lbClaim"></div>
       <div class="actions"><button data-act="close">查看棋局</button>${G.net ? '<button class="pri" data-act="netroom">回房間再來一局</button><button data-act="netleave">離開房間</button>' : '<button class="pri" data-act="again">再玩一局</button><button data-act="menu">選單</button>'}</div></div>`, 'result');
-    if (G.rank) S.claim(G.rank);
+    X.stamp($('box').querySelector('.eyebrow'), !!G.s.tj); if (G.rank) S.claim(G.rank);
   }
   function confirmBox(title, text, a, name) { S.modal(`<h2 id="modalTitle">${title}</h2><p>${text}</p><div class="actions"><button data-act="close">繼續玩</button><button class="danger" data-act="${a}">${name}</button></div>`); }
   function showAbort() { S.modal('<h2 id="modalTitle">這局結束了</h2><p>有玩家離線太久，房主結束了這局，不分勝負。</p><div class="actions"><button data-act="netleave">離開房間</button><button class="pri" data-act="netroom">回房間</button></div>'); }
@@ -245,11 +245,11 @@
       sv && [cur ? 'close' : 'resume', `${sv.s.tj && GATE.allowed() ? '特鳩模式・' : ''}${sv.s.seats.length} 人局・真人 ${sv.humans.length} 位`]);
     tjMenu();
   }
-  /* 主選單：節慶企劃的入口，只有開放期間或 GM 才有；開啟後標題、兩種單機模式與線上對決掛上「特鳩」小牌。GM 另有設定開放期間的按鈕 */
+  /* 主選單：節慶企劃的入口，只有開放期間或 GM 才有；開啟後標題蓋上「特鳩」印章，兩種單機模式與線上對決掛小牌。GM 另有設定開放期間的按鈕 */
   function tjMenu() {
     const on = tjOn(); X.theme(on); if (!GATE.allowed()) return;
     $('box').querySelector('.menu-items').insertAdjacentHTML('beforebegin', `<div class="tjrow"><button class="tjentry ${on ? 'on' : ''}" data-act="tjmenu" role="switch" aria-checked="${on}"><span>${GATE.isOpen() ? `開放到 ${X.md(GATE.win.to)}` : '節慶企劃'}</span><b>特鳩模式</b><i>${on ? '開' : '關'}</i></button>${GATE.gm ? `<button class="tjentry tjgm" data-act="tjgm"><b>GM 設定</b><small>${{ none: '未開放', before: '還沒開始', open: '開放中', after: '已結束' }[GATE.phase()]}</small></button>` : ''}</div>`);
-    if (on) { $('modalTitle').insertAdjacentHTML('beforeend', X.PLATE); for (const i of [0, 1, 2]) $('box').querySelector(`.menu-item.i${i} b`).insertAdjacentHTML('beforeend', X.PLATE); }
+    if (on) { X.stamp($('modalTitle')); for (const i of [0, 1, 2]) $('box').querySelector(`.menu-item.i${i} b`).insertAdjacentHTML('beforeend', X.PLATE); }
   }
   function showGm(msg = '', bad = false) { S.modal(X.gmForm(GATE, { msg, bad, row: 'actions', back: '<button data-act="menu">返回主選單</button>' })); X.theme(tjOn()); }
   /* 讀到新的開放期間、到了開關的時刻、辨識出 GM：更新正在看的選單；已經開打的那一局不動 */
