@@ -175,11 +175,14 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
     set("localStorage", PREF, "3d"); set("localStorage", SLOW, "0"); delete root.dataset.why; modeBtn.disabled = true; await load(); modeBtn.disabled = false;
     if (scene) reveal(); else toast("這台裝置開不了 3D，先用簡易畫面");
   });
-  // 叫出相機時釋放繪圖記憶體，回來再接上
-  root.addEventListener("click", (e) => { if (!e.target.closest("[data-pick]")) return; leaveDoor(); if (e.target.closest('[data-pick="cam"]')) setTimeout(() => scene?.free(), 600); });
-  const back = () => { if (shown && !document.hidden) scene?.resume(); };
+  // 叫出相機或切到背景時釋放繪圖記憶體，先換上同角度的靜態圖，回來再接上 3D
+  const nap = () => { if (!scene || scene.busy) return; scene.free(); if (shown) { root.dataset.skin = "2d"; paintArt(); } };
+  const wake = () => { if (!scene) return; scene.resume(); root.dataset.skin = "3d"; };
+  root.addEventListener("click", (e) => { if (!e.target.closest("[data-pick]")) return; leaveDoor(); if (e.target.closest('[data-pick="cam"]')) setTimeout(nap, 600); });
+  const back = () => { if (html.dataset.layer === "desk" && !document.hidden && root.dataset.skin !== "3d") wake(); };
   addEventListener("focus", back); addEventListener("pageshow", back); for (const id of ["cam", "album"]) $(`#${id}`).addEventListener("cancel", back);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) scene?.free(); else back(); });
+  root.addEventListener("pointerdown", (e) => { if (!e.target.closest("[data-pick]")) back(); }, true); // 有些手機取消相機時什麼事件都不給
+  document.addEventListener("visibilitychange", () => { if (document.hidden) nap(); else back(); });
 
   if (!("WebGL2RenderingContext" in window)) modeBtn.hidden = true;
   skin(capable() === "no" ? "2d" : "wait"); layoutSoon();
@@ -194,7 +197,7 @@ export function createDesk({ onReply, onLesson, onBook, onTask }) {
       set("localStorage", "jutor_desk_home", "1");
       const first = !entered, closing = html.dataset.layer === "sheet"; shown = true; html.dataset.layer = "desk"; root.inert = false;
       if (first) enter(boot.begin(false), performance.now());
-      else if (scene) { layout(); scene.resume(); } else { layout(); if (root.dataset.why === "lost" && lost < 3) load().then(() => { if (shown) reveal(); }); }
+      else if (scene) { layout(); wake(); } else { layout(); if (root.dataset.why === "lost" && lost < 3) load().then(() => { if (shown) reveal(); }); }
       paint();
       if (closing) (opener?.isConnected && !opener.hidden ? opener : $("#desk-shoot")).focus({ preventScroll: true });
     },

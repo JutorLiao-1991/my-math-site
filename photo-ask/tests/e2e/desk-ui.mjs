@@ -42,6 +42,7 @@ async function phone(p, { init, force = true, ...opt } = {}) { // force：軟體
   const c = await browser.newContext({ ...PHONE, deviceScaleFactor: 2, locale: "zh-TW", ...opt });
   await c.addInitScript(() => {
     localStorage.setItem("pa_install", "1"); localStorage.setItem("pa_push", "1");
+    window.enters = []; new MutationObserver(() => window.enters.push(document.documentElement.dataset.enter)).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-enter"] });
     window.cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.cls += e.value; }).observe({ type: "layout-shift", buffered: true });
   });
   if (force) await c.addInitScript(() => { localStorage.getItem("jutor_desk_3d") || localStorage.setItem("jutor_desk_3d", "3d"); });
@@ -50,13 +51,14 @@ async function phone(p, { init, force = true, ...opt } = {}) { // force：軟體
   return c;
 }
 async function open(c, hash = "", home = true) { // home：這支手機以前開過書桌
-  const page = await c.newPage(); page.setDefaultTimeout(9000);
+  const page = await c.newPage(); page.setDefaultTimeout(15000);
   page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !/401|404|WebGL|context/i.test(m.text())) errors.push(m.text()); });
   if (home) await page.addInitScript(() => localStorage.setItem("jutor_desk_home", "1"));
   await page.goto(`${S.base}/${hash}`); return page;
 }
 const look = (page) => page.evaluate(() => ({ ...document.documentElement.dataset, ...document.querySelector("#desk").dataset }));
-const until = (page, want) => page.waitForFunction((w) => { const d = { ...document.documentElement.dataset, ...document.querySelector("#desk").dataset }; return Object.entries(w).every(([k, v]) => (Array.isArray(v) ? v.includes(d[k]) : d[k] === v)); }, want);
+const until = (page, want) => page.waitForFunction((w) => { const d = { ...document.documentElement.dataset, ...document.querySelector("#desk").dataset }; return Object.entries(w).every(([k, v]) => d[k] === v); }, want)
+  .catch(async (e) => { throw new Error(`等不到 ${JSON.stringify(want)}，停在 ${JSON.stringify([await look(page), await marks(page), await page.evaluate(() => ({ ...window.deskBoot.stats?.(), frames: window.deskBoot.stats?.().frames?.slice(-6).map(Math.round) }))])}`, { cause: e }); });
 const marks = (page) => page.evaluate(() => Object.fromEntries(performance.getEntriesByType("mark").map((m) => [m.name.replace("desk:", ""), m.startTime])));
 // 拍照鈕：四角與中心在畫面最上層，而且沒有停用
 const free = (page) => page.evaluate(() => { const b = document.querySelector("#desk-shoot"), r = b.getBoundingClientRect(); return !b.disabled && r.height >= 56 && [[0.5, 0.5], [0.06, 0.2], [0.94, 0.2], [0.06, 0.8], [0.94, 0.8]].every(([x, y]) => b.contains(document.elementFromPoint(r.left + r.width * x, r.top + r.height * y))); });
@@ -104,6 +106,9 @@ const cases = {
     assert.ok(await q.getByRole("heading", { name: "框出要問的那一題" }).isVisible(), "晚到的書桌資料不會蓋掉裁切畫面");
     await q.getByRole("button", { name: "取消" }).click(); await until(q, { layer: "desk" });
     const [pick] = await Promise.all([q.waitForEvent("filechooser"), q.getByRole("button", { name: "從相簿選圖" }).click()]); assert.equal(await pick.element().getAttribute("capture"), null);
+    // 相機開著時釋放 3D 記憶體，底下換成靜態圖；取消後接回 3D
+    await until(q, { skin: "3d" }); await Promise.all([q.waitForEvent("filechooser"), q.locator("#desk-shoot").click()]); await until(q, { skin: "2d" });
+    assert.equal(await q.locator(".desk-gl").evaluate((g) => g.width), 1); await q.evaluate(() => document.querySelector("#cam").dispatchEvent(new Event("cancel"))); await until(q, { skin: "3d" }); assert.ok(await q.locator(".desk-gl").evaluate((g) => g.width) > 300);
     step("拍照鈕：app.js 載入前、開門途中都能按，選好的照片不會被蓋掉"); await c.close();
   },
   async 信封() {
@@ -137,8 +142,7 @@ const cases = {
   },
   async 推播() {
     const c = await phone(who.推), p = await open(c, `#/q/${who.推.q(1)}`);
-    assert.equal((await look(p)).enter, undefined, "深連結第一格不是門");
-    await p.getByText("輔助線方向抓得很準").first().waitFor(); const d = await look(p); assert.equal(d.layer, "sheet"); assert.equal(d.enter, "none"); assert.equal(await p.locator(".desk-door").isVisible(), false);
+    await p.getByText("輔助線方向抓得很準").first().waitFor(); const d = await look(p); assert.equal(d.layer, "sheet"); assert.deepEqual(await p.evaluate(() => window.enters), ["none"], "從頭到尾都沒有開門"); assert.equal(await p.locator(".desk-door").isVisible(), false);
     await p.getByText("還有 2 則未讀").waitFor(); await sleep(700); await shot(p, "d3-push"); assert.equal((await who.推.me()).unread, 2);
     assert.equal(await p.evaluate(() => localStorage.getItem("jutor_desk_last_door_date")), null, "不消耗當天的開門動畫");
     await p.goBack(); await until(p, { layer: "desk", state: "B" }); assert.equal(new URL(p.url()).hash, "#/"); await p.getByText("2 則新回覆").waitFor(); assert.ok(await free(p));
@@ -191,9 +195,9 @@ const cases = {
   async 尺寸() {
     const c = await phone(who.量), p = await open(c); await until(p, { enter: "done", state: "B" }); await p.waitForFunction(() => !document.querySelector(".settling"));
     for (const [width, height] of [[320, 568], [360, 560], [360, 640], [390, 664], [430, 932], [844, 390], [1280, 800]]) {
-      await p.setViewportSize({ width, height }); await sleep(250); const at = `${width}×${height}`;
-      const r = await p.evaluate(() => { // 每個可點物件都夠大、在畫面內，中心點真的點得到
-        const bad = []; for (const b of document.querySelectorAll("#desk button, #desk a")) { const q = b.getBoundingClientRect(); if (!q.width || b.closest(".desk-door")) continue; const hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (q.width < 44 || q.height < 44 || q.left < -1 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1 || !b.contains(hit)) bad.push([b.className, Math.round(q.x), Math.round(q.y), Math.round(q.width), Math.round(q.height), hit?.className]); } return bad; });
+      await p.setViewportSize({ width, height }); const at = `${width}×${height}`; let r;
+      for (let k = 0; k < 12 && (!r || r.length); k++) { await sleep(250); r = await p.evaluate(() => { // 每個可點物件都夠大、在畫面內，中心點真的點得到
+        const bad = []; for (const b of document.querySelectorAll("#desk button, #desk a")) { const q = b.getBoundingClientRect(); if (!q.width || b.closest(".desk-door")) continue; const hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); if (q.width < 44 || q.height < 44 || q.left < -1 || q.right > innerWidth + 1 || q.bottom > innerHeight + 1 || !b.contains(hit)) bad.push([b.className, Math.round(q.x), Math.round(q.y), Math.round(q.width), Math.round(q.height), hit?.className]); } return bad; }); } // 軟體算圖會讓重新排版晚一點
       assert.deepEqual(r, [], at); await flat(p, at); assert.ok(await free(p), at);
       const small = await p.evaluate(() => [...document.querySelectorAll(".lb.on")].filter((n) => n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1).map((n) => n.className)); assert.deepEqual(small, [], `${at} 文字超出紙面`);
     }

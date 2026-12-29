@@ -120,7 +120,7 @@ function next() {
   if (picking) return; // 已經拍好照片在裁切，不要把畫面換掉
   // 推播直達：先墊一層書桌再開回覆，看完按返回會回到書桌
   const deep = /^#\/(q|lesson)\/\w/.test(location.hash) && !history.state?.desk && location.hash;
-  if (deep) { history.replaceState(null, "", "/#/"); openSheet(deep); refreshDesk().catch(() => {}); } else route(history.state?.desk === true);
+  if (deep) { fresh = false; history.replaceState(null, "", "/#/"); openSheet(deep); refreshDesk().catch(() => {}); } else route(history.state?.desk === true);
 }
 
 // ---------- 拍照與裁切 ----------
