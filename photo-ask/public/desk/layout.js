@@ -33,7 +33,8 @@ export const DOOR_Z = 14;
 export const ROOM = { x0: -0.34, x1: 0.34, y0: -0.62, y1: 0.36 };
 export const DOOR = { x0: -0.216, x1: 0.216, y0: -0.43, y1: 0.51 };
 // 一定要看得到的內容：左右半寬、上緣（黑板頂）、下緣（題目本前緣）
-export const CONTENT = { half: 0.196, top: -0.255, bottom: 0.246 };
+export const CONTENT = { half: 0.198, top: -0.245, bottom: 0.252 };
+export const CROP = { x0: -0.21, x1: 0.21, y0: -0.25, y1: 0.125 }; // 2D 版會隨狀態換圖的區域（刺蝟與閱讀架）
 
 // 各物件的擺放。面板的本地座標：x 右、y 上、z 朝外。信封等物件放在斜面閱讀架上，朝學生傾斜 20°，字才不會被壓扁
 const stand = place({ at: [0, 0.4, 0.3], rx: -70 }), on = (o) => mul(stand, place(o));
@@ -44,7 +45,9 @@ export const ITEMS = {
   sticky: { m: on({ at: [0.03, -0.46, 0.15], rz: 1.2 }), w: 2.7, h: 0.92 },
   pad: { m: on({ at: [-0.1, 0.03, 0.09], rz: 1.4 }), w: 2.7, h: 1.72 },
   task: { m: on({ at: [0, 0, 0.09] }), w: 2.96, h: 1.66 },
+  badge: { m: on({ at: [0.82, 0.83, 0.13], rz: -2 }), w: 1.36, h: 0.36 },
   book: { m: place({ at: [0, 0.2, 2.16], rx: -90 }), w: 3.0, h: 0.86 },
+  plate: { m: place({ at: [0.1, 0.205, 2.16], rx: -90 }), w: 2.5, h: 0.66 },
   plaque: { m: null, w: 2.7, h: 0.7 }, // 門牌掛在會轉的門扇上，矩陣由 scene.js 算
 };
 export const HOG = { at: [1.27, 0, -1.42], pile: 0.56 };
@@ -81,12 +84,6 @@ export function matrix3d(w, h, [a, b, c, d]) {
   const v = [b[0] - a[0] + g * b[0], b[1] - a[1] + g * b[1], 0, g, d[0] - a[0] + k * d[0], d[1] - a[1] + k * d[1], 0, k, 0, 0, 1, 0, a[0], a[1], 0, 1];
   for (let i = 0; i < 4; i++) { v[i] /= w; v[4 + i] /= h; }
   return `matrix3d(${v.map((n) => +n.toFixed(7)).join(",")})`;
-}
-// 書桌取景。desk.css 用 calc() 算同一條式子，讓載入 JS 之前的靜態圖就在正確位置
-export const PAD = 12, TOP = 58;
-export function seatFit(W, H, ctaH) {
-  const s = Math.min((W / 2 - PAD) / CONTENT.half, (H - TOP - ctaH) / (CONTENT.bottom - CONTENT.top));
-  return { s, ox: W / 2, oy: H - ctaH - CONTENT.bottom * s };
 }
 // 門前取景，等同 CSS 的 background-size: cover、background-position: 50% 44%
 export function doorFit(W, H) {

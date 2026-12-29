@@ -2,8 +2,10 @@ import { $, api, el, guard, stream, toast, when } from "/common.js";
 import { renderText } from "/render.js";
 import { SUBJECTS } from "/subjects.js";
 import { cropper, exportJpeg, loadImage, rotate, toCanvas } from "/photo.js";
+import { createDesk } from "/desk/desk.js";
+import { loadSummary } from "/desk/logic.js";
 
-const app = $("#app"), tabs = $("#tabs");
+const app = $("#app"), tabs = $("#tabs"), bar = $("#sheet-bar");
 const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const ua = navigator.userAgent;
 const isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -11,13 +13,22 @@ const inApp = /\bLine\/|FBAN|FBAV|Instagram/.test(ua);
 const BEYOND = "此作法可能超綱，若有疑慮，請私訊鳩特確認";
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 私密瀏覽 */ } } };
 
-let me = null, installPrompt = null, token = 0; // token：每換一次畫面加一，過期的非同步更新就不動畫面
+let me = null, meAt = 0, installPrompt = null, token = 0; // token：每換一次畫面加一，過期的非同步更新就不動畫面
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+
+// sheet = 蓋在書桌上的閱讀卡（拆信、小黑板、推播直達）；false 就是一般頁面
+let sheet = false;
+const tasks = []; // 正在解、或解好還沒看的題目，書桌用來顯示進度
+const desk = createDesk({
+  onReply: (id) => openSheet(`#/q/${id}`), onLesson: (id) => openSheet(`#/lesson/${id}`),
+  onBook: () => { location.hash = "#/list"; }, onTask: (t) => t.open(),
+});
 
 function show(...nodes) {
   token++;
+  if (sheet) desk.under(); else desk.hide();
   app.replaceChildren(el("div.stack", {}, nodes));
-  scrollTo(0, 0);
+  scrollTo(0, 0); app.scrollTop = 0;
   return token;
 }
 const card = (title, ...kids) => el("section.card", {}, title && el("h2", {}, title), ...kids);
@@ -25,11 +36,11 @@ const math = (text, streaming) => el("div.math", { innerHTML: renderText(text, s
 
 // ---------- 進入、說明、安裝、通知 ----------
 async function loadMe() {
-  me = await api("/api/me");
+  me = await api("/api/me"); meAt = Date.now();
   const b = $("#badge");
   const n = me.unread + me.unread_lessons;
   b.hidden = !n; b.textContent = n;
-  b.setAttribute("aria-label", `${n} 則未讀`);
+  b.setAttribute("aria-label", `${n} 則未讀`); desk.set({ me });
   if ("setAppBadge" in navigator) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
 }
 
@@ -105,42 +116,88 @@ function next() {
   if (canPush() && Notification.permission === "default" && !store.get("pa_push")) return pushStep();
   if (location.pathname !== "/") history.replaceState(null, "", `/${location.hash}`); // 網址列不留個人連結
   if (canPush() && Notification.permission === "granted") subscribe().catch((e) => console.warn("通知登記失敗", e));
-  tabs.hidden = false;
-  route();
+  if (picking) return; // 已經拍好照片在裁切，不要把畫面換掉
+  // 推播直達：先墊一層書桌再開回覆，看完按返回會回到書桌
+  const deep = /^#\/(q|lesson)\/\w/.test(location.hash) && !history.state?.desk && location.hash;
+  if (deep) { history.replaceState(null, "", "/#/"); openSheet(deep); refreshDesk().catch(() => {}); } else route(history.state?.desk === true);
 }
 
 // ---------- 拍照與裁切 ----------
-const picker = (capture, use = (canvas) => crop(canvas)) => {
-  const input = el("input", { type: "file", accept: "image/*", hidden: true });
+let picking = false; // 照片已選好、正要進裁切：開機流程不可以蓋掉它
+const picker = (capture, use = (canvas) => crop(canvas), input = el("input", { type: "file", accept: "image/*", hidden: true })) => {
   if (capture) input.setAttribute("capture", "environment");
   input.onchange = async () => {
-    const f = input.files[0]; input.value = "";
-    if (f) try { use(toCanvas(await loadImage(f))); } catch (e) { toast(e.message); }
+    const f = input.files[0];
+    if (!f) return;
+    picking = true;
+    try { const canvas = toCanvas(await loadImage(f)); input.value = ""; use(canvas); } catch (e) { picking = false; input.value = ""; toast(e.message); }
   };
-  document.body.append(input);
+  if (!input.isConnected) document.body.append(input);
   return input;
 };
-const camera = picker(true), album = picker(false);
+const camera = picker(true, undefined, $("#cam")), album = picker(false, undefined, $("#album")); // 書桌上的按鈕由 boot.js 接，app.js 還沒載入也能按
 let keyFor = null; // 正在幫哪一題翻拍詳解
 const useKey = (canvas) => { const q = keyFor; crop(canvas, { title: "框出這一題的詳解", action: "拿去比對", camera: keyCamera, send: (blob) => sendKey(q, blob), cancel: () => { tabs.hidden = false; detail(q, true); } }); };
 const keyCamera = picker(true, useKey), keyAlbum = picker(false, useKey);
 
-const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="13" r="3.8"/></svg>';
-
-function home() {
-  const left = Math.max(0, me.limit - me.used);
-  const shoot = el("button.primary.shoot", { disabled: !left, onclick: () => camera.click(), innerHTML: CAM });
-  shoot.append("拍題目");
-  show(el("h1", {}, `${me.name}，今天想問哪一題？`),
-    me.unread > 0 && el("a.notice", { href: "#/list" }, `鳩特補充了 ${me.unread} 題，點這裡看`),
-    me.unread_lessons > 0 && el("a.notice", { href: "#/list" }, `鳩特給你 ${me.unread_lessons} 則新講法，點這裡看`),
-    shoot, el("button.wide", { disabled: !left, onclick: () => album.click() }, "從相簿選圖"),
-    el("p.muted.center", {}, left ? `今天還可以問 ${left} 題` : "今天的額度用完了，明天再來"),
-    el("p.muted.center", {}, "一次拍一題，題目拍正、光線夠，辨識會更準。"));
+// ---------- 書桌（首頁） ----------
+async function refreshDesk() {
+  const data = await loadSummary(api, me);
+  for (const id of data.solving) if (!tasks.some((t) => t.id === id)) watchTask(id);
+  desk.set({ data, tasks });
 }
 
+function home() {
+  token++; sheet = false; tabs.hidden = true; app.replaceChildren();
+  desk.show(); desk.set({ me, tasks });
+  const here = token;
+  refreshDesk().catch((e) => { if (here === token) { if (e.code === "token") needLink(e.message); else toast(e.message); } });
+}
+
+// 重開 App 時還在解的題目：畫面上沒有串流可接，改用查詢等結果
+function watchTask(id) {
+  const t = { id, url: `/api/questions/${id}/photo`, stage: "solving", open: () => { drop(t); location.hash = `#/q/${id}`; } };
+  tasks.push(t);
+  (async () => {
+    for (let k = 0; k < 45; k++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      const q = await api(`/api/questions/${id}`).catch((e) => (e.status === 404 ? { status: "error" } : null));
+      if (q && q.status !== "streaming") { if (q.status === "done") { t.stage = "done"; desk.set({ tasks }); } else drop(t); return; }
+    }
+    drop(t);
+  })();
+}
+function drop(t) { const k = tasks.indexOf(t); if (k >= 0) tasks.splice(k, 1); desk.set({ tasks }); }
+
+// 閱讀卡一律疊在書桌上：歷史紀錄的上一頁就是書桌，按返回鍵不會跳出 App
+function openSheet(hash) { history.pushState({ desk: true }, "", `/${hash}`); route(true); }
+function closeSheet() { if (history.state?.desk) history.back(); else location.hash = "#/"; }
+const stayed = async (view, fn) => { // 內容真的畫出來、停留滿 400ms 才算已讀；切到背景的時間不算
+  await Promise.race([$(".card.teacher img")?.decode().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  const check = () => { if (view !== token) return; if (document.hidden) document.addEventListener("visibilitychange", () => setTimeout(check, 400), { once: true }); else fn().catch(() => {}); };
+  setTimeout(check, 400);
+};
+
+function paintBar(id, title) {
+  const rest = desk.ids.filter((x) => x !== id), left = rest.length;
+  const go = (x) => { history.replaceState({ desk: true }, "", `/#/q/${x}`); route(true); };
+  bar.replaceChildren(el("strong", {}, title), el("button.close", { onclick: closeSheet, ariaLabel: "關閉，回到書桌" }, "✕ 回書桌"),
+    ...(left ? [el("div.more", {}, el("span.left", {}, `還有 ${left} 則未讀`),
+      el("button.quiet", { onclick: guard(async () => { await Promise.all(rest.map(async (x) => { await api(`/api/questions/${x}/read`, { method: "POST" }); desk.read(x); })); await loadMe(); paintBar(id, title); desk.say("已全部標為已讀，信封已收進我的題目本。"); }) }, "全部標為已讀"),
+      el("button", { onclick: () => go(rest[0]) }, "下一則 ▸"))] : []));
+}
+addEventListener("keydown", (e) => { if (e.key === "Escape" && sheet && !$("dialog[open]")) closeSheet(); });
+document.addEventListener("click", (e) => { if (sheet && (e.target === document.body || e.target === document.documentElement)) closeSheet(); }); // 點卡片外面（書桌是 inert）
+bar.addEventListener("pointerdown", (e) => { // 往下拉關閉
+  if (e.target.closest("button")) return;
+  bar.setPointerCapture(e.pointerId); const box = bar.parentElement;
+  const move = (ev) => { box.style.translate = `0 ${Math.max(0, ev.clientY - e.clientY)}px`; };
+  const up = (ev) => { bar.removeEventListener("pointermove", move); box.style.translate = ""; if (ev.type === "pointerup" && ev.clientY - e.clientY > 80) closeSheet(); };
+  bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up, { once: true }); bar.addEventListener("pointercancel", up, { once: true });
+});
+
 function crop(canvas, o = { title: "框出要問的那一題", action: "就問這題", camera, send: ask, cancel: leaveCapture }) {
-  tabs.hidden = true;
+  tabs.hidden = true; sheet = false; picking = true;
   const stage = el("div.crop-stage");
   let rect = cropper(stage, canvas);
   const send = el("button.primary.grow", { onclick: guard(async () => { o.send(await exportJpeg(canvas, rect)); }) }, o.action);
@@ -152,10 +209,11 @@ function crop(canvas, o = { title: "框出要問的那一題", action: "就問�
     el("p.muted", {}, "拉四個角調整範圍，避免拍到姓名或其他人的臉。"));
 }
 
-function leaveCapture() { tabs.hidden = false; if (location.hash && location.hash !== "#/") location.hash = "#/"; else home(); }
+function leaveCapture() { picking = false; if (!me) return start(); tabs.hidden = false; if (location.hash && location.hash !== "#/") location.hash = "#/"; else home(); }
 
 // ---------- 串流解題 ----------
 async function ask(blob) {
+  picking = false;
   const text = { recognized: "", hint: "", solution: "", answer: "" };
   const control = new AbortController();
   const url = URL.createObjectURL(blob);
@@ -173,17 +231,22 @@ async function ask(blob) {
     URL.revokeObjectURL(url);
     tabs.hidden = false; await loadMe(); home(); camera.click();
   });
-  const view = show(el("img.thumb", { src: url, alt: "你上傳的題目" }), card("題目辨識", parts.recognized,
-    el("button.quiet", { onclick: retake }, "辨識錯了，重拍")), card("破題點", parts.hint), open, solution);
-  tabs.hidden = false;
+  const nodes = [el("img.thumb", { src: url, alt: "你上傳的題目" }), card("題目辨識", parts.recognized,
+    el("button.quiet", { onclick: retake }, "辨識錯了，重拍")), card("破題點", parts.hint), open, solution, el("button.wide", { onclick: () => home() }, "先回書桌，解好會放在桌上")];
+  let view = 0;
+  // 解題畫面可以先離開再回來；書桌上的夾板卡就是入口
+  const task = { id: "", url, stage: "reading", open: () => { if (task.stage === "done") { drop(task); location.hash = `#/q/${id}`; return; } sheet = false; view = show(...nodes); tabs.hidden = false; } };
+  tasks.push(task); task.open();
 
   const paint = () => {
     timer = 0;
     for (const k of ["recognized", "hint", "solution"]) if (text[k]) { parts[k].classList.remove("waiting"); parts[k].innerHTML = renderText(text[k], true); }
     if (text.answer) { parts.answer.hidden = false; parts.answer.innerHTML = `<b>答案</b>${renderText(text.answer, true)}`; }
     if (text.solution) open.disabled = false;
+    if (task.stage === "reading" && text.hint) { task.stage = "solving"; desk.set({ tasks }); }
   };
   const failed = (message) => {
+    drop(task);
     if (view !== token) { toast(message); return; }
     show(el("img.thumb", { src: url, alt: "你上傳的題目" }), el("p.notice.bad", {}, message),
       el("button.primary.wide", { onclick: () => ask(blob) }, "再試一次"), el("button.wide", { onclick: () => camera.click() }, "重拍"));
@@ -191,22 +254,23 @@ async function ask(blob) {
   try {
     let error = "";
     await stream("/api/questions", { body: blob, headers: { "Content-Type": "image/jpeg" }, signal: control.signal }, (event, d) => {
-      if (event === "start") id = d.id;
+      if (event === "start") task.id = id = d.id;
       if (event === "delta") { text[d.s] += d.t; timer ||= setTimeout(paint, 100); }
       if (event === "error") error = d.message;
     });
     clearTimeout(timer);
     await loadMe();
     if (error) return failed(error);
-    if (view !== token) return;
+    if (view !== token) { task.stage = "done"; desk.set({ tasks }); desk.say("有一題解好了，放在書桌上。"); return; }
     const q = await api(`/api/questions/${id}`);
+    drop(task);
     if (view !== token) return;
-    history.replaceState(null, "", `/#/q/${id}`);
+    history.pushState(null, "", `/#/q/${id}`); // 上一頁是書桌
     markTabs();
     detail(q, opened);
   } catch (e) {
     clearTimeout(timer);
-    if (e.name !== "AbortError") failed(e.message);
+    if (e.name !== "AbortError") failed(e.message); else drop(task);
   }
 }
 
@@ -432,7 +496,10 @@ function detail(q, opened = false) {
     card("題目辨識", math(q.recognized), el("button.quiet", { onclick: () => camera.click() }, "辨識錯了，重拍")),
     q.hint && card("破題點", math(q.hint)), notices, topAsk, open, solution, lowAsk,
     card("看完之後", states, noteBox), card("繼續追問這一題", el("div.stack", {}, log, input, sendBtn, leftNote)), remove);
-  if (q.supplement?.unread) api(`${base}/read`, { method: "POST" }).then(loadMe).catch(() => {});
+  if (q.supplement?.unread) stayed(view, async () => {
+    await api(`${base}/read`, { method: "POST" }); q.supplement.unread = false; desk.read(q.id); await loadMe();
+    desk.say(me.unread ? `這則已標為已讀，還有 ${me.unread} 則未讀。` : "已讀完所有老師回覆，信封已收進我的題目本。");
+  });
 
   // 有抽到抽驗的題目，完成後補上提醒，不擋學生閱讀
   if (q.verifying) (async () => {
@@ -454,8 +521,9 @@ const STATE_TAG = { understood: ["good", "懂了"], confused: ["bad", "還是不
 async function lesson(id) {
   const here = token, l = await api(`/api/lessons/${id}`);
   if (here !== token) return;
-  show(supplementCard(l, l.title, "lesson-images"), el("a.btn", { href: "#/list" }, "回到我的問題"));
-  if (l.unread) api(`/api/lessons/${id}/read`, { method: "POST" }).then(loadMe).catch(() => {});
+  if (sheet) paintBar("", "鳩特老師的小黑板");
+  const view = show(supplementCard(l, l.title, "lesson-images"), el("a.btn", { href: "#/list" }, "回到我的問題"));
+  if (l.unread) stayed(view, async () => { await api(`/api/lessons/${id}/read`, { method: "POST" }); await loadMe(); });
 }
 
 async function list() {
@@ -493,42 +561,57 @@ function markTabs() {
   const h = location.hash || "#/";
   for (const a of tabs.children) {
     const own = a.getAttribute("href");
+    if (own === "#/") a.onclick = () => { if ((location.hash || "#/") === "#/") route(); }; // 解題中網址還是首頁，不會有 hashchange
     a.classList.toggle("on", own === "#/" ? h === "#/" : h.startsWith(own) || (own === "#/list" && /^#\/(q|lesson)\//.test(h)));
   }
 }
-async function route() {
+async function route(over = false) {
   if (!me?.consented) return;
-  markTabs();
-  tabs.hidden = false;
+  markTabs(); picking = false;
   const [, page, id] = (location.hash || "#/").split("/");
-  const loading = show(el("p.muted.center", {}, "載入中…"));
+  sheet = over === true && Boolean(id);
+  tabs.hidden = sheet || !page;
+  if (!page) { home(); if (Date.now() - meAt > 3000) loadMe().catch((e) => { if (e.code === "token") needLink(e.message); }); return; }
+  const ready = sheet && page === "q" && desk.reply(id); // 書桌已經拿過內容，拆信不用再等
+  if (sheet && !ready) paintBar(id, "鳩特老師的回覆");
+  const loading = ready ? token : show(el("p.muted.center", {}, "載入中…"));
   try {
-    if (page === "q" && id) { const q = await api(`/api/questions/${id}`); if (loading === token) detail(q, Boolean(q.supplement)); }
+    if (page === "q" && id) {
+      const q = ready || await api(`/api/questions/${id}`);
+      if (loading !== token) return;
+      if (sheet && !q.supplement) { sheet = false; tabs.hidden = false; } // 沒有老師回覆的題目用一般頁面
+      if (sheet) paintBar(id, "鳩特老師的回覆");
+      detail(q, Boolean(q.supplement));
+      if (sheet) $("button.close", bar)?.focus({ preventScroll: true });
+    }
     else if (page === "list") await list();
     else if (page === "lesson" && id) await lesson(id);
     else if (page === "shared" && id) {
       const s = await api(`/api/shared/${id}`);
       if (loading === token) show(card("題目", math(s.shared_problem)), supplementCard(s), el("a.btn", { href: "#/shared" }, "回到大家的補充"));
     } else if (page === "shared") await sharedList();
-    else { await loadMe(); if (loading === token) home(); }
+    else { location.hash = "#/"; }
   } catch (e) {
     if (e.code === "token") needLink(e.message);
     else show(el("p.notice.bad", {}, e.message), el("button.wide", { onclick: route }, "再試一次"));
   }
 }
-addEventListener("hashchange", route);
+addEventListener("hashchange", () => route(history.state?.desk === true));
 navigator.serviceWorker?.addEventListener("message", (e) => {
-  if (e.data?.type === "open") { if (location.hash === e.data.hash) route(); else location.hash = e.data.hash; }
-  if (e.data?.type === "refresh") loadMe().catch(() => {});
+  if (e.data?.type === "open") { if (location.hash === e.data.hash) route(sheet); else if (/^#\/(q|lesson)\//.test(e.data.hash)) openSheet(e.data.hash); else location.hash = e.data.hash; }
+  if (e.data?.type === "refresh") sync();
 });
-document.addEventListener("visibilitychange", () => { if (!document.hidden && me?.consented) loadMe().catch(() => {}); });
+const sync = () => loadMe().then(() => (document.documentElement.dataset.layer === "desk" ? refreshDesk() : null)).catch(() => {}); // 有新回覆時，桌上的信封跟著更新
+document.addEventListener("visibilitychange", () => { if (!document.hidden && me?.consented) sync(); });
 
-(async function start() {
-  navigator.serviceWorker?.register("/sw.js").catch((e) => console.warn("SW", e));
+async function start() {
   if (location.hash === "#/invalid") { history.replaceState(null, "", "/"); return needLink("這個連結無效或已經停用，請向鳩特索取新的連結。"); }
   try { await loadMe(); next(); }
   catch (e) {
     if (e.code === "token") needLink("還不認得你是誰。");
-    else show(el("p.notice.bad", {}, e.message), el("button.wide", { onclick: () => location.reload() }, "重新整理"));
+    else if (!picking) show(el("p.notice.bad", {}, e.message), el("button.wide", { onclick: () => location.reload() }, "重新整理"));
   }
-})();
+}
+navigator.serviceWorker?.register("/sw.js").catch((e) => console.warn("SW", e));
+for (const input of [camera, album]) if (input.files.length) input.onchange(); // app.js 載入前就選好的照片
+start();

@@ -19,9 +19,10 @@
   <script type="module">
     // 只有 3D 場景、沒有任何資料。用來在真手機上量載入與幀率
     const t0 = performance.now(), out = document.getElementById("out"), row = document.getElementById("row"), canvas = document.getElementById("c");
-    const { createScene } = await import("../public/desk/scene.js"), { seatFit } = await import("../public/desk/layout.js");
+    const { createScene } = await import("../public/desk/scene.js"), { CONTENT: K } = await import("../public/desk/layout.js");
+    const seat = (W, H) => { const s = Math.min((W / 2 - 12) / K.half, (H - 162) / (K.bottom - K.top)); return { s, ox: W / 2, oy: H - 104 - K.bottom * s }; }; // 和 desk.css 相同
     const loaded = performance.now();
-    const S = await createScene(canvas, { force: true, seat: (w, h) => seatFit(w, h, 104) });
+    const S = await createScene(canvas, { force: true, seat });
     if (!S) { out.textContent = "這台裝置沒有 WebGL2，正式 App 會改用 2D 靜態版。"; throw new Error("no webgl2"); }
     S.resize(innerWidth, innerHeight); addEventListener("resize", () => S.resize(innerWidth, innerHeight));
     const ready = performance.now(), info = canvas.getContext("webgl2"), dbg = info.getExtension("WEBGL_debug_renderer_info");
@@ -36,7 +37,6 @@
     window.S = S;
     window.tests = {
       "完整開門": () => run("完整開門 2.2 秒", async () => { S.prepareDoor(); await new Promise((r) => setTimeout(r, 200)); await S.door(); await S.center("B", true); }),
-      "暖燈快入": () => run("暖燈快入 0.45 秒", S.warm),
       "A 紙墊": () => run("換到 A", () => S.center("A")), "B 信封": () => run("換到 B", () => S.center("B", true)), "C 解題中": () => run("換到 C", () => S.center("C")), "拆信": () => run("拆信 0.28 秒", async () => { await S.center("B", true); await S.open(); }),
       "滿載 4 秒": () => run("連續重畫 4 秒", () => S.burn(4000)),
     };

@@ -97,7 +97,7 @@ const second = () => new Batch().add(box(E.w, E.h, 0.03, 0.015), "#c4965c", 9).a
 function sticky() {
   const { w, h } = ITEMS.sticky, b = new Batch();
   b.add(sheet(w, h, (x, y) => 0.015 + 0.42 * Math.max(0, -y - 0.12) ** 2 * (0.35 + Math.abs(x) * 1.6), 14, 8), "#fbdf6b", 0, null, ([, y], c) => c.map((v) => v * mix(0.97, 1.04, y / h + 0.5)));
-  b.add(tube([[0, 0, 0.02], [0, 0, 0.12]], [0.035, 0.05], 10), "#b91c1c", 11, at(0, h / 2 - 0.09, 0)); b.add(ellipsoid(0.085, 0.085, 0.045, 14), "#dc2f2f", 11, at(0, h / 2 - 0.09, 0.14));
+  b.add(tube([[0, 0, 0.02], [0, 0, 0.12]], [0.035, 0.05], 10), "#b91c1c", 11, at(0, h / 2 - 0.02, 0)); b.add(ellipsoid(0.085, 0.085, 0.045, 14), "#dc2f2f", 11, at(0, h / 2 - 0.02, 0.14));
   return b;
 }
 const pencil = (b, m, c = "#e0a02f") => b.add(tube([[0, 0, 0], [1.25, 0, 0]], 0.05, 6), c, 11, m).add(tube([[1.25, 0, 0], [1.42, 0, 0]], [0.05, 0.012], 6), "#ecd2a4", 0, m).add(tube([[1.41, 0, 0], [1.46, 0, 0]], [0.014, 0.002], 6), "#2a2a2a", 0, m).add(tube([[-0.14, 0, 0], [0, 0, 0]], 0.052, 8), "#d9776a", 0, m);
@@ -178,7 +178,7 @@ function leaf() {
 const handle = () => new Batch().add(tube([[0, 0, 0], [0, 0, 0.34]], 0.09, 12), "#d19a3c", 3).add(tube([[0.06, 0, 0.34], [-0.4, 0, 0.36], [-0.86, -0.03, 0.33]], [0.1, 0.085, 0.07], 12), "#d19a3c", 3);
 
 // ---------- 場景 ----------
-export async function createScene(canvas, { force = false, low = false, still = false, seat, onView = () => {}, onLost = () => {}, onSlow = () => {} }) {
+export async function createScene(canvas, { force = false, low = false, still = false, density = 0, seat, onView = () => {}, onLost = () => {}, onSlow = () => {} }) {
   const G = await createGL(canvas, { caveat: !force, fine: !low, shadow: low ? 512 : 1024 });
   if (!G) return null;
   const H = hog(), M = Object.fromEntries(Object.entries({
@@ -191,7 +191,7 @@ export async function createScene(canvas, { force = false, low = false, still = 
   // 狀態：center 是桌面中央的東西（A 紙墊、B 信封、C 夾板、null 還在載入）
   const S = { center: null, multi: false, shown: { A: 0, B: 0, C: 0 }, bright: 1, dim: 1, lift: 0, flap: 0, letter: 0, ear: 0, breath: 0, pose: { yaw: -18, nod: 16, sit: 0 }, eyes: "closed", door: null };
   const POSE = { A: { yaw: -18, nod: 16, sit: 0 }, B: { yaw: -52, nod: 6, sit: 1 }, C: { yaw: -46, nod: 20, sit: 0.7 } };
-  let W = 1, Hh = 1, dpr = 1, cap = Math.min(low ? 1.25 : 2, devicePixelRatio || 1), camera = null, dirty = true, shadows = true, raf = 0, timer = 0, paused = false, dead = false, freed = false;
+  let W = 1, Hh = 1, dpr = 1, cap = density || Math.min(low ? 1.25 : 2, devicePixelRatio || 1), camera = null, dirty = true, shadows = true, raf = 0, timer = 0, paused = false, dead = false, freed = false;
 
   const CENTER = ITEMS.stand.m, fx = (m, sx, sy, sz = 1) => mul(m, place({ s: [sx, sy, sz] }));
   function items() {
@@ -282,7 +282,7 @@ export async function createScene(canvas, { force = false, low = false, still = 
   let leave = null;
   const api = {
     stats: () => ({ ...G.stats, dpr, frames: [...frames], active: tracks.size, size: [canvas.width, canvas.height] }),
-    tune, redraw,
+    tune, redraw, snap: () => { shadows = true; draw(); }, // 立刻畫一格，拍靜態圖用
     resize(w, h) { if (!w || !h) return; W = w; Hh = h; if (freed) return; size(); if (!S.door) seated(); draw(); },
     // 先畫好門前第一格，交接給靜態門圖
     prepareDoor() {
@@ -304,15 +304,15 @@ export async function createScene(canvas, { force = false, low = false, still = 
     },
     closeDoor() { leave?.(); leave = null; if (!S.door) return; S.door = null; S.dim = 1; S.lift = S.ear = 0; light.hall = 0; for (const k of ["hall", "leaf", "handle", "spill"]) M[k].free(); seated(); redraw(); },
     burn: (ms) => { frames.length = 0; return play((t) => { shadows = true; return t >= ms; }); }, // 量極限用：每格都重畫，含陰影
-    warm: () => tween(450, (k) => { S.dim = mix(0.4, 1, out(k)); }), // 暖燈快入
-    async center(kind, multi = false) {
+    async center(kind, multi = false, now = false) {
       const old = S.center, p = POSE[kind || "A"], from = { ...S.pose };
-      if (old === kind && S.multi === multi) return;
+      if (old === kind && S.multi === multi) { if (now) redraw(); return; }
       S.multi = multi; S.center = kind; S.eyes = kind === "B" ? "open" : kind === "C" ? "specs" : "closed"; S.flap = S.letter = 0;
-      await tween(old || kind ? 320 : 0, (k) => {
+      const step = (k) => {
         for (const c of ["A", "B", "C"]) if (c === kind) S.shown[c] = Math.max(S.shown[c], k); else S.shown[c] = Math.min(S.shown[c], 1 - k);
         const e = inOut(k); S.pose = { yaw: mix(from.yaw, p.yaw, e), nod: mix(from.nod, p.nod, e), sit: mix(from.sit, p.sit, e) }; shadows = true;
-      });
+      };
+      if (now) { step(1); redraw(); } else await tween(320, step);
     },
     // 拆信：0–100ms 掀蓋、80–280ms 抽信
     async open() { await tween(280, (k) => { S.flap = out((k * 280) / 100); S.letter = out((k * 280 - 80) / 200); shadows = true; }); },
