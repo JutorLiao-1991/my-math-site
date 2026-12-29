@@ -9,12 +9,12 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 
 (async () => {
   const browser = await chromium.launch(), errors = [];
-  async function open(q = '', { viewport = { width: 390, height: 844 }, fast = 1 } = {}) {
-    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true });
+  async function open(q = '', { viewport = { width: 390, height: 844 }, fast = 1, gate = true, ctx: old } = {}) {
+    const ctx = old || await browser.newContext({ viewport, deviceScaleFactor: 2, hasTouch: true });
     await ctx.route(/gstatic|firebaseio|firebasedatabase/, (r) => r.abort());
     if (fast > 1) await ctx.addInitScript((k) => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) / k, ...a); }, fast);
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(URL0 + q); await p.waitForFunction(() => window.JutorRummikub); p.setDefaultTimeout(15000);
+    await p.goto(URL0 + (gate ? '&tejiu=1' : '') + q); await p.waitForFunction(() => window.JutorRummikub); p.setDefaultTimeout(15000);
     if (fast === 1) await p.evaluate(() => { window.RummikubTejiu.aiCard = () => null; });      /* 逐卡測試時電腦不用卡，免得剛好凍結我；整局測試才讓電腦自由用卡 */
     return p;
   }
@@ -52,6 +52,21 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       await p.click('[data-do="next"]'); for (let k = 0; k < 3; k++) await p.click(`.chip[data-lv="${k}:easy"]`); await p.click('[data-do="go"]');
       await myTurn(p); assert.ok((await G(p)).tj); assert.ok(await p.locator('#tjTag').isVisible()); assert.equal(await p.locator('#tjTray .tjslot').count(), 3);
       ok('開局設定可開特鳩模式：標題出現「特鳩」小牌、八張卡說明、節慶配色');
+    })(),
+    /* 隱藏閘門：一般網址完全沒有入口，記住的開關、特鳩存檔、測試參數都不生效；同一台裝置換回測試網址就能續玩 */
+    (async () => {
+      const p = await open(); assert.ok(await p.locator('.hm .tjsw').isVisible()); await start(p); await myTurn(p); assert.ok((await G(p)).tj);
+      assert.equal(JSON.parse(await p.evaluate(() => localStorage.getItem('rk_rules'))).tj, true); const ctx = p.context(); await p.close();
+      const q = await open('&tj_cards=dongjie', { gate: false, ctx }), none = async (w) => {
+        assert.equal(await q.locator('.tjsw,[data-tj],.tjtag:not([hidden])').count(), 0, w); assert.ok(!/特鳩|功能卡|鳩牌/.test(await q.locator('#modal').innerText()), w); assert.equal(await q.locator('body.tj').count(), 0, w); };
+      await none('主目錄'); assert.ok(!(await q.locator('[data-do="solo"]').innerText()).includes('上一局')); await q.screenshot({ path: path.join(OUT, 'tj_gate_home.png') });
+      await q.click('.hm [data-do="rules"]'); await none('規則'); await q.close();
+      const s = await open('', { gate: false, ctx }); await s.click('.hbtn[data-do="solo"]');
+      assert.equal(await s.locator('.tjsw,[data-tj]').count(), 0); assert.ok(!(await s.locator('#modal').innerText()).includes('特鳩')); assert.equal(await s.locator('[data-do="resume"]').count(), 0); await s.close();
+      const r = await open('', { ctx }); await r.click('.hbtn[data-do="solo"]'); await r.click('[data-do="resume"]'); await r.waitForFunction(() => window.JutorRummikub.state.G && window.JutorRummikub.state.G.tj); await r.close();
+      const f = await open('', { gate: false, ctx }); await start(f); await myTurn(f);                     /* 就算直接呼叫開局也開不了 */
+      assert.equal((await G(f)).tj, undefined); assert.equal(await f.locator('body.tj').count(), 0); assert.equal(JSON.parse(await f.evaluate(() => localStorage.getItem('rk_rules'))).tj, false);
+      ok('隱藏閘門：一般網址沒有任何入口，記住的開關、特鳩存檔、測試參數都不生效；換回 ?tejiu=1 可續玩');
     })(),
     /* ② 一般模式：沒有 tj 狀態、沒有卡牌列與配色 */
     (async () => {

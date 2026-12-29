@@ -79,3 +79,19 @@
 3. 資料庫規則 `bg_rank` 裡 `$game` 的清單加上新代號，並確認等級、對手人數、附加數字沒有超過規則的範圍。
 
 本機測試：`node tests/test_leaderboard.cjs`（CI 會跑）與 `tests/e2e_leaderboard.cjs`（使用本機模擬器，不會碰到正式資料庫）。
+
+# 十字戲「特鳩模式」與連線
+
+節慶企劃「特鳩模式」（`games/ludo_tejiu.js`、`games/ludo_tejiu_ui.js`）目前只有對戰鳩特與本地多人，**線上對決沒有開放**，房間資料、規則檔與連線流程都沒有改。
+
+- 原因：線上對決是每台裝置重播同一份公開紀錄（`log`）算出局面。手牌、抽到的兩張卡、落穴位置如果寫進去，房裡每個人都讀得到，和「落穴位置不廣播」衝突。
+- 正式規則的 `log` 每次只能加一個 `0-9a-z` 字元，而且正式站與預覽站共用同三間房；舊版頁面收到不認得的動作會把整局作廢。
+- 之後要做：引擎的抽卡已經用種子推算（`tj.rs`），用卡可以拆成多步單字元寫進 `log`，房間設定加 `cfg.tj` 並升版號隔開舊頁面。要真的保密，手牌與落穴得放在伺服器（Cloud Functions 或 Durable Object）保管，只在觸發時公布結果。
+
+抽 2 選 1 的規則與卡牌畫面在 `games/tejiu_deck.js`、`games/tejiu_cards.js`、`games/tejiu_cards.css`，十字戲與拉密共用；改這三個檔案時兩款都要測：
+
+```
+node tests/test_ludo_tejiu.cjs && node tests/test_rummikub_tejiu.cjs
+node tests/e2e_ludo_tejiu.cjs        # 需要 playwright 與 http.server 8123
+node tests/e2e_rummikub_tejiu.cjs
+```

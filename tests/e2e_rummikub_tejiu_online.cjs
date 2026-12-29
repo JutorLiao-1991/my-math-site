@@ -12,24 +12,35 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
 (async () => {
   await db('rk_rooms', 'DELETE'); await db('rk_pres', 'DELETE');
   const browser = await chromium.launch(), errors = [];
-  async function player(name) {
+  async function player(name, gate = true, room = 'r1') {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await ctx.route('https://www.gstatic.com/firebasejs/10.7.1/*', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(SDK, path.basename(new URL(r.request().url()).pathname))) }));
     await ctx.route(/firebaseio\.com|firebasedatabase\.app/, (r) => r.abort());               /* 絕不碰正式資料庫 */
     const p = await ctx.newPage(); p.setDefaultTimeout(20000); p.on('pageerror', (e) => errors.push(name + ': ' + e.message));
-    await p.goto(PAGE); await p.waitForFunction(() => window.RKNet && window.JutorRummikubOnline);
-    await p.click('.hbtn[data-do="online"]'); await p.fill('#rkName', name); await p.click('[data-net="name"]'); await p.click('[data-net="join"][data-r="r1"]'); await p.waitForSelector('.nseats');
+    await p.goto(PAGE + (gate ? '&tejiu=1' : '')); await p.waitForFunction(() => window.RKNet && window.JutorRummikubOnline);
+    await p.click('.hbtn[data-do="online"]'); await p.fill('#rkName', name); await p.click('[data-net="name"]'); await p.waitForSelector('.rcard'); if (room) { await p.click(`[data-net="join"][data-r="${room}"]`); await p.waitForSelector('.nseats'); }
     return p;
   }
-  const a = await player('阿明'), b = await player('小華');
+  /* 隱藏閘門：一般玩家開的房沒有特鳩開關；房裡有一般玩家時，測試網址的人也開不了 */
+  const x = await player('路人', false, 'r2'); assert.equal(await x.locator('[data-k="tj"]').count(), 0); assert.ok(!(await x.locator('#modal').innerText()).includes('特鳩'));
+  assert.equal((await x.evaluate(() => window.RKNet.setCfg('r2', window.JutorRummikubOnline.uid, { tj: true }))).code, 'TJ_MEMBER'); assert.ok(!JSON.stringify(await db('rk_rooms/r2')).includes('"tj"'));
+  const a = await player('阿明', true, 'r2'); assert.equal(await a.locator('[data-k="tj"]').count(), 0, '不是房主只看設定');
+  await x.click('[data-net="leave"]'); await a.waitForSelector('[data-k="tj"][data-v="true"]:not([disabled])'); await x.click('[data-net="join"][data-r="r2"]'); await a.waitForSelector('[data-k="tj"][data-v="true"][disabled]');
+  await x.click('[data-net="leave"]'); await a.click('[data-net="leave"]'); await a.click('[data-net="join"][data-r="r1"]'); await a.waitForSelector('.nseats');
+  ok('隱藏閘門：一般玩家的房間沒有特鳩開關、硬送也被擋；房裡有一般玩家時開不了特鳩模式');
+  const b = await player('小華');
   assert.equal(await a.locator('[data-k="tj"].on').innerText(), '關'); assert.ok(!('tj' in (await db('rk_rooms/r1/cfg'))));
   await a.click('[data-net="cfg"][data-k="tj"][data-v="true"]'); await b.waitForFunction(() => document.querySelector('#modal').innerText.includes('特鳩模式'));
   await a.click('[data-net="fill"][data-v="1"]'); await a.waitForFunction(() => /補 1 位/.test(document.querySelector('[data-net="fill"].on').innerText));
   await a.click('[data-net="cfg"][data-k="tl"][data-v="0"]'); await a.waitForFunction(() => document.querySelector('[data-k="tl"].on').innerText === '無限制');
   assert.ok(await b.locator('#modal h2 .tjtag').isVisible()); await a.screenshot({ path: path.join(OUT, 'tjnet_lobby.png') });
+  await x.waitForSelector('.rcard[data-room="r1"] button:has-text("暫不開放")'); assert.ok(!(await x.locator('#modal').innerText()).includes('特鳩')); assert.equal(await x.locator('.rcard[data-room="r1"] button').isDisabled(), true);
+  assert.equal((await x.evaluate(() => window.RKNet.join('r1', window.JutorRummikubOnline.uid, 'x', {}))).code, 'TJ_ONLY'); await x.screenshot({ path: path.join(OUT, 'tjnet_gate.png') });
+  ok('隱藏閘門：一般玩家的大廳看不到特鳩字樣，特鳩房顯示「暫不開放」、進不去');
   ok('房主開啟特鳩模式，另一位玩家同步看到（一般房間沒有這個欄位）');
   await a.click('[data-net="ready"]'); await b.click('[data-net="ready"]'); await a.click('[data-net="start"]:not([disabled])');
   await Promise.all([a, b].map((p) => p.waitForFunction(() => document.querySelectorAll('#hand .tile').length === 14 && !document.querySelector('#tjTray').hidden)));
+  await x.waitForFunction(() => /暫不開放・真人 2/.test(document.querySelector('.rcard[data-room="r1"]').innerText)); assert.ok(!(await x.locator('#modal').innerText()).includes('特鳩'));
 
   /* 測試用：直接改模擬器裡的房間，讓指定的人輪到、手上有指定的卡（先把電腦座位的自動出牌停住：輪到真人就不會動） */
   const seatOf = async (p) => { const u = await p.evaluate(() => window.JutorRummikubOnline.uid), g = await db('rk_rooms/r1/g'); return Object.values(g.seats).findIndex((s) => s.uid === u); };

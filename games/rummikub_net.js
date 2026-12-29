@@ -63,8 +63,8 @@
       },
       watchConn(cb) { subs.conn && subs.conn(); subs.conn = onValue(ref(db, '.info/connected'), (s) => cb(s.val() === true)); },
 
-      /** 加入固定房間（空房就建立，自己當房主） */
-      join: (rid, uid, name, cfg) => txRoom(rid, (room) => O.joinRoom(room, { rid, uid, name, now: now(), cfg })),
+      /** 加入固定房間（空房就建立，自己當房主）。tj＝用特鳩模式測試網址進來的 */
+      join: (rid, uid, name, cfg, tj) => txRoom(rid, (room) => O.joinRoom(room, { rid, uid, name, now: now(), cfg, tj })),
       leave: (rid, uid) => txRoom(rid, (room) => O.leaveRoom(room, uid, now())),
       ready: (rid, uid, on) => txRoom(rid, (room) => O.setReady(room, uid, on, now())),
       setCfg: (rid, uid, patch) => txRoom(rid, (room) => O.setCfg(room, uid, patch, now())),

@@ -42,7 +42,7 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
   /* 一般卡：用完換人、棋子沒有移動 */
   async function weak(c, { pos, sel, who, check, after }) {
     const s0 = make({ pos, give: { 0: [c, 'hudun'] } }), p = await open({ save: s0, die: 3 }); await ready(p); await p.tap(`.tjcard[data-c="${c}"]`); assert.match(await p.textContent('.tjwarn'), /不能擲骰、不能移動/); if (who !== undefined) await p.tap(`.tjwho [data-p="${who}"]`); await shot(p, 'sheet_' + c); await p.tap('[data-tj=use]');
-    if (sel) { assert.equal(await p.locator('#tjAim i').count() > 0, true); assert.equal(await p.locator('#dice.ready').count(), 0, '選的時候不能擲骰'); await cell(p, sel); await p.waitForSelector('#tjAim i.on'); await shot(p, 'aim_' + c); await p.tap('[data-tj=go]'); }
+    if (sel) { assert.equal(await p.locator('#tjAim i').count() > 0, true); { const g = await p.evaluate(() => { const b = q => document.querySelector(q).getBoundingClientRect(), i = b('#tjAim i'); return [b('#tjAim').width / b('#board').width, i.width / b('#board').width]; }); assert.ok(g[0] > .95 && g[1] > .05, '可以選的地方有發亮 ' + g); } assert.equal(await p.locator('#dice.ready').count(), 0, '選的時候不能擲骰'); await cell(p, sel); await p.waitForSelector('#tjAim i.on'); await shot(p, 'aim_' + c); await p.tap('[data-tj=go]'); }
     const s = await state(p); assert.notEqual(s.turn, 0, c + ' 用完換人'); assert.deepEqual(s.pos[0], s0.pos[0], c + ' 這回合沒有移動'); assert.equal(s.die, null); assert.deepEqual(s.tj.cards[0], ['hudun'].slice(c === 'hudun' ? 1 : 0).concat(c === 'hudun' ? ['hudun'] : [])); check(s);
     await bigCard(p, c); await p.waitForTimeout(OUT ? 900 : 100); await shot(p, 'fx_' + c + '_1'); await p.waitForTimeout(OUT ? 900 : 100); await shot(p, 'fx_' + c + '_2'); if (after) await after(p, s); await done(p); console.log('ok 用卡 ' + c);
   }
@@ -94,7 +94,7 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
     const p = await open({ fast: true }); await act(p, 'tjmenu'); await act(p, 'solo'); await p.tap(`#modal [data-k=total][data-v="${total}"]`); await act(p, 'start');
     const r = await p.evaluate(async () => {
       const seen = { me: {}, bot: {} }, $ = q => document.querySelector(q), t0 = Date.now(); let turns = 0, last = '';
-      const look = () => { const l = [...document.querySelectorAll('#kifu li')].slice(-1)[0]; if (!l || l === last) return; last = l; const m = l.textContent.match(/使用「(.+?)」/); if (m) { const red = /214, 60, 48/.test(l.querySelector('.dot').style.background), b = seen[red ? 'me' : 'bot']; b[m[1]] = (b[m[1]] || 0) + 1; } }; new MutationObserver(look).observe($('#kifu'), { childList: true });
+      const look = () => { const l = [...document.querySelectorAll('#kifu li')].slice(-1)[0]; const n = document.querySelectorAll('#kifu li').length + l?.textContent; if (!l || n === last) return; last = n; const m = l.textContent.match(/使用「(.+?)」/); if (m) { const red = /214, 60, 48/.test(l.querySelector('.dot').style.background), b = seen[red ? 'me' : 'bot']; b[m[1]] = (b[m[1]] || 0) + 1; } }; new MutationObserver(look).observe($('#kifu'), { childList: true });
       while (!$('#modal:not([hidden]) .finish') && Date.now() - t0 < 80000) {
         const click = e => { e.click(); return true; }; let e;
         if (!$('#tjPick').hidden) { e = $('.tjflip.open'); if (e) { e.click(); const g = $('[data-tj=take]'); if (g && !g.disabled) g.click(); } }

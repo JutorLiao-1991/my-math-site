@@ -6,8 +6,10 @@
    開房方式比照鳩特五子棋／鳩特花牌：固定三間房（r1～r3），大廳直接列出房間狀態，按「加入」就進房；
    空房由第一個加入的人建立並成為房主，房內每位真人按「準備」後房主才能開始。
    房間資料（rk_rooms/r1～r3）：
-     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl,rds,tj?}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間}}, gid, g?, m? }
+     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl,rds,tj?}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間,tj?}}, gid, g?, m? }
    特鳩模式（cfg.tj＝true）：g.tj 是功能卡狀態（內容見 rummikub_tejiu.js），沒有 g.tj 的對局就是一般模式、流程完全不變。
+     特鳩模式還沒開放：用測試網址（?tejiu=1）進房的人，成員資料多一個 tj:true。房內全員都有這個標記房主才開得了；
+     已開特鳩模式的房間，沒有標記的人進不去。一般玩家的成員資料不變。
      開房後房主改設定會取消其他人的「準備」；舊版頁面按「準備」時會把不認得的 cfg.tj 去掉，房間自動回到一般模式，所以新舊頁面混在一起也不會開出壞掉的特鳩局。
    一場（一／三／五局，cfg.rds）m：{ rds 總局數, rd 目前第幾局, f0 第 1 局先手座位, hist:[[每局各座位得失分]], end 整場已結束 }
      座位（g.seats）整場固定；每局結束零和計分（core.scoreRound）記進 hist，累計＝hist 加總。
@@ -39,6 +41,8 @@
 
   const ERR = {
     NOT_FOUND: '這個房間已經關閉了。',
+    TJ_ONLY: '這間房目前不開放，請選其他房間。',
+    TJ_MEMBER: '房裡有人不是用測試網址進來的，不能開特鳩模式。',
     BAD_ROOM: '沒有這個房間。',
     FULL: '房間已滿（最多 4 位玩家）。',
     STARTED: '這個房間的對局已經開始了。',
@@ -137,7 +141,7 @@
   function normRoom(r) {
     if (!isObj(r) || typeof r.host !== 'string') return null;
     const mem = {};
-    if (isObj(r.mem)) for (const uid of Object.keys(r.mem)) { const m = r.mem[uid]; if (isObj(m)) mem[uid] = { n: cleanName(m.n) || '玩家', j: num(m.j), rd: m.rd === true, at: num(m.at) }; }
+    if (isObj(r.mem)) for (const uid of Object.keys(r.mem)) { const m = r.mem[uid]; if (isObj(m)) mem[uid] = { n: cleanName(m.n) || '玩家', j: num(m.j), rd: m.rd === true, at: num(m.at), ...(m.tj === true ? { tj: true } : {}) }; }
     const g = r.st === 'play' ? normGame(r.g) : null;
     return { id: String(r.id || ''), host: r.host, st: g ? 'play' : 'lobby', seq: num(r.seq), upd: num(r.upd), cfg: normCfg(r.cfg), mem, gid: num(r.gid), g, m: g ? normMatch(r.m, g.seats.length) : null };
   }
@@ -161,22 +165,26 @@
   const unready = (r, keep) => { for (const u of Object.keys(r.mem)) if (u !== keep) r.mem[u].rd = false; };
   const humans = (room) => (room.st === 'play' && room.g ? room.g.seats.filter((s) => s.k === 'h' && !s.out).length : members(room).length);
 
-  /** 加入固定房間；房間是空的就由這位玩家建立並當房主（cfg 是他上次用的設定） */
-  function joinRoom(room, { rid, uid, name, now, cfg }) {
-    const n = cleanName(name) || '玩家';
+  /** 這間房開著（或正在打）特鳩模式 */
+  const isTj = (room) => !!room && (room.st === 'play' && room.g ? !!room.g.tj || room.cfg.tj === true : room.cfg.tj === true);
+
+  /** 加入固定房間；房間是空的就由這位玩家建立並當房主（cfg 是他上次用的設定）。tj＝他用的是特鳩模式測試網址 */
+  function joinRoom(room, { rid, uid, name, now, cfg, tj }) {
+    const n = cleanName(name) || '玩家', tag = tj === true ? { tj: true } : {};
+    if (tj !== true) { if (isTj(room)) return no('TJ_ONLY'); cfg = { ...cfg, tj: false }; }
     if (!room) {
       if (!isRoomId(rid)) return no('BAD_ROOM');
-      return ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n, j: 0, rd: false, at: now } }, gid: 0, g: null, m: null }, { created: true });
+      return ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n, j: 0, rd: false, at: now, ...tag } }, gid: 0, g: null, m: null }, { created: true });
     }
     const r = clone(room);
     if (r.st === 'play' && r.g.seats.some((s) => s.k === 'h' && s.uid === uid && s.out)) return no('REMOVED');
-    if (r.mem[uid]) { r.mem[uid].n = n; r.mem[uid].at = now; r.upd = now; return ok(r, { rejoin: true }); }
+    if (r.mem[uid]) { r.mem[uid].n = n; r.mem[uid].at = now; if (tag.tj) r.mem[uid].tj = true; else delete r.mem[uid].tj; r.upd = now; return ok(r, { rejoin: true }); }
     if (r.st === 'play') {
-      if (seatOf(r.g, uid) >= 0) { r.mem[uid] = { n, j: r.seq++, rd: false, at: now }; r.upd = now; return ok(r, { rejoin: true }); }
+      if (seatOf(r.g, uid) >= 0) { r.mem[uid] = { n, j: r.seq++, rd: false, at: now, ...tag }; r.upd = now; return ok(r, { rejoin: true }); }
       return no('STARTED');
     }
     if (members(r).length >= LIMITS.maxSeats) return no('FULL');
-    r.mem[uid] = { n, j: r.seq++, rd: false, at: now }; r.upd = now;
+    r.mem[uid] = { n, j: r.seq++, rd: false, at: now, ...tag }; r.upd = now;
     return ok(r);
   }
 
@@ -202,6 +210,9 @@
     return ok(r);
   }
 
+  /** 房內每個人都是用測試網址進來的，才能開特鳩模式 */
+  const tjReady = (room) => members(room).every((u) => room.mem[u].tj === true);
+
   /** 房主改設定：其他人的「準備」會被取消，確認過新設定再重新準備 */
   function setCfg(room, uid, patch, now) {
     if (!room) return no('NOT_FOUND');
@@ -210,6 +221,7 @@
     if (!isObj(patch)) return no('BAD_ARG');
     const merged = { ...room.cfg, ...patch }, c = normCfg(merged);
     for (const k of Object.keys(patch)) if (k === 'tj' ? !!c.tj !== patch.tj : c[k] !== patch[k]) return no('BAD_ARG');
+    if (c.tj && !tjReady(room)) return no('TJ_MEMBER');
     const r = clone(room); r.cfg = c; r.upd = now;
     if (JSON.stringify(c) !== JSON.stringify(room.cfg)) unready(r, uid);
     return ok(r);
@@ -578,7 +590,7 @@
 
   const RKO = {
     LIMITS, ROOMS, ICE_OPTS, TIME_OPTS, ROUND_OPTS, DEFAULT_CFG, firstSeat, matchTotals, matchDone, normMatch, ERR, isRoomId, roomName, normCfg, normRoom, normGame, toDb, arr,
-    members, humans, botCount, seatOf, active, held, isOff, offLong, offMs, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo, newReactions,
+    members, humans, botCount, seatOf, active, held, isOff, offLong, offMs, isTj, tjReady, joinRoom, leaveRoom, setReady, setCfg, kick, cleanup, startGame, act, dropInfo, newReactions,
     cleanName,
   };
   if (typeof module === 'object' && module.exports) module.exports = RKO;
