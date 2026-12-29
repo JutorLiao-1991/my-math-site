@@ -514,6 +514,72 @@ class LoginGiftTest(unittest.TestCase):
             self.assertEqual(st["board"]["list"][0]["v"], cash + 6 * 2150)
 
 
+class GiftIsPrincipalTest(unittest.TestCase):
+    """贈禮是本金：總資產要加，損益、今日損益、每日歷史都不能加；報酬率 = 損益 ÷（100 萬 ＋ 已領贈禮）。"""
+    GIFT = {"christmas2026Late": {"claimedAt": utc("2026-12-10T12:00:00"), "amount": 50000}}
+
+    def test_profit_and_return_exclude_the_claimed_amount(self):
+        r = core("""[[1000000, null], [1050000, 50000], [1062000, 50000], [1012000, null], [1057500, 50000], [1037500, 50000], [1030000, 30000], [1033090, 30000]].map(([cash, amt]) => {
+            const a = { cash, gifts: amt && { christmas2026Late: { claimedAt: 1, amount: amt } } }, n = SC.netValue(a, {});
+            return [SC.value(a, {}), SC.profit(n), +SC.returnOf(n, a).toFixed(6), SC.principal(a)]; })""")
+        self.assertEqual(r, [[1000000, 0, 0, 1000000], [1050000, 0, 0, 1050000],            # 沒領／領了，都沒交易
+                             [1062000, 12000, 0.011429, 1050000], [1012000, 12000, 0.012, 1000000],   # 同樣賺 12,000：損益一樣，分母不同
+                             [1057500, 7500, 0.007143, 1050000], [1037500, -12500, -0.011905, 1050000],
+                             [1030000, 0, 0, 1030000], [1033090, 3090, 0.003, 1030000]])              # 金額讀標記，不是寫死 50,000
+
+    def settle(self, users, when, log=None, **more):
+        """跑真正的結算程式。users 是 {uid: {...}}；回傳 (輸出, 資料庫)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "db.json"
+            meta = {"settled": "2026-12-09", "log": log or {}}
+            meta.update(more)
+            base = {"pw": "x" * 64, "cash": 1000000, "t0": utc("2026-12-07T20:00:00")}
+            db.write_text(json.dumps({"meta": meta, "u": {k: dict(base, n=k, **v) for k, v in users.items()}}), encoding="utf-8")
+            outs = []
+            for w in when:
+                env = dict(os.environ, FAKE_NOW=str(utc(w)), MOCK_DB=str(db), STOCK_THROTTLE_MS="0", FIREBASE_DB_SECRET="test", FIREBASE_SA="",
+                           MOCK_MIS=json.dumps(TwoStageSettleTest.MIS))
+                p = subprocess.run(["node", "-r", "./tests/stock_mock.cjs", "tools/stock_data.cjs", "--out", tmp + "/data"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=60)
+                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                outs.append((p.stdout, json.loads(db.read_text(encoding="utf-8"))))
+            return outs
+
+    def test_settlement_writes_board_and_history_without_the_gift(self):
+        order = {"o": {"c": "2330", "s": "b", "q": 10, "t": utc("2026-12-10T08:00:00"), "st": "p"}}   # 2140 買、收盤 2150：損益 +70
+        users = {"idle": {}, "idleG": {"cash": 1050000, "gifts": self.GIFT}, "trade": {"ord": order}, "tradeG": {"cash": 1050000, "gifts": self.GIFT, "ord": order}}
+        runs = self.settle(users, ["2026-12-10T15:00:00", "2026-12-10T15:30:00", "2026-12-11T09:45:00", "2026-12-11T15:00:00"])
+        for i, (_, st) in enumerate(runs):                                 # 收盤結算、只刷新排行榜、開盤結算、隔天收盤
+            row = {x["n"]: x for x in st["board"]["list"]}
+            for plain, gifted in (("idle", "idleG"), ("trade", "tradeG")):
+                self.assertEqual(row[gifted]["v"], row[plain]["v"] + 50000, i)       # 總資產含贈禮
+                profit = row[plain]["v"] - 1000000                                   # 損益一樣，報酬率的分母不同
+                self.assertAlmostEqual(row[plain]["r"], profit / 1000000, 12, i)
+                self.assertAlmostEqual(row[gifted]["r"], profit / 1050000, 12, i)
+                self.assertEqual(row[gifted]["dv"], row[plain]["dv"], i)             # 今日損益一樣
+                self.assertEqual(st["u"][gifted]["sum"]["r"], row[gifted]["r"], i)
+                self.assertEqual(st["u"][gifted]["hist"], st["u"][plain]["hist"], i) # 每日歷史一樣
+            self.assertEqual((row["idleG"]["v"], row["idleG"]["r"], row["idleG"]["dv"]), (1050000, 0, 0))
+        first = {x["n"]: x for x in runs[0][1]["board"]["list"]}["tradeG"]
+        self.assertEqual((first["v"], first["dv"]), (1050070, 70))
+        self.assertAlmostEqual(first["r"], 70 / 1050000, 12)
+        self.assertEqual([x["n"] for x in runs[0][1]["board"]["list"]][:2], ["trade", "tradeG"])   # 賺一樣多：分母小的報酬率高，排前面
+
+    def test_history_written_by_the_old_version_is_corrected_once(self):
+        # 舊版在 12/9 收盤把贈禮算進歷史；late 是收盤後才領的，那天的歷史沒有贈禮
+        g = lambda t: {"christmas2026Late": {"claimedAt": utc(t), "amount": 50000}}
+        users = {"early": {"cash": 1050000, "gifts": g("2026-12-09T10:00:00"), "hist": {"2026-12-08": 1000000, "2026-12-09": 1050000}},
+                 "late": {"cash": 1050000, "gifts": g("2026-12-09T20:00:00"), "hist": {"2026-12-08": 1000000, "2026-12-09": 1000000}},
+                 "none": {"hist": {"2026-12-08": 1000000, "2026-12-09": 1000000}}}
+        log = {"2026-12-08": {"c": {"at": utc("2026-12-08T14:24:00")}}, "2026-12-09": {"c": {"at": utc("2026-12-09T14:24:00")}}}
+        runs = self.settle(users, ["2026-12-10T15:00:00", "2026-12-11T15:00:00"], log=log)
+        self.assertIn("扣掉誤算的贈禮，共 1 筆", runs[0][0])
+        self.assertNotIn("扣掉誤算的贈禮", runs[1][0])
+        for _, st in runs:
+            for u in st["u"].values():
+                self.assertEqual(set(u["hist"].values()), {1000000})
+            self.assertEqual({(x["dv"], x["r"]) for x in st["board"]["list"]}, {(0, 0)})
+
+
 class StockPageTest(unittest.TestCase):
     def test_listed_with_thumbnail_and_scripts(self):
         data = (ROOT / "data.js").read_text(encoding="utf-8")
