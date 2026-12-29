@@ -30,6 +30,14 @@
 | `rk_pres/{r1｜r2｜r3}/{uid}/em` | 最後一個表情 `{e, t}`（t＝伺服器時間）。每次覆寫同一欄位，離線或離開時隨在線紀錄清掉，不留聊天紀錄；現有 `rk_pres` 規則已允許，不需更新規則 |
 | `rk_rank/{分榜}/{推送 id}`（2026 Q4）<br>`ss/{季別}/rk_rank/{分榜}/{推送 id}`（之後各季） | **單人模式**排行榜 `{n 名字, s 點數, t 伺服器時間}`，沿用 `season.js` 的季度路徑；連線對局不記錄 |
 
+## 特鳩模式（節慶試點）
+
+- 房主在房間設定打開後，房間多一個 `cfg.tj = true`；開局後牌局多一個 `g.tj`（每個座位的功能卡、待選的兩張、凍結／跳過、行動方向、防集火紀錄）。
+  一般模式的房間沒有這兩個欄位，資料與流程都不變。**不需要更新資料庫規則。**
+- 規則在 `games/rummikub_tejiu.js`，單機與連線共用；抽到的卡、換到的牌都在 transaction 裡決定。
+- 廣播用 `g.last`（`a:"card"`、卡片代碼、目標座位）；抽卡只廣播「選好了」，不寫是哪一張。
+- 功能卡內容與手牌一樣放在房間資料裡，畫面上只給本人看，但懂開發者工具的人讀得到。要做到真正保密，需要後端（Cloud Functions 或 Durable Object）保管手牌。
+
 ## 排行榜：只有單人模式（比照鳩特花牌）
 
 - 比照鳩特花牌（`hanafuda_koikoi.html` 的 `HFRank`／`rkFinal`）：排行榜只記單人模式，**多人對戰（連線）不顯示排行榜、也不把成績記入排行榜**。
@@ -59,6 +67,7 @@
 ```bash
 # 純函式狀態機（CI 會跑）
 node tests/test_rummikub_online.cjs
+node tests/test_rummikub_tejiu.cjs            # 特鳩模式規則引擎＋房間狀態機
 
 # 對 Firebase 模擬器跑真正的連線層：多連線同時操作、斷線、規則
 java -jar ~/.cache/firebase/emulators/firebase-database-emulator-*.jar --host 127.0.0.1 --port 9000
@@ -67,6 +76,8 @@ RK_EMULATOR=127.0.0.1:9000 NODE_PATH=<firebase@10.7.1 的 node_modules> node tes
 # 瀏覽器端到端（兩個玩家）：需要 python3 -m http.server 8123 與上面的模擬器
 FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_online.cjs
 FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_emoji.cjs      # 表情同步、不重播、冷卻、靜音
+FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_tejiu_online.cjs   # 特鳩模式：開房開關、用卡廣播、凍結、私密內容、同步
+node tests/e2e_rummikub_tejiu.cjs             # 特鳩模式單機（不需要模擬器）
 ```
 
 開發時可在網址加 `?rk_emu=localhost:9000` 讓頁面改連本機模擬器（只接受 localhost）。

@@ -6,7 +6,9 @@
    開房方式比照鳩特五子棋／鳩特花牌：固定三間房（r1～r3），大廳直接列出房間狀態，按「加入」就進房；
    空房由第一個加入的人建立並成為房主，房內每位真人按「準備」後房主才能開始。
    房間資料（rk_rooms/r1～r3）：
-     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl,rds}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間}}, gid, g?, m? }
+     { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl,rds,tj?}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間}}, gid, g?, m? }
+   特鳩模式（cfg.tj＝true）：g.tj 是功能卡狀態（內容見 rummikub_tejiu.js），沒有 g.tj 的對局就是一般模式、流程完全不變。
+     開房後房主改設定會取消其他人的「準備」；舊版頁面按「準備」時會把不認得的 cfg.tj 去掉，房間自動回到一般模式，所以新舊頁面混在一起也不會開出壞掉的特鳩局。
    一場（一／三／五局，cfg.rds）m：{ rds 總局數, rd 目前第幾局, f0 第 1 局先手座位, hist:[[每局各座位得失分]], end 整場已結束 }
      座位（g.seats）整場固定；每局結束零和計分（core.scoreRound）記進 hist，累計＝hist 加總。
      局間由房主按「下一局」（act t:'round'）開下一局；房主超過 20 秒沒按，座位上線上的真人也能代按（避免整場卡住）。
@@ -22,6 +24,7 @@
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
+  const T = root.RummikubTejiu || (typeof require === 'function' ? require('./rummikub_tejiu.js') : null);
 
   /* staleMs：大廳裡離線超過 90 秒的人由看大廳的裝置清掉（同五子棋／花牌）；playStaleMs：對局中全部真人都離線超過 2 分鐘就收掉房間 */
   const LIMITS = Object.freeze({ maxSeats: 4, minSeats: 2, dropMs: 30000, timeGraceMs: 1500, botBackupMs: 8000, nameMax: 8, staleMs: 90000, playStaleMs: 120000, roundBackupMs: 20000, animEarlyMs: 500, emojiFreshMs: 5000 });
@@ -57,6 +60,7 @@
     NOT_OFFLINE: '這位玩家已經回來了。',
     BAD_ARG: '資料格式不正確。',
     BAD_MOVE: '這手牌不合規則。',
+    ...T.WHY,
   };
 
   /* ───────── 小工具 ───────── */
@@ -95,6 +99,7 @@
       bots: Number.isInteger(c.bots) && c.bots >= 0 && c.bots <= 3 ? c.bots : DEFAULT_CFG.bots,
       bl: BOT_LV.includes(c.bl) ? c.bl : DEFAULT_CFG.bl,
       rds: ROUND_OPTS.includes(c.rds) ? c.rds : DEFAULT_CFG.rds,
+      ...(c.tj === true ? { tj: true } : {}),               /* 一般模式不寫這個欄位 */
     };
   }
 
@@ -107,9 +112,10 @@
     const n = seats.length;
     if (n < LIMITS.minSeats || n > LIMITS.maxSeats) return null;
     const res = isObj(g.res) ? { why: String(g.res.why || ''), deltas: arrN(g.res.deltas, n).map((x) => num(x)) } : null;
-    const last = isObj(g.last) ? { s: num(g.last.s, -1), a: String(g.last.a || ''), n: num(g.last.n), brk: num(g.last.brk), v: num(g.last.v), an: num(g.last.an), sm: g.last.sm === true } : null;
-    const wait = seatMap(g.wait, n), hold = seatMap(g.hold, n);
+    const last = isObj(g.last) ? { s: num(g.last.s, -1), a: String(g.last.a || ''), n: num(g.last.n), brk: num(g.last.brk), v: num(g.last.v), an: num(g.last.an), sm: g.last.sm === true, ...(T.isCard(g.last.c) ? { c: g.last.c, t: num(g.last.t, -1) } : {}) } : null;
+    const wait = seatMap(g.wait, n), hold = seatMap(g.hold, n), tj = T.norm(g.tj, n);
     return {
+      ...(tj ? { tj } : {}),
       gid: num(g.gid), v: num(g.v), seed: num(g.seed), seats,
       hands: arrN(g.hands, n).map(tiles), pool: tiles(g.pool), table: arr(g.table).map(tiles).filter((m) => m.length),
       ice: arrN(g.ice, n).map((x) => x === true), iceBreakPoints: ICE_OPTS.includes(g.iceBreakPoints) ? g.iceBreakPoints : 30,
@@ -203,7 +209,7 @@
     if (room.st !== 'lobby') return no('NOT_LOBBY');
     if (!isObj(patch)) return no('BAD_ARG');
     const merged = { ...room.cfg, ...patch }, c = normCfg(merged);
-    for (const k of Object.keys(patch)) if (c[k] !== patch[k]) return no('BAD_ARG');
+    for (const k of Object.keys(patch)) if (k === 'tj' ? !!c.tj !== patch.tj : c[k] !== patch[k]) return no('BAD_ARG');
     const r = clone(room); r.cfg = c; r.upd = now;
     if (JSON.stringify(c) !== JSON.stringify(room.cfg)) unready(r, uid);
     return ok(r);
@@ -280,6 +286,7 @@
     const f0 = Math.floor(rng() * n);
     r.m = { rds: room.cfg.rds, rd: 1, f0, hist: [], end: false };
     setTurn(r.g, f0, now);
+    if (room.cfg.tj) T.init(r.g, seed);
     return ok(r);
   }
 
@@ -321,6 +328,7 @@
       status: 'playing', winner: null, stalemate: false, res: null, last: null, wait: {}, hold: {},
     };
     setTurn(r.g, firstSeat(seats, m.f0, m.rd), now);
+    if (old.tj) T.init(r.g, seed);                                    /* 特鳩模式：每局重新開始，功能卡不帶到下一局 */
   }
 
   /* ───────── 牌局 ───────── */
@@ -339,6 +347,9 @@
     for (let k = 1; k <= n; k++) { const i = (from + k) % n; if (!g.seats[i].out) return i; }
     return from;
   }
+  const outOf = (g) => (i) => g.seats[i].out;
+  /** 座位 p 的回合結束後換誰：特鳩模式要看方向與「跳過」，並讓下一位開始抽卡 */
+  const after = (g, p) => (g.tj ? T.next(g, p, outOf(g)) : nextSeat(g, p));
   /** 結束對局；end 記下結束時間（伺服器時間）。連線對局不記排行榜（排行榜只有單人模式，比照鳩特花牌） */
   function finish(g, winner, why, now) {
     g.status = 'finished'; g.winner = winner; g.dl = 0; g.end = num(now);
@@ -356,15 +367,17 @@
     return best;
   }
   function doDraw(g, now, tag) {
+    if (g.tj && g.tj.offer) T.doPick(g, 0);                 /* 逾時還沒選卡：自動收下第一張 */
     const p = g.turn, drew = g.pool.length > 0;
     if (drew) { g.hands[p].push(g.pool.pop()); g.passes = 0; } else g.passes++;
     g.v++;
     g.last = { s: p, a: tag === 'timeout' ? 'timeout' : drew ? 'draw' : 'pass', n: drew ? 1 : 0, brk: 0, v: g.v };
     if (g.passes >= active(g).length) { g.stalemate = true; finish(g, stalemateWinner(g), 'stalemate', now); return; }
-    setTurn(g, nextSeat(g, p), now);
+    setTurn(g, after(g, p), now);
   }
   function doPlay(g, next, now) {
-    const p = g.turn, view = { table: g.table, hand: g.hands[p], iceBroken: g.ice[p], iceBreakPoints: g.iceBreakPoints };
+    const p = g.turn, view = g.tj ? T.viewOf(g, p) : { table: g.table, hand: g.hands[p], iceBroken: g.ice[p], iceBreakPoints: g.iceBreakPoints };
+    if (g.tj && g.tj.offer) return 'TJ_PICK';
     if (!isObj(next) || !Array.isArray(next.table) || !Array.isArray(next.hand)) return 'BAD_ARG';
     const nt = next.table.filter((m) => Array.isArray(m) && m.length), v = C.validateTurn(view, { table: nt, hand: next.hand });
     if (!v.ok) return v.code;
@@ -374,13 +387,31 @@
     g.ice[p] = true; g.passes = 0; g.v++;
     g.last = { s: p, a: 'play', n: v.played.length, brk, v: g.v, an: an.ms, sm: an.simple };
     if (!g.hands[p].length) finish(g, p, 'win', now);
-    else setTurn(g, nextSeat(g, p), now + an.ms);          /* 其他人看過場動畫的時間不算下一位的：回合從動畫結束才開始（ts、dl 都往後挪） */
+    else setTurn(g, after(g, p), now + an.ms);          /* 其他人看過場動畫的時間不算下一位的：回合從動畫結束才開始（ts、dl 都往後挪） */
+    return null;
+  }
+
+  /** 特鳩模式：抽卡二選一（回合繼續，時間不重算） */
+  function doPick(g, k) {
+    if (!g.tj) return 'BAD_ARG';
+    const p = g.turn, e = T.doPick(g, k); if (e) return e;
+    g.v++; g.last = { s: p, a: 'pick', n: 0, brk: 0, v: g.v };           /* 只公開「抽了卡」，不寫是哪一張 */
+    return null;
+  }
+  /** 特鳩模式：用卡，回合直接結束；下一位的時間從用卡動畫結束才開始 */
+  function doCard(g, a, now) {
+    if (!g.tj) return 'BAD_ARG';
+    const p = g.turn, r = T.doCard(g, a, outOf(g)); if (r.err) return r.err;
+    const an = T.FX_MS[a.c] + C.ANIM.netLag;
+    g.v++; g.last = { s: p, a: 'card', c: a.c, t: T.CARDS[a.c].target ? a.t : -1, n: 0, brk: 0, v: g.v, an };
+    setTurn(g, T.next(g, p, outOf(g), r.again), now + an);
     return null;
   }
 
   /**
    * 牌局動作。a.t：
    *   play {v, table, hand}｜draw {v}：輪到的真人自己操作；上一手出牌的過場動畫（g.ts 之前）還沒結束時不能出（ANIM，容許 0.5 秒時鐘誤差）
+   *   pick {v, k}｜card {v, c, tile?, target?}：特鳩模式的抽卡二選一、用卡（用卡＝結束回合）
    *   bot {v, mv}：房主替電腦座位（含「電腦接管」的座位）送出；房主超過 8 秒沒動作時其他真人可代送；mv = core.aiChooseMove 的結果
    *   timeout {v}：有限時且已過期限，任何人都能代為執行「自動抽一張並結束回合」（同版本只會成功一次）
    *   decide {seat, choice:'hold'|'bot'|'remove'|'end'}：房主處理斷線滿 30 秒的玩家；
@@ -431,12 +462,14 @@
     if (g.status !== 'playing') return no('GAME_OVER');
     const me = seatOf(g, uid);
     switch (a.t) {
-      case 'play': case 'draw': {
+      case 'play': case 'draw': case 'pick': case 'card': {
         if (a.v !== g.v) return no('STALE');
         if (me < 0 || me !== g.turn || g.seats[me].ctl !== 'h') return no('NOT_YOUR_TURN');
         if (now < g.ts - LIMITS.animEarlyMs) return no('ANIM');
         if (g.dl && now > g.dl + LIMITS.timeGraceMs) return no('TIME_UP');
         if (held(g, me)) delete g.hold[me];                         /* 本人已經回來操作：擱置自動取消 */
+        if (a.t === 'pick' || a.t === 'card') { const e = a.t === 'pick' ? doPick(g, a.k) : doCard(g, { c: a.c, tile: a.tile, t: a.target }, now); if (e) return no(e); break; }
+        if (a.t === 'draw' && g.tj && g.tj.offer) return no('TJ_PICK');
         if (a.t === 'draw') doDraw(g, now, 'draw');
         else { const e = doPlay(g, a, now); if (e) return { ...no('BAD_MOVE'), rule: e }; }
         break;
@@ -448,7 +481,8 @@
         if (g.seats[g.turn].ctl !== 'b') return no('NOT_YOUR_TURN');
         if (now < g.ts - LIMITS.animEarlyMs) return no('ANIM');
         const mv = a.mv;
-        if (isObj(mv) && mv.action === 'play') { const e = doPlay(g, mv, now); if (e) return { ...no('BAD_MOVE'), rule: e }; } else doDraw(g, now, 'draw');
+        if (isObj(mv) && (mv.action === 'pick' || mv.action === 'card')) { const e = mv.action === 'pick' ? doPick(g, mv.k) : doCard(g, mv, now); if (e) return no(e); }
+        else if (isObj(mv) && mv.action === 'play') { const e = doPlay(g, mv, now); if (e) return { ...no('BAD_MOVE'), rule: e }; } else doDraw(g, now, 'draw');
         break;
       }
       case 'timeout': {
@@ -503,9 +537,10 @@
     s.out = true; delete g.wait[seat]; if (g.hold) delete g.hold[seat];
     g.pool = C.shuffle(g.pool.concat(g.hands[seat]), C.mulberry32((g.seed + g.v * 7919) >>> 0));
     g.hands[seat] = []; g.passes = 0;
+    if (g.tj) T.drop(g, seat);
     const left = active(g);
     if (left.length < LIMITS.minSeats) { finish(g, left[0], 'forfeit', now); return; }
-    if (g.turn === seat) setTurn(g, nextSeat(g, seat), now);
+    if (g.turn === seat) setTurn(g, after(g, seat), now);
   }
 
   /* ───────── 表情（只存在線紀錄 pres[uid].em = {e, t}，同一欄位覆寫） ───────── */

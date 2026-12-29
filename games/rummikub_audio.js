@@ -62,6 +62,13 @@
     lose: (c, o, t) => { [67, 63, 60].forEach((m, i) => tone(c, o, t + i * 0.2, hz(m), { d: 0.35, v: 0.17, h2: 0.2 })); return 1.0; },
     win: (c, o, t) => { IDENT.play(c, o, t); [72, 76, 79, 84].forEach((m, i) => bell(c, o, t + 1.2 + i * 0.1, m, 0.7, 0.16)); return 2.2; },
     ident: (c, o, t) => IDENT.play(c, o, t),
+    /* 特鳩模式：用卡、翻卡、結冰、搓牌、揭曉、飛過 */
+    tjuse: (c, o, t) => { noise(c, o, t, { d: 0.22, f: 900, q: 0.8, v: 0.16, sweep: 4 }); [67, 72, 76].forEach((m, i) => bell(c, o, t + 0.18 + i * 0.07, m, 0.4, 0.15)); return 0.8; },
+    tjflip: (c, o, t) => { noise(c, o, t, { d: 0.07, f: 2600, q: 1.2, v: 0.2 }); tone(c, o, t + 0.04, hz(79), { d: 0.12, v: 0.09 }); return 0.2; },
+    tjice: (c, o, t) => { [96, 91, 98, 93, 88].forEach((m, i) => bell(c, o, t + i * 0.06, m, 0.35, 0.09)); noise(c, o, t + 0.1, { d: 0.3, f: 5200, q: 2, v: 0.12, sweep: 0.5 }); return 0.7; },
+    tjrub: (c, o, t) => { for (let i = 0; i < 4; i++) noise(c, o, t + i * 0.36, { d: 0.26, f: 1100 + i * 260, q: 1.4, v: 0.17, sweep: 1.6 }); return 1.4; },
+    tjget: (c, o, t) => { [76, 81, 88].forEach((m, i) => bell(c, o, t + i * 0.08, m, 0.5, 0.17)); return 0.7; },
+    tjwhoosh: (c, o, t) => { noise(c, o, t, { d: 0.38, f: 420, q: 0.9, v: 0.22, sweep: 5 }); return 0.4; },
     /* 蓋章：印章「砰」一聲落定——低頻悶響＋短促木頭撞擊＋一點紙面沙沙；t 就是落定的那一刻 */
     stamp: (c, o, t) => {
       tone(c, o, t, 118, { type: 'triangle', a: 0.003, d: 0.22, v: 0.55, glide: 0.45 });

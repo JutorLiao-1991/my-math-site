@@ -44,9 +44,10 @@
   const modal = (html, lock = true) => UI.modal(html, lock);
   const ready = () => { if (!net) net = window.RKNet || null; return !!net; };
   const RN = window.RummikubCore.ROUND_NAMES;
-  const cfgText = (c) => `${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
+  const TJ = window.RummikubTejiu;
+  const cfgText = (c) => `${c.tj ? '特鳩模式・' : ''}${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
   /** 對局中的規則文字：局數用房間這一場的設定（m.rds），多局時加上「第 X/N 局」 */
-  const playCfg = (r) => ({ ice: r.g.iceBreakPoints, tl: r.g.tl, rds: r.m ? r.m.rds : 1 });
+  const playCfg = (r) => ({ ice: r.g.iceBreakPoints, tl: r.g.tl, rds: r.m ? r.m.rds : 1, tj: !!r.g.tj });
   const roundTag = (r) => (r && r.m && r.m.rds > 1 ? `第 ${r.m.rd}/${r.m.rds} 局` : '');
   const fmtPt = (x) => (x > 0 ? '+' + x : String(x));
   const fillText = (c) => (c.fill ? `電腦補位最多 ${c.bots} 位（${window.RummikubCore.BOT_STAGES.find((b) => b.id === c.bl).stage}）` : '不補電腦');
@@ -215,7 +216,7 @@
   function roomView() {
     const r = S.room, host = isHost(), c = r.cfg, mem = O.members(r), nb = O.botCount(r), total = mem.length + nb;
     const offline = mem.filter((u) => offNow(S.rid, u)), me = r.mem[uid], allReady = mem.every((u) => r.mem[u].rd);
-    S.screen = 'lobby';
+    S.screen = 'lobby'; UI.theme(!!c.tj);
     const dis = host ? '' : 'disabled data-off="1"';
     const seg = (key, opts) => `<div class="seg" role="group">${opts.map(([v, label]) => `<button type="button" class="${JSON.stringify(c[key]) === JSON.stringify(v) ? 'on' : ''}" data-net="cfg" data-k="${key}" data-v='${JSON.stringify(v)}' ${dis}>${label}</button>`).join('')}</div>`;
     const fillSeg = `<div class="seg" role="group">${[0, 1, 2, 3].map((k) => { const onNow = k === 0 ? !c.fill : c.fill && c.bots === k; return `<button type="button" class="${onNow ? 'on' : ''}" data-net="fill" data-v="${k}" ${dis}>${k ? '補 ' + k + ' 位' : '不補位'}</button>`; }).join('')}</div>`;
@@ -233,11 +234,12 @@
         <div class="cf"><b>局數</b>${seg('rds', O.ROUND_OPTS.map((k) => [k, RN[k]]))}<small>${c.rds > 1 ? `連打 ${c.rds} 局，每局零和計分累計，先手每局輪替；打完 ${c.rds} 局看總分排名` : '打一局定勝負'}</small></div>
         <div class="cf"><b>30 點破冰</b>${seg('ice', [[30, '開'], [0, '關']])}<small>${c.ice ? '第一次出牌要用自己的牌組成合計 30 點以上，破冰前不能接桌上的牌' : '不限點數，第一手就能接桌上的牌'}</small></div>
         <div class="cf"><b>每人時間</b>${seg('tl', [[60, '60 秒'], [120, '120 秒'], [0, '無限制']])}<small>${c.tl ? '時間到自動抽一張牌並結束回合' : '不倒數'}</small></div>
+        <div class="cf"><b>特鳩模式</b><div class="seg" role="group">${[[true, '開'], [false, '關']].map(([v, label]) => `<button type="button" class="${!!c.tj === v ? 'on' : ''}" data-net="cfg" data-k="tj" data-v="${v}" ${dis}>${label}</button>`).join('')}</div><small>${c.tj ? '每 3 回合抽功能卡，用卡那回合不能出牌也不能抽牌' : '節慶企劃：抽功能卡整對手'}</small></div>
         <div class="cf"><b>電腦補位</b>${fillSeg}<small>${c.fill ? `真人 ${mem.length} 位，開局時電腦補 ${nb} 位；真人進房會先占用空位` : '只有真人玩家'}</small></div>
         ${c.fill ? `<div class="cf"><b>電腦難度</b>${lvSeg}</div>` : ''}
         <small class="note">改設定會取消其他玩家的「準備」。</small>
       </div>` : `<div class="cfgs ro"><p>${cfgText(c)}</p><p>${fillText(c)}</p><small class="note">由房主決定；房主改設定時你的「準備」會被取消。</small></div>`;
-    sheet('lobby', `<h2>${esc(O.roomName(S.rid))}</h2>
+    sheet('lobby', `<h2>${esc(O.roomName(S.rid))}${c.tj ? '<em class="tjtag">特鳩</em>' : ''}</h2>
       <p class="sum">本場：<b>${RN[c.rds]}</b>・真人 ${mem.length}/${O.LIMITS.maxSeats}${nb ? `・電腦 ${nb}` : ''}・共 ${total} 人</p>
       <div class="nseats">${seats}</div>
       ${cfgHtml}
@@ -251,7 +253,8 @@
   function actText(l) {
     if (!l) return '';
     if (l.a === 'play') return (l.brk ? `拆${l.brk}・` : '') + `出${l.n}`;
-    return { draw: '抽牌', timeout: '逾時抽牌', pass: '跳過' }[l.a] || '';
+    if (l.a === 'card') return '用' + TJ.CARDS[l.c].name;
+    return { draw: '抽牌', timeout: '逾時抽牌', pass: '跳過', pick: '抽卡' }[l.a] || '';
   }
   function game() {
     const { g, me, n, loc, seat } = view();
@@ -264,13 +267,14 @@
       iceBroken: Array.from({ length: n }, (_, i) => g.ice[seat(i)]), turn: loc(g.turn), status: g.status,
       winner: g.winner === null ? null : loc(g.winner), stalemate: g.stalemate, iceBreakPoints: g.iceBreakPoints,
     };
+    if (g.tj) Gl.tj = TJ.rotate(g.tj, me);
     const now = net.now();
     UI.netSync(Gl, {
       key, v: g.v, opps: opps(), lastAct: Array.from({ length: n }, (_, i) => S.lastBy[seat(i)] || ''),
       mine: g.status === 'playing' && g.turn === me && g.seats[me].ctl === 'h',
       startIn: g.status === 'playing' ? Math.max(0, g.ts - now) : 0,                  /* 上一手的過場動畫還要多久才結束（＝我的回合開始） */
-      anim: g.last && g.last.a === 'play' && g.last.v === g.v && g.last.an && now < g.ts ? { ms: g.last.an, simple: g.last.sm } : null,
-      last: g.last ? { p: loc(g.last.s), a: g.last.a } : null,
+      anim: g.last && (g.last.a === 'play' || g.last.a === 'card') && g.last.v === g.v && g.last.an && now < g.ts ? { ms: g.last.an, simple: g.last.sm } : null,
+      last: g.last ? { p: loc(g.last.s), a: g.last.a, ...(g.last.a === 'card' ? { c: g.last.c, t: g.last.t >= 0 ? loc(g.last.t) : -1 } : {}) } : null,
       match: S.room.m && S.room.m.rds > 1 ? { round: S.room.m.rd, rounds: S.room.m.rds, tot: O.matchTotals(S.room.m, n)[me] } : null,
     });
     bar();
@@ -467,14 +471,16 @@
     const s = g.turn, st = g.seats[s];
     if (st.ctl !== 'b' || S.botV === g.v) return;
     const v0 = g.v; S.botV = v0;
-    const vw = { table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints };
+    const vw = g.tj ? TJ.viewOf(g, s) : { table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints };
+    const pub = g.tj ? TJ.pub(g, s, (i) => g.seats[i].out) : null;             /* 特鳩模式：電腦只拿公開資訊決定抽卡、用卡 */
     let mv;
     const think = Math.max(800 + Math.random() * 700, g.ts - net.now() + 200);     /* 上一手的過場動畫播完才出 */
-    try { [mv] = await Promise.all([UI.botMove(vw, st.lv || 'mid'), sleep(think)]); } catch (_) { mv = { action: 'draw' }; }
+    try { [mv] = await Promise.all([pub && pub.offer ? { action: 'pick', k: TJ.aiPick(pub) } : UI.botMove(vw, st.lv || 'mid'), sleep(think)]); } catch (_) { mv = { action: 'draw' }; }
+    if (pub && !pub.offer) { const a = TJ.aiCard(pub, mv); if (a) mv = { action: 'card', ...a }; }
     if (!S.room || !S.room.g || S.room.g.v !== v0 || (!backup && !isHost())) return;
-    const send = (m) => net.act(S.rid, uid, { t: 'bot', v: v0, mv: m && m.action === 'play' ? { action: 'play', table: m.table, hand: m.hand } : { action: 'draw' } });
+    const send = (m) => net.act(S.rid, uid, { t: 'bot', v: v0, mv: m && (m.action === 'pick' || m.action === 'card') ? m : m && m.action === 'play' ? { action: 'play', table: m.table, hand: m.hand } : { action: 'draw' } });
     let x = await send(mv);
-    if (!x.ok && x.code === 'BAD_MOVE') x = await send({ action: 'draw' });
+    if (!x.ok && (x.code === 'BAD_MOVE' || /^TJ_/.test(x.code))) x = await send({ action: 'draw' });
     if (!x.ok && (x.code === 'NETWORK' || x.code === 'ANIM')) { await sleep(x.code === 'ANIM' ? 300 : 1500); if (S.botV === v0) S.botV = -1; }
   }
   /* 斷線滿 30 秒：跳出提示讓房主選，不自動處理。擱置中的玩家每 30 秒再提醒一次（有提示音）；房主點擱置中玩家的名字也會叫出同一個對話框 */
@@ -516,6 +522,8 @@
   const adapter = {
     play: (next) => net.act(S.rid, uid, { t: 'play', v: S.room.g.v, table: next.table, hand: next.hand }),
     draw: () => net.act(S.rid, uid, { t: 'draw', v: S.room.g.v }),
+    pick: (k) => net.act(S.rid, uid, { t: 'pick', v: S.room.g.v, k }),
+    card: (a) => { const n = S.room.g.seats.length, x = { t: 'card', v: S.room.g.v, c: a.c }; if (a.tile !== undefined) x.tile = a.tile; if (a.t !== undefined) x.target = (O.seatOf(S.room.g, uid) + a.t) % n; return net.act(S.rid, uid, x); },
     emoji: (e) => { if (S.conn && S.rid) net.react(S.rid, uid, e); },   /* 斷線時不送，免得重連後才補送舊表情 */
     toast,
     menu() {
