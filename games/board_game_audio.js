@@ -110,6 +110,17 @@
     turn: (c, o, t) => { marimba(c, o, t, 78, .15, .35); marimba(c, o, t + .17, 74, .15, .5); return .7; },
     win: (c, o, t) => { run(bell, [74, 78, 76, 69, 69, 76, 78, 74], .19, .15, .9)(c, o, t); run(marimba, GLOW.map(m => m + 2), .08, .13, .4)(c, o, t + 1.5); chord(c, o, t + 1.9, bell, [74, 81, 86], .09, 1.1); return 3; },
     lose: (c, o, t) => { run(marimba, [69, 67, 64, 61], .17, .19, .4)(c, o, t); marimba(c, o, t + .72, 50, .22, .7); return 1.45; },
+    /* 特鳩模式：抽卡、翻卡、用卡、收下、飛過、爆開、烏龜慢爬、飛機、挖洞、掉下去 */
+    draw: (c, o, t) => { noise(c, o, t, { f: 1500, to: 3400, q: 1, a: .02, d: .12, v: .24 }); marimba(c, o, t + .08, 69, .14, .3); return .4; },
+    tjflip: (c, o, t) => { noise(c, o, t, { f: 2600, q: 1.2, d: .07, v: .28 }); marimba(c, o, t + .04, 78, .12, .25); return .3; },
+    tjuse: (c, o, t) => { noise(c, o, t, { f: 800, to: 3200, q: .8, a: .03, d: .22, v: .24 }); run(bell, [69, 74, 78], .07, .13, .5)(c, o, t + .18); return .85; },
+    tjget: (c, o, t) => run(bell, [78, 81, 86], .08, .14, .5)(c, o, t),
+    tjwhoosh: (c, o, t) => { noise(c, o, t, { f: 420, to: 2200, q: .9, a: .04, d: .4, v: .34 }); return .5; },
+    tjboom: (c, o, t) => { tone(c, o, t, 150, { d: .5, v: .5, to: 42 }); noise(c, o, t, { type: 'lowpass', f: 2600, to: 200, q: .6, d: .55, v: .5 }); [86, 90, 93].forEach((m, i) => bell(c, o, t + .12 + i * .05, m, .07, .5)); return .8; },
+    tjslow: (c, o, t) => { [50, 54, 50, 47].forEach((m, i) => marimba(c, o, t + i * .42, m, .24, .4)); return 1.75; },
+    tjplane: (c, o, t) => { tone(c, o, t, 92, { type: 'triangle', a: .2, d: 1.5, v: .3, to: 260, bend: 1.6 }); noise(c, o, t, { f: 500, to: 1900, q: .7, a: .25, d: 1.4, v: .2 }); return 1.8; },
+    tjdig: (c, o, t) => { [0, .3, .6].forEach((d, i) => { noise(c, o, t + d, { f: 700 + i * 150, q: 1.1, a: .01, d: .13, v: .34, at: i * .2 }); tone(c, o, t + d, 130, { d: .08, v: .25, to: 90 }); }); return .85; },
+    tjfall: (c, o, t) => { tone(c, o, t, 900, { a: .01, d: .55, v: .2, to: 120 }); tone(c, o, t + .55, 110, { d: .2, v: .45, to: 60 }); return .85; },
     pop: (c, o, t) => { bubble(c, o, t, 300, .42, .09); tick(c, o, t + .06, 2300, .3); return .16; }
   };
   const PACKS = { reversi, watermelon, ludo };

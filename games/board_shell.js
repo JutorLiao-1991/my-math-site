@@ -63,9 +63,10 @@ window.BoardShell = function (cfg) {
   const probe = document.createElement('i'); probe.className = 'svh-probe'; document.body.appendChild(probe);
   function fit() {
     const H = Math.min(probe.offsetHeight || innerHeight, innerHeight), W = document.documentElement.clientWidth, h = q => { const e = document.querySelector(q); return e ? e.getBoundingClientRect().height : 0; };
+    const tray = h('#tjTray') && h('#tjTray') + parseFloat(getComputedStyle(document.querySelector('main')).rowGap); // 十字戲特鳩模式的卡牌列；沒有或隱藏時是 0
     const css = getComputedStyle(document.querySelector('main')), wrap = getComputedStyle($('boardWrap')), px = parseFloat, frame = 2 * px(wrap.paddingLeft), tools = [...document.querySelectorAll('.game-tools')].reduce((n, e) => n + e.getBoundingClientRect().height, 0), size = LAND.matches
       ? Math.min(H - h('header') - frame - 20, W - 340 - frame, 660)
-      : Math.min(W - 16 - frame, 600, H - h('header') - h('#hud') - h('#say') - tools - frame - px(css.paddingTop) - px(css.rowGap) * ($('hud') ? 3 : 2) - px(wrap.marginBottom) - 6);
+      : Math.min(W - 16 - frame, 600, H - h('header') - h('#hud') - h('#say') - tray - tools - frame - px(css.paddingTop) - px(css.rowGap) * ($('hud') ? 3 : 2) - px(wrap.marginBottom) - 6);
     document.documentElement.style.setProperty('--board', Math.floor(Math.max(236, size)) + 'px');
   }
   /* 計時：彈窗開著或切到背景時不算 */

@@ -20,7 +20,8 @@
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
-  const EVERY = 3, HAND = 3, NEVER = -99;
+  const D = root.TejiuDeck || (typeof require === 'function' ? require('./tejiu_deck.js') : null);       /* 抽卡核心，與十字戲共用 */
+  const { EVERY, HAND, NEVER, rint } = D;
 
   /* tile＝要選自己一張手牌；target＝指定型（防集火只管這四張） */
   const CARDS = {
@@ -43,13 +44,6 @@
   const iceOf = (s) => s.iceBroken || s.ice;
   const seats = (s, out) => s.hands.map((_, i) => i).filter((i) => !out(i));
 
-  function rnd(tj) {                                       /* mulberry32 的一步，狀態存在 tj.rs */
-    const r = C.mulberry32(tj.rs)();
-    tj.rs = (tj.rs + 0x6d2b79f5) >>> 0;
-    return r;
-  }
-  const rint = (tj, n) => Math.min(n - 1, Math.floor(rnd(tj) * n));
-
   /* ───────── 開局與換人 ───────── */
   /** 開局：s.turn 要先設好。opt.give＝{座位:[卡]}、opt.draw＝[卡…] 是單人測試用的強制給卡 */
   function init(s, seed, opt = {}) {
@@ -66,13 +60,7 @@
   function begin(s, p) {
     const tj = s.tj;
     tj.tc[p]++;
-    if (tj.tc[p] % EVERY || tj.cards[p].length >= HAND) return;
-    const bag = IDS.slice(), two = [];
-    while (two.length < 2) {
-      const f = tj.fo.length ? bag.indexOf(tj.fo.shift()) : rint(tj, bag.length);
-      if (f >= 0) two.push(bag.splice(f, 1)[0]);
-    }
-    tj.offer = { s: p, c: two };
+    if (D.due(tj.tc[p], tj.cards[p])) tj.offer = { s: p, c: D.two(tj, IDS) };
   }
   /** p 的回合結束，找下一位（照目前方向、略過被移出與被跳過的座位）並開始他的回合。again＝p 再行動一次 */
   function next(s, p, out = none, again = false) {

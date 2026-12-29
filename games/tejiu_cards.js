@@ -1,0 +1,81 @@
+/* 節慶企劃「特鳩模式」共用的卡牌畫面：卡牌列、抽 2 選 1 翻牌、卡片一覽、用卡時的大卡圖、飛行小物、中央短訊。
+   拉密（rummikub_tejiu_ui.js）與十字戲（ludo_tejiu_ui.js）共用，樣式在 tejiu_cards.css；各款自己的卡片效果動畫留在各自的檔案。
+   用法：const K = TejiuCards({ T 規則引擎（要有 CARDS、IDS、HAND、EVERY、imgOf）, snd: 播音效(名稱), pick: 收下第幾張(k) }); */
+window.TejiuCards = function (cfg) {
+  'use strict';
+  const { T, snd, pick } = cfg;
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const PLATE = '<em class="tjtag">特鳩</em>';
+  const buzz = (p) => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_) { /* 不支援震動 */ } };
+  const el = (id, cls) => { let e = document.getElementById(id); if (!e) { e = document.createElement('div'); e.id = id; if (cls) e.className = cls; e.hidden = true; document.body.appendChild(e); } return e; };
+  const img = (c, cls) => `<img class="${cls || ''}" src="${T.imgOf(c)}" alt="${c === 'back' ? '特鳩卡背' : T.CARDS[c].name}" draggable="false">`;
+  let loaded = false, fxSeq = 0, pickKey = '', two = null, noteT = 0;
+
+  function preload() { if (loaded) return; loaded = true; for (const c of ['back', ...T.IDS]) { const i = new Image(); i.src = T.imgOf(c); } }
+
+  /* ───────── 卡牌列 ───────── */
+  /** cards 我的卡；ok(c) 現在能不能用；title／sub 右邊兩行字；dir 行動方向 1｜-1（0＝不顯示），dirIcon 反向與正向的符號；down＝先蓋著（同一台裝置輪流玩時） */
+  function tray({ cards, ok, title, sub, dir = 0, dirName = '出牌順序', dirIcon = '←→', down = false }) {
+    const list = Array.from({ length: T.HAND }, (_, i) => {
+      const c = cards[i];
+      return !c ? '<span class="tjslot" aria-hidden="true"></span>' : down ? `<button type="button" class="tjcard" data-tj="peek" aria-label="蓋著的功能卡：翻開">${img('back')}</button>`
+        : `<button type="button" class="tjcard ${ok(c) ? 'ok' : ''}" data-tj="open" data-c="${c}" aria-label="${T.CARDS[c].name}：看說明">${img(c)}</button>`;
+    }).join('');
+    return `<div class="tjhand">${list}</div><div class="tjinfo"><b>${title}</b><span>${sub}</span></div>${dir ? `<div class="tjdir" title="${dirName}">${dirIcon[dir > 0 ? 1 : 0]}<small>${dirName}</small></div>` : ''}`;
+  }
+  /** 名牌上的小標：功能卡張數（張數公開、內容不公開）與狀態圖示 */
+  const badge = (n, icons = '') => `${icons ? `<span class="tjs">${icons}</span>` : ''}<span class="tjb"><img src="${T.imgOf('back')}" alt="功能卡" draggable="false">${n}</span>`;
+  /** 全部卡片一覽（開局設定、規則說明用）；mark(c) 可以在卡名後面加註 */
+  const gallery = (mark = () => '') => `<div class="tjgal">${T.IDS.map((c) => `<div>${img(c)}<b>${T.CARDS[c].name}${mark(c)}</b><span>${T.CARDS[c].desc}</span></div>`).join('')}</div>`;
+
+  /* ───────── 抽 2 選 1：卡背翻開，點一張收下 ───────── */
+  function hidePick() { const e = el('tjPick'); if (!e.hidden) { e.hidden = true; e.innerHTML = ''; } pickKey = ''; two = null; }
+  /** cards 兩張卡；key 不變就不重畫；bottom 面板底邊留多少（px）；gate 有給時先蓋著，按下這個按鈕才翻開（同一台裝置輪流玩時） */
+  function offer(cards, key, { bottom = 0, gate = '', title = '抽卡！選一張留下' } = {}) {
+    const e = el('tjPick'); e.style.bottom = bottom + 'px'; if (key === pickKey) return;
+    pickKey = key; two = cards;
+    e.innerHTML = `<div class="tjpin"><h3>${title}</h3><div class="tjtwo">${cards.map((c, k) => `<button type="button" class="tjflip" data-tj="sel" data-k="${k}" aria-label="${gate ? '還沒翻開的卡' : T.CARDS[c].name}"><span class="tjin">${img('back', 'bk')}${gate ? '' : img(c, 'ft')}</span></button>`).join('')}</div><p class="tjdesc" aria-live="polite">${gate ? '其他人先別看，準備好再翻牌' : '翻牌中…'}</p><button type="button" class="pri" ${gate ? 'data-tj="flip"' : 'data-tj="take" disabled'}>${gate || '收下這張'}</button></div>`;
+    e.hidden = false; snd('draw'); if (!gate) flip(key);
+  }
+  function flip(key) {
+    const e = el('tjPick');
+    [...e.querySelectorAll('.tjflip')].forEach((b, k) => setTimeout(() => { if (pickKey === key) { b.classList.add('open'); snd('tjflip'); if (k) e.querySelector('.tjdesc').textContent = '點一張看說明，再按「收下這張」'; } }, reduce ? 0 : 450 + k * 380));
+  }
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('#tjPick [data-tj]'); if (!b || b.disabled || !two) return; const e = el('tjPick'), a = b.dataset.tj;
+    if (a === 'flip') { const c = two, k = pickKey; pickKey = ''; return offer(c, k + '!', { bottom: parseFloat(e.style.bottom) || 0, title: e.querySelector('h3').textContent }); }
+    if (a === 'sel') {
+      if (!b.classList.contains('open')) return;
+      e.querySelectorAll('.tjflip').forEach((x) => x.classList.toggle('on', x === b)); snd('tap');
+      const c = two[+b.dataset.k]; e.querySelector('.tjdesc').textContent = `${T.CARDS[c].name}：${T.CARDS[c].desc}`; const g = e.querySelector('[data-tj="take"]'); g.disabled = false; g.dataset.k = b.dataset.k; return;
+    }
+    if (a === 'take') { b.disabled = true; pick(+b.dataset.k); }
+  });
+
+  /* ───────── 動畫 ───────── */
+  function clearFx() { fxSeq++; const e = document.getElementById('tjFx'); if (e) { e.hidden = true; e.innerHTML = ''; } }
+  const mid = (e) => { const r = e && e.getBoundingClientRect(); return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: innerWidth / 2, y: innerHeight * 0.8 }; };
+  /** 一個小東西從元素 a 飛到元素 b */
+  function fly(box, html, a, b, delay = 0, ms = 700) {
+    const d = document.createElement('div'), p = mid(a), q = mid(b); d.className = 'tjfly'; d.innerHTML = html; box.appendChild(d);
+    d.animate([{ transform: `translate(${p.x}px,${p.y}px) translate(-50%,-50%) scale(.5)`, opacity: 0 }, { transform: `translate(${(p.x + q.x) / 2}px,${(p.y + q.y) / 2 - 40}px) translate(-50%,-50%) scale(1.25)`, opacity: 1, offset: 0.5 },
+      { transform: `translate(${q.x}px,${q.y}px) translate(-50%,-50%) scale(.8)`, opacity: 1 }], { duration: reduce ? 1 : ms, delay: reduce ? 0 : delay, fill: 'both', easing: 'cubic-bezier(.3,.7,.3,1)' });
+  }
+  function say(box, html) { const d = box.querySelector('.tjsay'); if (d) d.innerHTML = html; }
+  /** 用卡開場：卡圖從 from 飛到中央放大。回傳 {box, live 還是不是這次動畫, out 收起大卡, ms 等待}；播完由呼叫端 clearFx() */
+  async function intro(c, { from, html, hot = false }) {
+    const my = ++fxSeq, box = el('tjFx'), ms = (x) => sleep(reduce ? Math.min(x, 500) : x);
+    box.className = 'c-' + c + (hot ? ' me' : ''); box.innerHTML = `<div class="tjbig">${img(c)}</div><div class="tjsay">${html}</div>`;
+    box.hidden = false; snd('tjuse'); buzz(hot ? [60, 40, 60] : 35);
+    const big = box.querySelector('.tjbig'), a = mid(from), z = { x: innerWidth / 2, y: innerHeight * 0.42 };
+    if (!reduce) big.animate([{ transform: `translate(${a.x - z.x}px,${a.y - z.y}px) scale(.12) rotate(-25deg)`, opacity: 0.2 }, { transform: 'scale(1.08) rotate(3deg)', opacity: 1, offset: 0.75 }, { transform: 'none', opacity: 1 }], { duration: 560, easing: 'cubic-bezier(.2,.9,.3,1)' });
+    await ms(1450); return { box, live: () => my === fxSeq, out: () => big.classList.add('off'), ms };
+  }
+  /** 中央短訊（有人被跳過、輪到再行動一次） */
+  function note(text) { const e = el('tjNote'); e.textContent = text; e.hidden = false; e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); clearTimeout(noteT); noteT = setTimeout(() => { e.hidden = true; }, 1700); }
+  function reset() { clearFx(); hidePick(); el('tjNote').hidden = true; }
+
+  return { PLATE, esc, sleep, reduce, buzz, el, img, preload, tray, badge, gallery, offer, hidePick, clearFx, mid, fly, say, intro, note, reset };
+};
