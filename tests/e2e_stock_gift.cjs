@@ -121,6 +121,7 @@ const get = async uid => (await own('GET', 'stk/u/' + uid)).j;
   ok((await d.pg.innerText('#view')).includes('遲來的聖誕禮物🎁') && (await d.pg.innerText('#view')).includes('+50,000'), '成交紀錄有一筆贈禮 +50,000');
   await d.pg.locator('text=成交紀錄').first().scrollIntoViewIfNeeded(); await shot(d.pg, 'gift_record_375.png');
   await d.pg.click('#nav a[data-tab="market"]'); await d.pg.click('#nav a[data-tab="home"]'); await d.pg.reload(); await settled(d.pg);
+  await shot(d.pg, 'repeat_login_375.png');
   ok(!await pop(d.pg).count() && (await get('l')).cash === 1050000 && d.log.length === 1, '換頁、重新整理：不重複跳、不重複發');
   const d2 = await device(); await loginAs(d2.pg, '登入生'); await settled(d2.pg);
   ok(!await pop(d2.pg).count() && (await get('l')).cash === 1050000, '之後用另一台裝置登入：不發、不跳');
@@ -142,6 +143,7 @@ const get = async uid => (await own('GET', 'stk/u/' + uid)).j;
 
   await user('e', '期限後');
   d = await device({ now: '2027-01-01T00:00:00+08:00' }); await loginAs(d.pg, '期限後'); await settled(d.pg);
+  await shot(d.pg, 'expired_375.png');
   ok(!await pop(d.pg).count() && !d.log.length && (await get('e')).cash === 1000000, '2027-01-01 00:00:00 登入：不送領取、不發、不跳窗');
   await setRules(Date.now() - 1000);
   d = await device(); await loginAs(d.pg, '期限後'); await settled(d.pg);
@@ -161,7 +163,8 @@ const get = async uid => (await own('GET', 'stk/u/' + uid)).j;
   /* 回歸：下單、取消、排行榜 */
   d = await device({ sess: ['l', '登入生'] }); await d.pg.goto(URL0 + '#/s/2330'); await d.pg.click('[data-act="order"][data-side="b"]'); await d.pg.click('[data-act="osubmit"]'); await d.pg.waitForTimeout(700);
   u = await get('l'); ok(Object.values(u.ord || {}).length === 1 && u.cash === 1050000, '領過贈禮的帳戶照常下單');
-  await d.pg.click('#nav a[data-tab="home"]'); await d.pg.click('[data-act="cancel"]'); await d.pg.waitForTimeout(700);
+  await d.pg.click('#nav a[data-tab="home"]'); await d.pg.waitForTimeout(3000); await d.pg.locator('text=委託中').first().scrollIntoViewIfNeeded(); await shot(d.pg, 'order_375.png');
+  await d.pg.click('[data-act="cancel"]'); await d.pg.waitForTimeout(700);
   ok(Object.values((await get('l')).ord)[0].st === 'x', '照常取消委託');
   await d.pg.click('#nav a[data-tab="rank"]'); await d.pg.waitForSelector('.rk'); await shot(d.pg, 'rank_375.png');
   ok((await d.pg.innerText('.rk')).includes(row.v.toLocaleString('en-US')), '排行榜正常顯示，總資產含贈禮');
