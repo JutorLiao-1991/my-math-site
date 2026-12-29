@@ -1,14 +1,13 @@
 /* 鳩特拉密「特鳩模式」：節慶配色（暖金、紅、綠）與功能卡畫面。所有配色都掛在 body.tj 底下，一般模式不受影響。 */
-.tjtag{display:inline-block;font:700 11px/1.25 var(--fh);font-style:normal;letter-spacing:.06em;padding:1px 5px;margin-left:3px;border-radius:5px;background:#c62f2a;color:#ffe9b0;border:1px solid #ffcf57;transform:rotate(-6deg);vertical-align:-5px;box-shadow:0 1px 3px #0006}
-.tjtag[hidden],#tjTray[hidden],#tjPick[hidden],#tjFx[hidden],#tjIce[hidden],#tjDet[hidden],#tjNote[hidden]{display:none}
-.sheet h2 .tjtag{font-size:14px;vertical-align:-7px}
+/* 標題蓋印章：「特鳩」紅印蓋在原標題的「鳩特」上，讀作「特鳩拉密」。印章不佔位置，標題的寬度與位置和一般模式相同；尺寸全用 em，跟著標題字級走 */
+.tjold{position:relative;color:#ffffff2e}
+.tjtag{position:absolute;left:50%;top:50%;width:2.37em;height:1.44em;transform:translate(-52%,-50%) rotate(-7deg);display:grid;place-items:center;font:700 .97em/1 var(--fh);letter-spacing:.03em;white-space:nowrap;color:#fffaf0;background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 132 78%22 preserveAspectRatio=%22none%22%3E%3Cpath d=%22M8.9 3.2L17.7 2.9L24.2 3.2L31.0 3.0L39.7 3.8L45.9 2.5L53.5 3.8L62.7 1.8L71.1 4.2L77.8 3.3L84.1 1.7L92.7 1.9L99.4 2.3L106.6 2.9L115.2 3.9L129.0 9.4L129.0 16.9L128.9 23.4L130.3 32.8L129.9 39.5L128.5 45.8L128.5 52.9L129.7 61.2L123.9 74.7L116.6 75.9L106.5 74.2L101.3 74.9L93.8 74.7L83.9 75.3L78.1 74.4L68.7 74.6L63.4 75.7L53.6 74.3L46.0 73.9L40.2 74.2L32.0 74.9L23.4 75.6L15.6 75.4L2.0 68.8L2.3 60.9L4.2 54.8L2.5 47.5L2.2 38.7L3.9 31.9L2.0 25.3L2.3 15.9Z%22 fill=%22%23d3261c%22 stroke=%22%23d3261c%22 stroke-width=%222%22 stroke-linejoin=%22round%22/%3E%3Cpath d=%22M12 10.5L60 9.5 121 10.5 121.5 40 120.5 67.5 70 68.5 11 67.5 10.5 38Z%22 fill=%22none%22 stroke=%22%23ffe7c2%22 stroke-width=%222.2%22 stroke-linejoin=%22round%22 stroke-dasharray=%2258 1.5 90 2 41 1%22/%3E%3Cg fill=%22%238e130f%22%3E%3Ccircle cx=%226%22 cy=%2259%22 r=%220.6%22/%3E%3Ccircle cx=%227%22 cy=%2231%22 r=%221.6%22/%3E%3Ccircle cx=%2281%22 cy=%2269%22 r=%220.8%22/%3E%3Ccircle cx=%2288%22 cy=%2270%22 r=%220.7%22/%3E%3Ccircle cx=%229%22 cy=%2223%22 r=%220.9%22/%3E%3Ccircle cx=%22116%22 cy=%2269%22 r=%221.3%22/%3E%3Ccircle cx=%2241%22 cy=%2210%22 r=%221.1%22/%3E%3Ccircle cx=%2213%22 cy=%226%22 r=%220.8%22/%3E%3Ccircle cx=%22123%22 cy=%2269%22 r=%220.6%22/%3E%3Ccircle cx=%2263%22 cy=%227%22 r=%220.7%22/%3E%3Ccircle cx=%2293%22 cy=%227%22 r=%221.4%22/%3E%3Ccircle cx=%22100%22 cy=%2270%22 r=%221.6%22/%3E%3Ccircle cx=%22125%22 cy=%2267%22 r=%221.0%22/%3E%3Ccircle cx=%2279%22 cy=%225%22 r=%221.4%22/%3E%3Ccircle cx=%22125%22 cy=%2266%22 r=%221.2%22/%3E%3Ccircle cx=%2244%22 cy=%225%22 r=%221.5%22/%3E%3Ccircle cx=%22123%22 cy=%2224%22 r=%220.8%22/%3E%3Ccircle cx=%227%22 cy=%2249%22 r=%220.8%22/%3E%3Ccircle cx=%22123%22 cy=%2258%22 r=%221.6%22/%3E%3Ccircle cx=%2224%22 cy=%2272%22 r=%221.6%22/%3E%3Ccircle cx=%2210%22 cy=%2259%22 r=%221.0%22/%3E%3Ccircle cx=%22124%22 cy=%2250%22 r=%221.5%22/%3E%3Ccircle cx=%228%22 cy=%2262%22 r=%221.5%22/%3E%3Ccircle cx=%2282%22 cy=%227%22 r=%221.5%22/%3E%3Ccircle cx=%22122%22 cy=%226%22 r=%221.0%22/%3E%3Ccircle cx=%2287%22 cy=%226%22 r=%221.1%22/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat;pointer-events:none}
+@media (max-width:360px){body.tj header button{padding-inline:6px}}
+#tjTray[hidden],#tjPick[hidden],#tjFx[hidden],#tjIce[hidden],#tjDet[hidden],#tjNote[hidden]{display:none}
 
 body.tj{--bg:#3b0f12;--felt:#1f6a45;--felt2:#0f3a27;--line:#a8742c;--gold:#ffcf57;--ink:#fff3dc;--mut:#f0cfa0}
 body.tj header{background:linear-gradient(90deg,#7d1a1c,#a62a22 50%,#7d1a1c);position:relative}
 body.tj header::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:7px;pointer-events:none;z-index:2;background:radial-gradient(circle at 50% 50%,#ffd75e 0 2.4px,transparent 3px) 0 0/22px 7px,radial-gradient(circle at 50% 50%,#6fdc8c 0 2.4px,transparent 3px) 11px 0/22px 7px}
-body.tj header b{flex:none}body.tj header .pill{white-space:nowrap}
-@media (max-width:480px){body.tj .hlogo{display:none}body.tj header{gap:4px;padding-inline:4px}body.tj header button{padding-inline:7px}}
-@media (max-width:360px){body.tj header b{font-size:14px;letter-spacing:0}body.tj header .home{min-width:26px}body.tj header button{padding-inline:5px}body.tj header button#bSnd{min-width:32px;padding-inline:3px}body.tj header .pill{padding-inline:4px;font-size:12px}.tjtag{margin-left:2px;padding-inline:3px}}
 body.tj button:not(.pri):not(.on):not(.plus){background:#6e2420}
 body.tj .opp{background:#54181a}body.tj .opp.turn{background:#7a2a20}
 body.tj #hand{background:#4a1416}body.tj #ice .bar{background:#6b2a22}body.tj #meSeat .je-btn{background:#54181a}
@@ -51,6 +50,9 @@ body.tj .opp .ck{align-self:flex-end}
 .tile.ju{color:#7a1b1b;background:linear-gradient(145deg,#fff3b8,#f6c63d 55%,#d99a1c);box-shadow:0 2px 0 #0006,inset 0 0 0 2px #a8202055}
 .tile.ju::after{content:"鳩";position:absolute;left:0;right:0;bottom:0;font:700 calc(var(--tw)*.28)/1.1 var(--fh);text-align:center;color:#7a1b1b}
 .tile.ju .jn{right:auto;left:calc(var(--tw)*.06);bottom:auto;top:calc(var(--tw)*.04);color:#7a1b1b}
+/* 沉睡中（還不能打出）：牌面轉暗，左上角鎖頭＋剩餘回合數 */
+.tile.zz{background:linear-gradient(145deg,#b9ad86,#8f7a3f 55%,#6d541f);color:#4a2323}.tile.zz::after{color:#4a2323}
+.tile .zzt{position:absolute;left:-5px;top:-7px;z-index:1;margin:0;padding:0 4px;border-radius:8px;background:#23123a;border:1px solid #c9a6ff;color:#fff;font:800 max(11px,calc(var(--tw)*.27))/1.35 var(--fh);font-style:normal;white-space:nowrap;pointer-events:none}
 
 /* 抽 2 選 1 */
 #tjPick{position:fixed;left:0;right:0;top:0;z-index:54;background:#1a0506e0;display:flex;align-items:center;justify-content:center;padding:10px;overflow:auto}

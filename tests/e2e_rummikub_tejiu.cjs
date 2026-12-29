@@ -51,7 +51,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
     /* ① 入口與開關、存檔、規則 */
     (async () => {
       const p = await open();
-      assert.equal(await p.locator('#tjTag').isVisible(), false); assert.equal(await p.evaluate(() => document.body.classList.contains('tj')), false);
+      assert.equal(await p.locator('#rkTitle .tjtag').isVisible(), false); assert.equal(await p.evaluate(() => document.body.classList.contains('tj')), false);
       await p.click('.hbtn[data-do="solo"]');
       assert.equal(await p.locator('.tjsw').getAttribute('aria-checked'), 'false');
       assert.ok((await p.locator('#rkHint').innerText()).includes('可以登上排行榜'));
@@ -61,8 +61,8 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       await p.screenshot({ path: path.join(OUT, 'tj_setup.png') });
       await p.click('[data-tj="cards"]'); assert.equal(await p.locator('.tjgal img').count(), 8); await p.click('[data-tj="back"]');
       await p.click('[data-do="next"]'); for (let k = 0; k < 3; k++) await p.click(`.chip[data-lv="${k}:easy"]`); await p.click('[data-do="go"]');
-      await myTurn(p); assert.ok((await G(p)).tj); assert.ok(await p.locator('#tjTag').isVisible()); assert.equal(await p.locator('#tjTray .tjslot').count(), 3);
-      ok('開局設定可開特鳩模式：標題出現「特鳩」小牌、八張卡說明、節慶配色');
+      await myTurn(p); assert.ok((await G(p)).tj); assert.ok(await p.locator('#rkTitle .tjtag').isVisible()); assert.equal(await p.locator('#tjTray .tjslot').count(), 3);
+      ok('開局設定可開特鳩模式：標題蓋上「特鳩」印章、八張卡說明、節慶配色');
     })(),
     /* 開放期間外：一般玩家完全沒有入口，記住的開關、特鳩存檔、測試參數都不生效；開放後自動恢復 */
     (async () => {
@@ -70,7 +70,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       const p = await open('', { gm: false, db }); await p.waitForSelector('.hm .tjsw'); assert.match(await p.locator('.hm .tjsw').innerText(), /開放到 \d+\/\d+/); assert.equal(await p.locator('[data-tj="gm"]').count(), 0);
       await p.screenshot({ path: path.join(OUT, 'tj_open_home.png') }); await start(p); await myTurn(p); assert.ok((await G(p)).tj);
       assert.equal(JSON.parse(await p.evaluate(() => localStorage.getItem('rk_rules'))).tj, true); const ctx = p.context(); await p.close();
-      const none = async (q, w) => { assert.equal(await q.locator('.tjsw,[data-tj],.tjtag:not([hidden])').count(), 0, w); assert.ok(!/特鳩|功能卡|鳩牌|GM/.test(await q.locator('#modal').innerText()), w); assert.equal(await q.locator('body.tj').count(), 0, w); };
+      const none = async (q, w) => { assert.equal(await q.locator('.tjsw,[data-tj],.tjtag').count(), 0, w); assert.ok(!/特鳩|功能卡|鳩牌|GM/.test(await q.locator('#modal').innerText()), w); assert.equal(await q.locator('body.tj').count(), 0, w); };
       for (const [win, w] of [[{ from: TPE(-3), to: TPE(-1) }, '已結束'], [{ from: TPE(1), to: TPE(3) }, '還沒開始'], [null, '沒有設定']]) {
         db.win = win; const q = await open('&tj_cards=dongjie&tejiu=1', { gm: false, ctx, db }); await none(q, w + '・主目錄'); assert.ok(!(await q.locator('[data-do="solo"]').innerText()).includes('上一局'), w);
         await q.click('.hbtn[data-do="solo"]'); await none(q, w + '・設定'); assert.equal(await q.locator('[data-do="resume"]').count(), 0); if (!win) await q.screenshot({ path: path.join(OUT, 'tj_closed.png') }); await q.close();
@@ -132,8 +132,39 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       [a, b] = await use(p, 'zhaohuan'); assert.equal(b.hands[0].length, a.hands[0].length + 1); assert.ok(b.hands[0].includes(106));
       await p.waitForSelector('#hand .tile.ju', { timeout: 9000 }); await p.screenshot({ path: path.join(OUT, 'tj_zhaohuan.png') });
       ok('召喚鳩牌：手牌多一張金色鳩牌');
+      assert.equal(await p.locator('#hand .tile.ju.zz .zzt').innerText(), '🔒3');
       [a, b] = await use(p, 'tiaoguo', 3); assert.deepEqual(b.tj.sk, [3]); assert.equal(b.turn, 2); await p.waitForFunction(() => /被跳過/.test(document.querySelector('#opps').innerText));
       ok('跳過：下家直接略過');
+    })(),
+    /* 召喚的鳩牌沉睡三回合：鎖頭倒數、拖曳／點選都擋下並說明、重新整理後倒數還在、第四回合可以出 */
+    (async () => {
+      const p = await open('&tj_cards=zhaohuan,huanpai'); await start(p); await myTurn(p);
+      await p.evaluate(() => {                                   /* 我：藍 4、藍 6（配鳩牌剛好一組）＋幾張散牌；電腦手上只剩出不了的牌 */
+        const s = window.JutorRummikub.state.G, all = [...s.pool, ...s.hands.flat()], mine = [29, 31, 0, 21, 60, 90], junk = [[2, 40], [4, 42], [6, 44]], used = new Set([...mine, ...junk.flat()]);
+        s.hands = [mine, ...junk]; s.pool = all.filter((x) => !used.has(x)); s.iceBroken = [true, true, true, true]; window.JutorRummikub.save();
+      });
+      const back = async () => { await p.reload(); await p.waitForFunction(() => window.JutorRummikub && window.RummikubTejiuGate.gm); await p.evaluate(() => { window.RummikubTejiu.aiCard = () => null; window.RummikubCore.aiChooseMove = () => ({ action: 'draw' }); const R = window.JutorRummikub; R.resume(R.loadSave()); }); await myTurn(p); };
+      await back(); await use(p, 'zhaohuan');
+      const pick = async () => { if ((await G(p)).tj.offer) { await p.waitForSelector('.tjflip.open >> nth=1'); await p.click('.tjflip >> nth=0'); await p.click('[data-tj="take"]'); await p.waitForSelector('#tjPick', { state: 'hidden' }); } };
+      const drag = async (id, sel) => { const [r] = await boxes(p, `#hand .tile[data-id="${id}"]`), [t] = await boxes(p, sel); await p.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await p.mouse.down(); await p.mouse.move(t.x + t.w / 2, t.y + t.h / 2, { steps: 6 }); await p.mouse.up(); };
+      const table = () => p.evaluate(() => window.JutorRummikub.state.draft.table.flat());
+      for (let k = 3; k >= 1; k--) {
+        await myTurn(p); if (k === 2) await back(); await pick(); await p.waitForTimeout(400);
+        assert.equal(await p.locator('#hand .tile.ju .zzt').innerText(), '🔒' + k); assert.equal(await p.locator('.zzt').count(), 1);
+        await drag(106, '#table'); assert.equal(await p.locator('#tjNote').innerText(), `鳩牌沉睡中，還剩 ${k} 回合`); assert.deepEqual(await table(), []); assert.equal(await p.locator('#bSubmit').isDisabled(), true);
+        if (k === 3) { await p.waitForTimeout(500); await p.screenshot({ path: path.join(OUT, 'tj_asleep.png') }); }
+        if (k === 2) {                                             /* 點選一批牌（含沉睡的）放到桌面、按「+」加入牌組，都擋下；其他牌照常能放 */
+          for (const id of [29, 31, 106]) await p.click(`#hand .tile[data-id="${id}"]`); await p.evaluate(() => { document.querySelector('#tjNote').hidden = true; }); const [t] = await boxes(p, '#table'); await p.mouse.click(t.x + t.w - 20, t.b - 20);
+          await p.waitForSelector('#tjNote:not([hidden])'); assert.deepEqual(await table(), []); await p.click('#hand .tile[data-id="106"]'); await p.mouse.click(t.x + t.w - 20, t.b - 20); assert.deepEqual((await table()).sort(), [29, 31]);
+          await p.click('#hand .tile[data-id="106"]'); await p.click('.meld .plus'); assert.deepEqual((await table()).sort(), [29, 31]); await p.click('#bReset');
+        }
+        if (k === 1) { await p.click('#tjTray .tjcard[data-c="huanpai"]'); assert.equal(await p.locator('.tjtiles .zz .zzt').innerText(), '🔒1'); await p.screenshot({ path: path.join(OUT, 'tj_asleep_sheet.png') }); await p.click('[data-tj="close"]'); }
+        await p.click('#bDraw');
+      }
+      await myTurn(p); await pick(); await p.waitForTimeout(400); assert.equal(await p.locator('#hand .zzt').count(), 0);
+      for (const id of [29, 31, 106]) await p.click(`#hand .tile[data-id="${id}"]`); const [t] = await boxes(p, '#table'); await p.mouse.click(t.x + t.w - 20, t.b - 20); await p.screenshot({ path: path.join(OUT, 'tj_awake.png') });
+      await p.click('#bSubmit:not([disabled])'); assert.ok((await G(p)).table.flat().includes(106));
+      ok('召喚的鳩牌沉睡三回合：鎖頭倒數 3、2、1，拖曳、點選、按「+」都擋下並說明，重新整理後倒數還在；第四回合打得出去');
     })(),
     /* ④ 連抽、交換、凍結；防集火在畫面上鎖住 */
     (async () => {
@@ -179,6 +210,28 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
         await p.screenshot({ path: path.join(OUT, `tj_${tag}.png`) }); await p.context().close();
       }
       ok('手機直放、小螢幕、橫放：卡牌列不擋手牌與按鈕');
+    })(),
+    /* 標題蓋印章：「特鳩」蓋住「鳩特」，「拉密」的位置和一般模式一樣，不壓到返回箭頭、不換行 */
+    (async () => {
+      const at = (p, sel) => p.evaluate((sel) => {
+        const e = document.querySelector(sel), w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), box = (n, t) => { const r = document.createRange(), i = n.data.indexOf(t); r.setStart(n, i); r.setEnd(n, i + 2); const b = r.getBoundingClientRect(); return { x: b.left, r: b.right, y: b.top, b: b.bottom }; };
+        let n, lami, old; while ((n = w.nextNode())) { if (n.data.includes('拉密')) lami = box(n, '拉密'); if (n.data.includes('鳩特')) old = box(n, '鳩特'); }
+        const t = e.querySelector('.tjtag'), b = t && t.getBoundingClientRect(), m = t && new DOMMatrix(getComputedStyle(t).transform), x = e.querySelector('[role="img"]');
+        return { lami, old, h: e.getBoundingClientRect().height, text: e.textContent, stamp: b && { x: b.left, r: b.right, y: b.top, b: b.bottom }, deg: m && Math.atan2(m.b, m.a) * 180 / Math.PI, name: x && x.getAttribute('aria-label'), home: document.querySelector('header .home').getBoundingClientRect().right };
+      }, sel);
+      for (const w of [320, 360, 390, 430]) {
+        const p = await open('', { viewport: { width: w, height: 780 } }), got = {};
+        for (const tj of [false, true]) { await start(p, { tj, rounds: 3 }); await p.waitForTimeout(100); await p.evaluate(() => document.fonts.ready); got[tj] = [await at(p, '#rkTitle')]; await p.evaluate(() => window.JutorRummikub.showSetup(false)); got[tj].push(await at(p, '#modal h2')); await p.evaluate(() => window.JutorRummikub.showHome()); got[tj].push(await at(p, '#modal h2')); }
+        assert.deepEqual(got.true.pop(), got.false.pop(), w + ' 主目錄：標題不受特鳩開關影響');
+        got.true.forEach((t, i) => {
+          const o = got.false[i], tag = `${w} 第 ${i + 1} 種標題`; assert.equal(o.text, '鳩特拉密', tag); assert.equal(o.stamp, null); assert.equal(t.name, '鳩特拉密特鳩模式', tag);
+          assert.ok(Math.abs(t.lami.x - o.lami.x) < 0.5 && Math.abs(t.lami.r - o.lami.r) < 0.5 && t.h === o.h, tag + '「拉密」不位移、不換行');
+          assert.ok(t.stamp.x <= t.old.x && t.stamp.y <= t.old.y && t.stamp.b >= t.old.b && t.stamp.r >= t.old.r - 2 && t.stamp.r <= t.lami.x + 4, tag + ' 印章蓋住「鳩特」、不蓋到「拉密」' + JSON.stringify(t)); assert.ok(t.deg <= -6 && t.deg >= -10, tag + ' 角度 ' + t.deg);
+          if (!i) { assert.ok(t.stamp.x >= t.home - 1, tag + ' 不壓到返回箭頭'); assert.ok(Math.abs(t.lami.y - o.lami.y) < 0.5); }
+        });
+        await p.context().close();
+      }
+      ok('標題蓋印章：開局設定、對局標題列讀作「特鳩拉密」；「拉密」不位移，320～430 寬都不溢出；主目錄與一般模式標題不變');
     })(),
     /* ⑦ 整局打完（我這邊也用電腦的公開資訊決策代打，實際走畫面按鈕） */
     ...[1, 2].map(async (k) => {

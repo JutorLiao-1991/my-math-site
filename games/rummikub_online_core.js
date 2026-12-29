@@ -7,10 +7,11 @@
    空房由第一個加入的人建立並成為房主，房內每位真人按「準備」後房主才能開始。
    房間資料（rk_rooms/r1～r3）：
      { id, host, st:'lobby'|'play', seq, upd, cfg:{ice,tl,fill,bots,bl,rds,tj?}, mem:{uid:{n,j 加入順序,rd 已準備,at 加入時間,tj?}}, gid, g?, m? }
-   特鳩模式（cfg.tj＝true）：g.tj 是功能卡狀態（內容見 rummikub_tejiu.js），沒有 g.tj 的對局就是一般模式、流程完全不變。
+   特鳩模式（cfg.tj＝規則版本 T.VER）：g.tj 是功能卡狀態（內容見 rummikub_tejiu.js），沒有 g.tj 的對局就是一般模式、流程完全不變。
      開放期間（rummikub_tejiu_gate.js）由各裝置帶進來：open＝現在開放中、gm＝這台是 GM。GM 進房時成員資料多一個 tj:true，一般玩家不變。
      開放期間外，房內真人全是 GM 才能開特鳩模式，其他人也進不了特鳩房；已經開打的那一場不受影響，可以打完、可以重連。
      開房後房主改設定會取消其他人的「準備」；舊版頁面按「準備」時會把不認得的 cfg.tj 去掉，房間自動回到一般模式，所以新舊頁面混在一起也不會開出壞掉的特鳩局。
+     規則改版時 T.VER 加一，兩邊互不認得對方的 cfg.tj（第一版存的是 true），一律當一般模式。改版前就開打的局（g.tj 沒有 v）照舊規則打完整場。
    一場（一／三／五局，cfg.rds）m：{ rds 總局數, rd 目前第幾局, f0 第 1 局先手座位, hist:[[每局各座位得失分]], end 整場已結束 }
      座位（g.seats）整場固定；每局結束零和計分（core.scoreRound）記進 hist，累計＝hist 加總。
      局間由房主按「下一局」（act t:'round'）開下一局；房主超過 20 秒沒按，座位上線上的真人也能代按（避免整場卡住）。
@@ -103,7 +104,7 @@
       bots: Number.isInteger(c.bots) && c.bots >= 0 && c.bots <= 3 ? c.bots : DEFAULT_CFG.bots,
       bl: BOT_LV.includes(c.bl) ? c.bl : DEFAULT_CFG.bl,
       rds: ROUND_OPTS.includes(c.rds) ? c.rds : DEFAULT_CFG.rds,
-      ...(c.tj === true ? { tj: true } : {}),               /* 一般模式不寫這個欄位 */
+      ...(c.tj === T.VER ? { tj: T.VER } : {}),             /* 一般模式不寫這個欄位；別的規則版本也當一般模式 */
     };
   }
 
@@ -166,7 +167,7 @@
   const humans = (room) => (room.st === 'play' && room.g ? room.g.seats.filter((s) => s.k === 'h' && !s.out).length : members(room).length);
 
   /** 這間房開著（或正在打）特鳩模式 */
-  const isTj = (room) => !!room && (room.st === 'play' && room.g ? !!room.g.tj || room.cfg.tj === true : room.cfg.tj === true);
+  const isTj = (room) => !!room && (!!room.cfg.tj || (room.st === 'play' && !!room.g && !!room.g.tj));
 
   /** 加入固定房間；房間是空的就由這位玩家建立並當房主（cfg 是他上次用的設定）。open＝特鳩模式開放中，gm＝他是 GM */
   function joinRoom(room, { rid, uid, name, now, cfg, open, gm }) {
@@ -175,6 +176,7 @@
       if (isTj(room) && !room.mem[uid] && seatOf(room.g, uid) < 0) return no('TJ_ONLY');
       cfg = { ...cfg, tj: false };
     }
+    if (cfg && cfg.tj) cfg = { ...cfg, tj: T.VER };            /* 上次用的設定可能是舊版頁面記的 */
     if (!room) {
       if (!isRoomId(rid)) return no('BAD_ROOM');
       return ok({ id: rid, host: uid, st: 'lobby', seq: 1, upd: now, cfg: normCfg(cfg), mem: { [uid]: { n, j: 0, rd: false, at: now, ...tag } }, gid: 0, g: null, m: null }, { created: true });
@@ -222,7 +224,7 @@
     if (room.host !== uid) return no('NOT_HOST');
     if (room.st !== 'lobby') return no('NOT_LOBBY');
     if (!isObj(patch)) return no('BAD_ARG');
-    const merged = { ...room.cfg, ...patch }, c = normCfg(merged);
+    const merged = { ...room.cfg, ...patch, ...(patch.tj === true ? { tj: T.VER } : {}) }, c = normCfg(merged);
     for (const k of Object.keys(patch)) if (k === 'tj' ? !!c.tj !== patch.tj : c[k] !== patch[k]) return no('BAD_ARG');
     if (patch.tj === true && open !== true && !tjReady(room)) return no('TJ_MEMBER');
     const r = clone(room); r.cfg = c; r.upd = now;
@@ -288,7 +290,7 @@
       ...Array.from({ length: nb }, (_, i) => ({ k: 'b', uid: '', n: botName[i], lv: room.cfg.bl, ctl: 'b', out: false })),
     ];
     const base = C.newGame({ players: n, seed, iceBreakPoints: room.cfg.ice });
-    const r = clone(room), tj = room.cfg.tj === true && (open === true || tjReady(room));
+    const r = clone(room), tj = !!room.cfg.tj && (open === true || tjReady(room));
     if (!tj) delete r.cfg.tj;                               /* 開放期間剛好結束：照一般模式開局 */
     r.gid = room.gid + 1;
     r.st = 'play';
@@ -344,7 +346,7 @@
       status: 'playing', winner: null, stalemate: false, res: null, last: null, wait: {}, hold: {},
     };
     setTurn(r.g, firstSeat(seats, m.f0, m.rd), now);
-    if (old.tj) T.init(r.g, seed);                                    /* 特鳩模式：每局重新開始，功能卡不帶到下一局 */
+    if (old.tj) T.init(r.g, seed, { old: !old.tj.v });                                    /* 特鳩模式：每局重新開始，功能卡不帶到下一局 */
   }
 
   /* ───────── 牌局 ───────── */
@@ -487,7 +489,7 @@
         if (a.t === 'pick' || a.t === 'card') { const e = a.t === 'pick' ? doPick(g, a.k) : doCard(g, { c: a.c, tile: a.tile, t: a.target }, now); if (e) return no(e); break; }
         if (a.t === 'draw' && g.tj && g.tj.offer) return no('TJ_PICK');
         if (a.t === 'draw') doDraw(g, now, 'draw');
-        else { const e = doPlay(g, a, now); if (e) return { ...no('BAD_MOVE'), rule: e }; }
+        else { const e = doPlay(g, a, now); if (e) return { ...no('BAD_MOVE'), rule: e, msg: ERR[e] || ERR.BAD_MOVE }; }
         break;
       }
       case 'bot': {
