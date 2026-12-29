@@ -1,15 +1,16 @@
 // D1／R2 共用操作
 import { taipeiDay } from "./util.js";
-import { costUsd, DEFAULT_USD_TWD } from "./pricing.js";
+import { costUsd, DAILY_CAP, DEFAULT_FEE_TWD, DEFAULT_USD_TWD } from "./pricing.js";
 
 // key: [預設, 最小, 最大, 是否整數]
 export const SETTINGS = {
-  daily_limit: [20, 0, 500, true],
+  daily_limit: [DAILY_CAP, 0, DAILY_CAP, true],
   followup_limit: [5, 0, 50, true],
   verify_percent: [10, 0, 100, true], // 背景抽驗比例，0 = 不抽
   verify_uncertain: [1, 0, 1, true], // AI 自評不確定時加跑驗證
   retention_days: [180, 7, 730, true],
   usd_twd: [DEFAULT_USD_TWD, 1, 200, false],
+  monthly_fee_twd: [DEFAULT_FEE_TWD, 0, 100_000, true],
 };
 
 export async function getSettings(env) {

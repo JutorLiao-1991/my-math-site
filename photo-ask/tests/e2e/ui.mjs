@@ -97,7 +97,7 @@ try {
   step("追問、想問鳩特");
 
   // 老師：待補充 → 詳情 → 補充
-  await T.getByRole("link", { name: "待補充" }).click(); await T.getByText("學生說：可以畫圖給我看嗎").waitFor();
+  await T.getByRole("link", { name: "待補充" }).click(); await T.getByText("學生：想問鳩特「可以畫圖給我看嗎」").waitFor();
   await T.screenshot({ path: `${OUT}/a2-pending.png` });
   await T.locator("a.q-item").first().click();
   await T.getByRole("textbox", { name: "說明" }).fill("把某數想成 4 等份，其中 3 份是 9，所以 1 份是 3，全部是 $4 \\times 3 = 12$。");

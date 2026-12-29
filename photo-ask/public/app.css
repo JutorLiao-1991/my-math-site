@@ -76,3 +76,10 @@ body.admin #app { max-width: 1080px; padding-bottom: 40px; }
 .qr { background: #fff; padding: 12px; border-radius: 12px; width: 260px; max-width: 100%; image-rendering: pixelated; }
 .pics { display: flex; gap: 10px; flex-wrap: wrap; } .pics figure { width: 120px; } .pics img { width: 100%; border-radius: 8px; background: #fff; }
 dialog { margin: auto; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; padding: 20px; width: min(460px, 94vw); } dialog::backdrop { background: rgba(2, 6, 23, .75); }
+.stack.tight { gap: 8px; } .filters { display: flex; gap: 10px; flex-wrap: wrap; } .filters select { width: auto; flex: 1 1 160px; max-width: 260px; }
+.with-photo { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: start; } .with-photo .thumb { max-height: 180px; } .brief { border-left: 3px solid var(--line); padding-left: 12px; }
+@media (max-width: 560px) { .with-photo { grid-template-columns: minmax(0, 1fr); } }
+.stats .muted { display: block; } dialog.wide-dialog { width: min(720px, 94vw); }
+.card .table th:first-child, .card .table td:first-child { position: sticky; left: 0; background: var(--card); }
+.math p:has(.mfrac) { padding-bottom: 7px; } /* 分母有下標時不要被裁掉 */
+.card.teacher > * + *, .card.lesson > * + * { margin-top: 10px; } body.admin h1.grow { flex: 1 1 auto; }

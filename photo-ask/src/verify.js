@@ -87,6 +87,7 @@ export async function purgeExpired(env) {
     await deleteQuestions(env, results.map((r) => r.id));
   }
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM study_sessions WHERE started_at < ?").bind(cutoff),
     env.DB.prepare("DELETE FROM login_attempts WHERE at < ?").bind(now - 86400e3),
     env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at < ?").bind(now),
   ]);

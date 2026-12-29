@@ -3,11 +3,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { costUsd, priceOf, readUsage } from "../../src/pricing.js";
+import { costUsd, DAILY_CAP, feePlan, priceOf, readUsage } from "../../src/pricing.js";
 import { SectionParser } from "../../src/sections.js";
 import { b64, b64url, cleanJpeg, taipeiDay, unb64url } from "../../src/util.js";
 import { allowedEndpoint, encryptPayload, vapidHeader } from "../../src/webpush.js";
 import { mainSystem } from "../../src/prompts.js";
+import { isSubject, SUBJECTS } from "../../public/subjects.js";
 import { compareAnswers, judgeAnswer, judgeKey, levelOf, sameQuestion, soundsDoubtful } from "../../src/trigger.js";
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} ≠ ${b}`);
@@ -103,7 +104,7 @@ test("機密：設定檔與前端都沒有金鑰，前端也不提 Gemini 端點
   const root = new URL("../../", import.meta.url);
   const toml = readFileSync(new URL("wrangler.toml", root), "utf8");
   assert.doesNotMatch(toml, /^\s*(GEMINI_API_KEY|ADMIN_PASSWORD|VAPID_PRIVATE_KEY)\s*=/m);
-  for (const f of ["app.js", "admin.js", "common.js", "sw.js", "index.html", "admin.html"]) {
+  for (const f of ["app.js", "admin.js", "common.js", "subjects.js", "sw.js", "index.html", "admin.html"]) {
     assert.doesNotMatch(readFileSync(new URL(`public/${f}`, root), "utf8"), /AIza|generativelanguage|GEMINI_API_KEY\s*=/);
   }
 });
@@ -182,4 +183,27 @@ test("對答案：程式能確定的不看模型，寫法不同的才交給模�
   assert.equal(judgeKey({ ...key, key_answer: "$\\sqrt{12}$" }, "$2\\sqrt{3}$"), "match");
   assert.equal(judgeKey({ ...key, readable: false }, "12"), "unreadable");
   assert.equal(judgeKey({ ...key, same_question: false }, "12"), "other");
+});
+
+test("月費試算：每題 NT$0.34、月費 500、每天 20 題", () => {
+  const p = feePlan({ feeTwd: 500, usdTwd: 32, usd: 0.01065 * 10, questions: 10, dailyLimit: DAILY_CAP, days: 30 });
+  near(p.per_question_twd, 0.3408); near(p.cost_twd, 3.408); near(p.margin_twd, 496.592); near(p.full_month_twd, 204.48);
+  assert.equal(p.breakeven_questions, 1467); assert.equal(DAILY_CAP, 20);
+  const empty = feePlan({ feeTwd: 500, usdTwd: 32, usd: 0, questions: 0, dailyLimit: 20, days: 30 });
+  assert.deepEqual([empty.per_question_twd, empty.full_month_twd, empty.breakeven_questions, empty.share], [null, null, null, 0]);
+});
+
+test("科目：程式、資料庫、提示詞都是同樣五科", () => {
+  const root = new URL("../../", import.meta.url), keys = Object.keys(SUBJECTS);
+  assert.deepEqual(Object.values(SUBJECTS), ["數學", "物理", "化學", "生物", "地球科學"]);
+  const checks = [...readFileSync(new URL("migrations/0002_teacher_console.sql", root), "utf8").matchAll(/subject IN \(([^)]+)\)/g)];
+  assert.equal(checks.length, 3);
+  for (const [, list] of checks) assert.deepEqual(list.replaceAll("'", "").split(","), keys);
+  for (const [k, v] of Object.entries(SUBJECTS)) assert.ok(mainSystem("").includes(`${k}（${v}）`), k);
+  for (const bad of ["other", "english", "toString", "", null, undefined, ["math"]]) assert.ok(!isSubject(bad), String(bad));
+});
+
+test("離線外殼：學生端載入的模組都有快取", () => {
+  const read = (f) => readFileSync(new URL(`../../public/${f}`, import.meta.url), "utf8"), shell = read("sw.js").match(/SHELL = \[(.*?)\]/)[1];
+  for (const [, f] of read("app.js").matchAll(/from "(\/[^"]+)"/g)) assert.ok(shell.includes(`"${f}"`), f);
 });

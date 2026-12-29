@@ -6,8 +6,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "test": "node --test tests/unit/*.test.mjs",
-    "test:e2e": "node --test tests/e2e/api.test.mjs",
-    "test:ui": "node tests/e2e/ui.mjs",
+    "test:e2e": "node --test tests/e2e/*.test.mjs",
+    "test:ui": "node tests/e2e/ui.mjs && node tests/e2e/teacher-ui.mjs",
     "vapid": "node scripts/gen-vapid.mjs"
   },
   "devDependencies": { "wrangler": "4.177.0" }

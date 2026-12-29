@@ -1,6 +1,6 @@
 // 只快取頁面外殼（離線時至少打得開），/api 與個人連結一律不快取。
-const CACHE = "photo-ask-shell-v1";
-const SHELL = ["/", "/app.css", "/app.js", "/common.js", "/photo.js", "/render.js", "/vendor/katex/katex.min.js", "/vendor/katex/katex.min.css"];
+const CACHE = "photo-ask-shell-v2";
+const SHELL = ["/", "/app.css", "/app.js", "/common.js", "/photo.js", "/render.js", "/subjects.js", "/vendor/katex/katex.min.js", "/vendor/katex/katex.min.css"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

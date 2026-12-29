@@ -10,10 +10,13 @@ import {
   addFlag, addSignals, deleteQuestions, getSettings, keysOf, logCall, messagesOf, photoResponse, refundQuota, signalsOf, supplementImages, supplementOf,
 } from "./store.js";
 import { verifyQuestion } from "./verify.js";
+import { lessonImage, myLesson, myLessons, readLesson } from "./lessons.js";
+import { isSubject } from "../public/subjects.js";
 import { allowedEndpoint, pushReady } from "./webpush.js";
 
 export const COOKIE = "pa_token";
 const MAX_PHOTO = 4_000_000;
+const CLOSED = "不在開放科目"; // 存在 questions.error，status 仍是 unreadable
 
 export async function studentByToken(env, token) {
   if (!/^[\w-]{20,64}$/.test(token)) return null;
@@ -53,7 +56,7 @@ async function askState(env, id, keys) {
 async function view(env, q) {
   const [s, keys] = await Promise.all([supplementOf(env, q.id), keysOf(env, q.id)]);
   return {
-    id: q.id, created_at: q.created_at, status: q.status,
+    id: q.id, created_at: q.created_at, status: q.status, closed_subject: q.error === CLOSED,
     recognized: q.recognized, hint: q.hint, solution: q.solution, answer: q.answer, topic: q.topic,
     student_state: q.student_state,
     beyond: Boolean(q.ai_beyond || q.verify_beyond),
@@ -68,16 +71,17 @@ async function view(env, q) {
 
 async function me(env, student) {
   const settings = await getSettings(env);
-  const [usage, unread] = await env.DB.batch([
+  const [usage, unread, lessons] = await env.DB.batch([
     env.DB.prepare("SELECT used FROM daily_usage WHERE student_id = ? AND day = ?").bind(student.id, taipeiDay()),
     env.DB.prepare(
       "SELECT COUNT(*) AS n FROM supplements s JOIN questions q ON q.id = s.question_id WHERE q.student_id = ? AND s.read_at IS NULL",
     ).bind(student.id),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM lessons WHERE student_id = ? AND read_at IS NULL").bind(student.id),
   ]);
   return json({
     name: student.name, grade: student.grade, consented: Boolean(student.consent_at),
     used: usage.results[0]?.used || 0, limit: limitOf(student, settings), followup_limit: settings.followup_limit,
-    retention_days: settings.retention_days, unread: unread.results[0].n,
+    retention_days: settings.retention_days, unread: unread.results[0].n, unread_lessons: lessons.results[0].n,
     vapid_key: pushReady(env) ? env.VAPID_PUBLIC_KEY : "",
   });
 }
@@ -134,7 +138,9 @@ async function ask(request, env, ctx, student) {
       await stored;
       const o = parser.end();
       await drain();
-      const readable = o.meta.readable !== false && Boolean(o.solution);
+      const closed = o.meta.subject === "other"; // 試營運只開放五科；模型沒回報科目的照常解，留給老師分類
+      if (closed) o.hint = o.solution = o.answer = "";
+      const readable = !closed && o.meta.readable !== false && Boolean(o.solution);
       const beyond = readable && o.meta.beyond === true;
       const signals = readable ? judgeAnswer(o.meta, o.recognized) : [];
       const level = levelOf(signals.map((x) => x.reason));
@@ -144,9 +150,9 @@ async function ask(request, env, ctx, student) {
       if (readable && await askedBefore(env, student, id, o.recognized)) signals.push({ reason: "repeat" });
       await addSignals(env, id, signals); // 先存訊號再標完成，畫面不會短暫把暫定答案當成確定
       await env.DB.prepare(
-        `UPDATE questions SET status = ?2, recognized = ?3, hint = ?4, solution = ?5, answer = ?6, topic = ?7, ai_beyond = ?8, verify_status = ?9 WHERE id = ?1`,
+        `UPDATE questions SET status = ?2, recognized = ?3, hint = ?4, solution = ?5, answer = ?6, topic = ?7, ai_beyond = ?8, verify_status = ?9, subject = ?10, error = ?11 WHERE id = ?1`,
       ).bind(id, readable ? "done" : "unreadable", o.recognized, o.hint, o.solution, o.answer,
-        clip(o.meta.topic, 60), beyond ? 1 : 0, sampled ? "pending" : "none").run();
+        clip(o.meta.topic, 60), beyond ? 1 : 0, sampled ? "pending" : "none", isSubject(o.meta.subject) ? o.meta.subject : null, closed ? CLOSED : null).run();
       if (beyond) await addFlag(env, id, "beyond");
       await logCall(env, { ...log, usage, firstMs, totalMs, ok: true });
       await sse.send("done", { id, status: readable ? "done" : "unreadable", beyond });
@@ -334,6 +340,10 @@ export async function studentApi(request, env, ctx, path) {
       ).bind(id, student.id).first();
       return photoResponse(env, img?.r2_key);
     }
+    case "GET lessons": return myLessons(env, student);
+    case "GET lessons/:id": return myLesson(env, student, id);
+    case "POST lessons/:id/read": return readLesson(env, student, id);
+    case "GET lesson-images/:id": return lessonImage(env, id, student.id);
     case "POST push": return subscribe(request, env, student);
     default: throw new HttpError(404, "沒有這個功能");
   }
