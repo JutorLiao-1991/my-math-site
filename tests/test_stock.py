@@ -515,17 +515,17 @@ class LoginGiftTest(unittest.TestCase):
 
 
 class GiftIsPrincipalTest(unittest.TestCase):
-    """贈禮是本金：總資產要加，損益、報酬率、今日損益、每日歷史都不能加。"""
+    """贈禮是本金：總資產要加，損益、今日損益、每日歷史都不能加；報酬率 = 損益 ÷（100 萬 ＋ 已領贈禮）。"""
     GIFT = {"christmas2026Late": {"claimedAt": utc("2026-12-10T12:00:00"), "amount": 50000}}
 
     def test_profit_and_return_exclude_the_claimed_amount(self):
-        r = core("""[[1000000, null], [1050000, 50000], [1062000, 50000], [1012000, null], [1032000, 50000], [1030000, 30000]].map(([cash, amt]) => {
+        r = core("""[[1000000, null], [1050000, 50000], [1062000, 50000], [1012000, null], [1057500, 50000], [1037500, 50000], [1030000, 30000], [1033090, 30000]].map(([cash, amt]) => {
             const a = { cash, gifts: amt && { christmas2026Late: { claimedAt: 1, amount: amt } } }, n = SC.netValue(a, {});
-            return [SC.value(a, {}), SC.profit(n), +SC.returnOf(n).toFixed(6)]; })""")
-        self.assertEqual(r, [[1000000, 0, 0], [1050000, 0, 0],            # 沒領／領了，都沒交易
-                             [1062000, 12000, 0.012], [1012000, 12000, 0.012],   # 同樣賺 12,000：領不領都一樣
-                             [1032000, -18000, -0.018],
-                             [1030000, 0, 0]])                              # 金額讀標記，不是寫死 50,000
+            return [SC.value(a, {}), SC.profit(n), +SC.returnOf(n, a).toFixed(6), SC.principal(a)]; })""")
+        self.assertEqual(r, [[1000000, 0, 0, 1000000], [1050000, 0, 0, 1050000],            # 沒領／領了，都沒交易
+                             [1062000, 12000, 0.011429, 1050000], [1012000, 12000, 0.012, 1000000],   # 同樣賺 12,000：損益一樣，分母不同
+                             [1057500, 7500, 0.007143, 1050000], [1037500, -12500, -0.011905, 1050000],
+                             [1030000, 0, 0, 1030000], [1033090, 3090, 0.003, 1030000]])              # 金額讀標記，不是寫死 50,000
 
     def settle(self, users, when, log=None, **more):
         """跑真正的結算程式。users 是 {uid: {...}}；回傳 (輸出, 資料庫)"""
@@ -552,14 +552,17 @@ class GiftIsPrincipalTest(unittest.TestCase):
             row = {x["n"]: x for x in st["board"]["list"]}
             for plain, gifted in (("idle", "idleG"), ("trade", "tradeG")):
                 self.assertEqual(row[gifted]["v"], row[plain]["v"] + 50000, i)       # 總資產含贈禮
-                self.assertEqual(row[gifted]["r"], row[plain]["r"], i)               # 報酬率一樣
+                profit = row[plain]["v"] - 1000000                                   # 損益一樣，報酬率的分母不同
+                self.assertAlmostEqual(row[plain]["r"], profit / 1000000, 12, i)
+                self.assertAlmostEqual(row[gifted]["r"], profit / 1050000, 12, i)
                 self.assertEqual(row[gifted]["dv"], row[plain]["dv"], i)             # 今日損益一樣
-                self.assertEqual(st["u"][gifted]["sum"]["r"], row[plain]["r"], i)
+                self.assertEqual(st["u"][gifted]["sum"]["r"], row[gifted]["r"], i)
                 self.assertEqual(st["u"][gifted]["hist"], st["u"][plain]["hist"], i) # 每日歷史一樣
             self.assertEqual((row["idleG"]["v"], row["idleG"]["r"], row["idleG"]["dv"]), (1050000, 0, 0))
         first = {x["n"]: x for x in runs[0][1]["board"]["list"]}["tradeG"]
         self.assertEqual((first["v"], first["dv"]), (1050070, 70))
-        self.assertAlmostEqual(first["r"], 0.00007)
+        self.assertAlmostEqual(first["r"], 70 / 1050000, 12)
+        self.assertEqual([x["n"] for x in runs[0][1]["board"]["list"]][:2], ["trade", "tradeG"])   # 賺一樣多：分母小的報酬率高，排前面
 
     def test_history_written_by_the_old_version_is_corrected_once(self):
         # 舊版在 12/9 收盤把贈禮算進歷史；late 是收盤後才領的，那天的歷史沒有贈禮
@@ -574,7 +577,7 @@ class GiftIsPrincipalTest(unittest.TestCase):
         for _, st in runs:
             for u in st["u"].values():
                 self.assertEqual(set(u["hist"].values()), {1000000})
-            self.assertEqual({x["dv"] for x in st["board"]["list"]}, {0})
+            self.assertEqual({(x["dv"], x["r"]) for x in st["board"]["list"]}, {(0, 0)})
 
 
 class StockPageTest(unittest.TestCase):

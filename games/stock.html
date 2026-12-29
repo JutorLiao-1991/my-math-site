@@ -592,7 +592,7 @@ function viewHome() {
   const ords = Object.entries(A.ord || {}).map(([id, o]) => Object.assign({ id }, o));
   const pend = ords.filter(o => o.st === 'p').sort((a, b) => b.t - a.t);
   const done = ords.filter(o => o.st === 'f' || o.st === 'r').sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.t - a.t);
-  const close = closeMap(), v = SC.value(A, close), net = SC.netValue(A, close), r = SC.returnOf(net), ga = SC.giftAmt(A);
+  const close = closeMap(), v = SC.value(A, close), net = SC.netValue(A, close), r = SC.returnOf(net, A), ga = SC.giftAmt(A);
   let mv = 0; for (const [c, h] of Object.entries(A.hold || {})) mv += Math.round((close[c] || 0) * h.q);
   const res = reservedNow(), b0 = idxBase(A.t0), b1 = idxNow(), br = b0 && b1 ? b1 / b0 - 1 : null;
   let h = '';
@@ -601,7 +601,7 @@ function viewHome() {
   if (A.rn) h += `<div class="warn">${A.hide ? '老師請你換一個暱稱（交易不受影響）。換好之後，下次結算會重新回到排行榜。' : `老師把你的暱稱改成「${esc(A.n)}」。想自己取一個也可以，但只能改一次。`}<br><button class="btn sm" data-act="selfrn" style="margin-top:6px">自己換暱稱</button></div>`;
   else if (A.hide) h += `<div class="warn">你的暱稱被老師從排行榜上隱藏了。請找老師換一個暱稱，交易不受影響。</div>`;
   h += `<section class="hero"><div class="lbl">${esc(A.n)} 的總資產（現金＋股票市值）</div><div class="big">${fmt(v)} <small style="font-size:14px">元</small></div>
-    <div class="ret ${cls(r)}">${arrow(r)} ${sgn(SC.profit(net))} 元（${pct(r)}）</div>${ga ? `<div class="vs">損益和報酬率不含贈禮 ${fmt(ga)} 元</div>` : ''}
+    <div class="ret ${cls(r)}">${arrow(r)} ${sgn(SC.profit(net))} 元（${pct(r)}）</div>${ga ? `<div class="vs">損益不含贈禮 ${fmt(ga)} 元；報酬率以含贈禮的本金 ${fmt(SC.principal(A))} 元計算</div>` : ''}
     <div class="vs">${br == null || !done.some(o => o.st === 'f') ? '<span>還沒有成交，下第一張單開始和大盤比賽吧！</span>' : `同期大盤 <b class="num ${cls(br)}" style="color:${br >= 0 ? '#ff8a84' : '#5fe39a'}">${pct(br)}</b> ${r > br ? '<span class="tag gold">贏過大盤</span>' : '<span class="tag gray">還沒贏過大盤</span>'}`}</div>
     <div class="grid"><div><span>可用現金</span><b>${fmt(available())}</b></div><div><span>股票市值</span><b>${fmt(mv)}</b></div><div><span>預留中</span><b>${fmt(res)}</b></div></div></section>`;
   h += `<div class="when"><div>⏱</div><div>現在是<b>${t.phaseText}</b>：這時候下單，會用<b>${t.text}</b>成交。<br><span class="tiny">${A.mode === 'local' ? '本機模式：資料更新後，打開這一頁就會自動結算。' : '每個交易日結算兩次：開盤後（約 09:10 起）用開盤價、收盤後（約 14:30 起）用收盤價，排行榜也跟著更新。'}${D.q ? ` 股價資料：${SC.mdw(D.q.d)} 收盤${openLive() ? `；資產用 ${SC.md(D.open.d)} 開盤價估算` : ''}。` : ''}</span><br><button class="term" data-act="rules" style="margin-top:4px">和真實股市的差別</button></div></div>`;
@@ -846,7 +846,7 @@ function drawChip(cv, s, w, N, val) {
 }
 function drawHist(cv) {
   const { g, W, H } = canvasCtx(cv), ds = Object.keys(A.hist).sort(), b0 = idxBase(A.t0);
-  const mine = ds.map(d => SC.returnOf(A.hist[d]));   /* hist 存的已經扣掉贈禮 */
+  const mine = ds.map(d => SC.returnOf(A.hist[d], A));   /* hist 存的已經扣掉贈禮；整條線都用目前的本金當分母，終點才會和上面的報酬率一致 */
   const ix = ds.map(d => { const i = D.idx ? D.idx.d.indexOf(d) : -1; return i >= 0 && b0 ? D.idx.c[i] / b0 - 1 : null; });
   const all = mine.concat(ix.filter(v => v != null), [0]), hi = Math.max(...all), lo = Math.min(...all), pad = (hi - lo) * 0.1 || 0.01;
   const y = v => (hi + pad - v) / (hi - lo + 2 * pad) * (H - 18), x = i => ds.length < 2 ? 0 : i / (ds.length - 1) * (W - 50);
@@ -1033,7 +1033,7 @@ async function viewRank() {
   if (!b || !b.list || !b.list.length) { $('view').innerHTML = `<section class="card"><h2>報酬率排行榜</h2><div class="empty">${cloud === false ? '雲端帳戶還沒開通，暫時沒有排行榜。' : '排行榜在第一個交易日收盤結算後出現。'}</div></section>`; return; }
   const me = A && A.mode === 'cloud' ? A.n : null;
   $('view').innerHTML = `<section class="card"><h2>報酬率排行榜<span class="tiny" style="margin-left:auto">${SC.mdw(b.d)} ${b.k === 'o' ? '開盤後結算（用開盤價估值）' : '收盤後結算'}</span></h2>
-    <div class="tiny" style="margin-bottom:6px">${term('報酬率')} =（總資產 − 100 萬）÷ 100 萬。「今日損益」是這次結算的總資產減掉前一個交易日收盤後的總資產（今天才開戶的人從 100 萬算起）。登入贈禮算本金，會計入總資產，但不算報酬率和損益。「大盤」是你開戶到現在${term('加權指數')}的漲跌，比你高就代表還沒贏過大盤。</div>
+    <div class="tiny" style="margin-bottom:6px">${term('報酬率')} = 損益 ÷ 本金。本金是開戶的 100 萬，領過登入贈禮的人再加上贈禮 ${fmt(SC.GIFT.amount)} 元；損益 = 總資產 − 本金。「今日損益」是這次結算的總資產減掉前一個交易日收盤後的總資產（今天才開戶的人從 100 萬算起）。贈禮會計入總資產，但不算賺到的錢。「大盤」是你開戶到現在${term('加權指數')}的漲跌，比你高就代表還沒贏過大盤。</div>
     ${b.list.map((x, i) => `<div class="rk ${x.n === me ? 'me' : ''}"><span class="no ${i < 3 ? 'm' + (i + 1) : ''}">${i + 1}</span><span class="grow"><b>${esc(x.n)}</b><br><span class="tiny">總資產 ${fmt(x.v)} · 大盤 ${pct(x.b)}${x.r > x.b ? ' · <span class="tag gold">贏大盤</span>' : ''}</span></span>${rankAmt(x)}<b class="num ${cls(x.r)}" style="font-size:17px">${pct(x.r)}</b></div>`).join('')}</section>
     ${A && A.mode === 'local' ? '<div class="tiny" style="text-align:center">本機帳戶不會出現在排行榜上。</div>' : ''}`;
 }

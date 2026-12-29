@@ -223,7 +223,7 @@ async function settleLocked(meta, index, days, lastClose, now, auth) {
   const prevValue = (a, d) => { const ks = Object.keys(a.hist).filter(x => x < d).sort(); return ks.length ? +a.hist[ks[ks.length - 1]] : SC.START; };
   const sumOf = (a, px, idx, d, k) => {
     const v = SC.value(a.u, px), net = SC.netValue(a.u, px), b0 = baseIndex(a.u0.t0, index.d, index.c);
-    return { v, r: SC.returnOf(net), dv: Math.round(net - prevValue(a, d)), b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
+    return { v, r: SC.returnOf(net, a.u), dv: Math.round(net - prevValue(a, d)), b: b0 && idx ? idx / b0 - 1 : 0, d, k, nf: Object.values(a.u.ord).filter(o => o && o.st === 'f').length };
   };
   /* 依這次的估值價格重算每個人的資產並寫排行榜 */
   const boardUp = (up, px, idx, d, k) => {
