@@ -1,5 +1,5 @@
 /* 鳩特拉密：核心規則引擎（純函式，無 UI／網路依賴；單人、多人與 Cloud Functions 權威端共用同一份）
-   牌 id：0..103 = color*26 + copy*13 + (num-1)；104、105 = Joker。顏色索引 0..3 對應哪種顏色由 UI 決定。
+   牌 id：0..103 = color*26 + copy*13 + (num-1)；104、105 = Joker；106 起＝特鳩模式召喚出來的鳩牌（用法同 Joker，一般模式的牌堆不會有）。顏色索引 0..3 對應哪種顏色由 UI 決定。
    牌組 Meld = id[]（順序無意義）；桌面 Table = Meld[]。
    規格依據：拉密牌正式版派工包（破冰 30 點、破冰前不可動桌牌、桌牌不可回手牌、零和計分且 Joker 計 30）。 */
 (function (root) {
@@ -9,13 +9,15 @@
 
   /* ───────── 牌基礎 ───────── */
   const JOKER_IDS = [104, 105];
+  const JIU_BASE = 106, JIU_MAX = 64, JIU_VALUE = 50;      /* 鳩牌：萬用牌，留在手上扣 50 */
   const isJoker = (id) => id >= 104;
+  const isJiu = (id) => id >= JIU_BASE;
   const colorOf = (id) => (id >= 104 ? -1 : Math.floor(id / 26));
   const numOf = (id) => (id >= 104 ? 0 : (id % 13) + 1);
-  const tileValue = (id) => (isJoker(id) ? RULES.jokerValue : numOf(id));
+  const tileValue = (id) => (isJiu(id) ? JIU_VALUE : isJoker(id) ? RULES.jokerValue : numOf(id));
   const makeTileId = (color, num, copy = 0) => color * 26 + copy * 13 + (num - 1);
   const createDeck = () => Array.from({ length: RULES.tileCount }, (_, i) => i);
-  const isTileId = (x) => Number.isInteger(x) && x >= 0 && x < RULES.tileCount;
+  const isTileId = (x) => Number.isInteger(x) && x >= 0 && x < JIU_BASE + JIU_MAX;
 
   function mulberry32(seed) {
     return function () {
@@ -473,7 +475,7 @@
   }
 
   const RK = {
-    RULES, JOKER_IDS, isJoker, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
+    RULES, JOKER_IDS, JIU_BASE, JIU_MAX, isJoker, isJiu, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
     newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, ANIM, stepMoving, animPlan, netAnim, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
     soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName, boardRounds, boardLevel, MATCH_ROUNDS, RANK_ROUNDS, ROUND_NAMES, isMatchRounds,

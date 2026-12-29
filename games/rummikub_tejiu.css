@@ -1,0 +1,137 @@
+/* 鳩特拉密「特鳩模式」：節慶配色（暖金、紅、綠）與功能卡畫面。所有配色都掛在 body.tj 底下，一般模式不受影響。 */
+.tjtag{display:inline-block;font:700 11px/1.25 var(--fh);font-style:normal;letter-spacing:.06em;padding:1px 5px;margin-left:3px;border-radius:5px;background:#c62f2a;color:#ffe9b0;border:1px solid #ffcf57;transform:rotate(-6deg);vertical-align:-5px;box-shadow:0 1px 3px #0006}
+.tjtag[hidden],#tjTray[hidden],#tjPick[hidden],#tjFx[hidden],#tjIce[hidden],#tjDet[hidden],#tjNote[hidden]{display:none}
+.sheet h2 .tjtag{font-size:14px;vertical-align:-7px}
+
+body.tj{--bg:#3b0f12;--felt:#1f6a45;--felt2:#0f3a27;--line:#a8742c;--gold:#ffcf57;--ink:#fff3dc;--mut:#f0cfa0}
+body.tj header{background:linear-gradient(90deg,#7d1a1c,#a62a22 50%,#7d1a1c);position:relative}
+body.tj header::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:7px;pointer-events:none;z-index:2;background:radial-gradient(circle at 50% 50%,#ffd75e 0 2.4px,transparent 3px) 0 0/22px 7px,radial-gradient(circle at 50% 50%,#6fdc8c 0 2.4px,transparent 3px) 11px 0/22px 7px}
+body.tj header b{flex:none}body.tj header .pill{white-space:nowrap}
+@media (max-width:480px){body.tj .hlogo{display:none}body.tj header{gap:4px;padding-inline:4px}body.tj header button{padding-inline:7px}}
+@media (max-width:360px){body.tj header b{font-size:14px;letter-spacing:0}body.tj header .home{min-width:26px}body.tj header button{padding-inline:5px}body.tj header button#bSnd{min-width:32px;padding-inline:3px}body.tj header .pill{padding-inline:4px;font-size:12px}.tjtag{margin-left:2px;padding-inline:3px}}
+body.tj button:not(.pri):not(.on):not(.plus){background:#6e2420}
+body.tj .opp{background:#54181a}body.tj .opp.turn{background:#7a2a20}
+body.tj #hand{background:#4a1416}body.tj #ice .bar{background:#6b2a22}body.tj #meSeat .je-btn{background:#54181a}
+body.tj #table{box-shadow:inset 0 0 0 2px #ffcf5733}
+body.tj .sheet{background:linear-gradient(170deg,#5a191a,#3d1214)}
+body.tj .sheet p,body.tj .sheet li{color:#ffeccd}
+body.tj .opt,body.tj .orow,body.tj .nopt,body.tj .sheet .nseat,body.tj .sheet .rcard{background:#43150f}
+body.tj .sheet button.opt.on,body.tj .sheet button.chip.on,body.tj .sheet .seg button.on{background:#1f5c3c}
+body.tj .sheet button.hbtn{background:linear-gradient(160deg,#7d2620,#4a1614)}
+body.tj .sheet .lnk{background:none!important}
+
+/* 開局設定裡的開關 */
+.sheet button.tjsw{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border-radius:12px;padding:8px 12px;border:2px solid #a8742c;background:linear-gradient(120deg,#7d1a1c,#1d5a3b)!important;color:#fff3dc;min-height:58px}
+.tjsw img{width:36px;height:48px;border-radius:5px;flex:none}.tjsw span{flex:1;font-size:12.5px;line-height:1.35}.tjsw span b{display:block;font-size:15px}
+.tjsw>i{flex:none;font-style:normal;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:#0005;color:#fff3dc}
+.tjsw.on{border-color:#ffcf57;font-weight:400}.tjsw.on>i{background:#ffcf57;color:#3a1408}
+.tjgal{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:8px 0}
+.tjgal div{display:grid;gap:3px;justify-items:center;text-align:center;align-content:start}.tjgal img{width:100%;max-width:150px;height:auto;aspect-ratio:3/4;border-radius:8px}
+.tjgal b{font-size:14px;color:var(--gold)}.tjgal span{font-size:12px;line-height:1.4}
+
+/* 功能卡列：在手牌上方自成一列，不蓋住手牌與按鈕 */
+body.tj #app{grid-template-rows:auto auto minmax(0,1fr) auto auto auto auto}
+body.net.tj #app{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto auto}
+#tjTray{display:flex;align-items:center;gap:10px;padding:2px 10px 5px;height:59px}
+.tjhand{display:flex;gap:5px;flex:none}
+.tjcard,.tjslot{width:39px;height:52px;border-radius:5px;flex:none;padding:0;min-height:0;overflow:hidden}
+.tjslot{border:1.5px dashed #ffcf5766}
+.tjcard{background:none!important;box-shadow:0 2px 5px #0008;opacity:.72;transition:translate .15s}
+.tjcard img{width:100%;height:100%;display:block}
+.tjcard.ok{opacity:1;outline:2px solid var(--gold);translate:0 -2px}
+.tjinfo{flex:1;font-size:12px;line-height:1.35}.tjinfo b,.tjinfo span{display:block}.tjinfo b{color:var(--gold)}.tjinfo span{color:var(--mut)}
+.tjdir{flex:none;text-align:center;font-size:20px;line-height:1;color:var(--gold)}.tjdir small{display:block;font-size:10px;color:var(--mut);margin-top:2px}
+.opp{position:relative}
+.tjb{position:absolute;right:-1px;top:-6px;z-index:3;display:flex;align-items:center;gap:2px;font-size:11px;line-height:1;color:var(--gold);background:#2a0b0c;border-radius:6px;padding:1px 4px}
+.tjb img{width:9px;height:12px;border-radius:1px}.tjs{position:absolute;left:20px;bottom:0;font-size:14px;line-height:1.2;text-shadow:0 0 3px #000}
+body.tj .opp .ck{align-self:flex-end}
+.opp.frz{border-color:#bfeaff!important;box-shadow:inset 0 0 0 2px #7fd0ff,inset 0 0 16px #a9e4ff99,0 0 10px #7fd0ffaa}
+
+/* 鳩牌：金底鳩特標誌 */
+.tile.ju{color:#7a1b1b;background:linear-gradient(145deg,#fff3b8,#f6c63d 55%,#d99a1c);box-shadow:0 2px 0 #0006,inset 0 0 0 2px #a8202055}
+.tile.ju::after{content:"鳩";position:absolute;left:0;right:0;bottom:0;font:700 calc(var(--tw)*.28)/1.1 var(--fh);text-align:center;color:#7a1b1b}
+.tile.ju .jn{right:auto;left:calc(var(--tw)*.06);bottom:auto;top:calc(var(--tw)*.04);color:#7a1b1b}
+
+/* 抽 2 選 1 */
+#tjPick{position:fixed;left:0;right:0;top:0;z-index:54;background:#1a0506e0;display:flex;align-items:center;justify-content:center;padding:10px;overflow:auto}
+.tjpin{text-align:center;width:min(420px,100%);margin:auto}.tjpin h3{margin:0 0 8px;font:700 21px/1.2 var(--fh);color:var(--gold)}
+.tjtwo{display:flex;justify-content:center;gap:14px;perspective:900px}
+.tjflip{width:min(40vw,172px,calc((100dvh - 430px)*.75));min-width:104px;aspect-ratio:3/4;height:auto;min-height:0;padding:0;background:none!important;border-radius:10px}
+.tjin{position:relative;display:block;width:100%;height:100%;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,.8,.3,1)}
+.tjin img{position:absolute;inset:0;width:100%;height:100%;border-radius:10px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 6px 16px #0009}
+.tjin .ft{transform:rotateY(180deg)}.tjflip.open .tjin{transform:rotateY(180deg)}
+.tjflip.on{outline:4px solid var(--gold);outline-offset:3px}
+.tjdesc{min-height:3em;margin:10px 4px 6px;font-size:14px;line-height:1.5}
+.tjpin .pri{min-height:44px;padding:6px 26px;font-size:15px}
+
+/* 用卡面板 */
+.tjtop{display:flex;gap:12px;align-items:flex-start}.tjtop .big{width:min(42%,170px);height:auto;aspect-ratio:3/4;border-radius:10px;flex:none;box-shadow:0 4px 12px #0008}
+.tjtop p{margin:4px 0}.sheet .tjwarn{font-size:12.5px;color:#ffd98a!important}.sheet .tjwhy{text-align:center;color:#ffd98a;font-weight:700}
+.tjtiles{display:flex;flex-wrap:wrap;gap:5px;--tw:34px}.sheet .tjtiles button{padding:0;min-height:0;background:none!important;border-radius:6px}
+.tjtiles .tile{cursor:pointer}.tjtiles button.on{outline:3px solid var(--gold);outline-offset:1px;translate:0 -3px}
+.tjwho{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.sheet .tjwho button{padding:6px 4px;border:2px solid var(--line);min-height:52px;line-height:1.25}
+.tjwho b{display:block;font-size:13px}.tjwho small{font-size:11.5px;color:var(--mut)}
+.sheet .tjwho button.on{border-color:var(--gold);background:#1f5c3c;color:var(--ink)}
+
+/* 用卡動畫 */
+#tjFx{position:fixed;inset:0;z-index:58;pointer-events:none;background:radial-gradient(circle at 50% 42%,#4a1408b0,#120304d9);--tw:46px;animation:tjin .2s}
+@keyframes tjin{from{opacity:0}}
+.tjbig{position:absolute;left:0;right:0;top:42%;display:flex;justify-content:center;height:0;align-items:center;transition:opacity .35s,scale .35s}
+.tjbig img{width:min(58vw,270px,46dvh);aspect-ratio:3/4;border-radius:14px;box-shadow:0 0 0 3px #ffcf57,0 0 50px 12px #ffb93b88}
+.tjbig.off{opacity:0;scale:.6}
+.tjsay{position:absolute;left:12px;right:12px;top:calc(42% + min(39vw,180px,31dvh) + 16px);display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:17px;color:#fff3dc;text-shadow:0 1px 4px #000}
+.tjsay>b{color:var(--gold)}
+.tjfly{position:absolute;left:0;top:0;will-change:transform}
+.tjbk{display:grid;place-items:center;width:var(--tw);height:calc(var(--tw)*1.32);border-radius:calc(var(--tw)*.14);background:#a62a22;color:#ffcf57;box-shadow:inset 0 0 0 2px #ffcf57,0 2px 0 #0006}
+.tjbk svg{width:72%;--sw:44px}
+.tjsnow{font-size:26px;color:#d8f3ff;text-shadow:0 0 10px #7fd0ff}.tjsnow.big{font-size:60px}
+.tjspin{position:absolute;left:50%;top:42%;font-size:190px;line-height:1;color:var(--gold);transform:translate(-50%,-50%);animation:tjspin 1.1s cubic-bezier(.4,0,.2,1) both;text-shadow:0 0 30px #ffb93b}
+.tjspin.rev{animation-name:tjspinr}
+@keyframes tjspin{from{transform:translate(-50%,-50%) rotate(-360deg) scale(.4)}to{transform:translate(-50%,-50%) rotate(0)}}
+@keyframes tjspinr{from{transform:translate(-50%,-50%) scaleX(-1) rotate(-360deg) scale(.4)}to{transform:translate(-50%,-50%) scaleX(-1) rotate(0)}}
+.tjrays{position:absolute;left:50%;top:42%;--tw:92px;transform:translate(-50%,-50%);animation:tjpop .5s cubic-bezier(.2,1.5,.4,1)}
+.tjrays::before{content:"";position:absolute;left:50%;top:50%;width:420px;height:420px;margin:-210px;border-radius:50%;background:repeating-conic-gradient(#ffcf5755 0 10deg,transparent 10deg 24deg);-webkit-mask:radial-gradient(#000,transparent 70%);mask:radial-gradient(#000,transparent 70%);animation:tjturn 6s linear infinite}
+@keyframes tjpop{from{transform:translate(-50%,-50%) scale(0)}}@keyframes tjturn{to{rotate:360deg}}
+/* 搓牌：牌面從蓋著慢慢搓開，搓完整張亮出來 */
+.tjrub{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);--tw:118px}
+.tjrub .old{position:absolute;inset:0;animation:tjold .45s ease-in both}
+@keyframes tjold{to{transform:translateY(-70px) rotate(20deg) scale(.5);opacity:0}}
+.tjrub .new{position:relative;overflow:hidden;border-radius:calc(var(--tw)*.14);opacity:0}
+.tjrub.go .new{opacity:1;animation:tjshake .16s linear 9 alternate}
+@keyframes tjshake{from{transform:translateX(-3px) rotate(-1.2deg)}to{transform:translateX(3px) rotate(1.2deg)}}
+.tjrub .cover{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(160deg,#c23a2c,#8d1f1d);color:#ffcf57;box-shadow:inset 0 0 0 4px #ffcf57}
+.tjrub .cover svg{width:70%;--sw:40px}
+.tjrub.go .cover{animation:tjrub 1.5s linear both}
+@keyframes tjrub{0%{transform:translateY(0)}14%{transform:translateY(12%)}22%{transform:translateY(7%)}38%{transform:translateY(27%)}46%{transform:translateY(20%)}64%{transform:translateY(46%)}72%{transform:translateY(38%)}100%{transform:translateY(62%)}}
+.tjrub .thumb{position:absolute;right:0;top:0;font-size:58px;line-height:1;opacity:0}
+.tjrub.go .thumb{opacity:1;animation:tjthumb 1.5s linear both}
+@keyframes tjthumb{0%{transform:translateY(-10px) rotate(200deg)}14%{transform:translateY(16px) rotate(200deg)}22%{transform:translateY(6px) rotate(200deg)}38%{transform:translateY(42px) rotate(200deg)}46%{transform:translateY(30px) rotate(200deg)}64%{transform:translateY(72px) rotate(200deg)}72%{transform:translateY(58px) rotate(200deg)}100%{transform:translateY(98px) rotate(200deg)}}
+.tjrub.done .new{animation:tjshow .5s cubic-bezier(.2,1.6,.4,1) both;box-shadow:0 0 0 4px var(--gold),0 0 44px 14px #ffcf5799}
+.tjrub.done:not(.hid) .cover{transform:translateY(110%);animation:none;transition:transform .18s}.tjrub.hid.done .cover{transform:none;animation:none}
+.tjrub.done .thumb{opacity:0;animation:none}
+@keyframes tjshow{from{transform:scale(.9)}40%{transform:scale(1.18)}to{transform:none}}
+/* 冰塊外框：被凍結的玩家整個畫面 */
+#tjIce{position:fixed;inset:0;z-index:52;pointer-events:none;box-shadow:inset 0 0 46px 14px #a9e4ffaa}
+#tjIce::before{content:"";position:absolute;inset:0;border:11px solid transparent;background:repeating-linear-gradient(115deg,#ffffffcc 0 2px,transparent 2px 23px) border-box,linear-gradient(135deg,#f4fcff,#8fd6ff 22%,#e4f7ff 38%,#6fc1f2 55%,#f0fbff 72%,#86cff8) border-box;
+ -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0)}
+#tjIce i{position:absolute;font-style:normal;font-size:30px;line-height:1;color:#fff;text-shadow:0 0 8px #4fb4f0,0 0 2px #2a86c4}
+#tjIce i:nth-child(1){left:0;top:0}#tjIce i:nth-child(2){right:0;top:0}#tjIce i:nth-child(3){left:0;bottom:0}#tjIce i:nth-child(4){right:0;bottom:0}
+/* 冰框佔的邊讓出來，不蓋住手牌與按鈕 */
+body.tj:has(#tjIce:not([hidden])) #app{padding:calc(11px + env(safe-area-inset-top)) calc(11px + env(safe-area-inset-right)) calc(11px + env(safe-area-inset-bottom)) calc(11px + env(safe-area-inset-left))}
+#tjIce.grow{animation:tjice .9s cubic-bezier(.2,1,.3,1)}
+@keyframes tjice{from{opacity:0;box-shadow:inset 0 0 160px 90px #d8f3ff;scale:1.12}}
+#tjDet{position:fixed;inset:0;z-index:59;display:flex;align-items:center;justify-content:center;pointer-events:none;--tw:40px}
+#tjDet>div{pointer-events:auto;background:#fff6df;color:#3a1a10;border:3px solid #1f6a45;border-radius:16px;padding:14px 20px;box-shadow:0 12px 40px #000b;text-align:center}
+#tjDet h3{margin:0 0 8px;font-size:18px}#tjDet p{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:16px;text-align:left}#tjDet button{margin-top:4px;min-height:40px;padding:6px 24px}
+#tjNote{position:fixed;left:50%;top:38%;z-index:57;pointer-events:none;transform:translate(-50%,-50%);padding:10px 20px;border-radius:14px;background:#a62a22f2;border:2px solid var(--gold);color:#fff3dc;font-size:18px;font-weight:700;white-space:nowrap}
+#tjNote.go{animation:tjnote 1.7s both}@keyframes tjnote{0%{opacity:0;scale:.6}12%{opacity:1;scale:1.08}20%,80%{opacity:1;scale:1}100%{opacity:0}}
+
+@media (max-height:620px) and (orientation:portrait){#tjTray{height:50px}.tjcard,.tjslot{width:33px;height:44px}}
+@media (orientation:landscape) and (max-height:520px){
+ body.tj #app{grid-template-rows:auto auto auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "op ic" "tb tj" "tb hn" "tb br"}
+ body.net.tj #app{grid-template-rows:auto auto auto auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "nb nb" "op ic" "tb tj" "tb hn" "tb br"}
+ #tjTray{grid-area:tj;height:42px;padding:0 10px 3px}.tjcard,.tjslot{width:28px;height:38px}
+ .tjflip{width:min(24vw,calc((100dvh - 190px)*.75))}.tjdesc{min-height:0;margin:6px}
+ .tjsay{top:auto;bottom:14px}
+}
+@media (prefers-reduced-motion:reduce){#tjFx,.tjspin,.tjrays,.tjrays::before,.tjrub *,#tjIce.grow,#tjNote.go{animation:none!important}.tjrub .old{opacity:0}.tjrub .cover{display:none}.tjrub.hid .cover{display:grid}.tjin{transition:none}}
