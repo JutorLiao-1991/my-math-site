@@ -186,5 +186,12 @@
     if (a === 'use') { const x = { c: sh.c }; if (T.CARDS[x.c].tile) x.tile = sh.tile; if (T.CARDS[x.c].target) x.t = sh.t; closeSheet(); return app.use(x); }
   });
 
-  window.RummikubTejiuUI = { init(a) { app = a; }, theme, paint, badge, fx, note, reset, gallery, rulesHTML, PLATE };
+  /** 開放期間的一句話說明（GM 看的） */
+  const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+  function gmState(g) {
+    const w = g.win, span = w ? `${w.from.replace(/-/g, '/')}～${w.to.replace(/-/g, '/')}` : '';
+    return { none: '特鳩模式沒有開放，只有 GM 看得到', before: `特鳩模式還沒開始（${span}）`, open: `特鳩模式開放中（${span}）`, after: `特鳩模式已結束（${span}）` }[g.phase()];
+  }
+
+  window.RummikubTejiuUI = { md, gmState, init(a) { app = a; }, theme, paint, badge, fx, note, reset, gallery, rulesHTML, PLATE };
 })();

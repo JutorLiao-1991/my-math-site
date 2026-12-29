@@ -45,8 +45,9 @@
   const ready = () => { if (!net) net = window.RKNet || null; return !!net; };
   const RN = window.RummikubCore.ROUND_NAMES;
   const TJ = window.RummikubTejiu;
-  const shut = (room) => !TJ.OPEN && O.isTj(room);          /* 特鳩模式還沒開放：一般玩家的大廳不提它，也不能進那間房 */
-  const cfgText = (c) => `${c.tj && TJ.OPEN ? '特鳩模式・' : ''}${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
+  const GATE = window.RummikubTejiuGate;
+  const shut = (room) => !GATE.allowed() && O.isTj(room) && !mine(room);     /* 開放期間外：一般玩家的大廳不提特鳩模式，也不能進那間房（本來就在裡面的人例外） */
+  const cfgText = (c, hide) => `${c.tj && !hide ? '特鳩模式・' : ''}${c.rds ? RN[c.rds] + '・' : ''}30 點破冰：${c.ice ? '開' : '關'}・每人${c.tl ? ' ' + c.tl + ' 秒' : '時間無限制'}`;
   /** 對局中的規則文字：局數用房間這一場的設定（m.rds），多局時加上「第 X/N 局」 */
   const playCfg = (r) => ({ ice: r.g.iceBreakPoints, tl: r.g.tl, rds: r.m ? r.m.rds : 1, tj: !!r.g.tj });
   const roundTag = (r) => (r && r.m && r.m.rds > 1 ? `第 ${r.m.rd}/${r.m.rds} 局` : '');
@@ -67,7 +68,7 @@
   /* ───────── 進入／離開連線模式 ───────── */
   function useNet() {
     if (S.using || !ready()) return;
-    net.use(); net.watchClock(); S.using = true;
+    net.use(); net.watchClock(); S.using = true; GATE.setClock(net.now); GATE.refresh();     /* 連線後改用伺服器時間判斷開放期間 */
     net.watchConn((c) => { S.conn = c; bar(); });
     net.watchRooms(onRooms);
     net.watchPres((p) => { S.presAll = p; S.pres = S.rid ? pres(S.rid) : {}; S.presReady = true; reactions(); });
@@ -131,7 +132,7 @@
         const nameOf = (u) => (room.mem[u] ? room.mem[u].n : ((room.g && room.g.seats.find((x) => x.uid === u)) || {}).n || '玩家');
         chips = who.map((u) => `<span class="chip${offNow(id, u) ? ' off' : ''}">${esc(nameOf(u))}${u === room.host ? '<i>房主</i>' : ''}${offNow(id, u) ? '<i class="o">離線</i>' : ''}</span>`).join('');
         const c = room.st === 'play' && room.g ? playCfg(room) : room.cfg;
-        info = `${cfgText(c)}${room.st === 'play' && roundTag(room) ? '・' + roundTag(room) : ''}${room.st === 'lobby' ? '・' + fillText(room.cfg) : ''}`;
+        info = `${cfgText(c, shut(room))}${room.st === 'play' && roundTag(room) ? '・' + roundTag(room) : ''}${room.st === 'lobby' ? '・' + fillText(room.cfg) : ''}`;
       }
       return `<div class="rcard ${st.cls}" data-room="${id}">
         <div class="rh"><b>${esc(rn)}</b><span class="st">${st.text}${room ? `・真人 ${O.humans(room)}/${O.LIMITS.maxSeats}` : ''}</span></div>
@@ -152,7 +153,7 @@
     if (!name) return nameForm();
     useNet();
     let cfg = null; try { cfg = JSON.parse(LS.get('rk_net_cfg')); } catch (_) { /* 用預設 */ }
-    const r = await net.join(rid, uid, name, O.normCfg(cfg), TJ.OPEN);
+    const r = await net.join(rid, uid, name, O.normCfg(cfg), { open: GATE.isOpen(), gm: GATE.gm });
     if (!r.ok) { if (S.screen === 'list') err(r.msg); else toast(r.msg); if (LS.get(ROOM_KEY) === rid) LS.del(ROOM_KEY); return; }
     enter(rid);
   }
@@ -193,7 +194,7 @@
     if (S.rid) { onRoom(rooms[S.rid]); return; }
     if (S.auto) {                                          /* 重新整理或斷線回來：我還在某間房裡就直接回去 */
       S.auto = false;
-      const back = O.ROOMS.map((x) => x.id).find((id) => mine(rooms[id]) && !shut(rooms[id]));
+      const back = O.ROOMS.map((x) => x.id).find((id) => mine(rooms[id]));
       if (back && name) { busy(() => join(back)); return; }
       if (LS.get(ROOM_KEY)) LS.del(ROOM_KEY);
       if (S.resume) { S.resume = false; if (S.screen === 'resume') { quit(); UI.showHome(); } return; }   /* 已經不在任何房間：留在主目錄 */
@@ -208,7 +209,6 @@
       const removed = room.g && room.g.seats.some((s) => s.uid === uid && s.out);
       exit(removed ? '你已被房主移出這一局。' : '你已離開這個房間。', false); return;
     }
-    if (shut(room)) { exit(O.ERR.TJ_ONLY, true); return; }     /* 同一台裝置另開一般網址：不顯示特鳩房間 */
     S.room = room;
     if (room.st === 'lobby') { if (S.gkey) { S.gkey = ''; S.screen = ''; UI.setOnline(adapter); } roomView(); bar(); return; }
     if (seat < 0) { lobbyWait(); return; }                    /* 房間在對局中、但我不在這局（理論上不會發生） */
@@ -237,7 +237,7 @@
         <div class="cf"><b>局數</b>${seg('rds', O.ROUND_OPTS.map((k) => [k, RN[k]]))}<small>${c.rds > 1 ? `連打 ${c.rds} 局，每局零和計分累計，先手每局輪替；打完 ${c.rds} 局看總分排名` : '打一局定勝負'}</small></div>
         <div class="cf"><b>30 點破冰</b>${seg('ice', [[30, '開'], [0, '關']])}<small>${c.ice ? '第一次出牌要用自己的牌組成合計 30 點以上，破冰前不能接桌上的牌' : '不限點數，第一手就能接桌上的牌'}</small></div>
         <div class="cf"><b>每人時間</b>${seg('tl', [[60, '60 秒'], [120, '120 秒'], [0, '無限制']])}<small>${c.tl ? '時間到自動抽一張牌並結束回合' : '不倒數'}</small></div>
-        ${TJ.OPEN ? `<div class="cf"><b>特鳩模式</b><div class="seg" role="group">${[[true, '開'], [false, '關']].map(([v, label]) => `<button type="button" class="${!!c.tj === v ? 'on' : ''}" data-net="cfg" data-k="tj" data-v="${v}" ${v && !O.tjReady(r) ? 'disabled data-off="1"' : dis}>${label}</button>`).join('')}</div><small>${!O.tjReady(r) ? O.ERR.TJ_MEMBER : c.tj ? '每 3 回合抽功能卡，用卡那回合不能出牌也不能抽牌' : '節慶企劃：抽功能卡整對手'}</small></div>` : ''}
+        ${GATE.allowed() || c.tj ? `<div class="cf"><b>特鳩模式</b><div class="seg" role="group">${[[true, '開'], [false, '關']].map(([v, label]) => `<button type="button" class="${!!c.tj === v ? 'on' : ''}" data-net="cfg" data-k="tj" data-v="${v}" ${v && !tjCan(r) ? 'disabled data-off="1"' : dis}>${label}</button>`).join('')}</div><small>${!tjCan(r) ? O.ERR.TJ_MEMBER : c.tj ? '每 3 回合抽功能卡，用卡那回合不能出牌也不能抽牌' : '節慶企劃：抽功能卡整對手'}</small></div>` : ''}
         <div class="cf"><b>電腦補位</b>${fillSeg}<small>${c.fill ? `真人 ${mem.length} 位，開局時電腦補 ${nb} 位；真人進房會先占用空位` : '只有真人玩家'}</small></div>
         ${c.fill ? `<div class="cf"><b>電腦難度</b>${lvSeg}</div>` : ''}
         <small class="note">改設定會取消其他玩家的「準備」。</small>
@@ -431,7 +431,7 @@
     const r = S.room;
     if (!S.presReady) { bar(); return; }                                      /* 在線名單還沒讀到前，不判斷任何人斷線 */
     claimHostIfNeeded(r, now);
-    if (r.st === 'lobby') { if (S.screen === 'lobby') { const sig = offSig(); if (sig !== S.sig) { S.sig = sig; roomView(); } } bar(); return; }
+    if (r.st === 'lobby') { tjExpire(r, now); if (S.screen === 'lobby') { const sig = offSig(); if (sig !== S.sig) { S.sig = sig; roomView(); } } bar(); return; }
     if (!r.g || O.seatOf(r.g, uid) < 0) return;
     const { g, me } = view();
     bar();
@@ -456,6 +456,21 @@
     }
     if (isHost()) askHost(g, now);
   }
+  /** 開放中，或房內真人全是 GM */
+  const tjCan = (r) => GATE.isOpen() || O.tjReady(r);
+  /** 還沒開打、開放期間就結束了：房主的裝置把房間改回一般模式（已經開打的照打完） */
+  function tjExpire(r, now) {
+    if (!r.cfg.tj || tjCan(r) || !isHost() || now < (S.tjAt || 0)) return;
+    S.tjAt = now + 3000;
+    net.setCfg(S.rid, uid, { tj: false }, false).then((x) => { if (x.ok) toast('特鳩模式開放期間已結束，房間改回一般模式。'); }, () => {});
+  }
+  GATE.on(() => {
+    if (!S.using) return;
+    if (!S.rid) { if (S.screen === 'list') list(); return; }
+    const r = S.room; if (!r) return;
+    if (GATE.gm && r.mem[uid] && !r.mem[uid].tj) net.join(S.rid, uid, name, null, { open: GATE.isOpen(), gm: true }).catch(() => {});      /* 進房後才認出是 GM：補上標記 */
+    if (r.st === 'lobby' && S.screen === 'lobby') roomView();
+  });
   /** 誰在線／離線的摘要：變了才重畫 */
   function offSig() {
     return O.ROOMS.map(({ id }) => { const room = S.rooms[id]; return room ? O.members(room).map((u) => u + (offNow(id, u) ? 0 : 1)).join() : ''; }).join('|');
@@ -561,7 +576,7 @@
       case 'cfg': { let v; try { v = JSON.parse(b.dataset.v); } catch (_) { return; } const patch = { [b.dataset.k]: v }; return busy(() => setCfg(patch)); }
       case 'fill': { const k = +b.dataset.v; return busy(() => setCfg(k ? { fill: true, bots: k } : { fill: false })); }
       case 'kick': return busy(async () => { const x = await net.kick(S.rid, uid, b.dataset.u); if (!x.ok) toast(x.msg); });
-      case 'start': return busy(async () => { const x = await net.start(S.rid, uid); if (!x.ok) toast(x.msg); });
+      case 'start': return busy(async () => { const x = await net.start(S.rid, uid, GATE.isOpen()); if (!x.ok) toast(x.msg); });
       case 'leave': return busy(() => exit('', false));
       case 'away': return busy(() => exit('已暫時離開，30 秒內在大廳按「回到對局」就能接著打。', true));
       case 'abort': return modal(`<h2>結束對局？</h2><p>這一局會直接結束。</p><div class="row"><button type="button" class="pri" data-net="close">繼續對局</button><button type="button" data-net="abortyes">確定結束</button></div>`, false);
@@ -584,7 +599,7 @@
     if (e.target && e.target.id === 'rkName') { if (takeName()) list(); }
   });
   async function setCfg(patch) {
-    const x = await net.setCfg(S.rid, uid, patch);
+    const x = await net.setCfg(S.rid, uid, patch, GATE.isOpen());
     if (!x.ok) { toast(x.msg); return; }
     LS.set('rk_net_cfg', JSON.stringify(x.room.cfg));
   }

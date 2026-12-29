@@ -135,3 +135,8 @@ body.tj:has(#tjIce:not([hidden])) #app{padding:calc(11px + env(safe-area-inset-t
  .tjsay{top:auto;bottom:14px}
 }
 @media (prefers-reduced-motion:reduce){#tjFx,.tjspin,.tjrays,.tjrays::before,.tjrub *,#tjIce.grow,#tjNote.go{animation:none!important}.tjrub .old{opacity:0}.tjrub .cover{display:none}.tjrub.hid .cover{display:grid}.tjin{transition:none}}
+
+.gmp .gmst{padding:8px 12px;border-radius:10px;border:1px solid var(--line);font-weight:700}
+.gmp .gmd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.gmp .gmd label{display:grid;gap:4px;font-size:13px;min-width:0}
+.gmp input[type=date]{width:100%;min-width:0;min-height:44px;padding:6px 8px;font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#222;color-scheme:light}
+.gmp .gmsg{min-height:1.5em;color:var(--gold)}.gmp .gmsg.err{color:#ff9d8f}

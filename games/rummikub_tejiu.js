@@ -21,11 +21,6 @@
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
   const EVERY = 3, HAND = 3, NEVER = -99;
-  /* 隱藏閘門：特鳩模式還沒開放，只有網址帶 ?tejiu=1 才看得到入口、開得了（單人與連線房都是）。
-     要正式開放時把 RELEASED 改成 true 就好。 */
-  const RELEASED = false;
-  const gate = (search) => RELEASED || new URLSearchParams(search || '').get('tejiu') === '1';
-  const OPEN = gate(root.location && root.location.search);
 
   /* tile＝要選自己一張手牌；target＝指定型（防集火只管這四張） */
   const CARDS = {
@@ -288,7 +283,7 @@
       offer: tj.offer ? { s: loc(tj.offer.s), c: tj.offer.c } : null, sk: tj.sk.map(loc) };
   }
 
-  const TJ = { OPEN, gate, EVERY, HAND, CARDS, IDS, isCard, imgOf, FX_MS, WHY, init, begin, next, drop, immune, targets, blocked, viewOf, locate, doPick, doCard, play, draw, pick, card, pub, aiPick, aiCard, worstTile, norm, rotate };
+  const TJ = { EVERY, HAND, CARDS, IDS, isCard, imgOf, FX_MS, WHY, init, begin, next, drop, immune, targets, blocked, viewOf, locate, doPick, doCard, play, draw, pick, card, pub, aiPick, aiCard, worstTile, norm, rotate };
   if (typeof module === 'object' && module.exports) module.exports = TJ;
   else root.RummikubTejiu = TJ;
 })(typeof window !== 'undefined' ? window : globalThis);

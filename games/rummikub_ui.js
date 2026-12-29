@@ -48,8 +48,9 @@
   /* 桌牌標記（非自己回合點桌上的牌）：id → 標記當下所在牌組的簽章；純本機視覺輔助，不同步、不影響出牌 */
   let tmarks = new Map(), tmShow = new Set();
   let showT = null, showF = [], fresh = new Set(), thinking = -1, lastAct = ['', '', '', ''], dragIds = new Set(), dg = null;
-  let rules = { ice: 30, rounds: 1, tj: false };
-  try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: TJ.OPEN && r.tj === true }; } catch (_) { /* 用預設 */ }   /* 特鳩模式沒開放時，記住的開關不生效 */
+  const GATE = window.RummikubTejiuGate;        /* 特鳩模式的開放期間與 GM 身分：GATE.allowed() 才看得到入口、開得了 */
+  let rules = { ice: 30, rounds: 1, tj: false }, tjPref = false;       /* tjPref＝這台裝置記住的開關；不在開放期間時保留但不生效 */
+  try { const r = JSON.parse(localStorage.getItem('rk_rules')); if (r && (r.ice === 0 || r.ice === 30)) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: GATE.allowed() && r.tj === true }; tjPref = !!r && r.tj === true; } catch (_) { /* 用預設 */ }
   /* 單人一場（一／三／五局）：M = {rounds, round 目前第幾局, hist:[每局四人的得失分]}；累計＝hist 加總。連線對局與新手教學不用 M */
   let M = null;
   const totals = () => [0, 1, 2, 3].map((i) => (M ? M.hist : []).reduce((a, d) => a + (d[i] || 0), 0));
@@ -161,14 +162,14 @@
     try {
       const s = JSON.parse(localStorage.getItem(SAVE)); if (!s || s.v !== 1) return null;
       if (s.M !== undefined && !okMatch(s.M)) return null;
-      if (s.next) return s.M && s.M.hist.length === s.M.round && s.M.round < s.M.rounds && [0, 30].includes(s.ice) && C.botsComplete(s.bots) && (TJ.OPEN || s.tj !== true) ? s : null;
+      if (s.next) return s.M && s.M.hist.length === s.M.round && s.M.round < s.M.rounds && [0, 30].includes(s.ice) && C.botsComplete(s.bots) && (GATE.allowed() || s.tj !== true) ? s : null;
       if (!s.G) return null;
       const g = s.G;
       if (s.M && s.M.hist.length !== s.M.round - 1) return null;
       if (g.players !== 4 || g.status !== 'playing' || !(g.turn >= 0 && g.turn < 4) || ![0, 30].includes(g.iceBreakPoints)) return null;
       if (![g.hands, g.pool, g.table, g.iceBroken].every(Array.isArray) || g.hands.length !== 4 || g.iceBroken.length !== 4) return null;
       const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
-      if (g.tj !== undefined) { if (!TJ.OPEN) return null; g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; }
+      if (g.tj !== undefined) { if (!GATE.allowed()) return null; g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; }
       const jiu = g.tj ? g.tj.jn : 0;                     /* 特鳩模式：召喚過的鳩牌編號接在 106 之後 */
       if (all.length !== C.RULES.tileCount + jiu || new Set(all).size !== all.length || !all.every((id) => C.isTileId(id) && id < C.JIU_BASE + jiu)) return null;
       if (!g.table.every((m) => Array.isArray(m) && C.isValidMeld(m))) return null;
@@ -234,8 +235,9 @@
   function start(r, levels) {
     if (!C.botsComplete(levels)) return false;               /* 三位對手都選好才能開局 */
     setBots(levels);
-    if (r) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: TJ.OPEN && r.tj === true };
-    try { localStorage.setItem('rk_rules', JSON.stringify(rules)); } catch (_) { /* */ }
+    if (r) rules = { ice: r.ice, rounds: C.isMatchRounds(r.rounds) ? r.rounds : 1, tj: r.tj === true };
+    if (GATE.allowed()) tjPref = rules.tj; else rules.tj = false;
+    try { localStorage.setItem('rk_rules', JSON.stringify({ ...rules, tj: tjPref })); } catch (_) { /* */ }
     M = { rounds: rules.rounds, round: 1, hist: [] };
     newRound();
     return true;
@@ -652,8 +654,9 @@
     await afterHuman();
   }
   /* ───────── 特鳩模式（G.tj 存在時才會走到）：抽卡、用卡、電腦用卡 ───────── */
-  /** 單人測試用網址參數（連線房無效）：?tj_cards=dongjie,huanpai 開局就有這些卡；?tj_bot=dongjie 第一位電腦開局就有；?tj_draw=… 指定接下來抽到的卡 */
+  /** GM 單人測試用網址參數（連線房無效）：?tj_cards=dongjie,huanpai 開局就有這些卡；?tj_bot=dongjie 第一位電腦開局就有；?tj_draw=… 指定接下來抽到的卡 */
   function tjForce() {
+    if (!GATE.gm) return {};                                /* 只有 GM 能用，免得活動期間有人指定抽卡 */
     const q = new URLSearchParams(location.search), l = (k) => (q.get(k) || '').split(',').filter(TJ.isCard);
     return { give: { 0: l('tj_cards'), 1: l('tj_bot') }, draw: l('tj_draw') };
   }
@@ -697,10 +700,47 @@
     get G() { return G; }, get phase() { return phase; }, names: (p) => (p === 0 ? '你' : bots[p - 1].name), seatEl: (p) => document.querySelector(`.opp[data-p="${p}"]`),
     face: (id) => `<span class="tile ${C.isJiu(id) ? 'jk ju' : C.isJoker(id) ? 'jk ' + (id === 104 ? 'jr' : 'jb') : 'c' + C.colorOf(id)}">${C.isJoker(id) ? '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>' : `<b>${C.numOf(id)}</b><i>${SHAPES[C.colorOf(id)]}</i>`}</span>`,
     sorted: (ids) => arrange(ids), use: tjUse, pick: tjPick, modal, closeModal, snd,
-    toggle: () => { if (!TJ.OPEN) return; rules = { ...rules, tj: !rules.tj }; snd('tap'); if (document.querySelector('#modal .hm')) showSetup(false); else drawSetup(); },
+    toggle: () => { if (!GATE.allowed()) return; rules = { ...rules, tj: !rules.tj }; snd('tap'); if (document.querySelector('#modal .hm')) showSetup(false); else drawSetup(); },
     cards: () => modal(`<div class="tut"><h2>特鳩模式的 8 張功能卡</h2>${TU.rulesHTML()}<div class="row"><button type="button" class="pri" data-tj="back">返回設定</button></div></div>`, true),
   });
-  document.addEventListener('click', (e) => { if (e.target.closest('[data-tj="back"]')) drawSetup(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tj]'), a = b && b.dataset.tj;
+    if (a === 'back') drawSetup();
+    else if (a === 'gm' && GATE.gm) { snd('tap'); showGm(); }
+    else if (a === 'gmsave') gmWrite(() => GATE.save($('#gmFrom').value, $('#gmTo').value), '已儲存，所有玩家的裝置都會照這個期間開放。');
+    else if (a === 'gmclear') gmWrite(() => GATE.clear(), '已關閉，一般玩家看不到特鳩模式了。');
+  });
+
+  /* ───────── GM 設定（只有 GM 看得到入口；寫入由資料庫規則再核對一次） ───────── */
+  function showGm(msg = '', bad = false) {
+    const w = GATE.win, t = GATE.today(GATE.now());
+    modal(`<div class="gmp"><h2>GM 設定</h2><p class="stp"><b>特鳩模式開放期間</b></p>
+      <p class="gmst">${TU.gmState(GATE)}</p>
+      <div class="gmd"><label>起始日<input type="date" id="gmFrom" value="${w ? w.from : t}"></label><label>結束日<input type="date" id="gmTo" value="${w ? w.to : GATE.addDays(t, 6)}"></label></div>
+      <p class="sum">以台北時間為準：起始日 00:00 開放，結束日整天都能玩，隔天 00:00 關閉。</p>
+      <p class="gmsg ${bad ? 'err' : ''}" role="status">${msg}</p>
+      <div class="row"><button type="button" class="pri" data-tj="gmsave">儲存開放期間</button>${w ? '<button type="button" data-tj="gmclear">立即關閉</button>' : ''}</div>
+      <p class="sum">關閉後，已經開打的那一場可以打完。你是 GM，不受期間限制，隨時都能開特鳩模式測試。</p>
+      <div class="row"><button type="button" data-do="home">返回主目錄</button></div></div>`, true);
+  }
+  async function gmWrite(f, done) {
+    const box = document.querySelector('.gmp'), from = $('#gmFrom').value, to = $('#gmTo').value; if (!box) return;
+    box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); box.querySelector('.gmsg').textContent = '儲存中…';
+    const r = await f(); if (!box.isConnected || $('#modal').hidden) return;
+    snd(r.ok ? 'tjget' : 'error'); showGm(r.ok ? done : esc(r.msg), !r.ok);
+    if (!r.ok) { $('#gmFrom').value = from; $('#gmTo').value = to; }      /* 沒寫成功：保留剛才選的日期 */
+  }
+  /** 不在開放期間：開局設定裡的特鳩模式一律當作關（已經開打的那一場不動） */
+  const tjClamp = () => { if (!GATE.allowed()) rules.tj = false; };
+  let tjWas = GATE.allowed();
+  GATE.on(() => {                                          /* 讀到新的期間、到了開關時刻、辨識出 GM：更新正在看的選單 */
+    const ok = GATE.allowed(), home = document.querySelector('#modal .hm'), setup = document.querySelector('#modal #opts, #modal .orows');
+    if (ok && !tjWas && tjPref && !(G && !G.tj && G.status === 'playing')) rules.tj = true;
+    tjWas = ok;
+    if (NET || $('#modal').hidden) return;
+    if (home) showHome(); else if (setup) drawSetup();
+    else if (document.querySelector('.gmp') && !GATE.gm) showHome();
+  });
 
   async function afterHuman() {
     if (G.status === 'finished') return over();
@@ -797,6 +837,7 @@
     drawSetup();
   }
   function drawSetup() {
+    tjClamp();
     const inGame = su.inGame, sv = !inGame && su.step === 'ice' ? loadSave() : null;
     TU.theme(rules.tj);
     const iceName = (rules.tj ? '特鳩模式・' : '') + (rules.ice === 0 ? '免破冰點數' : '標準破冰') + '・' + C.ROUND_NAMES[rules.rounds || 1], title = `<h2>鳩特拉密${rules.tj ? TU.PLATE : ''}</h2>`;
@@ -813,7 +854,7 @@
       </div>
       <p class="stp">局數</p>
       <div class="seg rnds">${C.MATCH_ROUNDS.map((r) => `<button type="button" class="${(rules.rounds || 1) === r ? 'on' : ''}" data-rounds="${r}">${C.ROUND_NAMES[r]}</button>`).join('')}</div>
-      ${TJ.OPEN ? `<p class="stp">節慶特別企劃</p>
+      ${GATE.allowed() ? `<p class="stp">節慶特別企劃</p>
       <button type="button" class="tjsw ${rules.tj ? 'on' : ''}" data-tj="mode" role="switch" aria-checked="${rules.tj}"><img src="${TJ.imgOf('back')}" alt=""><span><b>特鳩模式</b>每 3 回合抽功能卡：凍結、跳過、換牌、召喚鳩牌…</span><i>${rules.tj ? '開' : '關'}</i></button>` : ''}
       ${rules.tj ? '<p class="sum"><button type="button" class="lnk" data-tj="cards">看 8 張功能卡與規則</button></p>' : ''}
       <p class="sum" id="rkHint">${ranked ? '這個設定的成績可以登上排行榜。' : rules.tj ? '特鳩模式不列入排行榜。' : '排行榜只收「標準破冰」的一局、三局；這個設定不列入排行榜。'}</p>
@@ -967,15 +1008,16 @@
     if (NET) return;                                     /* 連線房間內不回主目錄（由連線畫面自己處理） */
     const sv = loadSave();
     if (G && phase !== 'over' && phase !== 'idle') save();
-    TU.reset(); TU.theme(rules.tj);
+    tjClamp(); TU.reset(); TU.theme(rules.tj);
     modal(`<div class="hm">
       <div class="hhd"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div><h2>鳩特拉密${rules.tj ? TU.PLATE : ''}</h2><p>把數字牌排成順子與同號組，先出完的人獲勝</p></div></div>
       <div class="hmenu">
         <button type="button" class="hbtn" data-do="solo"><i aria-hidden="true">👤</i><b>單人模式</b><small>${sv ? '有上一局可以繼續・' : ''}選破冰規則、局數與三位電腦對手</small></button>
         <button type="button" class="hbtn" data-do="online"><i aria-hidden="true">🌐</i><b>多人對戰</b><small>進大廳選房間，和其他玩家連線對戰</small></button>
         <button type="button" class="hbtn" data-do="tutorial"><i aria-hidden="true">📖</i><b>新手教學</b><small>和幼年小廖打一場 1 對 1 教學局，一步一步學會出牌</small></button>
-        <button type="button" class="hbtn" data-do="rank"><i aria-hidden="true">🏆</i><b>戰功彪炳</b><small>單人模式本季排行榜與歷屆前三名人堂</small></button>
-      </div>${rules.tj || !TJ.OPEN ? '' : `<p></p><button type="button" class="tjsw" data-tj="mode"><img src="${TJ.imgOf('back')}" alt=""><span><b>節慶企劃：特鳩模式</b>抽功能卡、整對手，和電腦熱鬧打一場</span><i>試試看</i></button>`}<div class="row"><button type="button" class="lnk" data-do="rules">規則說明</button></div></div>`, true);
+        <button type="button" class="hbtn" data-do="rank"><i aria-hidden="true">🏆</i><b>戰功彪炳</b><small>單人模式本季排行榜與歷屆前三名人堂</small></button>${GATE.gm ? `
+        <button type="button" class="hbtn" data-tj="gm"><i aria-hidden="true">🛠</i><b>GM 設定</b><small>${TU.gmState(GATE)}</small></button>` : ''}
+      </div>${rules.tj || !GATE.allowed() ? '' : `<p></p><button type="button" class="tjsw" data-tj="mode"><img src="${TJ.imgOf('back')}" alt=""><span><b>節慶企劃：特鳩模式</b>抽功能卡、整對手，和電腦熱鬧打一場${GATE.isOpen() ? `（開放到 ${TU.md(GATE.win.to)}）` : ''}</span><i>試試看</i></button>`}<div class="row"><button type="button" class="lnk" data-do="rules">規則說明</button></div></div>`, true);
   }
 
   /* ───────── 新手教學：比照鳩特花牌，寫死的 1 對 1 教學局（固定發牌、固定牌堆、對手照劇本走），聚光燈＋箭頭＋說明 ─────────
