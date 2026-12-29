@@ -98,17 +98,19 @@
   const ident = (c, o, t, v = 1) => { run(bell, c, o, t, GLOW, .085, .16 * v, .5); bell(c, o, t + .5, 93, .13 * v, .9); return 1.5; };
 
   /** 役滿演出的時間表：聲音與畫面共用。lens 是每個役名的字數，count 是幾倍役滿；
-      voice＝{ names:[每個役名的真人播報 {len 秒數, hits 第二聲以後的時間} 或 null], laugh: 最後一個役名之後那段笑聲的秒數, seal: 蓋章那句的秒數 }，播報比較長時整段跟著拉長，等它喊完。
-      {names:[{t 起點, gap 每字間隔, n 字數, len 整段多長, hits 再震一次的時間}], laugh 笑聲, steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, bolts 有閃電的閃光, seal 蓋章, end}（秒） */
+      voice＝{ intro: 開頭台詞的秒數（0＝沒有）, wait: 喊「榮和」要多久, names:[每個役名的真人播報 {len 秒數, hits 第二聲以後的時間} 或 null], laugh: 最後一個役名之後那段笑聲的秒數, seal: 蓋章那句的秒數 }，播報比較長時整段跟著拉長，等它喊完。
+      {intro 開頭台詞（0＝沒有）, names:[{t 起點, gap 每字間隔, n 字數, len 整段多長, hits 再震一次的時間}], laugh 笑聲, steps:[役滿、雙倍…一倍一倍往上數的時間], flashes 閃光, bolts 有閃電的閃光, seal 蓋章, end}（秒） */
   function yakumanPlan(lens, count = 1, voice = {}) {
-    const names = [], flashes = [.35, 1.1], bolts = [.35, 1.1], say = voice.names || []; let t = 1.9;
+    /* 有開頭台詞：等「榮和」喊完（voice.wait）才說，說的時候不打雷；說完第二道雷，再過 0.73 秒砸下役名 */
+    const intro = voice.intro ? Math.max(.5, voice.wait || 0) : 0, second = intro ? intro + voice.intro + .02 : 1.1;
+    const names = [], flashes = [.35, second], bolts = [.35, second], say = voice.names || []; let t = intro ? second + .73 : 1.9;
     lens.forEach((n, k) => {
       const gap = Math.min(.24, 1.2 / n), x = say[k], len = Math.max(n * gap + 1.1, x ? x.len + .1 : 0), hits = (x ? x.hits : []).filter((h) => h > n * gap + .1 && h < len).map((h) => t + h);
       names.push({ t, gap, n, len, hits }); flashes.push(t, ...hits); if (k) bolts.push(t); bolts.push(...hits); t += len;
     });
     const laugh = t; if (voice.laugh) t += voice.laugh + .1;      /* 笑的時候鼓和合唱都停，才聽得清楚 */
     const steps = Array.from({ length: count - 1 }, (_, i) => t + i * .36), seal = t + steps.length * .36;
-    flashes.push(seal); if (count > 1) bolts.push(seal); return { names, laugh, steps, flashes, bolts, seal, end: seal + Math.max(count > 1 ? 2.7 + count * .2 : 2.4, (voice.seal || 0) + .6) };
+    flashes.push(seal); if (count > 1) bolts.push(seal); return { intro, names, laugh, steps, flashes, bolts, seal, end: seal + Math.max(count > 1 ? 2.7 + count * .2 : 2.4, (voice.seal || 0) + .6) };
   }
   const SFX = {
     tap: (c, o, t) => { wood(c, o, t, 84, .09); return .06; },
@@ -159,11 +161,12 @@
     },
     /* 役滿：p.lens＝每個役名的字數，p.count＝幾倍，p.voice＝真人播報多長，時間表見 yakumanPlan */
     yakuman: (c, o, t, p) => {
-      const lens = p.lens && p.lens.length ? p.lens : [3], count = p.count || 1, P = yakumanPlan(lens, count, p.voice), n = lens.length, multi = count > 1;
-      /* 前奏：天色暗下來，兩道雷，太鼓由慢到快 */
-      taiko(c, o, t, 60, .8); tone(c, o, t, 62, { a: .3, d: 1.5, v: .3, to: 46 }); noise(c, o, t + .1, { type: 'lowpass', f: 90, to: 900, q: .8, a: 1.5, d: .25, v: .4 }); noise(c, o, t + .6, { f: 300, to: 6500, q: .9, a: 1.15, d: .1, v: .16 });
-      thunder(c, o, t + .35, .36, 1.1); thunder(c, o, t + 1.1, .42, 1.2);
-      for (let x = .7, g = .2; x < 1.85; x += g, g = Math.max(.055, g * .84)) taiko(c, o, t + x, 84 + x * 14, .14 + x * .14);
+      const lens = p.lens && p.lens.length ? p.lens : [3], count = p.count || 1, P = yakumanPlan(lens, count, p.voice), n = lens.length, multi = count > 1, z = P.names[0].t, hush = P.intro > 0;
+      /* 前奏：天色暗下來，兩道雷，太鼓由慢到快。有開頭台詞時先安靜，只留地鳴，說完鼓才一口氣滾上來 */
+      taiko(c, o, t, 60, .8); tone(c, o, t, 62, { a: .3, d: z - .4, v: hush ? .2 : .3, to: 46 });
+      noise(c, o, t + (hush ? z - .72 : .1), { type: 'lowpass', f: 90, to: 900, q: .8, a: hush ? .6 : 1.5, d: hush ? .12 : .25, v: .4 }); noise(c, o, t + z - (hush ? .7 : 1.3), { f: 300, to: 6500, q: .9, a: hush ? .6 : 1.15, d: .1, v: .16 });
+      thunder(c, o, t + P.flashes[0], .36, hush ? .5 : 1.1); thunder(c, o, t + P.flashes[1], .42, 1.2);
+      for (let x = hush ? 1.2 : .7, g = hush ? .13 : .2; x < 1.85; x += g, g = Math.max(.055, g * .84)) taiko(c, o, t + z - 1.9 + x, 84 + x * 14, .14 + x * .14);
       /* 每個役名一段：梵鐘＋合唱＋一字一鼓；下一段整個升高全音 */
       P.names.forEach((s, k) => {
         const at = t + s.t, up = k * 2, len = s.len, minor = [50, 57, 62, 65].map((m) => m + up);

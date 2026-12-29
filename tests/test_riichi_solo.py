@@ -45,9 +45,9 @@ class RiichiSoloTests(unittest.TestCase):
             self.assertNotRegex(text, r"\.(mp3|ogg|wav|m4a|aac|opus|mid)\b|new Audio\(|<audio|decodeAudioData|fetch\(", name)
 
     def test_voice_clips(self):
-        """66 句真人錄音和 3 段笑聲：都是正常的 MP3、格式一致，整包不超過 1.5 MB。"""
+        """66 句真人錄音、1 段役滿開頭和 3 段笑聲：都是正常的 MP3、格式一致，整包不超過 1.5 MB。"""
         clips = sorted((GAMES / "voice" / "riichi").glob("*.mp3"))
-        self.assertEqual(len(clips), 69)
+        self.assertEqual(len(clips), 70)
         for clip in clips:
             head = clip.read_bytes()[:3]
             self.assertTrue(head == b"ID3" or (head[0] == 0xFF and head[1] & 0xE0 == 0xE0), clip.name)

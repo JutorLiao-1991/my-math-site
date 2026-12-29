@@ -28,7 +28,7 @@
   /* 手機瀏覽器要使用者碰過畫面才准出聲；每次觸控都確認一次，切換 App 或來電後才接得回來 */
   ['touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, () => { A.unlock(); V.unlock(); }, { capture: true, passive: true }));
 
-  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null, guide = null, peek = false, seen = null, told = null, reading = 0, cues = [], paused = false, fuAt = 0, fuWas = false;
+  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null, guide = null, peek = false, seen = null, told = null, reading = 0, cues = [], sure = false, paused = false, fuAt = 0, fuWas = false;
 
   /* ───────── 牌 ───────── */
   (function css() {
@@ -97,7 +97,7 @@
     G = C.newGame({ seed: [...seed], dealer: seed[0] % 4, rules: { length: pref.len } });
     begin();
   }
-  function enter() { stop(); paused = fuWas = false; fuAt = 0; hushAll(); clearSel(); bubs = []; shown = false; newest = null; scene = 0; seen = null; SHOW.stop(); closeModal(); music(true); }
+  function enter() { stop(); paused = fuWas = sure = false; fuAt = 0; hushAll(); clearSel(); bubs = []; shown = false; newest = null; scene = 0; seen = null; SHOW.stop(); closeModal(); music(true); }
   let overture = 0;
   const music = (v) => { clearTimeout(overture); A.music(v); };
   /** 收掉還在唸的播報與排好的台詞 */
@@ -213,11 +213,11 @@
     const calls = (W.length * V.len(VO.CALLS[res.type]) + .15) * 1000;
     if (w.yakuman || w.limit === '累計役滿') {
       const yaku = w.yakuman ? w.yaku.map((y) => y.name) : ['累計役滿'], lens = yaku.map((y) => [...y].length), count = w.yakuman || 1;
-      /* 役名一個一個砸下來時跟著播，喊得長就等它喊完；接一段笑聲，蓋章時播幾倍。這裡播過的，結算不再重播 */
-      const says = w.yakuman ? w.yaku.map(VO.clip) : ['kazoe'], last = w.yakuman ? VO.limitClip(w) : '', ha = V.laugh(count), voice = { names: says.map(V.timing), laugh: V.len(ha), seal: V.len(last) }, plan = A.yakumanPlan(lens, count, voice);
-      if (w.yakuman) told = { seat: w.seat, level: false };
+      /* 一半機率先說開頭台詞；役名一個一個砸下來時跟著播，喊得長就等它喊完；接一段笑聲，蓋章時播幾倍。這裡播過的，結算不再重播 */
+      const says = w.yakuman ? w.yaku.map(VO.clip) : ['kazoe'], last = w.yakuman ? VO.limitClip(w) : '', hi = V.intro(sure), ha = V.laugh(count), voice = { intro: V.len(hi), wait: calls / 1000, names: says.map(V.timing), laugh: V.len(ha), seal: V.len(last) }, plan = A.yakumanPlan(lens, count, voice);
+      sure = false; if (w.yakuman) told = { seat: w.seat, level: false };
       scene = SHOW.play({ type: 'yakuman', who: pname(w.seat) + (ron ? '榮和' : '自摸'), sub: by, color: COLORS[w.seat], yaku, titles: Array.from({ length: count }, (_, i) => C.timesName(i + 1)), plan }, opt);
-      cue('yakuman', { lens, count, voice }, () => { says.forEach((k, i) => at(plan.names[i].t, () => V.play(k))); if (ha) at(plan.laugh, () => V.play(ha)); if (last) at(plan.seal, () => { if (V.play(last)) told.level = true; }); }); return;
+      cue('yakuman', { lens, count, voice }, () => { if (hi) at(plan.intro, () => V.play(hi)); says.forEach((k, i) => at(plan.names[i].t, () => V.play(k))); if (ha) at(plan.laugh, () => V.play(ha)); if (last) at(plan.seal, () => { if (V.play(last)) told.level = true; }); }); return;
     }
     scene = SHOW.play({ type: res.type, title: ron ? '榮和' : '自摸', who: W.map((x) => pname(x.seat)).join('、'), sub: by, color: COLORS[w.seat] }, opt);
     cue(res.type, { me: W.some((x) => x.seat === ME) ? 1 : !ron || res.loser === ME ? -1 : 0, big: W.some((x) => x.limit) });
@@ -523,8 +523,8 @@
   sndIcon();
 
   window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; enter(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, audio: A, play(a) { stop(); if (commit(a)) pump(); },
-    /** 測試模式與教學用：擺出局面 g；這種牌局不會蓋掉自己的存檔。hooks 見 riichi_tutorial.js */
-    demo(g, hooks = null) { levels = ['easy', 'easy', 'easy']; demo = {}; guide = hooks; G = g; enter(); pump(); }, pause: stop, modal, home: showHome, toast, voice: V, tile, name: tname, mini, hog, info: showInfo };
+    /** 測試模式與教學用：擺出局面 g；這種牌局不會蓋掉自己的存檔。hooks 見 riichi_tutorial.js；intro＝下一個役滿一定先說開頭台詞 */
+    demo(g, hooks = null, intro = false) { levels = ['easy', 'easy', 'easy']; demo = {}; guide = hooks; G = g; enter(); sure = intro; pump(); }, pause: stop, modal, home: showHome, toast, voice: V, tile, name: tname, mini, hog, info: showInfo };
   fit(); showHome();
   if (ASK) doModal('demo');
 })();

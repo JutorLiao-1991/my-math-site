@@ -7,7 +7,7 @@ const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 } };
 /* 記下真的播出去的錄音：代號，以及那一刻結算已經列出幾條 */
-const HEAR = () => { window.said = []; window.rows = []; window.sync = []; const V = JutorRiichi.voice, play = V.play; V.play = (k, o) => { const done = play(k, o), nm = document.querySelectorAll('#show .nm i:first-child'), n = window.sync.length; if (/^yakuman-/.test(k) && nm[n]) { const a = nm[n].getAnimations()[0]; window.sync.push(Math.round(a.currentTime - a.effect.getTiming().delay)); } if (done) { window.said.push(k); window.rows.push(document.querySelectorAll('#modal .ln.on').length); } return done; }; };
+const HEAR = () => { window.said = []; window.when = []; window.rows = []; window.sync = []; const V = JutorRiichi.voice, play = V.play; V.play = (k, o) => { const done = play(k, o), nm = document.querySelectorAll('#show .nm i:first-child'), n = window.sync.length; if (/^yakuman-(?!intro|laugh)/.test(k) && nm[n]) { const a = nm[n].getAnimations()[0]; window.sync.push(Math.round(a.currentTime - a.effect.getTiming().delay)); } if (done) { window.said.push(k); window.when.push(Date.now()); window.rows.push(document.querySelectorAll('#modal .ln.on').length); } return done; }; };
 const loaded = (p) => p.waitForFunction(() => { const s = JutorRiichi.voice.state; return s.ready === s.all; }, null, { timeout: 15000 });
 async function open(browser, size, q = '', opt = {}, broken = null) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, ...opt }), p = await ctx.newPage(), errs = [];
@@ -93,6 +93,7 @@ async function freeze(p, t) {
   /* 役滿：役名與演出同步、只播一次；跳過演出就不重播役名；點一下全部列完；可關閉 */
   const big = async () => {
     const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'), said = () => p.evaluate(() => window.said.slice()), clear = () => p.evaluate(() => { window.said.length = 0; }), all = () => p.waitForFunction(() => document.querySelectorAll('#modal .ln').length && !document.querySelectorAll('#modal .ln:not(.on)').length, null, { timeout: 9000 });
+    await p.evaluate(() => { JutorRiichi.voice.intro = () => ''; });   /* 這一段先不讓開頭台詞出現，另外在 intro 測 */
     await go(p, 'x2'); await clear(); await tap(p, '[data-act=ron]'); await p.waitForFunction(() => window.said.includes('yakuman-daisangen')); const t0 = Date.now();
     await p.waitForFunction(() => window.said.includes('yakuman-tsuuiisou'), null, { timeout: 12000 }); assert.ok(Date.now() - t0 > 1500, '等大三元喊完才換下一個'); await p.waitForFunction(() => window.said.includes('double-yakuman'), null, { timeout: 12000 }); await p.waitForSelector('#modal .hog', { timeout: 9000 }); await all(); await p.waitForTimeout(300); assert.deepEqual(await said(), ['act-ron', 'yakuman-daisangen', 'yakuman-tsuuiisou', 'yakuman-laugh-1', 'double-yakuman'], '雙倍以上固定播較長的笑聲；結算不重播'); const off = await p.evaluate(() => window.sync); assert.equal(off.length, 2); off.forEach((x) => assert.ok(Math.abs(x) < 120, '役名砸下來和播報要同時，差了 ' + off + ' 毫秒'));
     /* 一倍：役名 → 隨機一段笑聲 → 役滿；三段都要能播到。笑到一半點一下，笑聲跟著停 */
@@ -104,17 +105,40 @@ async function freeze(p, t) {
     await go(p, 'ron'); await tap(p, '[data-act=menu]'); await tap(p, '[data-do="set:voice:0"]'); await tap(p, '[data-do=close]'); await clear(); await tap(p, '[data-act=ron]'); await p.waitForSelector('#modal .hog'); await all(); assert.deepEqual(await said(), [], '關掉就不播，番名照樣列出'); assert.ok((await st(p)).sfx > 0, '音效不受影響'); assert.deepEqual(errs, []); await ctx.close();
     await quietYakuman(); ok('役滿播報和役名同步，等它喊完才換下一個，接一段笑聲再蓋章（一倍隨機、雙倍以上固定笑聲 1）；結算不重播，跳過時笑聲跟著停；播報關掉就沒有笑聲');
   };
+  /* 役滿開頭台詞：一半機率、任何役滿；榮和 → 開頭 → 役名 → 笑聲 → 蓋章；一次跳過整段；抓不到就照平常演 */
+  const intro = async () => {
+    const IN = 'yakuman-intro-owatta', done = (p) => p.waitForFunction(() => document.querySelectorAll('#modal .ln').length && !document.querySelectorAll('#modal .ln:not(.on)').length, null, { timeout: 9000 }), reset = (p) => p.evaluate(() => { window.said.length = window.when.length = window.sync.length = 0; }), force = async (p, k) => { await tap(p, '[data-do="demo:tab:vo"]'); await reset(p); await tap(p, `[data-do="demo:in:${k}"]`); await tap(p, '[data-act=ron]'); };
+    const one = async () => {
+      const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'), said = () => p.evaluate(() => window.said.slice());
+      for (const [k, list] of [['daisangen', ['yakuman-daisangen', 0, 'yakuman']], ['tanki', ['yakuman-suankou-tanki', 'yakuman-laugh-1', 'double-yakuman']]]) {
+        await force(p, k); await p.waitForFunction((x) => window.said.includes(x), IN); assert.equal(await p.evaluate(() => JutorRiichi.voice.playing), IN); await p.screenshot({ path: `${OUT}/riichi_intro_${k}.png` });
+        await p.waitForFunction(() => window.said.length === 5, null, { timeout: 15000 }); const s = await said(), [t, len, off] = await p.evaluate(() => [window.when, JutorRiichi.voice.len('yakuman-intro-owatta') * 1000, window.sync]); if (!list[1]) { assert.match(s[3], /^yakuman-laugh-\d$/); list[1] = s[3]; } assert.deepEqual(s, ['act-ron', IN, ...list], '開頭只說一次');
+        assert.ok(t[1] - t[0] > 600, '等「榮和」喊完 ' + (t[1] - t[0])); assert.ok(t[2] - t[1] > len && t[2] - t[1] < len + 1000, '說完就接役名 ' + (t[2] - t[1])); assert.equal(off.length, 1); assert.ok(Math.abs(off[0]) < 120, '役名砸下來和播報要同時 ' + off); await p.waitForSelector('#modal .hog', { timeout: 9000 }); await tap(p, '[data-do=demo]');
+      }
+      assert.deepEqual(errs, []); await ctx.close();
+    };
+    const two = async () => {
+      const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'), said = () => p.evaluate(() => window.said.slice());
+      /* 說到一半點一下：整段一起跳過，直接進結算 */
+      await force(p, 'daisangen'); await p.waitForFunction((x) => window.said.includes(x), IN); await p.waitForTimeout(300); await p.locator('#show').tap({ position: { x: 30, y: 30 } }); await p.waitForSelector('#modal .hog'); assert.notEqual(await p.evaluate(() => JutorRiichi.voice.playing), IN); await done(p); await p.waitForTimeout(1500); assert.deepEqual(await said(), ['act-ron', IN, 'yakuman'], '跳過後不會再冒出役名或笑聲');
+      /* 一般情境照機率；雙倍以上同樣只抽一次 */
+      for (const [k, x, want] of [['daisangen', .1, 1], ['daisangen', .9, 0], ['x2', .1, 1], ['x2', .9, 0]]) { await p.evaluate((v) => { Math.random = () => v; }, x); await go(p, k); await reset(p); await tap(p, '[data-act=ron]'); await p.waitForFunction(() => window.said.includes('yakuman-daisangen'), null, { timeout: 9000 }); assert.deepEqual(await said(), ['act-ron', ...(want ? [IN] : []), 'yakuman-daisangen'], k + x); }
+      assert.deepEqual(errs, []); await ctx.close();
+    };
+    const lost = async () => { const c = await open(browser, DEV.iPhone, '?test=1', {}, (u) => /yakuman-intro/.test(u)); await force(c.p, 'daisangen'); await c.p.waitForFunction(() => window.said.includes('yakuman'), null, { timeout: 15000 }); const s = await c.p.evaluate(() => [window.said, window.when[1] - window.when[0]]); assert.deepEqual([s[0][0], s[0][1], s[0].length], ['act-ron', 'yakuman-daisangen', 4]); assert.ok(s[1] < 2900, '不留空檔 ' + s[1]); await c.p.waitForSelector('#modal .hog', { timeout: 9000 }); await c.ctx.close(); };
+    await Promise.all([one(), two(), lost()]); ok('役滿開頭台詞：榮和喊完才說、說完接役名，一倍與雙倍都只說一次；一半機率；說到一半點一下整段跳過；抓不到就照平常演，不留空檔');
+  };
   const quietYakuman = async () => {
     const { p, ctx } = await open(browser, DEV.iPhone, '?test=1'); await p.evaluate(() => { JutorRiichi.voice.volume(0); }); await go(p, 'daisangen'); await p.evaluate(() => { window.said.length = 0; }); await tap(p, '[data-act=ron]'); await p.waitForSelector('#modal .hog', { timeout: 9000 }); assert.deepEqual(await p.evaluate(() => window.said), [], '播報關掉就沒有笑聲，演出也不留空檔'); await ctx.close();
   };
-  /* 測試模式逐句試聽：66 句和 3 段笑聲都播得出來，播的那一句亮起來；役滿連播照順序 */
+  /* 測試模式逐句試聽：66 句、役滿開頭和 3 段笑聲都播得出來，播的那一句亮起來；役滿連播照順序 */
   const listen = async () => {
-    const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'); await tap(p, '[data-do="demo:tab:vo"]'); const keys = await p.evaluate(() => [...document.querySelectorAll('[data-vo]')].map((e) => e.dataset.vo)); assert.equal(keys.length, 70);
+    const { p, errs, ctx } = await open(browser, DEV.iPhone, '?test=1'); await tap(p, '[data-do="demo:tab:vo"]'); const keys = await p.evaluate(() => [...document.querySelectorAll('[data-vo]')].map((e) => e.dataset.vo)); assert.equal(keys.length, 71);
     const got = await p.evaluate((l) => l.map((k) => { document.querySelector(`[data-vo="${k}"]`).click(); return [window.said.at(-1), document.querySelector('.vo .now')?.dataset.vo]; }), keys); got.forEach((x, i) => assert.deepEqual(x, [keys[i], keys[i]])); await p.screenshot({ path: `${OUT}/riichi_demo_voice.png` });
     await p.evaluate(() => { window.said.length = 0; }); await tap(p, '[data-do="demo:vo:all"]'); await p.waitForFunction(() => window.said.length === 3, null, { timeout: 15000 }); await tap(p, '[data-do="demo:vo:stop"]'); await p.waitForTimeout(700); assert.deepEqual(await p.evaluate(() => window.said), keys.slice(0, 3)); assert.equal(await p.locator('.vo .now').count(), 0); assert.deepEqual(errs, []); await ctx.close();
-    ok('測試模式：66 句、3 段笑聲和開場音效都試聽得到，播的那句會亮；役滿 16 句可以連播、可以停');
+    ok('測試模式：66 句、役滿開頭、3 段笑聲和開場音效都試聽得到，播的那句會亮；役滿 16 句可以連播、可以停');
   };
-  const parts = { sound, riichi, timing, peek, voice, order, big, listen, ...Object.fromEntries(Object.entries(DEV).map((d) => [d[0], () => shows(d)])) }, only = (process.env.ONLY || Object.keys(parts).join()).split(',');
+  const parts = { sound, riichi, timing, peek, voice, order, big, intro, listen, ...Object.fromEntries(Object.entries(DEV).map((d) => [d[0], () => shows(d)])) }, only = (process.env.ONLY || Object.keys(parts).join()).split(',');
   await Promise.all(only.map((k) => parts[k]()));
   await browser.close(); console.log(`e2e riichi show passed (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

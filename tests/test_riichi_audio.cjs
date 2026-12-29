@@ -56,7 +56,7 @@ class Ctx {
     f.forEach((t, i) => assert.ok(f.filter((x) => x >= t && x < t + 1).length <= 3, `一秒內閃 ${lens}`)); assert.ok(f.every((t, i) => !i || t - f[i - 1] >= .7));
   }
   /* 真人播報喊得長，演出就跟著拉長：下一個役名、蓋章都等它喊完；分段喊的第二聲有雷，閃光間隔照樣守住 */
-  const VO = require('../games/riichi_voice.js'), sec = { 'yakuman-kokushi': 2.18, 'yakuman-daisangen': 1.28, 'yakuman-shousuushi': 1.48, 'yakuman-tenhou': .98, 'yakuman-kokushi-13': 3.05, 'yakuman-suankou-tanki': 4.08, 'yakuman-chuuren-junsei': 3.68 };
+  const VO = require('../games/riichi_voice.js'), sec = { 'yakuman-kokushi': 2.18, 'yakuman-daisangen': 1.28, 'yakuman-shousuushi': 1.48, 'yakuman-tenhou': .98, 'yakuman-kokushi-13': 3.05, 'yakuman-suankou-tanki': 2.47, 'yakuman-chuuren-junsei': 3.68 };
   for (const k in VO.HITS) assert.ok(VO.HITS[k].every((h, i, l) => h > (l[i - 1] || 0) && h < sec[k]), k);
   for (const a in sec) for (const b in sec) {
     const voice = { names: [a, null, b].map((k) => k && { len: sec[k], hits: VO.HITS[k] || [] }), seal: 2.04 }, lens = [3, 3, 7], P = A.yakumanPlan(lens, 6, voice), Q = A.yakumanPlan(lens, 6), at = [...P.names.map((x) => x.t), P.steps[0]];
@@ -65,6 +65,12 @@ class Ctx {
   }
   /* 笑聲接在最後一個役名之後、往上數與蓋章之前，笑完才繼續；沒有笑聲就不留空檔 */
   for (const count of [1, 2, 6]) for (const ha of [0, .55, 1]) { const v = (laugh) => ({ names: [{ len: 1.28, hits: [] }, { len: 3.05, hits: [1.46] }], laugh, seal: 1.3 }), P = A.yakumanPlan([3, 7], count, v(ha)), Q = A.yakumanPlan([3, 7], count, v(0)), last = P.names.at(-1), next = P.steps.length ? P.steps[0] : P.seal; assert.ok(Math.abs(P.laugh - last.t - last.len) < 1e-9); assert.ok(next - P.laugh >= ha); assert.ok(Math.abs(P.end - Q.end - (ha ? ha + .1 : 0)) < 1e-9); }
+  /* 開頭台詞：等「榮和」喊完才說，說完才砸役名；說的時候不打雷也不打鼓，閃光間隔照樣守住。後面整段順延，長度不變；沒抽中就和原本一樣 */
+  for (const lens of [[3], [5], [3, 3], [2, 3, 3, 5]]) for (const count of [1, 2, 6]) for (const wait of [.15, .77, 1.39]) {
+    const v = (intro) => ({ intro, wait, names: lens.map(() => ({ len: 1.3, hits: [] })), laugh: 1, seal: 1.3 }), P = A.yakumanPlan(lens, count, v(1.49)), Q = A.yakumanPlan(lens, count, v(0)), d = P.names[0].t - Q.names[0].t, near = (a, b) => Math.abs(a - b) < 1e-9; assert.deepEqual([Q.intro, Q.names[0].t], [0, 1.9]);
+    assert.ok(P.intro >= wait && P.intro < wait + .5, '喊完榮和才說'); const gap = P.names[0].t - P.intro - 1.49; assert.ok(gap > .3 && gap < 1, '說完馬上接役名 ' + gap); assert.ok(P.names.every((x, i) => near(x.t - Q.names[i].t, d)) && near(P.laugh - Q.laugh, d) && near(P.seal - Q.seal, d) && near(P.end - Q.end, d)); assert.ok(P.flashes.every((t, i) => !i || t - P.flashes[i - 1] >= .7), P.flashes); assert.ok(P.bolts.every((t) => P.flashes.includes(t)));
+    const c = new Ctx(); assert.ok(near(A.SFX.yakuman(c, c.createGain(), 0, { lens, count, voice: v(1.49) }), P.end)); assert.equal(c.at.filter((x) => x.t > Math.max(P.intro, .7) && x.t < P.intro + 1.45).length, 0, '說話時安靜');
+  }
   ok('役滿閃光間隔至少 0.7 秒，任何一秒內不超過 3 次；播報喊得長，演出就等它喊完');
 }
 
