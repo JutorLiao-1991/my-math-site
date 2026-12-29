@@ -7,6 +7,7 @@
 <link rel="icon" href="../logo.png">
 <link rel="stylesheet" href="rank_medals.css">
 <link rel="stylesheet" href="rummikub.css">
+<link rel="stylesheet" href="rummikub_tejiu.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="jt" viewBox="0 0 956 936">
@@ -30,7 +31,7 @@
   <header>
     <a class="home" href="../index.html" aria-label="回首頁">←</a>
     <svg class="hlogo" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>
-    <b>鳩特拉密</b>
+    <b>鳩特拉密<em id="tjTag" class="tjtag" hidden>特鳩</em></b>
     <span class="sp"></span>
     <span id="rinfo" class="pill" hidden></span>
     <span id="pool" class="pill">牌堆 <span id="poolN">0</span></span>
@@ -42,6 +43,7 @@
   <section id="opps" aria-label="對手"></section>
   <section id="table"><svg class="wm" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><span class="sig">鳩特數理</span><div id="melds"></div></section>
   <div id="ice"><div class="bar"><i></i></div><span id="iceTxt"></span><span id="meSeat"><b>你</b></span></div>
+  <section id="tjTray" aria-label="我的功能卡" hidden></section>
   <section id="hand" aria-label="我的手牌"></section>
   <nav id="bar">
     <button type="button" data-act="draw" id="bDraw">抽牌</button>
@@ -56,10 +58,14 @@
 <div id="tut" hidden><div id="tutDim"></div><div id="tutSpot"></div><div id="tutArrow"></div><div id="tutBox" aria-live="polite"></div></div>
 <div id="modal" hidden></div>
 <script src="../page_views.js" defer></script>
+<script src="../sync.js" defer></script>
 <script src="rummikub_core.js"></script>
+<script src="rummikub_tejiu.js"></script>
+<script src="rummikub_tejiu_gate.js"></script>
 <script src="rummikub_audio.js"></script>
 <script src="rummikub_hard.js"></script>
 <script src="emoji_reactions.js"></script>
+<script src="rummikub_tejiu_ui.js"></script>
 <script src="rummikub_ui.js"></script>
 <script src="season.js"></script>
 <script src="ceremony.js" data-game="rummikub" defer></script>

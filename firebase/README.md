@@ -30,6 +30,42 @@
 | `rk_pres/{r1｜r2｜r3}/{uid}/em` | 最後一個表情 `{e, t}`（t＝伺服器時間）。每次覆寫同一欄位，離線或離開時隨在線紀錄清掉，不留聊天紀錄；現有 `rk_pres` 規則已允許，不需更新規則 |
 | `rk_rank/{分榜}/{推送 id}`（2026 Q4）<br>`ss/{季別}/rk_rank/{分榜}/{推送 id}`（之後各季） | **單人模式**排行榜 `{n 名字, s 點數, t 伺服器時間}`，沿用 `season.js` 的季度路徑；連線對局不記錄 |
 
+## 特鳩模式（節慶試點）
+
+- **開放期間**由 GM 在遊戲主目錄的「GM 設定」選起訖日，存在 `rk_tejiu`，所有裝置都讀得到。以台北時間為準：起始日 00:00 開放，結束日整天都開放，隔天 00:00 關閉。
+  期間外一般玩家看不到任何入口，記在裝置上的開關、特鳩模式的存檔都不生效；已經開打的那一場可以打完。
+- **GM 是誰**：沿用 `sync.js` 的隱藏同步（連點標題六下）。任何人都能自己產生同步碼，所以要在資料庫 `gm_keys` 登記過的那一組才是 GM。GM 不受期間限制，也才能用 `tj_*` 測試參數。
+- **⚠️ 要先更新正式規則才能用**，步驟見下一節。更新前沒有人會被認成 GM，也沒有開放期間，特鳩模式完全隱藏，其他功能照常。
+- 程式在 `games/rummikub_tejiu_gate.js`。開放期間與 GM 的判斷在各裝置上做，資料庫規則只保護「誰能改期間」；懂開發者工具的人可以在自己的裝置上打開特鳩模式，但改不了開放期間。
+
+### 正式規則更新步驟（只需做一次）
+
+1. Firebase 主控台 → `element-uno` 專案 → Realtime Database → 規則。先把整份規則複製一份留底。
+2. 把 `firebase/rummikub_tejiu.database.rules.json` 裡的 `gm_keys`、`gm_proof`、`rk_tejiu` **三段**貼進 `"rules": { … }`，和 `rk_rooms`、`sync` 並排。
+   **不要整份覆蓋**，也不要動原本的 `sync`，否則會弄壞同步和其他遊戲。發布。
+3. 登記 GM：在自己的裝置連點標題六下，按「複製同步碼」。到主控台的「資料」分頁，在最上層按「+」新增 `gm_keys`，
+   底下再新增一筆：名稱是**拿掉所有連字號的同步碼**，值是 `true`（布林值，不是文字）。
+   不要用「匯入 JSON」，那會蓋掉整個資料庫。
+4. 重新整理鳩特拉密，主目錄出現「GM 設定」就完成了。
+
+注意：同步碼等於鑰匙，不要寫進程式、Issue 或 PR。拿到同一組碼的人就是 GM；要換人就刪掉 `gm_keys` 裡那一筆再登記新的。
+另外請確認正式規則的 `sync` 最上層沒有 `".read": true`，否則別人列得出所有同步碼。
+
+| 路徑 | 內容 | 誰能讀 | 誰能寫 |
+| --- | --- | --- | --- |
+| `gm_keys/{同步碼}` | `true`＝GM | 只能查自己手上那一組，不能列出 | 只有主控台 |
+| `rk_tejiu` | `{from, to, t}` 開放期間 | 所有人 | GM（同一次寫入要附 `gm_proof`） |
+| `gm_proof` | `{k 同步碼, t}` 寫入憑證，只在寫入的那一刻有效 | 沒有人 | GM |
+
+### 資料與流程
+
+- 連線房：GM 進房時成員資料多一個 `tj: true`，一般玩家不變。開放期間外，房內真人全是 GM 才能開特鳩模式；其他人看到那間房顯示「暫不開放」、進不去。
+- 房主在房間設定打開後，房間多一個 `cfg.tj = true`；開局後牌局多一個 `g.tj`（每個座位的功能卡、待選的兩張、凍結／跳過、行動方向、防集火紀錄）。
+  一般模式的房間沒有這兩個欄位，資料與流程都不變。**不需要更新資料庫規則。**
+- 規則在 `games/rummikub_tejiu.js`，單機與連線共用；抽到的卡、換到的牌都在 transaction 裡決定。
+- 廣播用 `g.last`（`a:"card"`、卡片代碼、目標座位）；抽卡只廣播「選好了」，不寫是哪一張。
+- 功能卡內容與手牌一樣放在房間資料裡，畫面上只給本人看，但懂開發者工具的人讀得到。要做到真正保密，需要後端（Cloud Functions 或 Durable Object）保管手牌。
+
 ## 排行榜：只有單人模式（比照鳩特花牌）
 
 - 比照鳩特花牌（`hanafuda_koikoi.html` 的 `HFRank`／`rkFinal`）：排行榜只記單人模式，**多人對戰（連線）不顯示排行榜、也不把成績記入排行榜**。
@@ -59,6 +95,7 @@
 ```bash
 # 純函式狀態機（CI 會跑）
 node tests/test_rummikub_online.cjs
+node tests/test_rummikub_tejiu.cjs            # 特鳩模式規則引擎＋房間狀態機
 
 # 對 Firebase 模擬器跑真正的連線層：多連線同時操作、斷線、規則
 java -jar ~/.cache/firebase/emulators/firebase-database-emulator-*.jar --host 127.0.0.1 --port 9000
@@ -67,6 +104,9 @@ RK_EMULATOR=127.0.0.1:9000 NODE_PATH=<firebase@10.7.1 的 node_modules> node tes
 # 瀏覽器端到端（兩個玩家）：需要 python3 -m http.server 8123 與上面的模擬器
 FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_online.cjs
 FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_emoji.cjs      # 表情同步、不重播、冷卻、靜音
+FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_tejiu_online.cjs   # 特鳩模式：開房開關、用卡廣播、凍結、私密內容、同步
+node tests/test_rummikub_tejiu_rules.cjs       # 特鳩模式開放期間的安全規則（需要模擬器）
+node tests/e2e_rummikub_tejiu.cjs             # 特鳩模式單機（不需要模擬器）
 ```
 
 開發時可在網址加 `?rk_emu=localhost:9000` 讓頁面改連本機模擬器（只接受 localhost）。
