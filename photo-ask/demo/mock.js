@@ -60,6 +60,7 @@
   const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
   Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(v) { src.set.call(this, String(v).startsWith("/api/") ? PHOTO : v); } });
   // App 以為自己在網站根目錄，把網址改寫留在這一頁
+  const setUrl = history.replaceState.bind(history);
   for (const f of ["pushState", "replaceState"]) { const old = history[f].bind(history); history[f] = (s, t, url) => old(s, t, typeof url === "string" && url.startsWith("/") ? here + location.search + url.slice(1) : url); }
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error("驗收頁不裝 Service Worker"));
 
@@ -86,7 +87,7 @@
   document.open(); document.write(html); document.close();
 
   // ---------- 驗收控制 ----------
-  const go = (patch, hash = "") => { sessionStorage.setItem(SAVE, JSON.stringify({ unread: 2, state: "", enter: "none", still: false, quota: 20, ...patch })); location.replace(here + hash); if (location.hash === hash || (!hash && !location.hash)) location.reload(); else location.reload(); };
+  const go = (patch, hash = "") => { sessionStorage.setItem(SAVE, JSON.stringify({ unread: 2, state: "", enter: "none", still: false, quota: 20, ...patch })); setUrl(null, "", here + hash); location.reload(); }; // 拿掉網址參數，不然會蓋過這裡選的
   addEventListener("load", () => {
     const box = document.getElementById("demo"), panel = box.lastElementChild; box.firstElementChild.onclick = () => box.classList.add("on");
     const group = (title, list) => { const t = document.createElement("p"); t.textContent = title; panel.append(t); for (const [name, fn] of list) { const b = document.createElement("button"); b.textContent = name; b.onclick = fn; panel.append(b); } };

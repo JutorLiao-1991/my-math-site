@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { extname, join } from "node:path";
 import { PASSWORD, ROOT, sleep, start } from "./harness.mjs";
 import { taipeiDay } from "../../src/util.js";
 
@@ -204,6 +206,15 @@ const cases = {
     // 靜止時不重畫，省電
     await p.setViewportSize({ width: 390, height: 844 }); await sleep(2500); const n = () => p.evaluate(() => window.deskBoot.stats().frames.length); const a = await n(); await sleep(1200); assert.ok(await n() - a < 30, "書桌靜止時不該持續重畫");
     step("各種螢幕：可點範圍至少 44px、不重疊、文字不溢出；靜止時不持續重畫"); await c.close();
+  },
+  async 驗收頁() { // demo/ 用靜態伺服器打開就能操作，面板的每個按鈕都要切得過去
+    const type = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" }, web = createServer(async (q, r) => { const path = decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html"); try { const b = await readFile(join(ROOT, path)); r.setHeader("Content-Type", type[extname(path)] || "application/octet-stream"); r.end(b); } catch { r.writeHead(404).end(); } });
+    await new Promise((ok) => web.listen(0, "127.0.0.1", ok)); const c = await browser.newContext({ ...PHONE, deviceScaleFactor: 1 }); await c.addInitScript(() => localStorage.setItem("jutor_desk_3d", "2d"));
+    const p = await c.newPage(); p.setDefaultTimeout(15000); p.on("pageerror", (e) => errors.push(`驗收頁 ${e.message}`)); await p.goto(`http://127.0.0.1:${web.address().port}/demo/?unread=2&enter=warm`); await until(p, { state: "B", enter: "warm" });
+    for (const [name, want, text] of [["A 安靜", { state: "A" }], ["B 1 則", { state: "B" }, "1 則新回覆"], ["B 9+", { state: "B" }, "9+ 則新回覆"], ["C 解題中", { state: "C" }, "AI 正在解這一題"], ["D 推播直達", { layer: "sheet" }, "還有 1 則未讀"], ["E 減少動態", { state: "B", enter: "fade" }], ["新學生（全空）", { state: "A" }, "老師的講法會寫在這裡"], ["額度用完", { state: "B" }, "今天的額度用完了，明天再來"], ["完整開門 2.2 秒", { enter: "done", state: "B" }]]) {
+      await p.locator("#demo > button").click(); await Promise.all([p.waitForEvent("load"), p.getByRole("button", { name, exact: true }).click()]); await p.waitForFunction(() => window.deskBoot && document.querySelector("#desk")); await until(p, want); if (text) await p.getByText(text).first().waitFor();
+    }
+    await c.close(); web.closeAllConnections(); web.close(); step("驗收頁：九種狀態都能從面板切換");
   },
 };
 
