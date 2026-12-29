@@ -108,6 +108,7 @@ window.BoardOnline = function (cfg) {
   async function act(a, quiet) { const x = await NET.act(rid, uid, a); if (!x.ok && !quiet) S.toast(x.msg); return x; }
   function tick() {
     if (!active || !rooms || !NET) return; const now = NET.now();
+    if (O.untagged(room(), uid)) once('tag', 5000, () => NET.join(rid, uid, room().mem[uid].n, null, gate()));
     if (TJ) tejiuTick(now);
     if (!rid) { if (view === 'lobby' && conn) for (const { id } of O.ROOMS) if (rooms[id] && O.cleanup(rooms[id], now, pres[id] || {}).ok) once('clean' + id, 5000, () => NET.cleanup(id)); return; }
     const r = room(); if (!r) return; if (view === 'room') paintRoom(r);

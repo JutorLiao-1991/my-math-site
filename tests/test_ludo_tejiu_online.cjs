@@ -20,11 +20,11 @@ const view = r => O.replay(r.g), turn = r => r.g.seats[view(r).turn], move = (r,
   let r = join(null, 'ua', GM); assert.equal('tj' in r.cfg, false); assert.equal('gm' in r.mem.ua, false, '一般房不寫 GM 標記'); r = good(O.setCfg(r, 'ua', { tj: 1 }, T0, GM)); assert.deepEqual([r.cfg.tj, r.mem.ua.gm], [1, true]);
   r = join(r, 'ub', SHUT); assert.deepEqual(O.members(r), ['ua', 'ub'], '一般玩家加入 GM 的特鳩房'); bad(O.setCfg(r, 'ub', { tj: 0 }, T0, GM), 'NOT_HOST'); for (const u of ['ua', 'ub']) r = good(O.setReady(r, u, true, T0));
   assert.equal(good(O.startGame(r, 'ua', { seed: 1, now: T0, gate: GM })).g.tj, 1); const left = good(O.leaveRoom(r, 'ua', T0)); assert.equal(left.host, 'ub'); bad(O.startGame(left, 'ub', { seed: 1, now: T0, gate: SHUT }), 'TJ_SHUT'); assert.equal(O.tjCan(left, false), false); assert.equal(good(O.startGame(left, 'ub', { seed: 1, now: T0, gate: OPEN })).g.tj, 1);
-  const off = good(O.setCfg(left, 'ub', { tj: 0 }, T0, SHUT)); assert.equal(off.cfg.tj, undefined); assert.deepEqual(Object.keys(db(off)).sort(), ['cfg', 'gid', 'host', 'id', 'mem', 'seq', 'st', 'upd'], '改回一般房後，資料和原本一樣'); assert.deepEqual(OLD.normRoom(db(off)), O.normRoom(db(off)));
+  const off = good(O.setCfg(left, 'ub', { tj: 0 }, T0, SHUT)); assert.equal(off.cfg.tj, undefined); assert.deepEqual(Object.keys(db(off)).sort(), ['cfg', 'gid', 'host', 'id', 'mem', 'seq', 'st', 'upd'], '改回一般房後，資料和原本一樣'); { const x = O.normRoom(db(off)); for (const m of Object.values(x.mem)) { assert.equal(m.v, 1); delete m.v; } assert.deepEqual(OLD.normRoom(db(off)), x); }
   assert.equal(join(null, 'ua', OPEN, { tj: 1 }).cfg.tj, 1, '開放期間一般玩家開得了'); assert.equal(good(O.joinRoom(lobby(['ua', 'ub']), { rid: 'r1', uid: 'ub', name: 'x', now: T0, gate: GM })).mem.ub.gm, true, '進房後才認出是 GM'); ok('開放限制：GM 開房、一般玩家加入'); }
 
-/* 一般房：帶不帶特鳩規則，寫進資料庫的內容完全相同 */
-{ const run = Q => { let r = null; const out = [], put = x => { r = Q.normRoom(JSON.parse(JSON.stringify(Q.toDb(x.room)))); out.push(JSON.stringify(Q.toDb(r))); }; for (const u of ['ua', 'ub']) put(Q.joinRoom(r, { rid: 'r1', uid: u, name: u, now: T0, cfg: { total: 3 }, gate: OPEN })); for (const u of ['ua', 'ub']) put(Q.setReady(r, u, true, T0)); put(Q.startGame(r, 'ua', { seed: 5, now: T0, gate: OPEN }));
+/* 一般房：成員有人停在舊版頁面（沒有 v）時，整局資料與改版前逐字相同；成員的 v 是唯一多出來的一欄 */
+{ const noV = x => { if (x) for (const m of Object.values(x.mem)) delete m.v; return x; }, run = Q => { let r = null; const out = [], put = x => { r = noV(Q.normRoom(JSON.parse(JSON.stringify(Q.toDb(x.room))))); out.push(JSON.stringify(Q.toDb(r))); }; for (const u of ['ua', 'ub']) put(Q.joinRoom(r, { rid: 'r1', uid: u, name: u, now: T0, cfg: { total: 3 }, gate: OPEN })); for (const u of ['ua', 'ub']) put(Q.setReady(r, u, true, T0)); put(Q.startGame(r, 'ua', { seed: 5, now: T0, gate: OPEN }));
     let now = T0; while (r.st === 'play') { now += 1e5; put(Q.act(r, 'ua', { t: r.g.seats[Q.replay(r.g).turn].ctl === 'b' ? 'bot' : 'timeout', n: Q.steps(r.g) }, now, on('ua', 'ub'))); } return out; }; assert.deepEqual(run(O), run(OLD)); ok('一般模式的整局資料與改版前逐字相同'); }
 
 /* 舊版頁面：看到滿房與說明，進不去、清不掉、不能作廢；大家都離線後才照原本流程收掉 */
@@ -43,7 +43,7 @@ const view = r => O.replay(r.g), turn = r => r.g.seats[view(r).turn], move = (r,
     let r = play(['ua', 'ub'], { total: 2 + seed % 3, lv: seed % 3, rush: seed % 2 }, seed * 977), now = T0; const far = make(); r.g.seats.forEach(s => { if (seed % 4) s.ctl = 'b'; }); assert.equal(r.g.tj, 1);
     while (r.st === 'play') {
       const v = view(r), s = r.g.seats[v.turn], was = r.g; now += 1e5; r = good(O.act(r, 'ua', { t: s.ctl === 'b' ? 'bot' : 'timeout', n: O.steps(was) }, now, on('ua', 'ub'))); const ch = r.g.log.slice(was.log.length); assert.match(ch, /^[0-9a-z]$/); assert.ok(r.g.log.startsWith(was.log) && r.g.tp.startsWith(was.tp)); assert.equal(r.g.tp.length - was.tp.length, ch === 'x' ? 2 : 0); assert.ok(r.g.log.length < 7000);
-      const a = v.s.tj.offer ? null : T.dec(ch, '00'); if (a) { assert.equal(s.ctl, 'b', '逾時不會替真人用卡'); used[a.c] = (used[a.c] || 0) + 1; if (a.p !== undefined) assert.ok(T.targets(v.s, a.c).includes(a.p)); } else if (r.g.dl) assert.equal(r.g.dl - now, 60000);
+      const a = v.s.tj.offer ? null : T.dec(ch === '9' ? 'c' : ch, '00'); assert.ok(!'rc'.includes(ch) || s.ctl === 'h', '電腦擲骰記成 8、9'); assert.ok(!'89'.includes(ch) || s.ctl === 'b'); if (a) { assert.equal(s.ctl, 'b', '逾時不會替真人用卡'); used[a.c] = (used[a.c] || 0) + 1; if (a.p !== undefined) assert.ok(T.targets(v.s, a.c).includes(a.p)); } else if (r.g.dl) assert.equal(r.g.dl - now, 60000);
       if (a && r.st === 'play') assert.equal(r.g.dl - now, 64000, '用卡後多給動畫的時間');
       const w = view(r); for (const p of w.s.seats) assert.ok(w.s.tj.cards[p].length <= 3); if (r.g.log.length % 60 === 0) assert.deepEqual(make().replay(r.g), w);
     }

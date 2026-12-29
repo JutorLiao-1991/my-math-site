@@ -26,6 +26,10 @@ class BoardGamesTests(unittest.TestCase):
     def test_ludo_rules_and_ai(self):
         self.run_engine("ludo")
 
+    def test_ludo_bot_strength(self):
+        result = subprocess.run(["node", "tests/test_ludo_bots.cjs"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_shared_emoji_component(self):
         self.run_engine("emoji")
         for name in GAMES:

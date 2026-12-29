@@ -70,6 +70,8 @@
   /** 接下來（或剛擲出）的骰子種類。即刻出發優先：金色骰子不受爆點／烏龜影響，修飾留到下一次一般擲骰 */
   const kind = s => s.die != null ? s.tj.roll : rush(s) ? 'gold' : s.tj.mod[s.turn];
   const faces = k => k === 'gold' ? [6, 6, 6, 6, 6, 6] : k === 'baodian' ? BOOM : k === 'wugui' ? [1, 1, 1, 1, 1, 1] : [1, 2, 3, 4, 5, 6];
+  /** 這種骰子是不是一般的 1～6：爆點、烏龜、金骰不套用電腦的權重 */
+  const fair = k => faces(k).every((n, i) => n === i + 1);
   /** raw 是亂數擲出的面（1–6），回傳點數 */
   const cast = (s, raw) => faces(kind(s))[raw - 1];
   function roll(state, die) {
@@ -225,11 +227,13 @@
     if (!a || blocked(s, a.c)) return null; const r = card(s, a, a.c === 'chongzhi' ? raw() : 0); return r.ok ? auto(r.s) : null;
   }
   /** 線上由程式代走的一個動作：bot 是電腦（會用卡），不是的話就是真人逾時（抽卡收下較好的一張、擲骰、走棋，不替他用卡） */
+  /** 電腦選步：失誤率與一般模式相同 */
+  const botThink = (v, level = 1, rnd = Math.random) => E.botThink(v, level, rnd, { legal, think });
   function autoStep(s, level, rnd, bot) {
     const v = veil(s, s.turn); if (s.tj.offer) return String(aiPick(v, rnd)); const a = bot ? aiCard(v, level, rnd) : null; if (a) return enc(a);
-    return s.die == null ? 'r' : legal(s).length ? String(think(v, level, rnd)) : 'p';
+    return s.die == null ? 'r' : legal(s).length ? String((bot ? botThink : think)(v, level, rnd)) : 'p';
   }
 
-  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, rush, kind, faces, cast, roll, pass, move, fielded, immune, targets, tokens, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, valid, enc, dec, stuck, step, autoStep };
+  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, stuck, step, autoStep };
   if (node) module.exports = api; else root.LudoTejiu = api;
 })(typeof self !== 'undefined' ? self : this);

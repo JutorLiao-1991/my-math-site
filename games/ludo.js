@@ -131,10 +131,11 @@
     if (G.net && !human(G.s.turn)) { G.cue = null; return; }
     if (human(G.s.turn)) { if (G.s.die == null && G.cue !== G.s.turn) S.sfx('turn'); G.cue = G.s.turn; return; } // 換到真人時叮咚一聲；再得一回合不重複
     G.cue = null; if (!await hold(550, e)) return;
-    if (G.s.die == null) return roll(); return play(E.think(G.s, G.level));
+    if (G.s.die == null) return roll(); return play(E.botThink(G.s, G.level));
   }
   async function skip() { const e = epoch, seat = G.s.turn, die = G.s.die; G.busy = true; if (human(seat)) S.sfx('pass'); if (!await hold(850, e)) return; const r = eng().pass(G.s); G.s = r.s; log(seat, `擲 ${die}，不能走${r.again ? '，再擲' : ''}`); save(); if (G.s.tj && !r.again) X.news(G.s); return next(); }
-  const d6 = () => 1 + Math.floor(Math.random() * 6);
+  /* 單機擲骰：真人每面 1/6；電腦照難度加權（爆點、烏龜照卡片的骰面，不加權）。連線的點數在 step() 由房間紀錄算 */
+  const d6 = (s = G.s, k = s.tj ? TJ.kind(s) : '') => !human(s.turn) && (!s.tj || TJ.fair(k)) ? E.botDie(G.level, Math.random()) : 1 + Math.floor(Math.random() * 6);
   async function roll(fixed) {
     const e = ++epoch, die = fixed || (G.s.tj ? TJ.cast(G.s, d6()) : E.cast(G.s, d6())); G.busy = true; G.s = eng().roll(G.s, die); return spin(die, e);
   }
@@ -169,7 +170,7 @@
     G.cue = null; if (!await hold(550, e)) return; const v = TJ.veil(s, seat); // 電腦只拿得到遮住手牌與落穴的局面
     if (s.tj.offer) return tjPick(TJ.aiPick(v));
     const a = TJ.aiCard(v, G.level); if (a) return tjUse(a); if (s.die == null) return roll();
-    return TJ.legal(s).length ? play(TJ.think(v, G.level)) : skip();
+    return TJ.legal(s).length ? play(TJ.botThink(v, G.level)) : skip();
   }
   async function tjPick(k) { const seat = G.s.turn, r = TJ.pick(G.s, k); if (!r.ok) return; G.s = r.s; log(seat, '抽了一張功能卡'); if (human(seat)) S.sfx('tjget'); save(); return next(); }
   async function tjUse(a, raw = d6()) {
@@ -202,11 +203,11 @@
   /* 連線與教學共用：演出一個動作。連線的骰子點數由房間種子決定，每台裝置都一樣 */
   function step(a, cell) {
     if (!G.s.tj) return stepPlain(a);
-    const k = G.acts.split('x').length - 1, nth = G.acts.replace(/[^rc]/g, '').length, raw = N.O.dieAt(G.seed, nth); G.acts += a; // k 第幾個落穴、nth 第幾次擲骰
+    const k = G.acts.split('x').length - 1, nth = G.acts.replace(/[^rc89]/g, '').length, c = a, raw = N.O.rawAt(G.g, c, nth, TJ.fair(TJ.kind(G.s))); G.acts += c; a = N.O.plainCh(G.g, c); // k 第幾個落穴、nth 第幾次擲骰
     if (G.s.tj.offer) return tjPick(+a); if (a === 'r') return roll(TJ.cast(G.s, raw)); if (a === 'p') return skip(); if (/[0-3]/.test(a)) return play(+a);
     return tjUse(cell ? TJ.dec(a, cell) : TJ.dec(a, G.g.tp, k), raw);
   }
-  function stepPlain(a) { G.acts += a; return a === 'r' ? roll(E.cast(G.s, N.O.dieAt(G.seed, G.acts.split('r').length - 2))) : play(+a); }
+  function stepPlain(a) { const nth = G.acts.replace(/[^r8]/g, '').length; G.acts += a; return a === 'r' || a === '8' ? roll(E.cast(G.s, N.O.rawAt(G.g, a, nth))) : play(+a); }
   function pick(i) {
     const own = canMove() && i >> 2 === G.s.turn; if (own && moves().includes(i & 3)) return act(String(i & 3));
     if (G && G.tut && !G.over) return lost(); if (own) { S.sfx('error'); S.toast(why(i & 3)); }
