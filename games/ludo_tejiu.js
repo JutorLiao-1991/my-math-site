@@ -205,6 +205,31 @@
       && has('mark', l => Array.isArray(l) && l.length === 4 && l.every(m => ['', 'hudun', 'tonggui'].includes(m))) && has('air', l => Array.isArray(l) && l.length === 4 && l.every(n => int(n, 0, AWAY))) && (s.die === null || int(s.die, 1, 10));
   }
 
-  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, rush, kind, faces, cast, roll, pass, move, fielded, immune, targets, tokens, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, valid };
+  /* ---------- 線上對決：一個動作記成一個字（0-9a-z），資料庫規則一次只收一個字 ---------- */
+  /** r 擲骰、0–3 走第幾枚（抽卡時是 0、1 收下第幾張）、p 不重擲換下一位；其餘是用卡，指定的座位或第幾枚棋也包含在字裡。
+      落穴的格子裝不進一個字，另外存在這局的 tp（每個落穴兩碼 36 進位，依序接在後面），和 x 在同一次寫入 */
+  const ONE = { chongzhi: 'c', huizhuan: 'h', tuisan: 't', luoxue: 'x' }, FOUR = { baodian: 'abde', wugui: 'fgij', tiaoguo: 'klmn', hudun: 'oqsu', tonggui: 'vwyz', chuguo: '4567' }, CODE = {};
+  for (const c of Object.keys(ONE)) CODE[ONE[c]] = { c }; for (const c of Object.keys(FOUR)) [...FOUR[c]].forEach((ch, i) => { CODE[ch] = CARDS[c].tok ? { c, t: i } : { c, p: i }; });
+  /** 用卡 → 送出的動作；落穴是 x 加兩碼格子 */
+  const enc = a => FOUR[a.c] ? FOUR[a.c][CARDS[a.c].tok ? a.t : a.p] : ONE[a.c] + (a.c === 'luoxue' ? a.cell.toString(36).padStart(2, '0') : '');
+  /** 紀錄裡的一個字 → 用卡；tp 是這局的落穴格子、k 是第幾個落穴。不是用卡就回傳 null */
+  function dec(ch, tp = '', k = 0) { const a = CODE[ch]; if (!a) return null; if (a.c !== 'luoxue') return { ...a }; const x = tp.slice(k * 2, k * 2 + 2); return /^[0-9a-z]{2}$/.test(x) ? { c: 'luoxue', cell: parseInt(x, 36) } : null; }
+  /** 擲完沒有棋可走，但可以用重擲：等他決定（c 重擲或 p 不重擲）；沒有重擲可用就直接換人 */
+  const stuck = s => s.die != null && s.winner == null && !legal(s).length && !blocked(s, 'chongzhi');
+  /** 重播一個動作：s 局面、ch 一個字、raw() 下一個亂數骰面、a 是 dec() 的結果。不合規則回傳 null */
+  function step(s, ch, raw, a) {
+    const auto = x => x.die != null && x.winner == null && !legal(x).length && !stuck(x) ? pass(x).s : x;
+    if (s.winner != null) return null; if (s.tj.offer) { const r = ch === '0' || ch === '1' ? pick(s, +ch) : null; return r && r.ok ? r.s : null; }
+    if (ch === 'r') return s.die != null ? null : auto(roll(s, cast(s, raw()))); if (ch === 'p') return stuck(s) ? pass(s).s : null;
+    if (/^[0-3]$/.test(ch)) return legal(s).includes(+ch) ? move(s, +ch).s : null;
+    if (!a || blocked(s, a.c)) return null; const r = card(s, a, a.c === 'chongzhi' ? raw() : 0); return r.ok ? auto(r.s) : null;
+  }
+  /** 線上由程式代走的一個動作：bot 是電腦（會用卡），不是的話就是真人逾時（抽卡收下較好的一張、擲骰、走棋，不替他用卡） */
+  function autoStep(s, level, rnd, bot) {
+    const v = veil(s, s.turn); if (s.tj.offer) return String(aiPick(v, rnd)); const a = bot ? aiCard(v, level, rnd) : null; if (a) return enc(a);
+    return s.die == null ? 'r' : legal(s).length ? String(think(v, level, rnd)) : 'p';
+  }
+
+  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, rush, kind, faces, cast, roll, pass, move, fielded, immune, targets, tokens, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, valid, enc, dec, stuck, step, autoStep };
   if (node) module.exports = api; else root.LudoTejiu = api;
 })(typeof self !== 'undefined' ? self : this);

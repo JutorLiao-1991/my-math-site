@@ -65,12 +65,23 @@ class LudoTejiuTests(unittest.TestCase):
     def test_page_source_does_not_mention_the_mode(self):
         self.assertNotIn("特鳩模式", PAGE)
 
-    def test_online_play_never_sees_cards(self):
-        """線上對決每台裝置重播同一份公開紀錄，手牌與落穴藏不住，所以這一版不開放。"""
-        for name in ("board_online.js", "board_online_core.js", "board_net.js", "ludo_engine.js"):
-            self.assertNotRegex((ROOT / "games" / name).read_text(encoding="utf-8"), r"(?i)tejiu|\btj\b")
-        begin = re.search(r"begin\(g, me\) \{.*", SCRIPT).group(0)
-        self.assertIn("G = fresh(E.start(", begin)
+    def test_online_rules(self):
+        result = subprocess.run(["node", "tests/test_ludo_tejiu_online.cjs"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_only_ludo_turns_on_online_tejiu(self):
+        """黑白棋、西瓜棋共用同一套線上程式，但不會有特鳩模式；動作紀錄符合現有資料庫規則。"""
+        self.assertIn("rules: TJ, allowed: () => GATE.allowed()", SCRIPT)
+        for name in ("reversi.js", "watermelon.js", "board_duel.js"):
+            self.assertNotRegex((ROOT / "games" / name).read_text(encoding="utf-8"), r"(?i)tejiu")
+        rules = (ROOT / "firebase/board_games.database.rules.json").read_text(encoding="utf-8")
+        self.assertIn("matches(/^[0-9a-z]*$/)", rules)
+        self.assertNotRegex(rules, r"(?i)tejiu|\btp\b")
+
+    def test_trap_owner_is_never_named(self):
+        view = (ROOT / "games/ludo_tejiu_ui.js").read_text(encoding="utf-8")
+        self.assertIn("def.cell ? '有人使用「落穴」'", view)
+        self.assertIn("log(def.cell ? null : seat, def.cell ? '有人埋了一個落穴'", SCRIPT)
 
 
 if __name__ == "__main__":

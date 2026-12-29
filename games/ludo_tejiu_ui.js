@@ -23,7 +23,7 @@ window.LudoTejiuUI = function (app) {
     const G = tj(), was = tray.hidden; theme(!!G || (S.modalOpen() && !!document.querySelector('#modal .tjsw.on'))); tray.hidden = !G; if (was !== tray.hidden) S.fit(); marks(G); badges(G);
     if (!G || G.over) { K.hidePick(); stopAim(); if (G && !tray.hidden) put('<div class="tjinfo"><b>特鳩模式</b><span>這局結束了</span></div>'); return; }
     if (aim && !app.free()) stopAim();
-    const s = G.s, X = s.tj, me = mine(G); if (aim) return drawAim();
+    stale(); const s = G.s, X = s.tj, me = mine(G); if (aim) return drawAim();
     if (me === null) put(K.tray({ cards: [], ok: () => false, title: '輪到電腦', sub: '輪到真人時才會顯示他的卡', dir: s.seats.length > 2 ? X.dir : 0, dirName: '行動順序', dirIcon: '↺↻' }));
     else {
       const cards = X.cards[me], full = cards.length >= T.HAND, left = T.EVERY - X.tc[me] % T.EVERY, go = app.free() && s.turn === me, down = shared(G) && peek !== turnKey(G);
@@ -54,11 +54,13 @@ window.LudoTejiuUI = function (app) {
   /* ---------- 用卡面板：放大看卡圖與說明，選玩家後使用；要選棋或選格的卡，接著在棋盤上選 ---------- */
   function open(c) { sh = { c, p: null }; draw(); }
   function draw() {
-    const G = tj(); if (!G || !sh) return; const { c } = sh, def = T.CARDS[c], s = G.s, go = app.free() && s.turn === mine(G), why = !go ? '輪到你時才能使用。' : T.WHY[T.blocked(s, c)] || '', ts = why ? [] : T.targets(s, c); if (sh.p === null && ts.length === 1) sh.p = ts[0];
+    const G = tj(); if (!G || !sh) return; const { c } = sh, def = T.CARDS[c], s = G.s, go = app.free() && s.turn === mine(G), why = (sh.go = go, !go) ? '輪到你時才能使用。' : T.WHY[T.blocked(s, c)] || '', ts = why ? [] : T.targets(s, c); if (sh.p === null && ts.length === 1) sh.p = ts[0];
     const who = why || !def.target ? '' : `<p class="stp"><b>指定${c === 'tiaoguo' ? '對手' : '玩家'}</b></p><div class="tjwho">${s.seats.filter(p => c !== 'tiaoguo' || p !== s.turn).map(p => `<button type="button" class="${sh.p === p ? 'on' : ''}" data-tj="who" data-p="${p}" ${ts.includes(p) ? '' : 'disabled'}><b>${dot(p)}${p === s.turn ? '自己' : app.names[p] + '方'}</b><small>${ts.includes(p) ? `到家 ${T.done(s, p)}／4` : T.immune(s, p) ? '🛡 這輪已被指定' : '場上沒有棋'}</small></button>`).join('')}</div>`;
     S.modal(`<div class="sheet tjsheet"><div class="tjtop">${img(c, 'big')}<div><h2 id="modalTitle">${def.name}</h2><p>${def.desc}</p><p class="tjwarn">${def.dice ? '骰子卡：不佔回合，用完照常擲骰、走棋。' : '用卡後這回合直接結束，不能擲骰、不能移動。'}</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : who}
       <div class="actions"><button type="button" data-tj="close">關閉</button><button type="button" class="pri" data-tj="use" ${why || (def.target && sh.p === null) ? 'disabled' : ''}>${def.tok ? '去棋盤選棋子' : def.cell ? '去棋盤選格子' : '使用'}</button></div></div>`, 'tjm');
   }
+  /** 說明開著時換人了（連線時會發生）：重畫，按鈕跟著變 */
+  const stale = () => { const G = tj(); if (sh && G && S.modalOpen() && $('modal').className === 'tjm' && sh.go !== (app.free() && G.s.turn === mine(G))) draw(); };
   function closeSheet() { sh = null; if (S.modalOpen() && $('modal').className === 'tjm') S.hideModal(); }
 
   /* ---------- 在棋盤上選：可以選的地方發亮，點最靠近的一個，再按確定 ---------- */
@@ -82,10 +84,10 @@ window.LudoTejiuUI = function (app) {
   /* ---------- 動畫 ---------- */
   const seat = p => $('seat' + p), tok = (p, t) => app.toks[p * 4 + t], who = p => esc(app.label(p) === '你' ? '你' : app.label(p));
   const add = (box, cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; box.append(d); return d; };
-  /** 用卡：大卡圖＋效果。ev 是規則引擎給的公開內容（落穴沒有位置），before 是用卡前的局面 */
+  /** 用卡：大卡圖＋效果。落穴只說「有人」，不寫是誰、在哪一格。ev 是規則引擎給的公開內容（落穴沒有位置），before 是用卡前的局面 */
   async function fx(ev, after) {
     const { s: p, c } = ev, def = T.CARDS[c], hot = def.target && ev.p !== p && app.human(ev.p); if (c === 'chuguo') hold.add(p * 4 + ev.t); marks(tj());
-    const { box, live, out, ms } = await K.intro(c, { from: app.human(p) ? tray : seat(p), hot, html: `<b>${who(p)}</b> 使用「${def.name}」${def.target ? ` → <b>${ev.p === p ? '自己' : who(ev.p)}</b>` : ''}` }), end = () => { hold.delete(p * 4 + ev.t); if (live()) K.clearFx(); }; if (!live()) return end();
+    const { box, live, out, ms } = await K.intro(c, { from: def.cell ? board : app.human(p) ? tray : seat(p), hot, html: def.cell ? '有人使用「落穴」' : `<b>${who(p)}</b> 使用「${def.name}」${def.target ? ` → <b>${ev.p === p ? '自己' : who(ev.p)}</b>` : ''}` }), end = () => { hold.delete(p * 4 + ev.t); if (live()) K.clearFx(); }; if (!live()) return end();
     out(); box.classList.add('see');
     if (c === 'baodian') { S.sfx('tjboom'); buzz([30, 30, 120]); add(box, 'tjboom', '<b>9</b>' + [8, 8, 8, 9, 9, 10].map((n, i) => `<i style="--a:${i * 60 + 10}deg">${n}</i>`).join('')); await ms(1000); fly(box, '<span class="tjsnow big">💥</span>', box, seat(ev.p), 0, 500); await ms(550); }
     else if (c === 'wugui') { S.sfx('tjslow'); buzz([40, 160, 40]); add(box, 'tjturtle', '<span>🐢</span><i>1</i>'); await ms(2000); }
@@ -93,7 +95,7 @@ window.LudoTejiuUI = function (app) {
     else if (c === 'hudun' || c === 'tonggui') { S.sfx('tjget'); fly(box, `<span class="tjbigm">${MARK[c]}</span>`, box, tok(p, ev.t), 0, 750); await ms(900); }
     else if (c === 'huizhuan') { S.sfx('tjwhoosh'); add(box, 'tjspin' + (after.tj.dir < 0 ? ' rev' : ''), '↻'); await ms(1200); }
     else if (c === 'tiaoguo') { S.sfx('tjwhoosh'); fly(box, '<span class="tjsnow big">⏭</span>', seat(p), seat(ev.p), 0, 800); await ms(1000); }
-    else if (c === 'luoxue') { S.sfx('tjdig'); buzz([20, 60, 20]); add(box, 'tjhole', '<i></i><i></i><i></i>'); K.say(box, `<b>${who(p)}</b> 在路上某一格埋了落穴…`); await ms(1500); }
+    else if (c === 'luoxue') { S.sfx('tjdig'); buzz([20, 60, 20]); add(box, 'tjhole', '<i></i><i></i><i></i>'); K.say(box, '路上某一格多了一個落穴…'); await ms(1500); }
     else if (c === 'chongzhi') { S.sfx('tjwhoosh'); fly(box, '<span class="tjsnow big">🎲</span>', box, $('dice'), 0, 600); await ms(650); }
     else if (c === 'tuisan') { S.sfx('tjwhoosh'); add(box, 'tjwind', '<i></i><i></i><i></i><i></i>'); await ms(600); }
     end();
@@ -119,7 +121,7 @@ window.LudoTejiuUI = function (app) {
     if (a === 'close') { S.sfx('tap'); closeSheet(); return app.redraw(); }
     if (!sh) return;
     if (a === 'who') { sh.p = +b.dataset.p; S.sfx('tap'); return draw(); }
-    if (a === 'use') { const { c, p } = sh; closeSheet(); if (T.CARDS[c].tok || T.CARDS[c].cell) { S.sfx('tap'); return startAim(c); } return app.use(T.CARDS[c].target ? { c, p } : { c }); }
+    if (a === 'use') { const { c, p } = sh; closeSheet(); if (!app.free()) return app.redraw(); if (T.CARDS[c].tok || T.CARDS[c].cell) { S.sfx('tap'); return startAim(c); } return app.use(T.CARDS[c].target ? { c, p } : { c }); }
   });
-  return { PLATE: K.PLATE, md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
+  return { PLATE: K.PLATE, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
 };
