@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 560">
+<!-- 占位圖：立直後秀牌用的拇指（指甲朝上，指尖在最上面、手腕在下面，背景透明）。之後可以交給 Antigravity 重畫，同檔名、同比例（300×560）直接換掉即可。 -->
+<defs><linearGradient id="a" x1="0" x2="1"><stop offset="0" stop-color="#d99a72"/><stop offset=".22" stop-color="#f2c39c"/><stop offset=".7" stop-color="#f6cdaa"/><stop offset="1" stop-color="#d18f68"/></linearGradient>
+<linearGradient id="b" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fdeee6"/><stop offset=".22" stop-color="#f9d3c6"/><stop offset="1" stop-color="#eeb29f"/></linearGradient></defs>
+<path d="M150 8C82 8 40 62 34 138C30 196 42 228 38 282C32 356 6 420 0 560H300C296 470 288 414 268 350C254 304 262 214 262 146C258 62 216 8 150 8Z" fill="url(#a)" stroke="#8a4f31" stroke-width="7" stroke-linejoin="round"/>
+<path d="M150 30C102 30 78 66 76 118C74 168 100 196 150 196C200 196 226 168 224 118C222 66 198 30 150 30Z" fill="url(#b)" stroke="#a8654a" stroke-width="5"/>
+<path d="M88 78C96 50 118 38 150 38C182 38 204 50 212 78C188 62 112 62 88 78Z" fill="#fffaf6"/>
+<path d="M104 118C104 98 112 84 124 76" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".75"/>
+<g fill="none" stroke="#b9764f" stroke-width="6" stroke-linecap="round" opacity=".75"><path d="M92 262C122 274 178 274 208 262"/><path d="M84 286C120 300 182 300 216 286"/><path d="M96 310C126 320 176 320 206 310"/></g>
+</svg>

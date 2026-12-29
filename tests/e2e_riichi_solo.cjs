@@ -48,7 +48,7 @@ async function act(p) {
 async function playGame(p, name, seen) {
   let hands = 0;
   for (let k = 0; k < 4000; k++) {
-    const st = await p.evaluate(() => ({ m: !document.querySelector('#modal').hidden, g: JutorRiichi.G.phase, me: !!RiichiCore.optionsOf(JutorRiichi.G, 0) && !JutorRiichi.thinking, auto: JutorRiichi.G.riichi[0] && JutorRiichi.G.phase === 'act' && !JutorRiichi.G.opt.tsumo && !JutorRiichi.G.opt.kan.length }));
+    const st = await p.evaluate(() => ({ m: !document.querySelector('#modal').hidden, g: JutorRiichi.G.phase, me: !!RiichiCore.optionsOf(JutorRiichi.G, 0) && !JutorRiichi.thinking && !RiichiShow.peeking, auto: JutorRiichi.G.riichi[0] && JutorRiichi.G.phase === 'act' && !JutorRiichi.G.opt.tsumo && !JutorRiichi.G.opt.kan.length }));
     if (st.m) {
       const nx = p.locator('#modal [data-do=next]'); hands++;
       const type = await p.evaluate(() => JutorRiichi.G.result.type + (JutorRiichi.G.result.winners.length > 1 ? '2' : ''));

@@ -2,7 +2,7 @@
 /* 芫荽（Iansui，SIL OFL 1.1）子集：只含標題、局名與和牌大字，其餘文字一律系統字體。重新產生：tools/riichi_font.py */
 /* 鳩特立直麻將：手機一屏。直放＝牌桌在上、手牌在下；橫放＝牌桌在左、手牌在右（牌較大）。
    --t 是河裡一張牌的寬度、--hw 是手牌寬度，都由 riichi_ui.js 的 fit() 依畫面大小算出。 */
-:root{color-scheme:dark;--bg:#101b22;--felt:#1f5250;--felt2:#143836;--line:#35605f;--ink:#f3efe4;--mut:#a9bdbb;--gold:#e8c15f;--paper:#fbf7ec;--red:#e0483a;--t:24px;--hw:48px;
+:root{color-scheme:dark;--bg:#101b22;--felt:#1f5250;--felt2:#143836;--line:#35605f;--ink:#f3efe4;--mut:#a9bdbb;--gold:#e8c15f;--paper:#fbf7ec;--dora:#ffd84a;--red:#e0483a;--t:24px;--hw:48px;
  --fh:"Iansui","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
@@ -29,8 +29,8 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .mt.z5 i{inset:13% 15%;border:max(1px,calc(var(--w)*.045)) solid #6d8bb0;border-radius:calc(var(--w)*.06)}
 .mt.back{background:linear-gradient(150deg,#1f6b57,#114336);box-shadow:0 calc(var(--w)*.05) 0 #e6dcc0,0 calc(var(--w)*.09) calc(var(--w)*.1) #0006}
 .mt.back svg{position:absolute;inset:16% 12%;width:76%;height:68%;color:var(--gold);--sw:46px;opacity:.85}
-.mt.same{background:#ffdf7e}
-.mt.bonus::after{content:"";position:absolute;left:0;top:0;border:calc(var(--w)*.15) solid;border-color:#e8a21a transparent transparent #e8a21a}
+.mt.dora{background:var(--dora);box-shadow:0 calc(var(--w)*.05) 0 #c99a1e,0 calc(var(--w)*.09) calc(var(--w)*.1) #0006}   /* 寶牌：黃底 */
+.mt.same{box-shadow:0 0 0 max(2px,calc(var(--w)*.09)) #59b7ff}   /* 和選中的牌相同：藍框，才不會和寶牌的黃底混在一起 */
 .mt.new{outline:2px solid var(--gold);outline-offset:0}
 .sw{display:inline-block;flex:none;width:calc(var(--w)*1.36);height:calc(var(--w)*1.36);position:relative}
 .sw .mt{position:absolute;left:calc(var(--w)*.18);top:calc(var(--w)*.18);transform:rotate(-90deg)}
@@ -52,8 +52,10 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .river .gone{opacity:.32}
 .stk{position:absolute;left:calc(var(--t)*5.7);top:calc(var(--t)*9.98);width:calc(var(--t)*3.2);height:calc(var(--t)*.24);border-radius:9px;background:radial-gradient(circle at 50% 50%,var(--red) 0 calc(var(--t)*.07),#f7f3e8 calc(var(--t)*.09));box-shadow:0 1px 2px #0008}
 #ctr{position:absolute;left:calc(var(--t)*4.12);top:calc(var(--t)*4.12);width:calc(var(--t)*6.36);height:calc(var(--t)*6.2);border-radius:10px;background:#0d2326;box-shadow:inset 0 0 0 1px #ffffff1c;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2}
-#ctr b{position:relative;font:700 calc(var(--t)*.82)/1.2 var(--fh)}
-#ctr .pet{font-style:normal;font-size:calc(var(--t)*1.25);line-height:1.1;transform-origin:50% 90%}
+#ctr .pet{align-self:center;margin-right:.15em;font-style:normal;font-size:calc(var(--t)*.85);line-height:1;transform-origin:50% 90%}
+/* 翻開的寶牌指示牌：最多五張，越多越小 */
+#ctr small{font-size:max(9px,calc(var(--t)*.42));line-height:1.3;color:var(--gold)}
+#ctr .ind{display:flex;gap:1px;margin:calc(var(--t)*.08) 0;--w:min(calc(var(--t)*1.2),calc(var(--t)*3.3/var(--n)))}
 /* 鳩特元素：桌布上的標誌水印，和刺蝟背刺一樣的放射細紋 */
 #sq .wm{position:absolute;left:50%;top:50%;width:94%;height:94%;transform:translate(-50%,-50%);color:#fff;opacity:.05;pointer-events:none;--sw:16px}
 /* 有人立直：桌緣亮起來，刺蝟跟著配樂的拍子跳（--beat 是一拍的秒數） */
@@ -62,8 +64,8 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 #board:not([data-mood="0"]) .pet{animation:hop var(--beat) cubic-bezier(.3,0,.5,1) infinite}
 @keyframes glow{from{opacity:.35}to{opacity:.95}}
 @keyframes hop{0%,100%{transform:none}30%{transform:translateY(-22%) rotate(-7deg)}60%{transform:scale(1.1,.88)}}
-#ctr span{font-size:max(10px,calc(var(--t)*.46));color:var(--mut)}
-.sc{position:absolute;left:calc(var(--t)*4.3);width:calc(var(--t)*6);top:calc(var(--t)*8.86);height:calc(var(--t)*.95);display:flex;align-items:center;justify-content:center;gap:.35em;font-size:max(10px,calc(var(--t)*.58));font-weight:700;font-variant-numeric:tabular-nums;border-radius:6px}
+#ctr>span{display:flex;align-items:center;font-size:max(10px,calc(var(--t)*.48));line-height:1.2;color:var(--mut);white-space:nowrap}
+.sc{position:absolute;left:calc(var(--t)*4.3);width:calc(var(--t)*6);top:calc(var(--t)*9.08);height:calc(var(--t)*.86);display:flex;align-items:center;justify-content:center;gap:.35em;font-size:max(10px,calc(var(--t)*.58));font-weight:700;font-variant-numeric:tabular-nums;border-radius:6px}
 .r2 .sc{transform:rotate(180deg)}
 .sc em{font-style:normal;color:var(--mut);font-weight:600}
 .sc.dl em{color:#ffb38a}
@@ -87,6 +89,10 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 /* 提示、動作、手牌 */
 #hint{height:34px;padding:0 12px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow-x:auto;scrollbar-width:none;font-size:14px;color:var(--mut);--w:21px}
 #hint b{color:var(--ink)}#hint .bad{color:#2a1200;background:#ffb070;border-radius:6px;padding:0 7px;font-weight:700}
+.sh{flex:none;padding:1px 8px;border-radius:99px;font-size:13px;line-height:1.5;color:#0d2326!important;background:#9fc7c0}.sh.t0{background:var(--gold)}.sh.far{background:#ffb070}
+/* 教學：提示列變成刺蝟的說明 */
+#hint.coach{height:auto;min-height:80px;margin:2px 8px;padding:8px 12px;gap:9px;white-space:normal;overflow:visible;border-radius:13px;background:var(--paper);color:#3a2a16}#hint.coach b{color:#a3341f}
+#hint.coach p{flex:1;margin:0;font-size:14.5px;line-height:1.45;font-weight:600}#hint.coach button{flex:none;min-height:42px}
 #hint .wt{flex:none;display:inline-flex;align-items:center;gap:3px;color:var(--ink)}
 #acts{display:flex;gap:7px;padding:3px 8px;min-height:54px;align-items:center;justify-content:flex-end}
 #acts button{min-height:46px;min-width:58px;font-size:17px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:5px;--w:20px;padding:4px 12px}
@@ -130,15 +136,16 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .sheet h3{margin:14px 0 6px;font-size:15px;color:var(--gold)}
 .sheet p{margin:6px 0;font-size:14px;color:#d6e2e0}
 .sheet .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.sheet .row button{flex:1;min-height:46px;font-size:16px}
+.sheet .row button{flex:1;min-height:46px;font-size:16px;white-space:normal;line-height:1.25}
 .sheet .row.stick{position:sticky;bottom:-16px;margin:12px -16px -16px;padding:10px 16px calc(12px + env(safe-area-inset-bottom)*.3);background:#18292f;border-top:1px solid var(--line)}
+.sheet .row.top{margin:8px 0 4px}.sheet .row.top button{line-height:1.3;white-space:normal;background:#2f6b5c;font-weight:700;font-size:15px}.sheet .row.top small{display:block;font-size:12px;font-weight:500;color:#cfe6df}.sheet .row.top .lab{background:#4a3f6e}.sheet .row.top .lab small{color:#dcd5f3}
 .sheet .row .hsnd{flex:0 0 52px;padding:0}
 .hero{display:flex;gap:3px;justify-content:center;--w:min(38px,9.4vw);margin:2px 0 8px}
 .hero .mt:nth-child(odd){translate:0 -3px}
 .ttl{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:8px}
 .ttl svg{width:42px;height:42px;color:var(--gold);--sw:44px}.ttl h2{margin:0;font-size:31px;letter-spacing:.06em}
-.sheet h2{font-family:var(--fh);font-weight:700}
-.seg{display:flex;gap:6px}
+.sheet h2{font-family:var(--fh);font-weight:700}.sheet h2.q{font-family:inherit;font-size:19px;line-height:1.45}
+.seg{display:flex;gap:6px}.seg+.seg{margin-top:8px}
 .seg button{flex:1;min-height:44px;padding:4px 3px;border:2px solid transparent}
 .seg button[aria-pressed=true]{border-color:var(--gold);background:#35504a;font-weight:700}
 .bot{display:grid;grid-template-columns:5.6em 1fr;align-items:center;gap:8px;margin:6px 0;font-size:14px}
@@ -147,6 +154,25 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 .wh .g{display:flex;align-items:flex-end}.wh .mt.win{outline:2px solid var(--gold);z-index:1}
 .wh .lb{font-size:12px;color:var(--mut);align-self:center}
 .dr{display:flex;align-items:center;gap:3px 10px;flex-wrap:wrap;font-size:13px;color:var(--mut);--w:22px}.dr span{display:inline-flex;gap:3px;align-items:center}
+.ln{scroll-margin-bottom:96px}.ln:not(.on)>*{opacity:0}.ln.on>*{animation:ln .22s cubic-bezier(.2,1.5,.5,1)}
+@keyframes ln{from{opacity:0;transform:translateX(-14px)}}
+.yk small{margin-left:.7em;font-size:12px;color:var(--mut)}.tiny{min-height:30px;padding:2px 10px;font-size:13px}
+/* 台麻玩家的教學 */
+.tbar{display:flex;gap:4px;margin:0 0 10px}.tbar i{flex:1;height:5px;border-radius:9px;background:#ffffff1f}.tbar .d{background:#4fae8c}.tbar .n{background:var(--gold)}
+.cmp{width:100%;border-collapse:separate;border-spacing:3px;font-size:14px;line-height:1.45}.cmp th{font-weight:600;color:var(--mut);text-align:left;vertical-align:top;padding:7px 4px;font-size:13px}.cmp tbody th{width:22%}.cmp thead th{padding:4px 9px;color:#fff;border-radius:8px 8px 0 0}.cmp thead th:nth-child(2){background:#5a4a78}.cmp thead th:nth-child(3){background:#2f6b5c}
+.cmp td{width:39%;padding:7px 9px;vertical-align:top;border-radius:5px;background:#5a4a7840}.cmp td:last-child{background:#2f6b5c66;font-weight:600}
+.les{display:grid;gap:6px}.les button{display:flex;align-items:center;gap:10px;min-height:46px;text-align:left;white-space:normal;font-size:15px;font-weight:600}.les i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#ffffff1c;font-style:normal;font-size:13px}.les .n{outline:2px solid var(--gold)}
+.opt{display:grid;gap:8px;margin:12px 0}@media (min-aspect-ratio:11/10){.opt{grid-auto-flow:column;grid-auto-columns:1fr}}.sheet:has(.opt) .hog{scroll-margin-bottom:84px}.opt button{min-height:50px;font-size:17px;font-weight:700}.opt button:disabled{opacity:.6}.opt .yes:disabled{opacity:1;background:#2f8a63}.opt .no:disabled{opacity:1;background:#9c3b2f}
+.lad{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;font-size:13px}.lad i{height:13px;border-radius:3px;background:linear-gradient(90deg,#4fae8c,var(--gold))}.lad b{text-align:right;font-variant-numeric:tabular-nums}
+/* 測試模式 */
+.tabs{position:sticky;top:-16px;z-index:2;margin:0 -16px 10px;padding:8px 16px;background:#18292f}.tabs button{font-size:14px}.pal{display:flex;gap:2px;justify-content:center;margin:4px 0;--w:min(34px,8.1vw)}.tb{display:inline-block;min-height:0;padding:0;background:none;border-radius:4px;line-height:0}.tb.off{opacity:.25}.tb.none{width:var(--w);height:calc(var(--w)*1.36);border:1px dashed #ffffff40}
+.mk{display:flex;flex-wrap:wrap;gap:6px 12px;--w:min(30px,5.6vw)}.mk .g{display:flex;gap:1px;width:100%}.slot{display:flex;align-items:center;gap:6px;--w:30px}.slot small{font-size:13px;color:var(--mut)}.lab2 .mk+.say{position:static}
+/* 點數表 */
+.ptb{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;margin:6px 0;text-align:center;font-variant-numeric:tabular-nums}.ptb th{padding:2px 0;font-size:13px;color:var(--mut);font-weight:600}.ptb:not(.lim) tr>:first-child{width:34px}
+.ptb td{padding:0;height:44px;border-radius:7px;background:#ffffff0f;font-size:14px}.ptb td.na{color:#6d8583}.ptb td button{display:block;width:100%;min-height:44px;padding:2px 0;border-radius:7px;background:none;line-height:1.25;font-size:11px;color:#d6e2e0}
+.ptb b{display:block;font-size:15px;color:var(--ink)}.ptb small{display:block;font-size:11px;letter-spacing:-.02em;color:var(--mut)}.ptb .mg{background:#4a3a1c}.ptb .on,.ptb .on td{background:var(--gold)!important;color:#2a1e08}.ptb .on b,.ptb .on small,.ptb.lim .on th{color:#2a1e08}.ptb .on th{background:var(--gold);border-radius:7px}
+.ptb.lim th{text-align:left;padding-left:6px;color:var(--ink);font-size:14px}.ptb.lim thead th{font-size:12px;color:var(--mut)}.ptb.lim th:first-child{width:38%}
+.sheet p.say{position:sticky;top:-16px;z-index:1;margin:8px -4px;padding:8px 10px;border-radius:9px;background:#24414a;font-size:14px;line-height:1.5}.say b{display:block;color:var(--gold)}
 .yk{width:100%;border-collapse:collapse;margin:8px 0 2px;font-size:15px}
 .yk td{padding:3px 4px;border-bottom:1px solid #ffffff14}.yk td:last-child{text-align:right;white-space:nowrap;color:var(--gold);font-variant-numeric:tabular-nums}
 .tot{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:8px 0 2px;font-size:16px}
@@ -225,7 +251,16 @@ details{font-size:13.5px;color:#d6e2e0;margin:4px 0}summary{cursor:pointer;paddi
 @keyframes rise{to{transform:translateY(-8%) rotate(4deg)}}
 @media (min-aspect-ratio:11/10){#show .nm{top:42%}#show .nm.up{animation-name:aside}}
 @keyframes aside{to{transform:translate(-37cqw,calc(-50% - 14cqh + var(--k)*17cqh)) scale(.32)}}
+/* ───── 立直後用拇指秀牌：整個畫面都能點（點一下直接看），圖只蓋在牌桌上 ───── */
+#sqz{position:fixed;inset:0;z-index:45;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#sqz .ps{position:absolute;overflow:hidden;border-radius:14px;background:radial-gradient(circle,#07211fd9 20%,#04100ff0);display:flex;flex-direction:column;align-items:center;justify-content:center;animation:in .18s both}
+#sqz .tw{position:relative;width:var(--w);height:calc(var(--w)*1.36);margin-top:calc(var(--w)*-.35)}#sqz .fc{position:absolute;inset:0}
+#sqz .tw>.mt{background:linear-gradient(#efe8d6,#fbf7ec)}
+#sqz .th{position:absolute;left:-6%;top:-5%;width:112%;filter:drop-shadow(0 6px 10px #0009)}
+#sqz p{position:absolute;top:3%;margin:0;padding:.2em .9em;border-radius:99px;background:#07110fd9;font-size:13px;color:var(--mut)}
+#sqz.open p{display:none}#sqz.hit .fc{animation:hit .5s cubic-bezier(.2,1.6,.4,1)}#sqz.hit .fc .mt{box-shadow:0 0 0 4px #fff3b0,0 0 34px 12px #ffc83d}
+@keyframes hit{from{transform:scale(1)}45%{transform:scale(1.22)}to{transform:none}}
 /* 減少動態效果：不閃、不轉、不震，只淡入 */
 #show.calm .fl,#show.calm .bl,#show.calm .pt,#show.calm .slash{display:none}
 #show.calm .rays{animation:in .5s var(--at,.5s) both}#show.calm .big,#show.calm .nm i,#show.calm .seal,#show.calm .aura{animation-name:in}#show.calm .hg{animation:none}
-@media (prefers-reduced-motion:reduce){.bub,.hog span,#board .pet,#board #sq::after{animation:none!important}#hand button{transition:none}}
+@media (prefers-reduced-motion:reduce){.bub,.hog span,#board .pet,#board #sq::after,.ln.on>*,#sqz.hit .fc{animation:none!important}#hand button{transition:none}}

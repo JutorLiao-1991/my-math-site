@@ -3,7 +3,7 @@
 用法：
     git clone https://github.com/FluffyStuff/riichi-mahjong-tiles /tmp/tiles && git -C /tmp/tiles checkout 26e127b
     python tools/riichi_tiles.py /tmp/tiles/Regular
-白板（z5）原圖是空白的，細框由 riichi.css 畫；赤五原圖就有紅色加小圓點，色弱也能分辨。
+一筒、一索用鳩特自己畫的（games/riichi_tiles_jutor.js），這裡不輸出。白板（z5）原圖是空白的，細框由 riichi.css 畫；赤五原圖就有紅色加小圓點，色弱也能分辨。
 """
 import json
 import pathlib
@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 SVG = "http://www.w3.org/2000/svg"
 XLINK = "{http://www.w3.org/1999/xlink}href"
 HONORS = {"z1": "Ton", "z2": "Nan", "z3": "Shaa", "z4": "Pei", "z6": "Hatsu", "z7": "Chun"}
-FILES = {**{f"{s}{n}": f"{name}{n}" for s, name in (("m", "Man"), ("p", "Pin"), ("s", "Sou")) for n in range(1, 10)},
+FILES = {**{f"{s}{n}": f"{name}{n}" for s, name in (("m", "Man"), ("p", "Pin"), ("s", "Sou")) for n in range(1, 10) if f"{s}{n}" not in ("p1", "s1")},
          **{f"{s}0": f"{name}5-Dora" for s, name in (("m", "Man"), ("p", "Pin"), ("s", "Sou"))}, **HONORS}
 KEEP = {"fill", "fill-rule", "fill-opacity", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-dasharray", "opacity", "stop-color", "stop-opacity", "display"}
 DEFAULT = {"fill-opacity": "1", "stroke-opacity": "1", "opacity": "1", "stroke": "none", "stroke-dasharray": "none", "stroke-miterlimit": "4", "stroke-linecap": "butt", "stroke-linejoin": "miter", "fill-rule": "nonzero", "display": "inline", "stop-opacity": "1"}
@@ -96,7 +96,7 @@ def main():
     out = pathlib.Path(__file__).resolve().parents[1] / "games/riichi_tiles.js"
     tiles = {k: convert(src / f"{v}.svg") for k, v in FILES.items()}
     head = ("/* 日式麻將牌面（向量圖）。作者 FluffyStuff，公眾領域（CC0）；出處 https://github.com/FluffyStuff/riichi-mahjong-tiles（commit 26e127b）。\n"
-            "   由 tools/riichi_tiles.py 產生，請勿手改。鍵：m 萬、p 筒、s 索（0＝赤五）、z1～z7＝東南西北白發中（白板沒有圖）。 */\n")
+            "   由 tools/riichi_tiles.py 產生，請勿手改。鍵：m 萬、p 筒、s 索（0＝赤五）、z1～z7＝東南西北白發中（白板沒有圖；一筒 p1、一索 s1 用鳩特自己畫的，在 riichi_tiles_jutor.js）。 */\n")
     out.write_text(head + "(function (root) {\n  const T = " + json.dumps(tiles, ensure_ascii=False, separators=(",\n", ":")) +
                    ";\n  if (typeof module === 'object' && module.exports) module.exports = T; else root.RiichiTiles = T;\n})(typeof self !== 'undefined' ? self : globalThis);\n", encoding="utf-8")
     print(len(tiles), "張，", out.stat().st_size, "位元組")

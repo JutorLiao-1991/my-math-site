@@ -38,7 +38,7 @@
     lateKanDora: true,     /* 明槓、加槓的寶牌等打牌時才翻；暗槓立刻翻 */
     notenPenalty: 3000,
     doubleWindFu2: false,  /* 連風牌雀頭：false＝4 符、true＝2 符 */
-    kiriage: false,        /* 4 翻 30 符、3 翻 60 符進位成滿貫 */
+    kiriage: false,        /* 4 番 30 符、3 番 60 符進位成滿貫 */
     kazoe: true,           /* 累計役滿 */
     multiYakuman: true,    /* 不同役滿可複合 */
     doubleYakuman: false,  /* 四暗刻單騎等單一役算雙倍 */

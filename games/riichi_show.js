@@ -2,7 +2,9 @@
    榮和、自摸、流局只蓋住牌桌，手牌與按鈕照樣看得到；役滿才用整個畫面。點一下畫面可以跳過。
    閃光每秒最多三次以內；系統設定「減少動態效果」時不閃、不震、不轉，只淡入文字。
    用法：RiichiShow.play({ type:'ron'|'tsumo'|'yakuman'|'draw', title, who, sub, color, yaku:[役名], count 幾倍, plan }, { box 牌桌元素, reduce, skip, buzz 手機震動 }) => 演出幾毫秒
-         RiichiShow.stop(); */
+         RiichiShow.stop();
+   立直後摸牌：RiichiShow.squeeze({ tile 牌面 HTML, name 牌名, box, ms, win 是不是要的牌, reduce, onOpen 秀完那一刻, done })，拇指慢慢往下移，牌面從上面一點一點露出來；點一下直接看。
+         拇指圖是占位用的 riichi_thumb.svg，換掉同名檔案就好。 */
 (function (root) {
   'use strict';
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -66,7 +68,31 @@
     else if (o.type === 'ron') shake([.18, .62], reduce, .8); else if (o.type === 'tsumo') shake([.01, .62], reduce, .5);
     return S.ms;
   }
-  function stop() { stopShake(); if (el) { el.hidden = true; el.innerHTML = ''; } onSkip = null; if (buzzed) buzz(0); }
-  const api = { play, stop, LINES, get on() { return !!el && !el.hidden; } };
+  function stop() { endSqueeze(); stopShake(); if (el) { el.hidden = true; el.innerHTML = ''; } onSkip = null; if (buzzed) buzz(0); }
+  /* ───────── 立直後用拇指秀出摸到的牌 ───────── */
+  /* 每一格：[時間比例, 露出比例]。中間停兩次，最後一下抽開 */
+  const PEEK = [[0, 0], [.14, 0], [.34, .2], [.44, .22], [.64, .52], [.74, .55], [.9, .86], [1, 1]];
+  let sq = null;
+  function squeeze({ tile, name = '', box, ms = 1700, win = false, reduce = false, onOpen, done }) {
+    endSqueeze(); const e = document.createElement('div'), r = box.getBoundingClientRect(), w = Math.min(r.width * .34, r.height * .3, 170); e.id = 'sqz';
+    e.innerHTML = `<div class="ps" style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--w:${w.toFixed(1)}px"><div class="tw"><span class="mt"></span><div class="fc">${tile}</div><img class="th" src="riichi_thumb.svg" alt=""></div><p>點一下直接看</p></div>`;
+    e.setAttribute('role', 'status'); e.setAttribute('aria-label', '正在看摸到的牌，點一下跳過'); document.body.appendChild(e);
+    const me = { e, t: 0, open: false, anims: [] }, face = e.querySelector('.fc'), th = e.querySelector('.th'); sq = me;
+    const finish = () => { if (sq !== me) return; endSqueeze(); done(); };
+    const open = () => {
+      if (sq !== me || me.open) return; me.open = true; clearTimeout(me.t); me.anims.forEach((a) => a.cancel()); face.style.clipPath = 'none'; th.hidden = true; e.classList.add('open'); if (win) e.classList.add('hit');
+      e.setAttribute('aria-label', name); if (onOpen) onOpen(); me.t = setTimeout(finish, win ? 800 : 320);
+    };
+    if (reduce) { face.style.clipPath = 'none'; th.hidden = true; me.anims.push(face.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, fill: 'both' })); me.t = setTimeout(open, 450); }
+    else {
+      const go = (el, f) => me.anims.push(el.animate(PEEK.map(([offset, p]) => ({ offset, ...f(p) })), { duration: ms, fill: 'both' }));
+      go(face, (p) => ({ clipPath: `inset(-2% -2% ${((1 - p) * 104).toFixed(1)}% -2%)` })); go(th, (p) => ({ transform: `translateY(${(p * 1.5 * w).toFixed(1)}px) rotate(${(p * 5 - 2).toFixed(1)}deg)` })); me.t = setTimeout(open, ms);
+    }
+    /* 點任何地方都算跳過：第一下直接看牌，已經看到了就往下走 */
+    e.addEventListener('click', (x) => { x.stopPropagation(); if (me.open) finish(); else open(); });
+  }
+  function endSqueeze() { if (!sq) return; clearTimeout(sq.t); sq.anims.forEach((a) => a.cancel()); sq.e.remove(); sq = null; }
+
+  const api = { play, stop, squeeze, LINES, get peeking() { return !!sq; }, get on() { return !!el && !el.hidden; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RiichiShow = api;
 })(typeof self !== 'undefined' ? self : this);

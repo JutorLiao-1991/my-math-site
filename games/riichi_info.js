@@ -1,0 +1,50 @@
+/* 鳩特立直麻將：說明視窗的內容（役種、莊閒點數表、規則）。只產生 HTML；點數用公式算，測試會拿規則核心的算點結果逐一核對。 */
+(function (root) {
+  'use strict';
+  const num = (x) => Number(x).toLocaleString('en-US'), up = (x) => Math.ceil(x / 100) * 100;
+  const FUS = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
+  /* 滿貫以上：[番數說明, 名稱, 閒家榮和點數, 最少幾番] */
+  const LIMITS = [['5 番', '滿貫', 8000, 5], ['6、7 番', '跳滿', 12000, 6], ['8～10 番', '倍滿', 16000, 8], ['11、12 番', '三倍滿', 24000, 11], ['13 番以上', '累計役滿', 32000, 13], ['役滿', '役滿', 32000, 99]];
+  /** 一格的點數：{ron 榮和, child 自摸時閒家付, parent 自摸時莊家付（莊家和牌時是 0）, limit}；不可能出現的組合回傳 null */
+  function cell(han, fu, dealer) {
+    const ronOk = !(fu === 20 || (fu === 25 && han < 2)), tsumoOk = !(fu === 20 && han < 2) && !(fu === 25 && han < 3);
+    if (!ronOk && !tsumoOk) return null;
+    const raw = fu * 2 ** (han + 2), base = Math.min(2000, raw), limit = raw >= 2000 ? '滿貫' : '';
+    return { limit, ron: ronOk ? up(base * (dealer ? 6 : 4)) : 0, child: tsumoOk ? up(base * (dealer ? 2 : 1)) : 0, parent: tsumoOk && !dealer ? up(base * 2) : 0 };
+  }
+  const limitCell = (ron, dealer) => ({ ron: dealer ? ron * 1.5 : ron, child: dealer ? ron / 2 : ron / 4, parent: dealer ? 0 : ron / 2 });
+  const tsumoText = (c) => (!c.child ? '—' : c.parent ? `${num(c.child)}/${num(c.parent)}` : `各 ${num(c.child)}`);
+  /** 一句話說明 */
+  function sentence(c, dealer, how) {
+    const t = !c.child ? '不會自摸' : c.parent ? `自摸：閒家各付 ${num(c.child)}、莊家付 ${num(c.parent)}（共 ${num(c.child * 2 + c.parent)}）` : `自摸：三家各付 ${num(c.child)}（共 ${num(c.child * 3)}）`;
+    return `<b>${dealer ? '莊家' : '閒家'}・${how}</b>${c.ron ? `榮和 ${num(c.ron)}；` : ''}${t}`;
+  }
+  /** at：{han, fu, limit, yakuman}＝要標出來的那一格 */
+  function pointsHTML(dealer, at) {
+    const row = at && !at.limit && !at.yakuman ? at.fu : 0, lim = at && (at.yakuman ? LIMITS[5] : at.limit && (at.han >= 5 ? LIMITS.slice(0, 5).filter((l) => at.han >= l[3]).pop() : null));
+    const fuAt = at && at.limit === '滿貫' && at.han < 5 ? at.fu : row;
+    const td = (c, han, fu) => (c ? `<td><button type="button" data-do="pt:${dealer ? 1 : 0}:${han}:${fu}" class="${at && fuAt === fu && at.han === han ? 'on' : ''} ${c.limit ? 'mg' : ''}"><b>${c.ron ? num(c.ron) : '—'}</b><small>${tsumoText(c)}</small></button></td>` : '<td class="na">—</td>');
+    const pick = at ? (lim ? sentence(limitCell(lim[2] * Math.max(1, at.yakuman || 1), dealer), dealer, at.yakuman > 1 ? at.yakuman + ' 倍役滿' : lim[1]) : sentence(cell(at.han, at.fu, dealer), dealer, `${at.han} 番 ${at.fu} 符`)) : '點一格看說明。每格上面是榮和，下面是自摸' + (dealer ? '（三家各付）' : '（閒家各付／莊家付）') + '；棕底是滿貫。';
+    return `<div class="seg pt">${[[1, '莊家'], [0, '閒家']].map(([d, n]) => `<button type="button" data-do="ptd:${d}" aria-pressed="${!!d === !!dealer}">${n}</button>`).join('')}</div>
+      <p class="say">${pick}</p>
+      <table class="ptb"><thead><tr><th>符</th>${[1, 2, 3, 4].map((h) => `<th>${h} 番</th>`).join('')}</tr></thead><tbody>${FUS.map((fu) => `<tr><th>${fu}</th>${[1, 2, 3, 4].map((h) => td(cell(h, fu, dealer), h, fu)).join('')}</tr>`).join('')}</tbody></table>
+      <table class="ptb lim"><thead><tr><th>5 番起不看符</th><th>榮和</th><th>自摸</th></tr></thead><tbody>${LIMITS.map((l) => { const c = limitCell(l[2], dealer); return `<tr class="${lim === l ? 'on' : ''}"><th>${l[1]}${l[0] === l[1] ? '' : `<small>${l[0]}</small>`}</th><td><b>${num(c.ron)}</b></td><td>${tsumoText(c)}</td></tr>`; }).join('')}</tbody></table>
+      <p>20 符只有平和自摸，25 符固定是七對子。莊家和牌多拿一半，別人自摸時莊家也付兩份。本場每多 1，再加 300 點。</p>`;
+  }
+  const YK = [
+    ['1 番', [['立直', '門前清聽牌時宣告，付 1,000 點'], ['一發', '立直後一巡內和牌，中間沒人鳴牌'], ['門前清自摸和', '沒有鳴牌，自己摸到和牌張'], ['平和', '門前清，四組都是順子，雀頭不是役牌，兩面聽'], ['斷么九', '全部是二到八的數牌'], ['一盃口', '門前清，兩組一樣的順子'], ['役牌', '白、發、中，或自己的風、場上的風，湊成刻子'], ['海底摸月', '用最後一張牌自摸'], ['河底撈魚', '用最後一張捨牌榮和'], ['嶺上開花', '開槓後補的牌自摸'], ['搶槓', '別人加槓的牌剛好是你要的']]],
+    ['2 番', [['雙立直', '自己第一次打牌就立直'], ['七對子', '門前清，七組不同的對子'], ['三色同順', '萬筒索同樣數字的順子（鳴牌 1 番）'], ['一氣通貫', '同花色 123、456、789（鳴牌 1 番）'], ['混全帶么九', '每組和雀頭都有么九牌或字牌（鳴牌 1 番）'], ['三色同刻', '萬筒索同樣數字的刻子'], ['三暗刻', '三組自己摸齊的刻子'], ['三槓子', '三組槓'], ['對對和', '四組都是刻子'], ['小三元', '白發中兩組刻子加一對'], ['混老頭', '全部是一、九和字牌']]],
+    ['3 番以上', [['二盃口', '3 番，門前清，兩組一盃口'], ['純全帶么九', '3 番，每組和雀頭都有一或九（鳴牌 2 番）'], ['混一色', '3 番，一種花色加字牌（鳴牌 2 番）'], ['清一色', '6 番，只有一種花色（鳴牌 5 番）']]],
+    ['役滿', [['國士無雙', '十三種么九字牌各一張，再加其中一張'], ['四暗刻', '四組自己摸齊的刻子'], ['大三元', '白發中三組刻子'], ['字一色', '全部是字牌'], ['綠一色', '只有二三四六八索和發'], ['清老頭', '全部是一和九'], ['小四喜', '風牌三組刻子加一對'], ['大四喜', '風牌四組刻子'], ['九蓮寶燈', '門前清，同花色 1112345678999 再加一張'], ['四槓子', '四組槓'], ['天和', '莊家配牌就和'], ['地和', '閒家第一次摸牌就和']]]
+  ];
+  /** say：役名 → 日文讀音 */
+  const yakuHTML = (say = () => '') => YK.map(([h, l]) => `<h3>${h}</h3><div class="rk">${l.map(([n, d]) => `<b>${n}<small>${say(n)}</small></b><span>${d}</span>`).join('')}</div>`).join('');
+  const rulesHTML = () => `<p>輪到你時先摸一張，再打一張。湊成「四組＋一對」而且有役就能和：別人打的牌叫榮和，自己摸的叫自摸。</p>
+      <p><b>寶牌：</b>桌子中央的指示牌，下一張就是寶牌（黃底），每張加 1 番；赤五也是。寶牌只加番數，不算役。</p>
+      <p><b>鳴牌：</b>吃只能拿上家（左邊）的牌，碰和槓誰的都可以。鳴牌後就不能立直，要靠其他役和牌。</p>
+      <p><b>振聽：</b>聽的牌裡只要有一種自己打過，或剛放過可以和的牌，就不能榮和，只能自摸。</p>
+      <p><b>向聽：</b>還差幾張有用的牌才聽牌。一向聽＝再進一張就聽牌。</p>
+      <p><b>這裡的規則：</b>25,000 點起、三張赤寶牌、可食斷、一炮可以多響、低於 0 點就結束。</p>`;
+  const api = { cell, limitCell, pointsHTML, yakuHTML, rulesHTML, YK, FUS, LIMITS };
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.RiichiInfo = api;
+})(typeof self !== 'undefined' ? self : globalThis);

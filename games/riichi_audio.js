@@ -1,23 +1,17 @@
-/* 鳩特立直麻將：配樂〈刺蝟的牌桌〉與全部音效。都是原創，用 WebAudio 即時合成，沒有音檔、沒有現成曲目，也沒有語音。
-   配樂（D 小調，日本五聲音階色彩，32 小節循環）有四種張力，編曲層層加上去，速度也跟著變：
-     0 平常 92 拍：箏、低音、三味線反拍、尺八（中段）
-     1 別家一人立直 118 拍：低音改成連續八分音符，加太鼓與不安的半音撥弦
-     2 自己立直 126 拍：再加十六分音符的箏琶音與拍手，旋律加尺八重疊
-     3 兩人以上立直 148 拍：太鼓加密、加鉦與弦樂，旋律高八度
-     換張力時從下一個十六分音符開始換速度，這局結束就回到 0。
+/* 鳩特立直麻將：樂器、全部音效與播放器。都用 WebAudio 即時合成，沒有音檔、沒有現成曲目；樂譜在 riichi_music.js，日文播報在 riichi_voice.js。
    音效用聲音本身的樣子來分：吃＝三個往上的音（順子）、碰＝兩聲同音的小鼓、槓＝四下重擊；
      榮和＝拔刀、斬擊、停格；自摸＝拍牌、往上的箏滑音、鐘；役滿＝雷、太鼓滾奏、梵鐘、人聲合唱，每多一個役滿就多一段並升高全音。
-   開場與勝利沿用鳩特識別音「靈光」（Do Re Sol La Do，移到 D 調）。
+   音效盡量只用 D、E、G、A、B，兩首配樂（D 大調、D 小調）都合得上。開場與勝利沿用鳩特識別音「靈光」（Do Re Sol La Do，移到 D 調）。
    每個音效都是排程函式 (c 音訊環境, o 輸出, t 起點, p 參數) => 長度秒數，即時播放、離線量測與測試共用同一份。
-   用法：const A = RiichiAudio.create({ bgm: 2, sfx: 2, muted: false });   音量 0 關、1 小、2 中、3 大
+   用法：const A = RiichiAudio.create({ bgm: 2, sfx: 2, muted: false, song: 'jpop' });   音量 0 關、1 小、2 中、3 大
          A.unlock();（每次觸控都可以呼叫；在這之前不建立音訊環境，所以不會被瀏覽器警告）
-         A.play('discard', { pan: .4 }); A.music(true); A.mood(2); A.duck(.4); A.hush(); */
+         A.play('discard', { pan: .4 }); A.music(true); A.mood(2); A.song('wafu'); A.duck(.4); A.hush(); */
 (function (root) {
   'use strict';
   const B = typeof module !== 'undefined' && module.exports ? require('./board_game_audio.js') : root.BoardGameAudio;
-  const { tone, noise: puff, bell } = B.INST;
+  const Mu = typeof module !== 'undefined' && module.exports ? require('./riichi_music.js') : root.RiichiMusic, SONGS = Mu.SONGS, midi = Mu.midi;
+  const { tone, noise: puff, bell, piano } = B.INST;
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-  const midi = (s) => { const m = /^([A-G])([#b]?)(\d)$/.exec(s); return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
   const GLOW = [74, 76, 81, 83, 86];                                       /* 靈光五音 */
 
   /* ───────── 樂器：(c, o, 時間, 音高, 音量, 秒數) ───────── */
@@ -67,59 +61,27 @@
     noise(c, o, t + .02, { type: 'lowpass', f: 700, to: 90, q: .8, a: .02, d, v: v * 1.5, at: .2 }); noise(c, o, t + .28, { type: 'lowpass', f: 330, to: 80, q: .9, a: .08, d: d * .8, v, at: .5 });
     tone(c, o, t, 74, { a: .01, d: d * .7, v: v * .9, to: 38 });
   }
-  const VOICES = { koto, shami, shaku, bass, taiko, tsuzumi, kane, hat, clap, wood, strings, crash };
-
-  /* ───────── 配樂 ───────── */
-  const SONG = {
-    title: '刺蝟的牌桌', bars: 32, swing: .09, scale: 'D E F G A Bb C C#',
-    lead: `A4/1 D5/1 E5/.5 F5/.5 E5/1 D5/1.5 Bb4/.5 A4/2 Bb4/1 D5/1 E5/.5 D5/.5 Bb4/1 A4/3 -/1
-      A4/1 D5/1 F5/.5 E5/.5 D5/1 F5/1.5 E5/.5 D5/1 Bb4/1 G4/.5 Bb4/.5 D5/1 C#5/1 E5/1 D5/3 -/1
-      D5/.5 E5/.5 F5/1 A5/1.5 F5/.5 G5/1 E5/1 C5/1 E5/1 F5/1 D5/.5 F5/.5 Bb5/1.5 A5/.5 A5/2 F5/1 -/1
-      Bb5/1 A5/.5 F5/.5 D5/1 Bb4/1 A4/.5 D5/.5 F5/1 E5/1 D5/1 E5/1.5 F5/.5 E5/1 C#5/1 D5/3 -/1
-      D5/3 F5/1 E5/3 C5/1 E5/2 A5/2 F5/3 E5/1 D5/2 Bb4/1 D5/1 C5/3 A4/1 Bb4/1 D5/1 F5/1 E5/1 E5/3 -/1
-      F5/.5 A5/.5 Bb5/1 A5/1 F5/1 E5/.5 G5/.5 A5/1 G5/1 E5/1 F5/1 A5/1 D6/1.5 C6/.5 A5/2 E5/1 -/1
-      D5/.5 G5/.5 Bb5/1 A5/1 G5/1 E5/1 G5/1 F5/.5 E5/.5 C#5/1 D5/1 A4/1 D5/1 E5/1 E5/1 C#5/1 A4/1 -/1`,
-    harmony: 'Dm Bb Gm A Dm Bb Gm:A Dm Dm C Bb F Gm Dm A Dm Bb C Am Dm Gm F Gm A Bb C Dm Am Gm A Dm A',
-    /* 根音、五音、三個和弦音 */
-    chords: { Dm: [38, 45, 57, 62, 65], Bb: [46, 41, 58, 62, 65], Gm: [43, 50, 58, 62, 67], A: [45, 40, 57, 61, 64], C: [48, 43, 55, 60, 64], F: [41, 48, 57, 60, 65], Am: [45, 40, 57, 60, 64] }
-  };
-  const MOODS = [{ name: '平常', bpm: 92 }, { name: '別家立直', bpm: 118 }, { name: '自己立直', bpm: 126 }, { name: '多人立直', bpm: 148 }];
-  const STEPS = SONG.bars * 16, LEAD = new Map();
-  { let b = 0; for (const x of SONG.lead.trim().split(/\s+/)) { const [n, d] = x.split('/'); if (n !== '-') LEAD.set(b * 4, { m: midi(n), d: +d }); b += +d; } SONG.beats = b; }
-  const HARM = SONG.harmony.split(' ').map((x) => x.split(':'));
-  const chordAt = (i) => { const h = HARM[Math.floor(i / 16) % SONG.bars]; return SONG.chords[h[h.length > 1 && i % 16 >= 8 ? 1 : 0]]; };
-  /** 第 i 個十六分音符要發出的聲音：[{i 樂器, m 音高, v 音量, d 幾拍, lead?}]；mood 決定編曲 */
-  function arrange(i, mood) {
-    i %= STEPS; const s = i % 16, bar = Math.floor(i / 16), [r, f, ...ch] = chordAt(i), out = [], add = (n, m, v, d = .5, x) => out.push({ i: n, m, v, d, ...x });
-    const L = LEAD.get(i), blow = bar >= 16 && bar < 24;                    /* 中段由尺八主奏 */
-    if (L) {
-      add(blow ? 'shaku' : 'koto', L.m, blow ? .085 : .12, Math.max(.8, L.d * 1.2), { lead: 1 });
-      if (mood >= 2) add(blow ? 'koto' : 'shaku', L.m, .05, L.d * .9);
-      if (mood === 3) add('koto', L.m + 12, .05, Math.max(.5, L.d * .8));
-    }
-    if (mood === 0) {
-      if (s === 0) add('bass', r, .12, 1.6); if (s === 8) add('bass', f, .09, 1.3);
-      if (s === 0) ch.forEach((m) => add('strings', m, .012, 3.4)); if (s === 4 || s === 12) ch.forEach((m) => add('shami', m, .048, .5)); if (s === 14 && bar % 2) add('shami', ch[2] + 12, .024, .4);
-      if (s % 4 === 2) add('hat', s, .012); if (s === 10 && bar % 2 === 0) add('tsuzumi', 62, .06);
-      if (bar % 4 === 3 && (s === 12 || s === 14)) add('wood', 86, .035);
-      return out;
-    }
-    const down = s % 4 === 0;
-    if (mood === 1) {
-      if (s % 2 === 0) add('bass', s >= 14 ? f : r, down ? .105 : .075, .42);
-      if ([0, 6, 8].includes(s)) add('taiko', 82, s === 0 ? .2 : .13); if (s % 4 === 2) add('hat', s, .026);
-      if (s % 4 === 0 || s % 4 === 3) add('shami', s % 8 < 4 ? 81 : 82, .02, .25);
-      if (s === 4 || s === 12) ch.forEach((m) => add('shami', m, .04, .4));
-      return out;
-    }
-    if (s % 2 === 0 || (mood === 3 && s % 4 === 3)) add('bass', s % 4 === 2 ? r + 12 : r, down ? .105 : .075, .36);
-    if ((mood === 3 ? [0, 2, 3, 6, 8, 10, 11, 14] : [0, 3, 6, 8, 11]).includes(s)) add('taiko', s % 8 === 0 ? 82 : 98, s % 8 === 0 ? .2 : .12);
-    if (s === 4 || s === 12) add('clap', 0, .085);
-    if (mood === 3 || s % 2 === 0) add('hat', s, s % 4 === 2 ? .028 : .016);
-    if (!L) add('koto', ch[[0, 1, 2, 1][s % 4]] + (s % 8 > 3 || mood === 3 ? 12 : 0), .03, .4);
-    if (mood === 3) { if (s % 8 === 6) add('kane', 0, .02); if (s === 0) ch.forEach((m) => add('strings', m, .02, 3.6)); if (s === 0 && bar % 4 === 0) add('crash', 0, .035); }
-    return out;
+  /* 流行樂團：一組波形進同一個濾波器，亮度先開後關 */
+  function wav(c, o, t, fs, { type = 'sawtooth', a = .006, d = .3, r = .06, v = .05, cut = 2400, to = 0, q = .8, vib = 0 } = {}) {
+    const k = c.createBiquadFilter(), g = c.createGain(), end = t + Math.max(a, d) + r; k.type = 'lowpass'; k.Q.value = q; k.frequency.setValueAtTime(cut, t); if (to) k.frequency.exponentialRampToValueAtTime(to, t + Math.max(a, d));
+    g.gain.value = .0001; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v), t + a); g.gain.exponentialRampToValueAtTime(Math.max(.0002, v * .7), t + Math.max(a + .001, d)); g.gain.exponentialRampToValueAtTime(.0001, end);
+    let lg = null; if (vib) { const l = c.createOscillator(); lg = c.createGain(); l.frequency.setValueAtTime(5.6, t); lg.gain.value = 0; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(fs[0] * vib, t + Math.min(d, .4)); l.connect(lg); l.start(t); l.stop(end + .02); }
+    for (const f of fs) { const x = c.createOscillator(); x.type = type; x.frequency.setValueAtTime(f, t); if (lg) lg.connect(x.frequency); x.connect(k); x.start(t); x.stop(end + .02); }
+    k.connect(g); g.connect(o);
   }
+  const synth = (c, o, t, m, v, d) => { const f = hz(m); wav(c, o, t, [f * .997, f * 1.003], { a: .012, d, r: .09, v, cut: Math.min(9000, f * 7), to: Math.min(6000, f * 4), q: 1.1, vib: d > .35 ? .006 : 0 }); tone(c, o, t, f, { type: 'triangle', a: .01, d: d + .06, v: v * .8 }); };
+  const epiano = (c, o, t, m, v, d) => { const f = hz(m); tone(c, o, t, f, { a: .003, d: d + .25, v }); tone(c, o, t, f * 2, { type: 'triangle', a: .002, d: d * .5 + .1, v: v * .22 }); if (f * 7 < 9000) tone(c, o, t, f * 7, { a: .001, d: .06, v: v * .1 }); };
+  const pad = (c, o, t, m, v, d) => { const f = hz(m); wav(c, o, t, [f * .996, f * 1.004], { a: .35, d, r: .3, v, cut: 1500, q: .5 }); };
+  const saws = (c, o, t, m, v, d) => { const f = hz(m); wav(c, o, t, [f * .993, f, f * 1.007], { a: .004, d, r: .05, v, cut: 5200, to: 1500, q: .7 }); };
+  const pluck = (c, o, t, m, v, d) => { const f = hz(m); wav(c, o, t, [f], { type: 'square', a: .002, d: d * .5, r: .05, v: v * .7, cut: Math.min(8000, f * 5), to: f * 1.4, q: 2 }); };
+  const guitar = (c, o, t, m, v, d) => { const f = hz(m); wav(c, o, t, [f * .998, f * 1.002], { a: .003, d: d * .55, r: .03, v, cut: 1900, to: 700, q: 1.4 }); };
+  const ebass = (c, o, t, m, v, d) => { const f = hz(m); wav(c, o, t, [f], { a: .004, d, r: .04, v: v * .55, cut: 900, to: 260, q: 1.2 }); tone(c, o, t, f, { a: .004, d: d + .04, v: v * .9 }); tone(c, o, t, f * 2, { type: 'triangle', a: .003, d: d * .5, v: v * .3 }); };
+  const kick = (c, o, t, m, v) => { tone(c, o, t, 150, { a: .001, d: .2, v, to: 47, bend: .07 }); noise(c, o, t, { f: 2600, q: .8, a: .001, d: .008, v: v * .35 }); };
+  const snare = (c, o, t, m, v) => { tone(c, o, t, 235, { type: 'triangle', a: .001, d: .09, v: v * .8, to: 170 }); noise(c, o, t, { type: 'highpass', f: 1700, q: .6, a: .001, d: .13, v, at: .22 }); };
+  const ohat = (c, o, t, m, v) => noise(c, o, t, { type: 'highpass', f: 6200, q: .7, a: .002, d: .16, v, at: .08 });
+  const rim = (c, o, t, m, v) => { tone(c, o, t, 1720, { type: 'triangle', a: .001, d: .022, v }); tone(c, o, t, 830, { a: .001, d: .03, v: v * .7 }); };
+  const VOICES = { koto, shami, shaku, bass, taiko, tsuzumi, kane, hat, clap, wood, strings, crash, piano, epiano, synth, pad, saws, pluck, guitar, ebass, kick, snare, ohat, rim };
+
 
   /* ───────── 音效 ───────── */
   /** 牌落桌：硬殼的「咔」、桌面的悶響，再彈一下「噠」 */
@@ -145,7 +107,7 @@
     deal: (c, o, t) => { for (let i = 0; i < 9; i++) clack(c, o, t + i * .05 + (i * 5 % 3) * .011, .2 + (i % 3) * .07, .92 + (i * 4 % 5) * .045); noise(c, o, t, { f: 1500, to: 2600, q: .7, a: .2, d: .32, v: .06 }); return .7; },
     /* 丟牌：每次音高略有不同，自己的牌較響，立直宣言牌拍得更重 */
     discard: (c, o, t, p) => { clack(c, o, t, (p.me ? 1 : .72) * (p.hard ? 1.25 : 1), 1 + (((p.n || 0) * 7) % 5 - 2) * .025); if (p.hard) taiko(c, o, t, 90, .3); return .16; },
-    chi: (c, o, t) => { clack(c, o, t, .6, 1.08); clack(c, o, t + .08, .5, 1); return .12 + run(koto, c, o, t + .1, [74, 76, 77], .075, .2, .4); },
+    chi: (c, o, t) => { clack(c, o, t, .6, 1.08); clack(c, o, t + .08, .5, 1); return .12 + run(koto, c, o, t + .1, [74, 76, 79], .075, .2, .4); },
     pon: (c, o, t) => { clack(c, o, t, .7); tsuzumi(c, o, t + .05, 69, .42); clack(c, o, t + .17, .6); tsuzumi(c, o, t + .2, 69, .46); return .5; },
     kan: (c, o, t) => { for (let i = 0; i < 4; i++) { clack(c, o, t + i * .085, .7, .94); taiko(c, o, t + i * .085, 92 - i * 6, .26 + i * .06); } kane(c, o, t + .34, 0, .1, .5); bonsho(c, o, t + .34, 57, .16, 1); return 1.4; },
     /* 翻開新的寶牌指示牌 */
@@ -153,12 +115,18 @@
     /* 立直：立直棒落桌、箏由低往高掃，兩下太鼓；自己立直再加一聲尺八 */
     riichi: (c, o, t, p) => {
       for (const d of [0, .055]) { tone(c, o, t + d, 2350, { type: 'triangle', a: .001, d: .05, v: .2 }); tone(c, o, t + d, 1420, { a: .001, d: .06, v: .2 }); }
-      noise(c, o, t + .1, { f: 500, to: 5200, q: .9, a: .2, d: .09, v: .22 }); run(koto, c, o, t + .12, [62, 65, 69, 70, 74, 77, 81], .032, .13, .5);
+      noise(c, o, t + .1, { f: 500, to: 5200, q: .9, a: .2, d: .09, v: .22 }); run(koto, c, o, t + .12, [62, 64, 69, 71, 74, 76, 81], .032, .13, .5);
       taiko(c, o, t + .38, 82, .5); taiko(c, o, t + .55, 74, .6); kane(c, o, t + .55, 0, .06, .35); if (p.me) { shaku(c, o, t + .55, 74, .15, .45); shaku(c, o, t + .55, 81, .1, .45); }
       return 1.2;
     },
-    /* 輪到你決定要不要鳴牌、榮和：往下大三度的叮咚，與鳩特拉密同音程 */
-    turn: (c, o, t) => { bell(c, o, t, 81, .13, .4); bell(c, o, t + .17, 77, .13, .55); return .75; },
+    /* 輪到你決定要不要鳴牌、榮和：往下大三度的叮咚，與鳩特拉密同音程（移到 D 調） */
+    turn: (c, o, t) => { bell(c, o, t, 85, .12, .4); bell(c, o, t + .17, 81, .13, .55); return .75; },
+    /* 結算時一條一條列出番名：木印蓋下去；最後的合計蓋得更重 */
+    stamp: (c, o, t, p) => { tone(c, o, t, p.big ? 150 : 210, { a: .001, d: p.big ? .2 : .1, v: p.big ? .5 : .32, to: 70 }); noise(c, o, t, { type: 'lowpass', f: 1300, q: .7, d: .04, v: .3 }); if (p.big) { taiko(c, o, t, 78, .4); [74, 81, 86].forEach((m, i) => bell(c, o, t + .03 + i * .01, m, .08, .9)); } return p.big ? 1 : .15; },
+    /* 立直後用拇指秀牌：指腹在牌面上慢慢搓，底下是心跳 */
+    rub: (c, o, t, p) => { const d = p.d || 1.4; for (let x = .12, i = 0; x < d * .8; x += .17, i++) noise(c, o, t + x, { f: 1500 + (i % 3) * 420, to: 2500 + (i % 2) * 500, q: 1.3, a: .06, d: .08, v: .05 + .01 * i }); for (let x = 0; x < d * .85; x += .46) { taiko(c, o, t + x, 62, .26); taiko(c, o, t + x + .13, 56, .16); } return d; },
+    /* 秀出來正是要的牌：一道光 */
+    glint: (c, o, t) => { run(bell, c, o, t, [81, 86, 90, 93, 98], .045, .1, .9); crash(c, o, t, 0, .06, .8); return 1.1; },
     error: (c, o, t) => { taiko(c, o, t, 110, .16); taiko(c, o, t + .1, 98, .16); return .4; },
     /* 榮和：拔刀、斬擊、停格，再一記重鼓 */
     ron: (c, o, t, p) => {
@@ -206,12 +174,12 @@
     win: (c, o, t) => { ident(c, o, t); taiko(c, o, t + .9, 82, .4); taiko(c, o, t + 1.05, 74, .5); [62, 66, 69, 74, 78].forEach((m, i) => koto(c, o, t + 1.05 + i * .014, m, .13, 1.4)); return 2.6; },
     over: (c, o, t) => { taiko(c, o, t, 78, .4); run(koto, c, o, t + .08, [62, 69, 74], .13, .16, 1); return 1.4; }
   };
-  const STAGE = ['ron', 'tsumo', 'yakuman'];                                /* 演出用的長音效：跳過演出時可以一起收掉 */
+  const STAGE = ['ron', 'tsumo', 'yakuman', 'rub'];                                /* 演出用的長音效：跳過演出時可以一起收掉 */
 
   /* ───────── 播放 ───────── */
   const VOL = [0, .4, .7, 1], BGM = .5, SFXV = .62, AHEAD = .32, TICK = 80, MAX = 16;
   function create(opt = {}) {
-    let c = null, out = null, sfx = null, stage = null, mus = null, timer = 0, on = false, step = 0, next = 0, cur = 0, duck = 1, muted = !!opt.muted, live = [];
+    let c = null, out = null, sfx = null, stage = null, mus = null, timer = 0, on = false, step = 0, count = 0, jump = null, next = 0, cur = 0, duck = 1, muted = !!opt.muted, live = [], S = SONGS[opt.song] || SONGS.jpop;
     const vol = { bgm: 2, sfx: 2 }, last = {}; for (const k in vol) if (VOL[opt[k]] !== undefined) vol[k] = +opt[k];
     const want = () => (muted ? 0 : VOL[vol.bgm] * BGM * duck), wantS = () => (muted ? 0 : VOL[vol.sfx] * SFXV);
     const slide = (g, v, k) => { if (!g) return; g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(v, c.currentTime, k); };
@@ -255,9 +223,10 @@
     function pump() {
       if (!running()) return; const now = c.currentTime; if (next < now) next = now + .06;
       while (next < now + AHEAD) {
-        const beat = 60 / MOODS[cur].bpm, late = cur === 0 && step % 4 === 2 ? SONG.swing * beat : 0;
-        for (const e of arrange(step, cur)) try { VOICES[e.i](c, mus, next + late, e.m, e.v, e.d * beat); } catch (_) { /* 少一個音不影響遊戲 */ }
-        next += beat / 4; step = (step + 1) % STEPS;
+        if (jump !== null && step % 4 === 0) { step = jump; jump = null; }              /* 換段落等到下一拍才跳，拍子不會斷 */
+        const beat = 60 / S.moods[cur].bpm, late = cur === 0 && step % 4 === 2 ? S.swing * beat : 0;
+        for (const e of S.arrange(step, cur)) try { VOICES[e.i](c, mus, next + late, e.m, e.v, e.d * beat); } catch (_) { /* 少一個音不影響遊戲 */ }
+        next += beat / 4; step = S.after(step, cur); count++;
       }
     }
     /** 依開關、音量、頁面是否在前景，決定配樂要不要跑 */
@@ -273,14 +242,16 @@
     return {
       play, unlock, hush, yakumanPlan,
       /** 配樂開始／停止；重新開始時從頭播放 */
-      music(v) { if (!!v !== on) { on = !!v; if (on) step = 0; } sync(); },
-      mood(m) { cur = Math.max(0, Math.min(3, m | 0)); },
+      music(v) { if (!!v !== on) { on = !!v; if (on) { step = 0; jump = null; } } sync(); },
+      /** 張力 0～3：速度從下一個十六分音符開始變；流行曲在自己立直時跳進副歌 */
+      mood(m) { m = Math.max(0, Math.min(3, m | 0)); if (m === cur) return; const j = S.cue(cur, m, step); if (j !== null) jump = j; cur = m; },
+      song(id) { if (SONGS[id] && SONGS[id] !== S) { S = SONGS[id]; step = 0; jump = S.cue(0, cur, 0); } },
       duck(v) { duck = v; if (timer) slide(mus, want(), .15); },
       volume(k, v) { if (k in vol && VOL[v] !== undefined) { vol[k] = +v; sync(); } },
       mute(v) { muted = !!v; if (muted) hush(); sync(); },
-      get muted() { return muted; }, get playing() { return !!timer; }, get state() { return { mood: cur, bpm: MOODS[cur].bpm, step, at: next, on, duck, ...vol, ctx: c ? c.state : 'none' }; }, ctx: () => c
+      get muted() { return muted; }, get playing() { return !!timer; }, get state() { return { song: S.id, mood: cur, bpm: S.moods[cur].bpm, step, count, at: next, on, duck, ...vol, ctx: c ? c.state : 'none' }; }, ctx: () => c
     };
   }
-  const api = { create, SFX, VOICES, SONG, MOODS, STEPS, arrange, yakumanPlan, midi, GLOW, STAGE, VOL, BGM, SFXV };
+  const api = { create, SFX, VOICES, SONGS, yakumanPlan, midi, GLOW, STAGE, VOL, BGM, SFXV };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RiichiAudio = api;
 })(typeof self !== 'undefined' ? self : this);
