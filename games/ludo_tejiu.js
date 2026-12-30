@@ -16,7 +16,7 @@
      hide   {座位: 還要隱身幾回合}；大於 0 時別人看不到他的棋、也不能用卡片指定他，但照樣會被踩。沒有這一欄（改版前的存檔與連線局）就沒有「隱身」這張卡
      seen   上一次換人時結束隱身的座位
      low    只有第 6 版的連線局才有：出國的棋踩得到
-     soft   只有第 1～6 版的連線局才有：護盾不擋落穴
+     soft   只有第 1～6 版的連線局才有：護盾不擋落穴，踩到護盾是共存、不反彈
      early  只有改版前開的連線局才有：出國只能在擲骰前用
      keep   只有改版前開的連線局才有：同歸一直掛著，直到被踩
      air    {座位:[四枚還要飛幾回合]}；飛走時 pos 仍是原格，原格留著飛機標記，但不參與踩棋判定：踩不到、也不會觸發同歸；護盾、同歸的回合數照常倒數。送走自己的棋，用卡那回合算第一回合（3）；送走別人的棋，從他的下一回合開始算（4，畫面仍顯示 3）
@@ -34,7 +34,7 @@
   /* rare＝稀有；target＝指定型（防集火只管這三張）；tok＝要選一枚棋，any＝別人的棋也可以選（沒寫就只能選自己的）；cell＝要選一格；late＝擲完骰、走棋前也能用（放棄這次的點數）；dice＝骰子卡：免費，不吃回合 */
   const CARDS = {
     chongzhi: { name: '重擲', dice: true, desc: '擲完不滿意，馬上重擲一次。只能用在自己這次擲骰，不佔回合。' },
-    hudun: { name: '護盾', tok: true, desc: '選自己外圈上一枚棋，三回合內不會被踩回家，也不怕落穴，走到哪裡都有效；所有人都看得到標記和剩下的回合。' },
+    hudun: { name: '護盾', tok: true, desc: '選自己外圈上一枚棋，三回合內不怕被踩、不怕落穴，踩到它的人會彈回上一格。它自己照樣可以踩人。所有人都看得到標記。' },
     tonggui: { name: '同歸', tok: true, desc: '選自己外圈上一枚棋掛上標記，五回合內有效：誰踩了它，兩枚一起回家。不能和護盾掛在同一枚。' },
     chuguo: { name: '出國', tok: true, any: true, late: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。擲骰前後都能用。' },
     yinshen: { name: '隱身', desc: '自己所有的棋隱身三回合：其他人看不見，也不能用卡片指定你；你自己看是半透明的。隱身的棋照樣會被踩回家。' },
@@ -107,11 +107,20 @@
   const safe = (s, p, t) => !s.tj.soft && s.tj.mark[p][t] === 'hudun';
   /** 停在外圈某一格：有陷阱就觸發，同一格的陷阱全部消失 */
   function spring(s, a) { let hit = false; for (const p of s.seats) if (a >= 0 && s.tj.trap[p] === a) { s.tj.trap[p] = null; hit = true; } return hit; }
-  /** 走一枚。停下來之後的判定順序：進通道就卸下標記 → 那一格別人的棋（出國、護盾共存；同歸；擊飛）→ 落穴（有護盾就無效）。
-      踩到同歸時護盾不擋，棋照樣回家；同一格的落穴仍因護盾不觸發。出國中的棋不在場上，踩不到；隱身的棋照樣踩得到。除了 ludo_engine.move 的欄位，多了 trap 掉進落穴、tong 踩到同歸、spared 沒踩掉而共存的枚數、over 衝過終點入口 */
+  /** 場上（沒出國）有沒有別人的護盾棋擋在外圈第 a 格 */
+  const wall = (s, seat, a) => a >= 0 && s.seats.some(k => k !== seat && s.pos[k].some((p, i) => s.tj.mark[k][i] === 'hudun' && !s.tj.air[k][i] && abs(k, p) === a));
+  /** 踩到護盾就沿原路彈回上一格，回傳真正停下的進度；沒踩到就是 to。那一格又有護盾，或站著自己的棋（不能同格），就再往回一格，最多退回出發的地方，所以一定會停。
+      剛出發的退回基地。爆點那一步不踩人，不算踩到。護盾只在外圈有效，所以不會彈進終點通道 */
+  function bounce(s, tok, to) {
+    const seat = s.turn, from = s.pos[seat][tok]; if (s.tj.soft || s.die > 6 || !wall(s, seat, abs(seat, to))) return to;
+    if (from >= 0) for (let d = s.die - 1; d > 0; d--) { const p = E.target(from, d); if (!wall(s, seat, abs(seat, p)) && !E.blocked(s, tok, p)) return p; } return from;
+  }
+  /** 走一枚。判定順序：落點有護盾就先反彈（被擋的那一格什麼都不觸發）→ 進通道就卸下標記 → 停下那一格別人的棋（出國共存；同歸；擊飛）→ 落穴（有護盾就無效）。
+      後面兩項只在最後停下的那一格算一次，不會再引發下一次反彈。自己有沒有護盾，不影響踩人。
+      踩到同歸時護盾不擋，棋照樣回家；同一格的落穴仍因護盾不觸發。出國中的棋不在場上，踩不到；隱身的棋照樣踩得到。除了 ludo_engine.move 的欄位，多了 trap 掉進落穴、tong 踩到同歸、spared 沒踩掉而共存的枚數、over 衝過終點入口、bump 踩到護盾的那一格（沒有反彈是 null；to 是彈回後停下的進度） */
   function move(state, tok) {
     if (!legal(state).includes(tok)) throw new Error('illegal move');
-    const s = clone(state), tj = s.tj, seat = s.turn, die = s.die, from = s.pos[seat][tok], to = land(s, tok), over = rams(s) && from !== RIM && (to < from || to === RIM), a = abs(seat, to), cap = [], ends = rush(state); let tong = false, spared = 0;
+    const s = clone(state), tj = s.tj, seat = s.turn, die = s.die, from = s.pos[seat][tok], aim = land(s, tok), to = bounce(s, tok, aim), bump = to === aim ? null : aim, over = rams(s) && from !== RIM && (to < from || to === RIM), a = abs(seat, to), cap = [], ends = rush(state); let tong = false, spared = 0;
     s.pos[seat][tok] = to; if (!onLoop(to)) tj.mark[seat][tok] = '';
     if (a >= 0) for (const k of s.seats) if (k !== seat) s.pos[k].forEach((p, i) => {
       if (abs(k, p) !== a) return; if (die > 6 || (tj.air[k][i] && !tj.low) || tj.mark[k][i] === 'hudun') { spared++; return; }
@@ -120,7 +129,7 @@
     const trap = !safe(s, seat, tok) && spring(s, a); if (tong || trap) sendHome(s, seat, tok);
     const home = to === GOAL, winner = s.pos[seat].every(p => p === GOAL) ? seat : null, again = winner == null && !ends && (die === 6 || (cap.length > 0 && !tong) || home);
     s.winner = winner; s.die = null; tj.roll = ''; if (tj.ram && die > 6) tj.ram[seat] = false; if (winner == null && !again) advance(s); else { tj.sk = []; tj.back = []; tj.seen = []; }
-    return { s, from, to, cap, home, again, trap, tong, spared, over };
+    return { s, from, to, cap, home, again, trap, tong, spared, over, bump };
   }
 
   /* ---------- 用卡的限制 ---------- */
@@ -195,16 +204,21 @@
   const guarded = (v, p, t) => (!v.tj.low && v.tj.air[p][t] > 0) || v.tj.mark[p][t] === 'hudun';
   /** 下一次輪到主人時還在國外的棋追不到人，隱身的棋不知道在哪：算威脅時當作不在路上 */
   const grounded = v => ({ ...v, pos: each(v, k => v.pos[k].map((x, i) => v.tj.air[k][i] > 1 || hid(v, k) ? GOAL : x)) });
-  const risk = (v, p, t) => onLoop(v.pos[p][t]) && !guarded(v, p, t) ? E.threats(grounded(v), p, v.pos[p][t]) * (lap(v.pos[p][t]) + 8) / 6 : 0;
+  /** 前一格有護盾棋時，別人踩到它會彈回來踩到我：回傳有幾枚可能這樣（護盾棋的主人自己不會） */
+  function rebound(v, p, t) {
+    if (v.tj.soft) return 0; const n = lap(v.pos[p][t]) + 1, at = n < HOME_IN ? n : RIM, k = v.seats.find(k => v.pos[k].some((x, i) => v.tj.mark[k][i] === 'hudun' && !v.tj.air[k][i] && abs(k, x) === abs(p, at)));
+    return k === undefined ? 0 : E.threats({ ...grounded(v), seats: v.seats.filter(x => x === p || x !== k) }, p, at);
+  }
+  const risk = (v, p, t) => onLoop(v.pos[p][t]) && !guarded(v, p, t) ? (E.threats(grounded(v), p, v.pos[p][t]) + rebound(v, p, t)) * (lap(v.pos[p][t]) + 8) / 6 : 0;
   const PICK = { tuisan: 6, wugui: 5.5, tiaoguo: 5, baodian: 5, chongzhi: 4.5, luoxue: 4, hudun: 4, yinshen: 4, tonggui: 3.5, chuguo: 3.5, huizhuan: 2.5 };
   function aiPick(v, rnd = Math.random) { const val = c => PICK[c] - (v.tj.cards[v.turn].includes(c) ? 1.5 : 0) + rnd() * 2; return val(v.tj.offer[0]) >= val(v.tj.offer[1]) ? 0 : 1; }
-  /** 走哪一枚：與 ludo_engine.think 同一套分數，另外知道護盾、同歸、出國與爆點不踩人 */
+  /** 走哪一枚：與 ludo_engine.think 同一套分數，另外知道護盾會反彈（彈回哪一格、那裡踩不踩得到人都算進去）、同歸、出國與爆點不踩人 */
   function think(v, level = 1, rnd = Math.random) {
     const ms = legal(v); if (!ms.length) return null; if (level === 0) return ms[Math.floor(rnd() * ms.length)]; let best = ms[0], bv = -Infinity;
     for (const t of ms) {
       const r = move(v, t), seat = v.turn; let x = rnd() * .5 - (r.tong ? lap(r.to) + 8 : 0) - (r.over ? (r.from - lap(r.to)) / 2 : 0);
-      if (level === 1) x += (r.home ? 60 : 0) + r.cap.length * 50 + (r.from < 0 ? 40 : 0) + lap(r.to) / 10;
-      else { x += (r.home ? 30 : 0) + (r.again && v.die !== 6 ? 10 : 0) + (r.from < 0 ? 18 : 0) + (onLoop(r.from) && !onLoop(r.to) ? 14 : 0) + (lap(r.to) - Math.max(lap(r.from), 0)) * .5; for (const [k, i] of r.cap) x += 14 + lap(v.pos[k][i]) * .8; for (let i = 0; i < 4; i++) x -= risk(r.s, seat, i); }
+      if (level === 1) x += (r.home ? 60 : 0) + r.cap.length * 50 + (r.from < 0 && r.to >= 0 ? 40 : 0) + lap(r.to) / 10;
+      else { x += (r.home ? 30 : 0) + (r.again && v.die !== 6 ? 10 : 0) + (r.from < 0 && r.to >= 0 ? 18 : 0) + (onLoop(r.from) && !onLoop(r.to) ? 14 : 0) + (lap(r.to) - Math.max(lap(r.from), 0)) * .5; for (const [k, i] of r.cap) x += 14 + lap(v.pos[k][i]) * .8; for (let i = 0; i < 4; i++) x -= risk(r.s, seat, i); }
       if (x > bv) { bv = x; best = t; }
     } return best;
   }
@@ -288,6 +302,6 @@
     return s.die == null ? 'r' : legal(s).length ? String((bot ? botThink : think)(v, level, rnd)) : 'p';
   }
 
-  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, HIDE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, hid, mask, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, after, stuck, step, autoStep };
+  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, HIDE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, hid, mask, cells, retreat, risk, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, after, stuck, step, autoStep };
   if (node) module.exports = api; else root.LudoTejiu = api;
 })(typeof self !== 'undefined' ? self : this);

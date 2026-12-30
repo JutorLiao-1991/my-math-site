@@ -48,7 +48,8 @@ body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4p
 /* 自己隱身的棋：半透明加虛線圈 */
 .tok.ghost>svg,.tok.ghost .tokm{opacity:.5}.tok.ghost:not(.ring):after{content:"";position:absolute;inset:-14% -8% -8%;border-radius:50%;border:2px dashed #fff;box-shadow:0 0 0 1px #5d3d0580,inset 0 0 0 1px #5d3d0550;pointer-events:none}
 .bar.dark{background:repeating-linear-gradient(115deg,#ffffff38 0 6px,#ffffff12 6px 12px)}
-.tok.slide{transition:left .6s ease-in-out,top .6s ease-in-out}
+.tok.slide{transition:left .6s ease-in-out,top .6s ease-in-out}.tok.slide.quick{transition-duration:.3s}
+.tok-goal.back{display:grid;place-items:center}.tok-goal.back[hidden]{display:none}.tok-goal.back:after{content:'↩';font:700 clamp(11px,2.6vmin,17px)/1 sans-serif;color:#5c1319}
 /* 在棋盤上選棋、選格 */
 #tjAim{position:absolute;inset:0;z-index:7;cursor:pointer;background:#1a050666;border-radius:13px}
 #tjAim i{position:absolute;width:5.9%;height:5.9%;border-radius:24%;translate:-50% -50%;background:#ffe06a73;box-shadow:inset 0 0 0 2px #ffcf3f}
@@ -87,6 +88,7 @@ body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4p
 .tjwind i{position:absolute;height:9px;width:62%;left:100%;border-radius:99px;background:linear-gradient(90deg,#fff,#8fe0c055,#0000);animation:tjgust .75s ease-in both}.tjwind i:nth-child(1){top:26%}.tjwind i:nth-child(2){top:36%;animation-delay:.1s}.tjwind i:nth-child(3){top:47%;animation-delay:.04s}.tjwind i:nth-child(4){top:57%;animation-delay:.16s}
 @keyframes tjgust{to{left:-80%}}
 .tjspot{position:absolute;width:15%;height:15%;translate:-50% -50%;border-radius:50%;animation:tjopen .3s cubic-bezier(.2,1.5,.4,1)}
+.tjspot.bump{background:radial-gradient(circle,#0000 38%,#9fd0ffcc 52%,#2f7fe6 62%,#fff 66%,#0000 71%);animation:tjring .7s ease-out both}
 .tjspot.trap{z-index:-1;background:radial-gradient(circle,#07020a 38%,#3a1552 60%,#a9773a 64%,#0000 72%)}.tjspot.tong{background:radial-gradient(circle,#fff6cf,#ff8a3ccc 40%,#ef4b1c55 62%,#0000 70%);animation:tjring .8s ease-out both}
 .ludo #banner.tjbad span{color:#fff3dc;background:linear-gradient(160deg,#8d2fa8,#3a1552);box-shadow:inset 0 0 0 3px #ffcf57aa,0 5px 0 #240a35,0 18px 40px #0008}
 

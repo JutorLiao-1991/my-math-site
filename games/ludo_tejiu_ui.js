@@ -88,7 +88,8 @@ window.LudoTejiuUI = function (app) {
     <p><b>出國比較特別</b>：擲骰後、走棋前也能用，用了就放棄這次的點數，直接換下一位；擲完沒有棋可走時也可以用。</p>
     <p>爆點、烏龜、跳過是指定型：同一位玩家一輪最多被指定一次（🛡）。「即刻出發」的金色骰子一定是 6，爆點和烏龜會留到他下一次一般擲骰。兩人局沒有迴轉。</p>
     <p><b>爆點用在別人身上</b>：他這次走的棋一律不會轉進終點通道，走到入口會直接衝過去，再繞一圈。已經在通道裡的棋不受影響，點數太多就不能走。用在自己身上則照平常轉進終點。</p>
-    <p>護盾擋「被踩」和「落穴」：用卡那回合算第一回合，到你的第三個回合開始時結束，擋幾次都不會提早用掉。有護盾的棋停在落穴上沒事，也不會有提示，落穴還留在原地。自己踩到同歸的棋還是會回家，進終點通道就卸下。</p>
+    <p>護盾擋「被踩」和「落穴」：用卡那回合算第一回合，到你的第三個回合開始時結束，擋幾次都不會提早用掉。有護盾的棋<b>自己照樣可以踩人</b>。有護盾的棋停在落穴上沒事，也不會有提示，落穴還留在原地。自己踩到同歸的棋還是會回家，進終點通道就卸下。</p>
+    <p><b>踩到別人的護盾會反彈</b>：沿原路彈回上一格。那一格有對手的棋就踩回家，有同歸或落穴也照常觸發；又是護盾，或站著自己的棋，就再往回一格，最多退回原本出發的地方。擲 6 出發時起點有護盾，就退回基地。爆點那一步不踩人，不會反彈；出國的護盾棋不在場上，也不會擋。</p>
     <p>同歸有效五回合：用卡那回合算第一回合，到你的第五個回合開始時消失。標記上的數字是剩下的回合，進終點通道也會卸下。</p>
     <p>出國可以選<b>外圈上任何人的棋</b>，讓它三回合動不了，期間<b>不會被踩到</b>：送自己的棋躲開追兵，或送別人的棋讓它動不了。身上的護盾、同歸照常倒數，不會暫停；出國時被走到同一格，也不會觸發同歸。送自己的，用卡那回合算第一回合；送別人的，從他的下一回合開始算。出國不是指定型，不受 🛡 限制。</p>
     <p><b>隱身</b>三回合：用卡那回合算第一回合，到你的第三個回合開始時現身。期間別人看不到你的棋、到家幾枚和走到哪裡，爆點、烏龜、跳過、出國也都不能用在你身上；你自己看是半透明的。<b>隱身不是無敵</b>：剛好被走到同一格，照樣回家。落穴有效，退散也會讓隱身的棋後退。</p>${K.gallery(rare)}`;
@@ -119,8 +120,11 @@ window.LudoTejiuUI = function (app) {
     S.sfx('tjplane'); buzz([20, 40, 20, 40, 60]); const a = K.mid(from), d = add(box, 'tjplane', PLANE), W = innerWidth, H = innerHeight, at = (x, y, r, k) => ({ transform: `translate(${x}px,${y}px) translate(-50%,-50%) rotate(${r}deg) scale(${k})` });
     if (d.animate) d.animate([at(a.x, a.y, 0, .3), { ...at(a.x + (W / 2 - a.x) * .5, a.y - 30, 10, .7), offset: .25 }, { ...at(W * .3, H * .42, -25, 1.3), offset: .55 }, { ...at(W * .62, H * .3, 5, 1.2), offset: .78 }, at(W + 90, -60, 0, .8)], { duration: reduce ? 1 : 1900, easing: 'ease-in-out', fill: 'both' }); await ms(1900);
   }
+  /** 踩到護盾：在那一格亮一下，接著由棋盤把棋滑回去 */
+  function bump(at) { S.sfx('knock'); buzz([25, 30, 25]); S.banner('護盾反彈！', 'hit'); if (!reduce) spot('bump', at); }
+  const spot = (kind, at) => { const d = document.createElement('div'); d.className = 'tjspot ' + kind; d.style.left = (at[1] + .5) / 15 * 100 + '%'; d.style.top = (at[0] + .5) / 15 * 100 + '%'; $('effects').append(d); setTimeout(() => d.remove(), 1400); };
   /** 停下來之後的反應：掉進落穴、同歸於盡。at 是哪一格；隱身的棋沒有 at，只說發生了什麼 */
-  async function fall(kind, at) { S.sfx(kind === 'trap' ? 'tjfall' : 'tjboom'); buzz([60, 40, 90]); S.banner(kind === 'trap' ? '掉進落穴！' : '同歸於盡！', 'tjbad'); if (!at) return sleep(reduce ? 100 : 620); const d = document.createElement('div'); d.className = 'tjspot ' + kind; d.style.left = (at[1] + .5) / 15 * 100 + '%'; d.style.top = (at[0] + .5) / 15 * 100 + '%'; $('effects').append(d); setTimeout(() => d.remove(), 1400); await sleep(reduce ? 100 : 620); }
+  async function fall(kind, at) { S.sfx(kind === 'trap' ? 'tjfall' : 'tjboom'); buzz([60, 40, 90]); S.banner(kind === 'trap' ? '掉進落穴！' : '同歸於盡！', 'tjbad'); if (at) spot(kind, at); await sleep(reduce ? 100 : 620); }
   /** 剛換人：誰被跳過、誰回國了、誰現身了 */
   function news(s) { const x = [s.tj.sk.length ? s.tj.sk.map(who).join('、') + ' 被跳過！' : '', s.tj.back.length ? '✈ ' + [...new Set(s.tj.back.map(b => b[0]))].map(who).join('、') + ' 的棋回國了' : '', (s.tj.seen || []).length ? '👻 ' + s.tj.seen.map(who).join('、') + ' 現身了' : ''].filter(Boolean); if (x.length) K.note(x.join('　')); }
   function reset() { K.reset(); stopAim(); hold.clear(); sh = null; peek = ''; }
@@ -137,5 +141,5 @@ window.LudoTejiuUI = function (app) {
     if (a === 'who') { sh.p = +b.dataset.p; S.sfx('tap'); return draw(); }
     if (a === 'use') { const { c, p } = sh; closeSheet(); if (!app.free()) return app.redraw(); if (T.CARDS[c].tok || T.CARDS[c].cell) { S.sfx('tap'); return startAim(c); } return app.use(T.CARDS[c].target ? { c, p } : { c }); }
   });
-  return { PLATE: '<em class="tjtag">特鳩</em>', stamp, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
+  return { PLATE: '<em class="tjtag">特鳩</em>', stamp, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, bump, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
 };

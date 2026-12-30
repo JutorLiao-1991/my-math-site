@@ -109,7 +109,7 @@
       const seat = i >> 2, ok = seat === t && ms.includes(i & 3), p = s.pos[seat] ? s.pos[seat][i & 3] : -1; el.classList.toggle('can', ok); el.classList.toggle('ring', ok && guide); el.tabIndex = ok ? 0 : -1; if (s.pos[seat] && veiled(seat)) return;
       el.setAttribute('aria-label', `${NAMES[seat]}方第 ${(i & 3) + 1} 枚，${p < 0 ? '在基地' : p === E.GOAL ? '已到終點' : '離終點 ' + (E.GOAL - E.lap(p)) + ' 格'}${s.tj && s.pos[seat] ? X.markText(seat, i & 3) : ''}${ok ? '，可以走' : ''}`);
     });
-    GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const [r, c] = E.cell(t, land(i), i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', eng().move(s.tj ? TJ.mask(s, t) : s, i).cap.length > 0); } }); // 會擊飛對方的落點畫大一圈；踩得到隱身的棋時不能透露
+    GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const m = eng().move(s.tj ? TJ.mask(s, t) : s, i), [r, c] = E.cell(t, m.to, i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', m.cap.length > 0); el.classList.toggle('back', m.bump != null); } }); // 會擊飛對方的落點畫大一圈、會被護盾彈回的標在彈回後的那一格；隱身的棋不能透露
     const st = G.preview ? '選擇模式開始' : G.over && s.winner == null ? '對局結束' : G.over ? label(s.winner) + (label(s.winner) === '你' ? '贏了！' : ' 獲勝') : label(t) === '你' ? '輪到你了' : '輪到 ' + label(t);
     const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : s.tj && !G.busy && human(t) && s.tj.offer ? '先從兩張功能卡中選一張。' : s.tj && X.aiming ? '在棋盤上選好，再按「確定」。' : canRoll() && skin ? (skin === 'wugui' ? '烏龜骰子：這次只會擲出 1。' : s.tj.ram && s.tj.ram[t] ? '被爆點了：擲 8～10，不會轉進終點！' : '爆點骰子：這次會擲出 8、9 或 10！') : canMove() && veiled(t) ? `擲出 ${s.die}。你在隱身中，先按「看自己的棋」。` : stuck() ? `擲出 ${s.die}，沒有棋可以走。用${extra()}，或換下一位。` : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子${extra() ? '，或用' + extra() : ''}。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
     $('status').textContent = st; $('note').textContent = G.net && !G.over && N.notice || tip || '擲 6 出發，順時針繞一圈，剛好的點數才能進終點。'; $('say').style.setProperty('--c', COLORS[G.over && s.winner != null ? s.winner : t]);
@@ -154,11 +154,14 @@
   }
   async function play(tok) {
     const e = ++epoch, seat = G.s.turn, die = G.s.die, r = eng().move(G.s, tok), rush = eng().rush(G.s), dark = veiled(seat), shy = dark || (!!G.s.tj && G.humans.length > 1 && TJ.hid(G.s, seat)); /* dark 這台看不到他；shy 紀錄不寫他走到哪 */ G.busy = G.walking = true; G.s = r.s; const g = G;
-    log(seat, `${shy ? `擲 ${die}，隱身移動` : `${rush ? '即刻出發，' : ''}擲 ${die}，${r.from < 0 ? '出發' : '走 ' + die + ' 格'}${r.over ? '，衝過終點入口' : ''}`}${r.cap.length ? '，擊飛 ' + r.cap.length + ' 枚' : ''}${r.home && !shy ? '，到終點' : ''}${r.tong ? '，同歸於盡' : ''}${r.trap ? '，掉進落穴' : ''}${r.again ? '，再一回合' : ''}`);
+    log(seat, `${shy ? `擲 ${die}，隱身移動` : `${rush ? '即刻出發，' : ''}擲 ${die}，${r.from < 0 ? '出發' : '走 ' + die + ' 格'}${r.over ? '，衝過終點入口' : ''}${r.bump == null ? '' : '，被護盾彈回' + (r.to < 0 ? '基地' : r.to === r.from ? '原地' : '')}`}${r.cap.length ? '，擊飛 ' + r.cap.length + ' 枚' : ''}${r.home && !shy ? '，到終點' : ''}${r.tong ? '，同歸於盡' : ''}${r.trap ? '，掉進落穴' : ''}${r.again ? '，再一回合' : ''}`);
     if (r.s.winner != null) { if (!G.net && !G.tut) LS.del('save'); } else save(); render();
     if (dark) { S.sfx('tjwhoosh'); await wait(S.RM ? 0 : 650); if (e !== epoch) return; } // 每次都一樣久，聽不出走了幾格
-    else for (const [i, p] of E.trail(r.from, r.to).entries()) {
+    else for (const [i, p] of E.trail(r.from, r.bump == null ? r.to : r.bump).entries()) {
       g.view[seat][tok] = p; place(); if (r.from < 0) S.sfx('out'); else S.sfx('step', { n: i }); hop(seat * 4 + tok); await wait(S.RM ? 0 : r.from < 0 ? 260 : 130); if (e !== epoch) return;
+    }
+    if (r.bump != null && !dark) { // 踩到護盾：滑回真正停下的那一格。別人看不到的隱身棋不演，也不寫進紀錄
+      X.bump(E.cell(seat, r.bump)); await wait(S.RM ? 60 : 220); if (e !== epoch) return; const el = TOKS[seat * 4 + tok]; g.view[seat][tok] = r.to; el.classList.add('slide', 'quick'); place(); await wait(S.RM ? 0 : 330); el.classList.remove('slide', 'quick'); if (e !== epoch) return;
     }
     if (r.tong || r.trap) { await X.fall(r.trap ? 'trap' : 'tong', dark ? null : E.cell(seat, r.to)); if (e !== epoch) return; }
     const sent = r.cap.concat(r.tong || r.trap ? [[seat, tok]] : []).map(([k, i]) => TOKS[k * 4 + i]); if (!S.RM) sent.forEach(el => { el.classList.add('fly'); setTimeout(() => el.classList.remove('fly'), 620); });
