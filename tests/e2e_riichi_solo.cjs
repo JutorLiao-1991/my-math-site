@@ -2,7 +2,7 @@
    前置：在專案根目錄執行 python3 -m http.server 8123
    執行：node tests/e2e_riichi_solo.cjs [截圖資料夾]（CHROME=瀏覽器路徑，可省略） */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright'), { fake } = require('./riichi_page.cjs');
 const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const LV = { iPhone: ['mid', 'easy', 'easy'], 小手機: ['easy', 'mid', 'hard'], 手機橫放: ['hard', 'hard', 'hard'], iPad: ['master', 'master', 'master'], iPad橫放: ['easy', 'hard', 'master'] };
@@ -11,7 +11,7 @@ const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, heig
 async function open(browser, size, fast = 25) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.text()); });
-  await ctx.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort());
+  await fake(ctx);
   await p.addInitScript((k) => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, (ms || 0) > 3000 ? ms : (ms || 0) / k, ...a); }, fast);
   await p.goto(URL); await p.waitForSelector('[data-do=start]'); return { ctx, p, errs };
 }
@@ -156,7 +156,8 @@ const put = (p, fn, arg) => p.evaluate(fn, arg);
     await ctx.route('**/riichi_worker.js', (r) => (body === null ? r.abort() : r.fulfill({ contentType: 'text/javascript', body })));
     await q.evaluate(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms > 3000 ? ms / 40 : ms, ...a); });
     for (const i of [0, 1, 2]) await tap(q, `[data-do="set:lv${i}:master"]`); await tap(q, '[data-do=start]');
-    for (let k = 0; k < 4; k++) {
+    for (let k = 0; k < 12; k++) {   /* 打到桌上有 8 張為止；有些決定是「要不要鳴牌」，不會多一張 */
+      if (await q.evaluate(() => JutorRiichi.G.rivers.reduce((t, r) => t + r.length, 0) >= 8)) break;
       await q.waitForFunction(() => !document.querySelector('#modal').hidden || (RiichiCore.optionsOf(JutorRiichi.G, 0) && !JutorRiichi.thinking), null, { timeout: 15000 });
       if (await q.locator('#modal').isVisible()) break;
       await q.evaluate(() => JutorRiichi.play(RiichiCore.autoAction(JutorRiichi.G, 0)));

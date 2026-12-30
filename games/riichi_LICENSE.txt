@@ -36,6 +36,7 @@ SOFTWARE.
     授權：公眾領域（CC0 1.0），https://creativecommons.org/publicdomain/zero/1.0/
     處理：只清掉編輯器資料與多餘小數（tools/riichi_tiles.py），圖形不變；沒有使用其中的一筒、一索。
     一筒（鳩特標誌）與一索（斑鳩）在 games/riichi_tiles_jutor.js，和牌背、白板細框、games/riichi_thumb.svg（拇指占位圖）都是鳩特自己畫的。
+    首頁圖示 games/thumbs/riichi.svg 用了鳩特的一筒和這裡的「中」。
 
 四、games/riichi_pro.js（成年、大師電腦）
     改寫自：https://github.com/kobalab/majiang-ai（v1.3.0），Copyright (c) 2021 Satoshi Kobayashi，MIT License（條文同第一項）
@@ -48,4 +49,4 @@ SOFTWARE.
 六、games/riichi_music.js（配樂〈刺蝟全速前進〉〈刺蝟的牌桌〉）、games/riichi_audio.js（全部音效）、games/riichi_show.js（和牌演出與役滿登場詞）、
     games/riichi_tutorial.js（台麻玩家教學）
     鳩特原創。配樂與音效全部由程式即時合成，沒有使用任何音檔、現成曲目或其他作品的台詞。
-    日文播報（games/riichi_voice.js）只唸牌局用語與役名，聲音來自玩家裝置內建的日文語音，網站沒有附語音檔。
+    日文播報（games/riichi_voice.js）只唸牌局用語與役名，是鳩特老師自己錄的，錄音檔在 games/voice/riichi/。

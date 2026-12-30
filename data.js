@@ -1,7 +1,7 @@
 // --- 網站設定區 ---
 const siteConfig = {
     // 每次上線新教材時改成當天，格式固定 YYYY-MM-DD；超過 60 天首頁就不顯示。
-    lastUpdated: "2026-12-25"
+    lastUpdated: "2026-12-30"
 };
 
 // --- 課程資料區 ---
@@ -47,6 +47,15 @@ const lessonData = [
         tagClass: "game",
         tagName: "益智遊戲",
         desc: "和三位鳩特對戰拉密牌：排順子與同號組、破冰、拆牌重組，手機一屏就能玩。"
+    },
+    {
+        title: "鳩特立直麻將",
+        category: "games",
+        url: "games/riichi.html",
+        thumb: "games/thumbs/riichi.svg",
+        tagClass: "game",
+        tagName: "益智遊戲",
+        desc: "和三隻鳩特刺蝟打日式麻將，四級電腦、日文播報與役滿演出，附會打台灣麻將就能上手的新手教學。"
     },
     {
         title: "鳩特將棋",
