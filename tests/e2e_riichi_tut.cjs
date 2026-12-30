@@ -2,14 +2,14 @@
    前置：在專案根目錄執行 python3 -m http.server 8123
    執行：node tests/e2e_riichi_tut.cjs [截圖資料夾]（CHROME=瀏覽器路徑，可省略） */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright'), { fake } = require('./riichi_page.cjs');
 const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 } };
 async function open(browser, size, q = '') {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.text()); });
-  await ctx.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort()); await p.goto(URL + q); await p.waitForSelector(q ? '[data-do^="demo:tab"]' : '[data-do=start]'); return { ctx, p, errs };
+  await fake(ctx, !!q); await p.goto(URL + q); await p.waitForSelector(q ? '[data-do^="demo:tab"]' : '[data-do=start]'); return { ctx, p, errs };
 }
 const tap = (p, sel) => p.locator(sel).first().tap({ timeout: 8000 });
 /** 視窗：內容不超出右邊，最下面一排按鈕看得到 */

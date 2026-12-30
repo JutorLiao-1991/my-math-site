@@ -1,8 +1,8 @@
-/* 日式麻將的聲音與演出：用真的瀏覽器點測試模式（?test=1），檢查配樂加速、和牌演出、立直後拇指秀牌、番名逐條播報、跳過、設定記憶、減少動態。
+/* 日式麻將的聲音與演出：用真的瀏覽器以 GM 身分點測試模式（?test=1），檢查配樂加速、和牌演出、立直後拇指秀牌、番名逐條播報、跳過、設定記憶、減少動態。
    前置：在專案根目錄執行 python3 -m http.server 8123
    執行：node tests/e2e_riichi_show.cjs [截圖資料夾]（CHROME=瀏覽器路徑、ONLY=只跑哪幾段，都可省略） */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright');
+const { chromium } = require('playwright'), { fake } = require('./riichi_page.cjs');
 const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 } };
@@ -12,7 +12,7 @@ const loaded = (p) => p.waitForFunction(() => { const s = JutorRiichi.voice.stat
 async function open(browser, size, q = '', opt = {}, broken = null) {
   const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 2, hasTouch: true, isMobile: true, ...opt }), p = await ctx.newPage(), errs = [];
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errs.push(m.text()); });
-  await ctx.route((u) => u.hostname !== '127.0.0.1', (r) => r.abort()); if (broken) await ctx.route((u) => broken(u.href), (r) => r.abort()); await p.goto(URL + q); await p.waitForSelector(q ? '[data-do^="demo:tab"]' : '[data-do=start]'); await p.evaluate(HEAR); if (q) { await p.locator('[data-do="demo:tab:fl"]').tap(); if (!broken) await loaded(p); else await p.waitForTimeout(1500); }   /* 要真的碰過畫面才會有聲音 */ return { ctx, p, errs };
+  await fake(ctx, !!q); if (broken) await ctx.route((u) => broken(u.href), (r) => r.abort()); await p.goto(URL + q); await p.waitForSelector(q ? '[data-do^="demo:tab"]' : '[data-do=start]'); await p.evaluate(HEAR); if (q) { await p.locator('[data-do="demo:tab:fl"]').tap(); if (!broken) await loaded(p); else await p.waitForTimeout(1500); }   /* 要真的碰過畫面才會有聲音 */ return { ctx, p, errs };
 }
 const tap = (p, sel) => p.locator(sel).first().tap(), go = (p, id) => p.evaluate((x) => RiichiDemo.act('go:' + x), id), st = (p) => p.evaluate(() => ({ ...JutorRiichi.audio.state, playing: JutorRiichi.audio.playing }));
 /** 實際量配樂速度：兩次之間排了幾個十六分音符、佔多少音訊時間 */

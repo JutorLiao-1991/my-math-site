@@ -353,7 +353,7 @@
       <div class="ttl"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><h2>鳩特立直麻將</h2></div>
       ${hog('和三隻鳩特刺蝟打日式麻將：湊成四組加一對，還要有役才能和牌。')}
       ${sv ? `<div class="row"><button type="button" class="pri" data-do="resume">繼續上一場（${C.roundName(sv.G)}，你 ${num(sv.G.scores[ME])} 點）</button></div>` : ''}
-      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${TEST ? '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>役滿、番種一鍵叫出來</small></button>' : ''}</div>
+      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${GATE.gm ? LAB : ''}</div>
       <h3>一場多長</h3>${seg('len', pref.len, Object.entries(LEN))}
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
@@ -451,8 +451,17 @@
   function repoint(opt) { const y = $('#modal .sheet').scrollTop; showInfo('pts', info.back, { ...info, tab: 'pts', ...opt }).scrollTop = y; }
 
   /* ───────── 按了才載入的部分 ───────── */
-  /* 測試模式只在預覽站、本機，或網址加 ?test=1 時出現；正式站的玩家看不到 */
-  const ASK = /[?&](test|demo)\b/.test(location.search), TEST = ASK || /^(localhost|127\.0\.0\.1)$|.\.jutor-lecture\.pages\.dev$/.test(location.hostname);
+  /* 測試模式只給 GM，在哪個網址都一樣。GM 的認法和特鳩模式相同（rummikub_tejiu_gate.js：隱藏同步的同步碼有在資料庫登記）。
+     一般玩家看不到按鈕，網址加 ?test=1、?demo=1 也沒有作用；GM 加了就直接打開。 */
+  const GATE = window.RummikubTejiuGate, LAB = '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>只有 GM 看得到</small></button>';
+  let ask = /[?&](test|demo)\b/.test(location.search);
+  /** 認出 GM（要等資料庫回應）就補上按鈕；不再是 GM 就收掉，正在用測試模式的話回開始畫面 */
+  function gmUI() {
+    const top = $('#modal .row.top'), b = top && top.querySelector('.lab');
+    if (!GATE.gm) { if (b) b.remove(); if ((demo && !guide) || $('#modal .lab2')) showHome(); return; }
+    if (top && !b) top.insertAdjacentHTML('beforeend', LAB);
+    if (top && ask) { ask = false; doModal('demo'); }
+  }
   const add = (f) => new Promise((ok, no) => { const x = document.createElement('script'); x.src = f; x.onload = ok; x.onerror = () => { x.remove(); no(new Error(f)); }; document.body.appendChild(x); });
   async function lazy(name, file, arg) {
     try { if (!window.RiichiStage) await add('riichi_stage.js'); if (!window[name]) await add(file); } catch (_) { return toast('沒有載入成功，請確認網路後再按一次。'); }
@@ -492,7 +501,7 @@
     if (d === 'start') { return start(); }
     if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; demo = guide = null; enter(); return pump(); }
     if (d === 'snd') return setMuted(!pref.muted);
-    if (d === 'demo' || d.startsWith('demo:')) return lazy('RiichiDemo', 'riichi_demo.js', d.slice(5));
+    if (d === 'demo' || d.startsWith('demo:')) return GATE.gm && lazy('RiichiDemo', 'riichi_demo.js', d.slice(5));
     if (d === 'tut' || d.startsWith('tut:')) return lazy('RiichiTutorial', 'riichi_tutorial.js', d.slice(4));
     if (d === 'gd' || d.startsWith('gd:')) return lazy('RiichiGuided', 'riichi_guided.js', d.slice(3));
     if (d.startsWith('info:')) return showInfo(d.slice(5), info.back);
@@ -525,6 +534,5 @@
   window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; enter(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, audio: A, play(a) { stop(); if (commit(a)) pump(); },
     /** 測試模式與教學用：擺出局面 g；這種牌局不會蓋掉自己的存檔。hooks 見 riichi_tutorial.js；intro＝下一個役滿一定先說開頭台詞 */
     demo(g, hooks = null, intro = false) { levels = ['easy', 'easy', 'easy']; demo = {}; guide = hooks; G = g; enter(); sure = intro; pump(); }, pause: stop, modal, home: showHome, toast, voice: V, tile, name: tname, mini, hog, info: showInfo };
-  fit(); showHome();
-  if (ASK) doModal('demo');
+  fit(); showHome(); GATE.on(gmUI); gmUI();
 })();
