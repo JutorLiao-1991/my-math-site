@@ -2,12 +2,12 @@
   "rules": {
     "mj_rank": {
       "$board": {
-        ".read": "$board.matches(/^(one|east|south)_d[0-3]$/)",
+        ".read": "$board.matches(/^d[0-3]$/)",
         ".indexOn": [
           "s"
         ],
         "$id": {
-          ".write": "$board.matches(/^(one|east|south)_d[0-3]$/) && $id.length <= 40 && !data.exists() && newData.exists()",
+          ".write": "$board.matches(/^d[0-3]$/) && $id.length <= 40 && !data.exists() && newData.exists()",
           ".validate": "newData.hasChildren(['n', 's', 't'])",
           "n": {
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().matches(/[<>]/)"
@@ -28,12 +28,12 @@
       "$season": {
         "mj_rank": {
           "$board": {
-            ".read": "$board.matches(/^(one|east|south)_d[0-3]$/)",
+            ".read": "$board.matches(/^d[0-3]$/)",
             ".indexOn": [
               "s"
             ],
             "$id": {
-              ".write": "$board.matches(/^(one|east|south)_d[0-3]$/) && $id.length <= 40 && !data.exists() && newData.exists()",
+              ".write": "$board.matches(/^d[0-3]$/) && $id.length <= 40 && !data.exists() && newData.exists()",
               ".validate": "newData.hasChildren(['n', 's', 't'])",
               "n": {
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().matches(/[<>]/)"

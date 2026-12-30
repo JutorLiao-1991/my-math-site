@@ -438,10 +438,10 @@
   }
   /* ───────── 排行榜：只有單機的正式對局（測試模式與教學的 demo 不列入）；資料層在 riichi_rank.js ───────── */
   let entry = null;                     /* 這一場的登榜資料：{G, b 分榜, s 最終點數, id 紀錄代號, done} */
-  /** 開始畫面最底下的牌匾：依目前選的場長與對手，顯示那個分榜的本季榜首 */
+  /** 開始畫面最底下的牌匾：依目前選的對手，顯示那個難度榜的本季榜首 */
   function plaque() {
     const el = $('#modal .plaque'); if (!el) return;
-    const b = RANK.boardOf(pref.len, pref.levels), put = (t, name = '') => { el.innerHTML = `<span>🏆 ${RANK.boardName(b)}</span><span class="who">${t}${name ? `<b>${esc(name)}</b>` : ''}</span><i>›</i>`; el.setAttribute('aria-label', `${RANK.boardName(b)}，${t}${name}，打開排行榜`); };
+    const b = RANK.boardOf(pref.levels), put = (t, name = '') => { el.innerHTML = `<span>🏆 ${RANK.boardName(b)}</span><span class="who">${t}${name ? `<b>${esc(name)}</b>` : ''}</span><i>›</i>`; el.setAttribute('aria-label', `${RANK.boardName(b)}，${t}${name}，打開排行榜`); };
     el.dataset.b = b; put('排行榜');
     RANK.top(b).then((l) => { if (el.isConnected && el.dataset.b === b) put(l.length ? '本季榜首 ' : '還沒有人上榜，搶第一吧', l.length ? l[0].n : ''); }).catch(() => { /* 連不上：牌匾照樣可以點 */ });
   }
@@ -449,17 +449,16 @@
     if (!list.length) return '<p>本季這個分榜還沒有人上榜，搶第一吧！</p>';
     return `<table class="res top10"><thead><tr><th>名次</th><th>玩家</th><th>最終點數</th></tr></thead><tbody>${list.map((x, i) => `<tr class="${x.id === hi ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td class="rk-nm">${esc(x.n)}</td><td>${num(x.s)}</td></tr>`).join('')}</tbody></table>`;
   }
-  function showRank(b = RANK.boardOf(pref.len, pref.levels)) {
-    const len = RANK.lenOf(b), d = RANK.levelOf(b), pick = (items) => `<div class="seg">${items.map(([id, n]) => `<button type="button" data-do="rank:${id}" aria-pressed="${id === b}">${n}</button>`).join('')}</div>`;
-    const sheet = modal(`<div class="lb"><h2>🏆 戰功彪炳</h2><p>單機模式打完整場的最終點數，每個分榜取前十名。依一場多長與「三位對手中最弱的難度」分榜，每季換新榜。</p>
-      ${pick(RANK.LENS.map((l) => [`${l}_d${d}`, RANK.LEN_NAMES[l]]))}${pick([3, 2, 1, 0].map((i) => [`${len}_d${i}`, RANK.LV_NAMES[i]]))}
+  function showRank(b = RANK.boardOf(pref.levels)) {
+    const sheet = modal(`<div class="lb"><h2>🏆 戰功彪炳</h2><p>單機模式打完整場的最終點數，每個分榜取前十名。依「三位對手中最弱的難度」分榜，一局、東風戰、半莊一起排，每季換新榜。</p>
+      <div class="seg">${RANK.BOARDS.map((x) => `<button type="button" data-do="rank:${x}" aria-pressed="${x === b}">${RANK.boardName(x)}</button>`).join('')}</div>
       <div id="rkRank"><p>讀取中…</p></div></div>
       <div class="row stick"><button type="button" class="pri" data-do="home">回開始畫面</button></div>`, true), el = sheet.querySelector('#rkRank');
     RANK.top(b).then((l) => { if (!el.isConnected) return; el.innerHTML = rankTable(l); window.JutorSeason.decorate(el, 'riichi', b); }).catch((e) => { el.innerHTML = `<p>${RANK.errText(e)}</p>`; });
   }
   /** 結算：進得了該分榜前十名就可以填名字登榜；同一場只能登一次 */
   function offer() {
-    if (!entry || entry.G !== G) entry = { G, b: RANK.boardOf(G.rules.length, levels), s: G.final.scores[ME], id: RANK.newId(), done: false };
+    if (!entry || entry.G !== G) entry = { G, b: RANK.boardOf(levels), s: G.final.scores[ME], id: RANK.newId(), done: false };
     const my = entry, el = $('#rkBox'), head = `<h3>排行榜・${RANK.boardName(my.b)}</h3>`; if (!el || !my.b) return;
     if (!RANK.isScore(my.s)) { el.innerHTML = head + '<p>最終點數大於 0 才能登榜，下一場再來。</p>'; return; }
     el.innerHTML = head + '<p>讀取中…</p>';
@@ -544,7 +543,7 @@
       const [, k, val] = d.split(':');
       if (k.startsWith('lv')) pref.levels[+k[2]] = val; else if (VOLS.some((x) => x[0] === val) && (k === 'bgm' || k === 'sfx' || k === 'voice')) { pref[k] = +val; if (k === 'voice') V.volume(+val); else A.volume(k, +val); if (+val && pref.muted) setMuted(false); if (k === 'sfx') snd('discard', { me: true }); if (k === 'voice') V.call('riichi'); } else if (k === 'peek') pref[k] = val === '1'; else if (k === 'song') { pref.song = val; A.song(val); } else pref[k] = val;
       savePref(); document.querySelectorAll(`[data-do^="set:${k}:"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.do === d)));
-      if (k === 'len' || k.startsWith('lv')) plaque(); if (G && k === 'rows') render(); return;
+      if (k.startsWith('lv')) plaque(); if (G && k === 'rows') render(); return;
     }
     if (d === 'start') { return start(); }
     if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; demo = guide = null; enter(); return pump(); }

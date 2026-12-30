@@ -47,7 +47,7 @@ async function match(p, len, lv, give) {
   assert.ok((await fetch(`${DB}/.settings/rules.json?${NS}`, { method: 'PUT', headers: owner, body: rules })).ok, '載入規則'); await seed('', null);
 
   { const good = { n: '小明', s: 43200, t: TS }; let i = 0; const id = () => 'rule-' + i++;
-    for (const base of ['mj_rank/south_d3', 'mj_rank/one_d0', 'ss/2027Q1/mj_rank/east_d2']) {
+    for (const base of [...R.BOARDS.map((b) => 'mj_rank/' + b), 'ss/2027Q1/mj_rank/d2']) {
       const at = `${base}/${id()}`, st = async (p, m, v) => (await req(p, m, v)).status; assert.equal(await st(at, 'PUT', good), 200, base);
       assert.equal(await st(at, 'PUT', { ...good, s: 99900 }), 401, '不能改寫'); assert.equal(await st(at, 'DELETE'), 401, '不能刪除'); assert.equal(await st(at + '/s', 'PUT', 99900), 401, '不能改單一欄位'); assert.equal(await st(at, 'PATCH', { s: 99900 }), 401);
       assert.equal(await st(base, 'DELETE'), 401, '不能清空整個分榜'); assert.equal(await st(base, 'PUT', { x: good }), 401, '不能整榜覆蓋');
@@ -55,38 +55,38 @@ async function match(p, len, lv, give) {
       assert.equal(await st(`${base}/${id()}`, 'PUT', { ...good, s: R.MAX }), 200, '上限'); assert.equal(await st(`${base}/${'x'.repeat(41)}`, 'PUT', good), 401, '紀錄代號太長');
       assert.equal((await fetch(`${DB}/${base}.json?${NS}&orderBy="s"&limitToLast=5`)).status, 200, '可以依成績查詢');
     }
-    for (const bad of ['mj_rank/online', 'mj_rank/south_d4', 'mj_rank/south_d3x', 'mj_rank/three_d1', 'ss/2027Q1/mj_rank/online', 'mj_room/r1']) assert.equal((await req(`${bad}/${id()}`, 'PUT', good)).status, 401, bad);
+    for (const bad of ['mj_rank/online', 'mj_rank/d4', 'mj_rank/d3x', 'mj_rank/south_d3', 'ss/2027Q1/mj_rank/online', 'mj_rooms/r1']) assert.equal((await req(`${bad}/${id()}`, 'PUT', good)).status, 401, bad);
     assert.equal((await req('mj_rank', 'GET')).status, 401); assert.equal((await req('mj_rank', 'DELETE')).status, 401); await seed('', null);
-    ok('安全規則：只能在 12 個分榜新增合格的紀錄，不能改寫、刪除、清空；兩段路徑都一樣'); }
+    ok('安全規則：只能在 4 個分榜新增合格的紀錄，不能改寫、刪除、清空；兩段路徑都一樣'); }
 
   const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   try {
     { const { ctx, p, errs } = await open(browser), row = await p.evaluate(() => [...document.querySelectorAll('#modal .row.stick button:not(.plaque)')].map((b) => b.dataset.do));
-      assert.deepEqual(row, ['rules', 'snd', 'start'], '開始畫面沒有多一顆同層按鈕'); await text(p, '.plaque', /東風戰・幼年以上還沒有人上榜，搶第一吧/); await shot(p, 'rank_home_empty');
+      assert.deepEqual(row, ['rules', 'snd', 'start'], '開始畫面沒有多一顆同層按鈕'); await text(p, '.plaque', /^🏆 幼年以上還沒有人上榜，搶第一吧/); await shot(p, 'rank_home_empty');
       const b = await p.locator('.plaque').boundingBox(), s = await p.locator('[data-do=start]').boundingBox(); assert.ok(b.y >= s.y + s.height && b.height >= 44 && b.y + b.height <= 844, '牌匾在按鈕列正下方');
-      await seed('mj_rank/south_d1', many([['小明', 61200], ['<img src=x onerror=alert(1)>', 58000], ['小安', 38100], ['靠北', 90000]]));
-      for (const [i, l] of [['0', 'master'], ['1', 'mid'], ['2', 'hard']]) await p.click(`[data-do="set:lv${i}:${l}"]`); await p.click('[data-do="set:len:south"]'); await text(p, '.plaque', /半莊・青年以上本季榜首 小明/); await shot(p, 'rank_home');
+      await seed('mj_rank/d1', many([['小明', 61200], ['<img src=x onerror=alert(1)>', 58000], ['小安', 38100], ['靠北', 90000]]));
+      for (const [i, l] of [['0', 'master'], ['1', 'mid'], ['2', 'hard']]) await p.click(`[data-do="set:lv${i}:${l}"]`); await text(p, '.plaque', /^🏆 青年以上本季榜首 小明/); for (const l of ['one', 'south']) { await p.click(`[data-do="set:len:${l}"]`); await text(p, '.plaque', /^🏆 青年以上本季榜首 小明/); } await shot(p, 'rank_home');
       await p.click('.plaque'); await text(p, '#rkRank', /小明61,200/); assert.equal(await p.locator('#rkRank img').count(), 0, '名字不會變成 HTML'); assert.doesNotMatch(await p.textContent('#rkRank'), /靠北/); assert.match(await p.textContent('#rkRank'), /第 \d 季/); await shot(p, 'rank_panel');
-      await p.click('[data-do="rank:south_d3"]'); await text(p, '#rkRank', /還沒有人上榜/); await p.click('[data-do="rank:one_d3"]'); assert.equal(await p.locator('.lb [aria-pressed=true]').allTextContents().then((x) => x.join()), '一局,全大師');
+      assert.deepEqual(await p.locator('.lb .seg button').allTextContents(), ['全大師', '成年以上', '青年以上', '幼年以上'], '只有四個榜'); await p.click('[data-do="rank:d3"]'); await text(p, '#rkRank', /還沒有人上榜/); assert.deepEqual(await p.locator('.lb [aria-pressed=true]').allTextContents(), ['全大師']);
       await p.click('[data-js-hall]'); await p.waitForSelector('.js-hall'); await p.click('.js-hall .x');
-      await p.click('[data-do=home]'); await p.waitForSelector('.hero'); assert.deepEqual(errs, []); await ctx.close(); ok('牌匾：不多按鈕、跟著場長與最弱對手換分榜、點開看前十名'); }
+      await p.click('[data-do=home]'); await p.waitForSelector('.hero'); assert.deepEqual(errs, []); await ctx.close(); ok('牌匾：不多按鈕、跟著最弱的對手換榜（換場長不變）、點開是四個榜的前十名'); }
 
-    { const { ctx, p, db, errs } = await open(browser), s = await match(p, 'one', ['master', 'mid', 'hard'], 43200); assert.equal(s, 43200);
-      await text(p, '#rkBox', /一局・青年以上43,200 點可以排第 1 名/); await p.locator('#rkBox').scrollIntoViewIfNeeded(); await shot(p, 'rank_claim');
+    { await seed('mj_rank', null); const { ctx, p, db, errs } = await open(browser), s = await match(p, 'one', ['master', 'mid', 'hard'], 43200); assert.equal(s, 43200);
+      await text(p, '#rkBox', /排行榜・青年以上43,200 點可以排第 1 名/); await p.locator('#rkBox').scrollIntoViewIfNeeded(); await shot(p, 'rank_claim');
       await p.click('[data-do=rksend]'); await text(p, '.rke', /請輸入名字/); await p.fill('#rkName', '靠 北'); await p.click('[data-do=rksend]'); await text(p, '.rke', /不適當/); assert.equal(db.puts, 0, '擋下來的名字沒有送出');
-      db.lose = 1; await p.fill('#rkName', ' <b>阿鳩 '); await p.click('[data-do=rksend]'); await text(p, '.rke', /還沒登榜/); assert.equal(await dump('mj_rank/one_d1'), null);
+      db.lose = 1; await p.fill('#rkName', ' <b>阿鳩 '); await p.click('[data-do=rksend]'); await text(p, '.rke', /還沒登榜/); assert.equal(await dump('mj_rank/d1'), null);
       db.drop = 1; await p.press('#rkName', 'Enter'); await text(p, '#rkBox', /已登上排行榜！.*b阿鳩43,200/); await shot(p, 'rank_done');
-      const got = Object.values(await dump('mj_rank/one_d1')); assert.equal(got.length, 1, '回應掉了、重送，都只有一筆'); assert.deepEqual([got[0].n, got[0].s, Object.keys(got[0]).sort().join()], ['b阿鳩', 43200, 'n,s,t']);
+      const got = Object.values(await dump('mj_rank/d1')); assert.equal(got.length, 1, '回應掉了、重送，都只有一筆'); assert.deepEqual([got[0].n, got[0].s, Object.keys(got[0]).sort().join()], ['b阿鳩', 43200, 'n,s,t']);
       assert.equal(await p.locator('#rkBox tr.me').count(), 1); assert.equal(await p.locator('#rkName').count(), 0, '同一場不能再登一次');
-      await p.click('[data-do=home]'); await text(p, '.plaque', /一局・青年以上本季榜首 b阿鳩/); await p.reload(); await p.waitForSelector('.plaque'); assert.equal(await p.locator('[data-do=resume]').count(), 0, '打完的場不能續玩再登一次'); assert.deepEqual(errs, []); await ctx.close();
+      await p.click('[data-do=home]'); await text(p, '.plaque', /青年以上本季榜首 b阿鳩/); await p.reload(); await p.waitForSelector('.plaque'); assert.equal(await p.locator('[data-do=resume]').count(), 0, '打完的場不能續玩再登一次'); assert.deepEqual(errs, []); await ctx.close();
       ok('登榜：打完一局、混搭難度算最弱的對手、名字檢查、失敗重送只有一筆、名字高亮、不能重複登'); }
 
-    { await seed('mj_rank/one_d3', many(Array.from({ length: 10 }, (_, i) => ['高手' + i, 60000 - i * 1000]))); const { ctx, p, errs } = await open(browser, { name: '小安' });
+    { await seed('mj_rank/d3', many(Array.from({ length: 10 }, (_, i) => ['高手' + i, 60000 - i * 1000]))); const { ctx, p, errs } = await open(browser, { name: '小安' });
       await match(p, 'one', ['master', 'master', 'master'], 51000); await text(p, '#rkBox', /再多 100 點就能進前十/); assert.equal(await p.locator('#rkName').count(), 0, '同分時先到的在前，擠不進去'); await shot(p, 'rank_miss');
       await p.click('[data-do=home]'); await match(p, 'one', ['master', 'master', 'master'], 51100); await text(p, '#rkBox', /可以排第 10 名/); assert.equal(await p.inputValue('#rkName'), '小安', '帶入上次的名字'); await p.click('[data-do=rksend]'); await text(p, '#rkBox', /已登上排行榜！/); await p.waitForFunction(() => document.querySelectorAll('#rkBox tbody tr').length === 10); assert.doesNotMatch(await p.textContent('#rkBox'), /高手9/);
       await p.click('[data-do=start]'); await p.waitForSelector('#modal', { state: 'hidden' }); await p.evaluate(() => JutorRiichi.home()); await match(p, 'one', ['master', 'master', 'master'], -1200); await text(p, '#rkBox', /大於 0 才能登榜/); assert.deepEqual(errs, []); await ctx.close(); ok('只取前十名：差一點會寫差幾點、負分不能登'); }
 
-    { const { ctx, p, db, errs } = await open(browser, { size: [820, 1106] }), s = await match(p, 'east', ['easy', 'easy', 'easy']); if (s > 0) { await p.fill('#rkName', '真打完'); await p.click('[data-do=rksend]'); await text(p, '#rkBox', /已登上排行榜！/); assert.equal(Object.values(await dump('mj_rank/east_d0')).at(-1).s, s); } else assert.equal(db.puts, 0);
+    { const { ctx, p, db, errs } = await open(browser, { size: [820, 1106] }), s = await match(p, 'east', ['easy', 'easy', 'easy']); if (s > 0) { await p.fill('#rkName', '真打完'); await p.click('[data-do=rksend]'); await text(p, '#rkBox', /已登上排行榜！/); assert.equal(Object.values(await dump('mj_rank/d0')).at(-1).s, s); } else assert.equal(db.puts, 0);
       assert.deepEqual(errs, []); await ctx.close(); ok(`東風戰從頭打到尾，登榜的就是總成績的最終點數（${s}）`); }
 
     { const { ctx, p, db, errs } = await open(browser, { gm: true, name: '小安' }); await p.waitForSelector('.lab');
@@ -95,14 +95,14 @@ async function match(p, len, lv, give) {
       assert.equal(db.puts, 0); assert.deepEqual(errs, []); await ctx.close(); ok('測試模式與教學：總成績沒有登榜欄位，也不寫資料庫'); }
 
     for (const [mode, re] of [['deny', /還沒開通，不影響遊戲/], ['down', /連不上排行榜，不影響遊戲/]]) {
-      const { ctx, p, errs } = await open(browser, { mode }); await p.waitForTimeout(200); await text(p, '.plaque', /東風戰・幼年以上排行榜›/); await p.click('.plaque'); await text(p, '#rkRank', re); await shot(p, 'rank_' + mode); await p.click('[data-do=home]');
+      const { ctx, p, errs } = await open(browser, { mode }); await p.waitForTimeout(200); await text(p, '.plaque', /^🏆 幼年以上排行榜›/); await p.click('.plaque'); await text(p, '#rkRank', re); await shot(p, 'rank_' + mode); await p.click('[data-do=home]');
       await match(p, 'one', ['easy', 'easy', 'easy'], 30000); await text(p, '#rkBox', re); assert.equal(await p.locator('#rkName').count(), 0); await p.click('[data-do=start]'); await p.waitForSelector('#hand button'); assert.deepEqual(errs, []); await ctx.close(); }
     ok('規則還沒發布、連不上：牌匾與結算照常顯示，遊戲可以繼續');
 
     { /* 換季：2027/1/3 讀新路徑；2026Q4 沒人上榜時不播頒獎典禮，有人上榜才播 */
-      const q = '?season_now=2027-01-03'; await seed('mj_rank', null); await seed('ss/2027Q1/mj_rank/east_d0', many([['新年好', 35000]], S.info('2027Q1').start + 9e7));
+      const q = '?season_now=2027-01-03'; await seed('mj_rank', null); await seed('ss/2027Q1/mj_rank/d0', many([['新年好', 35000]], S.info('2027Q1').start + 9e7));
       let o = await open(browser, { q }); await text(o.p, '.plaque', /本季榜首 新年好/); await o.p.waitForTimeout(500); assert.equal(await o.p.evaluate(() => [...document.body.children].filter((e) => e.shadowRoot && e.shadowRoot.querySelector('.jc')).length), 0, '沒有成績的第一季不播典禮'); assert.deepEqual(o.errs, []); await o.ctx.close();
-      await seed('mj_rank/south_d2', many([['阿鳩', 52000], ['小安', 41000]])); o = await open(browser, { q }); await o.p.waitForFunction(() => [...document.body.children].some((e) => e.shadowRoot && e.shadowRoot.querySelector('.jc')), null, { timeout: 8000 }); await shot(o.p, 'rank_ceremony');
+      await seed('mj_rank/d2', many([['阿鳩', 52000], ['小安', 41000]])); o = await open(browser, { q }); await o.p.waitForFunction(() => [...document.body.children].some((e) => e.shadowRoot && e.shadowRoot.querySelector('.jc')), null, { timeout: 8000 }); await shot(o.p, 'rank_ceremony');
       await o.p.locator('.jc .skip').click(); await o.p.waitForFunction(() => ![...document.body.children].some((e) => e.shadowRoot && e.shadowRoot.querySelector('.jc'))); await o.p.click('.plaque'); await o.p.waitForSelector('[data-js-hall]'); await o.p.click('[data-js-hall]'); await o.p.waitForSelector('.js-hall .pod'); assert.match(await o.p.locator('.js-hall').textContent(), /阿鳩52,000 點/); await shot(o.p, 'rank_hall'); assert.deepEqual(o.errs, []); await o.ctx.close();
       ok('換季：新的一季讀寫新路徑，名人堂看得到上一季前三，沒人上榜的第一季不播典禮'); }
 

@@ -1,6 +1,6 @@
 /* 鳩特立直麻將：單機排行榜的資料層（分榜、名字檢查、Firebase 讀寫）。畫面在 riichi_ui.js。
-   分榜＝場長 × 三位對手中最弱的難度，與鳩特拉密同一套慣例：
-     south_d3 半莊・全大師 … one_d0 一局・幼年以上，共 12 個。成績 s＝整場結束時自己的最終點數（含第一名收走的立直棒），每榜取前十名。
+   分榜＝三位對手中最弱的難度，只有 4 個（Jutor 定案，辦公室卡 #318）：d3 全大師、d2 成年以上、d1 青年以上、d0 幼年以上。
+     一局、東風戰、半莊一起排。成績 s＝整場結束時自己的最終點數（含第一名收走的立直棒），每榜取前十名。
    資料：mj_rank/{分榜}/{紀錄代號} = {n 名字, s 點數, t 伺服器時間}；2027 年起存在 ss/{季別}/mj_rank/…（季度規則共用 season.js）。
    只能新增，不能改寫或刪除（firebase/riichi.database.rules.json）。走 REST，讀寫完就斷線，不佔即時連線數。
    只給單機模式用：測試模式與教學不登榜；線上對戰不列入排行榜。 */
@@ -8,19 +8,17 @@
   'use strict';
   const S = root.JutorSeason || (typeof require === 'function' ? require('./season.js') : null);
   const ROOT = 'mj_rank', NAME_MAX = 12, SHOW = 10, MAX = 400000;      /* 上限：四家共 100,000 點，加上最後一局莊家六倍役滿 288,000 */
-  const LENS = ['south', 'east', 'one'], LEN_NAMES = { one: '一局', east: '東風戰', south: '半莊' };
   const LV = ['easy', 'mid', 'hard', 'master'], LV_NAMES = ['幼年以上', '青年以上', '成年以上', '全大師'];
 
   /* ───────── 分榜 ───────── */
-  const isBoard = (b) => typeof b === 'string' && /^(one|east|south)_d[0-3]$/.test(b);
+  const isBoard = (b) => typeof b === 'string' && /^d[0-3]$/.test(b);
   /** 這一場屬於哪個分榜：難度混搭時看最弱的那一位。設定不對就回傳 null */
-  function boardOf(len, levels) {
+  function boardOf(levels) {
     const d = Array.isArray(levels) && levels.length === 3 ? Math.min(...levels.map((l) => LV.indexOf(l))) : -1;
-    return LEN_NAMES[len] && d >= 0 ? `${len}_d${d}` : null;
+    return d >= 0 ? 'd' + d : null;
   }
-  const lenOf = (b) => b.slice(0, -3), levelOf = (b) => +b.slice(-1);
-  const boardName = (b) => (isBoard(b) ? `${LEN_NAMES[lenOf(b)]}・${LV_NAMES[levelOf(b)]}` : '');
-  const BOARDS = LENS.flatMap((l) => [3, 2, 1, 0].map((d) => `${l}_d${d}`));
+  const boardName = (b) => (isBoard(b) ? LV_NAMES[+b[1]] : '');
+  const BOARDS = ['d3', 'd2', 'd1', 'd0'];
   const isScore = (s) => Number.isInteger(s) && s > 0 && s <= MAX && s % 100 === 0;
   /** 進不進得了前十：同分時先登榜的在前，所以要比第十名高 */
   const fits = (list, s) => isScore(s) && (list.length < SHOW || s > list[SHOW - 1].s);
@@ -64,6 +62,6 @@
   const newId = () => Date.now().toString(36) + '-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
   const errText = (e) => (/permission/.test(String(e && e.message)) ? '排行榜還沒開通，不影響遊戲。' : '目前連不上排行榜，不影響遊戲。');
 
-  const api = { ROOT, MAX, SHOW, NAME_MAX, LENS, LEN_NAMES, LV_NAMES, BOARDS, isBoard, boardOf, boardName, lenOf, levelOf, isScore, fits, cleanName, badName, myName, keepName, rank, top, submit, newId, errText };
+  const api = { ROOT, MAX, SHOW, NAME_MAX, LV_NAMES, BOARDS, isBoard, boardOf, boardName, isScore, fits, cleanName, badName, myName, keepName, rank, top, submit, newId, errText };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.JutorRiichiRank = api;
 })(typeof window !== 'undefined' ? window : globalThis);
