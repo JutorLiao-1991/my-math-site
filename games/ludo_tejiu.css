@@ -44,6 +44,10 @@ body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4p
 /* 兩枚棋同格時，後面那枚會蓋住右下角 */
 .tokm.air i{right:auto;left:-20%}
 .tok:has(.hudun):before{content:"";position:absolute;inset:-46% -16% -14%;border-radius:50%;background:radial-gradient(circle,#8ecbff30 45%,#5aaeffa0);box-shadow:0 0 0 1.5px #fff}
+.tjseat .tjs i{display:inline-grid;place-items:center;width:1.15em;height:1.15em;margin-left:-.15em;border-radius:50%;font:700 max(11px,.72em)/1 sans-serif;color:#5c1319;background:#ffd75e;box-shadow:0 0 0 1.5px #fff;vertical-align:.1em}
+/* 自己隱身的棋：半透明加虛線圈 */
+.tok.ghost>svg,.tok.ghost .tokm{opacity:.5}.tok.ghost:not(.ring):after{content:"";position:absolute;inset:-14% -8% -8%;border-radius:50%;border:2px dashed #fff;box-shadow:0 0 0 1px #5d3d0580,inset 0 0 0 1px #5d3d0550;pointer-events:none}
+.bar.dark{background:repeating-linear-gradient(115deg,#ffffff38 0 6px,#ffffff12 6px 12px)}
 .tok.slide{transition:left .6s ease-in-out,top .6s ease-in-out}
 /* 在棋盤上選棋、選格 */
 #tjAim{position:absolute;inset:0;z-index:7;cursor:pointer;background:#1a050666;border-radius:13px}
@@ -67,6 +71,8 @@ body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4p
 @keyframes tjbig{0%{transform:scale(.3) rotate(-40deg)}22%{transform:scale(1.1) rotate(8deg)}30%{transform:rotate(-7deg)}36%{transform:rotate(7deg)}42%{transform:scale(1.35);opacity:1}48%,100%{transform:scale(2);opacity:0}}
 @keyframes tjring{from{transform:scale(.1);opacity:1}to{transform:scale(1.5);opacity:0}}
 @keyframes tjshard{0%{opacity:1;transform:rotate(var(--a)) translateY(0) rotate(calc(var(--a)*-1)) scale(.6)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(min(-38vw,-150px)) rotate(calc(var(--a)*-1 + 200deg))}}
+.tjhide{position:absolute;left:0;right:0;top:42%;height:0;display:flex;justify-content:center;gap:10px}.tjhide svg{width:46px;height:62px;margin-top:-31px;animation:tjvanish 1.4s ease-in both}.tjhide svg:nth-child(2){animation-delay:.08s}.tjhide svg:nth-child(3){animation-delay:.16s}.tjhide svg:nth-child(4){animation-delay:.24s}
+@keyframes tjvanish{0%{transform:scale(.5);opacity:0}25%{transform:none;opacity:1}50%{opacity:1;filter:none}100%{transform:translateY(-34px) scale(1.25);opacity:0;filter:blur(9px)}}
 .tjturtle{position:absolute;left:0;right:0;top:42%;height:0}
 .tjturtle:before{content:"";position:absolute;left:8%;right:8%;top:42px;height:5px;border-radius:9px;background:repeating-linear-gradient(90deg,#8be28f 0 12px,#0000 12px 24px);opacity:.7}
 .tjturtle span{position:absolute;font-size:92px;line-height:1;top:-50px;left:72%;transform:translateX(-50%);animation:tjcrawl 2s linear both}

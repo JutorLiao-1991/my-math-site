@@ -8,7 +8,7 @@ PAGE = (ROOT / "games/ludo.html").read_text(encoding="utf-8")
 SCRIPT = (ROOT / "games/ludo.js").read_text(encoding="utf-8")
 ENGINE = (ROOT / "games/ludo_tejiu.js").read_text(encoding="utf-8")
 CSS = (ROOT / "games/ludo_tejiu.css").read_text(encoding="utf-8")
-CODES = ["chongzhi", "hudun", "tonggui", "chuguo", "huizhuan", "baodian", "wugui", "tuisan", "luoxue", "tiaoguo"]
+CODES = ["chongzhi", "hudun", "tonggui", "chuguo", "yinshen", "huizhuan", "baodian", "wugui", "tuisan", "luoxue", "tiaoguo"]
 
 
 class LudoTejiuTests(unittest.TestCase):

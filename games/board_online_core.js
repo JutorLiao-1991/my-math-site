@@ -16,7 +16,7 @@
        電腦擲骰在 log 記成 8、電腦用「重擲」記成 9，所以每台裝置重播出來的點數都一樣，途中換人接手也分得清楚是誰擲的。
        舊版頁面不認得這兩個字，因此成員要全部有 v（頁面版本）才寫 lv；有人還停在舊版頁面，那一局的電腦就照舊用均勻的骰子。
    十字戲「特鳩模式」（cfg.tj＝協定版本；規則在 ludo_tejiu.js，create 的第三個參數有給才支援）：
-     g.tj＝協定版本（目前 2；1 是出國只能選自己的棋、護盾只保護一輪時開的房，照當時的規則打完）、g.tp＝落穴的格子與被送出國的別人的棋（每個兩碼）；log 一樣一個動作一個字，抽到的卡由 seed 決定。沒有 g.tj 就是一般模式，欄位與流程完全不變。
+     g.tj＝協定版本（目前 7；更早的版本照開房當時的規則打完，差異見 BOARD_GAMES.md）、g.tp＝落穴的格子、被送出國的別人的棋、隱身（每個兩碼）；log 一樣一個動作一個字，抽到的卡由 seed 決定。沒有 g.tj 就是一般模式，欄位與流程完全不變。
      房間能不能開由各裝置帶進來的 gate {open 開放期間中, gm 這台是 GM} 決定；特鳩房裡的 GM 成員多一個 gm:true。沒開放時只有 GM 開得了，加入不受限。
      存進資料庫時換一種寫法（cloak）：真正的房主、成員、各座位是誰放在 tj 欄，原本的 host、mem 與座位代號換成四個佔位玩家，名字就是給舊版頁面看的說明。
      舊版頁面看到的是「已滿／對戰中」的房間，進不去、也不是局內的人，所以不會把整局作廢或把設定洗掉。版本不同的頁面讀不懂 tj 欄，看到的也一樣。
@@ -37,7 +37,7 @@
     NOT_OFFLINE: '這位玩家已經回來了。', BAD_ARG: '資料格式不正確。', BAD_MOVE: '這一步不合規則。', BAD_LOG: '這局的棋譜不合規則，不能繼續。', TJ_SHUT: '特鳩模式目前沒有開放。'
   };
   const BOTV = 1, BOT_ROLL = '8', BOT_REROLL = '9'; // 見檔頭 lv
-  const TJV = 6, TJ_OK = [1, 2, 3, 4, 5, TJV], FAKE = ['utejiuroom1', 'utejiuroom2', 'utejiuroom3', 'utejiuroom4'], FAKE_NAMES = ['特鳩房', '請重新整理網頁', '舊版頁面不支援', '或改用別間房']; // 每個名字最多 8 個字；手機上只看得到前十來個字，重點放前面
+  const TJV = 7, TJ_OK = [1, 2, 3, 4, 5, 6, TJV], FAKE = ['utejiuroom1', 'utejiuroom2', 'utejiuroom3', 'utejiuroom4'], FAKE_NAMES = ['特鳩房', '請重新整理網頁', '舊版頁面不支援', '或改用別間房']; // 每個名字最多 8 個字；手機上只看得到前十來個字，重點放前面
   const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
   const num = (x, d = 0) => typeof x === 'number' && isFinite(x) ? x : d;
   const arr = x => Array.isArray(x) ? x.slice() : isObj(x) ? Object.keys(x).filter(k => /^\d$/.test(k)).sort().map(k => x[k]) : []; // Firebase 可能把陣列讀回成物件
@@ -79,7 +79,7 @@
     let memo = null; // 特鳩模式上次驗過的紀錄：同一局接著往後驗，不必每次從頭
     function tjReplay(g) {
       if (!T) return null; const key = [g.tj, g.seed, g.rush, g.lv, g.seats.map(x => x.p)].join();
-      if (!memo || memo.key !== key || !g.log.startsWith(memo.log) || !g.tp.startsWith(memo.tp)) { let s = E.start(g.seats.length, g.rush > 0); if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] }; s = T.init(s, g.seed ^ 0x7e11); if (g.tj === 1) s.tj.v1 = true; if (g.tj < 3) delete s.tj.ram; if (g.tj < 4) s.tj.keep = true; if (g.tj < 5) s.tj.early = true; if (g.tj < 6) s.tj.safe = true; memo = { key, log: '', tp: '', s, rolls: 0, last: 6 }; }
+      if (!memo || memo.key !== key || !g.log.startsWith(memo.log) || !g.tp.startsWith(memo.tp)) { let s = E.start(g.seats.length, g.rush > 0); if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] }; s = T.init(s, g.seed ^ 0x7e11); if (g.tj === 1) s.tj.v1 = true; if (g.tj < 3) delete s.tj.ram; if (g.tj < 4) s.tj.keep = true; if (g.tj < 5) s.tj.early = true; if (g.tj === 6) s.tj.low = true; if (g.tj < 7) delete s.tj.hide; memo = { key, log: '', tp: '', s, rolls: 0, last: 6 }; }
       let { s, rolls, last } = memo, tp = memo.tp.length / 2;
       for (const c of g.log.slice(memo.log.length)) { const ch = plainCh(g, c), a = T.dec(ch, g.tp, tp), k = ch === 'r' ? T.kind(s) : s.tj.roll; if (ch === 'x') tp++; s = T.step(s, ch, () => { const raw = rawAt(g, c, rolls++, T.fair(k)); last = Math.min(6, T.faces(k)[raw - 1]); return raw; }, a); if (!s) return null; }
       if (g.tp.length !== tp * 2) return null; memo = { key, log: g.log, tp: g.tp, s, rolls, last };
