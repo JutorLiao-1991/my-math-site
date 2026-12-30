@@ -10,7 +10,7 @@ GAMES = ROOT / "games"
 SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "../audio_guard.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
 LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
 
-SHARED = ["../page_views.js", "../sync.js", "rummikub_tejiu_gate.js"]  # 全站共用：瀏覽次數、隱藏同步、GM 辨識
+SHARED = ["../page_views.js", "../sync.js", "rummikub_tejiu_gate.js", "season.js", "riichi_rank.js", "ceremony.js"]  # 會連網路的：瀏覽次數、隱藏同步、GM 辨識、季度、排行榜資料層、頒獎典禮
 
 
 class RiichiSoloTests(unittest.TestCase):
@@ -85,7 +85,7 @@ class RiichiSoloTests(unittest.TestCase):
         self.assertGreaterEqual(len(yakuman), 15)
         self.assertEqual(sorted(set(yakuman) - set(lines)), [])  # 每種役滿都有登場詞
         texts = [(GAMES / n).read_text(encoding="utf-8") for n in ("riichi_ui.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js")]
-        heads = re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}|<[^>]+>|[\sA-Za-z！，：；]", "", "".join(re.findall(r"<h2>([^`]*?)</h2>", "".join(texts))))
+        heads = re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}|<[^>]+>|[\sA-Za-z！，：；🏆]", "", "".join(re.findall(r"<h2>([^`]*?)</h2>", "".join(texts))))
         lessons = "".join(json.loads(subprocess.run(["node", "-e", "console.log(JSON.stringify(require('./games/riichi_tutorial.js').LESSONS.map(l=>l.name)))"], cwd=ROOT, capture_output=True, text=True, check=True, timeout=60).stdout))
         need = set(heads + re.sub(r"[ ！，：；]", "", lessons) + "點數表役種規則八課全部學完這課記住這個東風戰半莊一局" + "鳩特立直麻將吃碰槓榮和自摸流局役滿雙倍二三四五六倍一局" + "".join(lines) + "".join(yakuman) + "".join(winds) + "".join(stages))
         self.assertEqual(sorted(need - set(riichi_font.CHARS)), [])
@@ -101,12 +101,32 @@ class RiichiSoloTests(unittest.TestCase):
         self.assertNotIn("location.hostname", ui)
         self.assertNotIn("GATE.allowed", ui)  # 特鳩開放期間不會連帶打開測試模式
 
+    def test_leaderboard(self):
+        """分榜、登榜條件、名字、季度路徑、重送不重複、規則檔與程式一致。"""
+        result = subprocess.run(["node", "tests/test_riichi_rank.cjs"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Riichi leaderboard checks passed", result.stdout)
+
+    def test_only_solo_matches_reach_the_leaderboard(self):
+        """登榜只有一個入口：單機正式對局的總成績。測試模式與教學（demo）沒有欄位，也不會呼叫。"""
+        ui = (GAMES / "riichi_ui.js").read_text(encoding="utf-8")
+        self.assertIn("if (!demo) { write(SAVE, null); offer(); }", ui)
+        self.assertIn("""${demo ? '' : '<div id="rkBox"></div>'}""", ui)
+        self.assertEqual(len(re.findall(r"\boffer\(\)", ui)), 2)  # 定義與上面那一次
+        self.assertEqual(ui.count("RANK.submit("), 1)
+        for name in SCRIPTS + LAZY:
+            if name != "riichi_ui.js":
+                self.assertNotIn("JutorRiichiRank", (GAMES / name).read_text(encoding="utf-8"), name)
+        home = ui[ui.index("function showHome"):ui.index("const VOLS")]
+        self.assertEqual(re.findall(r'data-do="(\w+)"', home[home.index("row stick"):]), ["rules", "snd", "start", "rank"])  # 牌匾之外沒有多一顆同層按鈕
+        self.assertIn('class="plaque" data-do="rank"', home)
+
     def test_page_files_exist_and_load_in_order(self):
         html = (GAMES / "riichi.html").read_text(encoding="utf-8")
         scripts = re.findall(r'<script src="([^"]+)"', html)
         self.assertEqual([x for x in scripts if x not in SHARED], SCRIPTS)
         self.assertEqual([x for x in scripts if x in SHARED], SHARED)
-        self.assertLess(scripts.index("rummikub_tejiu_gate.js"), scripts.index("riichi_ui.js"))
+        self.assertLess(scripts.index("riichi_rank.js"), scripts.index("riichi_ui.js"))
         for name in scripts + LAZY + ["riichi_worker.js", "riichi_thumb.svg", "riichi.css", "fonts/iansui-riichi.woff2"]:
             self.assertTrue((GAMES / name).is_file(), name)
             if name.endswith(".js"):
