@@ -50,24 +50,31 @@ const idle = (s, raw = 3) => { if (s.tj.offer) s = T.pick(s, 0).s; const r = rol
   me = s; while (me.turn !== 0) me = idle(me, 5); assert.equal(me.tj.mark[0][0], 'tonggui'); no(me, { c: 'hudun', t: 0 }, 'NO_TOK'); const lane = make({ pos: { 0: [48, B, B, B] } }); lane.tj.mark[0][0] = 'tonggui'; assert.equal(step(lane, 5, 0).s.tj.mark[0][0], '', '進終點通道就卸下');
   ok('同歸：被踩時兩枚一起回家、沒有擊飛獎勵；不能和護盾掛同一枚');
 }
-{ // 出國
-  let s = use(make({ pos: { 0: [16, B, B, B], 1: [0, 30, B, B] }, give: { 0: ['chuguo'] } }), { c: 'chuguo', t: 0 }).s; const r = step(s, 3, 0); assert.deepEqual([r.cap, r.spared, r.s.pos[0][0], r.s.pos[1][0]], [[], 1, 16, 3]); s = r.s; let turns = 0;
+{ // 出國中的棋留在原格，照樣會被踩回家
+  const go = mark => { const s = make({ pos: { 0: [20, B, B, B], 1: [3, 30, B, B] }, give: { 0: ['chuguo'] } }); if (mark) { s.tj.mark[1][0] = mark; s.tj.sh[1][0] = 3; } let u = use(s, { c: 'chuguo', p: 1, t: 0 }).s; u.turn = 0; u.pos[0][0] = 14; u.tj.offer = null; return step(u, 2, 0); };
+  const r = go(); assert.deepEqual([r.cap, r.spared, r.again, r.s.pos[1], r.s.tj.air[1][0], T.abroad(r.s, 1, 0)], [[[1, 0]], 0, true, [B, 30, B, B], 0, 0], '擊飛、再得一回合，出國也結束'); assert.equal(T.valid(r.s), true);
+  const h = go('hudun'); assert.deepEqual([h.cap, h.spared, h.s.pos[1][0], h.s.tj.air[1][0]], [[], 1, 3, 2], '有護盾就擋得住，出國繼續算'); const t = go('tonggui'); assert.deepEqual([t.tong, t.s.pos[0][0], t.s.pos[1][0]], [true, B, B], '帶著同歸就一起回家');
+  const boom = make({ pos: { 0: [8, B, B, B], 1: [3, B, B, B] } }); boom.tj.air[1][0] = 2; boom.tj.mod[0] = 'baodian'; assert.deepEqual([step(boom, 1, 0).cap, step(boom, 1, 0).spared], [[], 1], '爆點照樣不踩人');
+  const v = make({ total: 2, pos: { 0: [40, B, B, B], 2: [12, B, B, B] }, give: { 0: ['chuguo'] } }); assert.equal(T.aiCard(T.veil(v, 0), 2, () => .5).p, 2); const mine = make({ total: 2, pos: { 0: [40, B, B, B], 2: [B, B, B, B] }, give: { 0: ['chuguo'] } }); assert.equal(T.aiCard(T.veil(mine, 0), 2, () => .99), null, '電腦不送自己的'); ok('出國中的棋照樣會被踩回家；護盾擋得住、同歸照樣觸發');
+}
+{ // 出國；第 1～5 版的連線局踩不到（safe）
+  let s = make({ pos: { 0: [16, B, B, B], 1: [0, 30, B, B] }, give: { 0: ['chuguo'] } }); s.tj.safe = true; s = use(s, { c: 'chuguo', t: 0 }).s; const r = step(s, 3, 0); assert.deepEqual([r.cap, r.spared, r.s.pos[0][0], r.s.pos[1][0]], [[], 1, 16, 3]); s = r.s; let turns = 0;
   for (; ;) { if (s.turn === 0 && !s.tj.air[0][0]) break; if (s.tj.offer) s = T.pick(s, 0).s; if (s.turn === 0) { turns++; assert.ok(!T.legal(roll(s, 3)).includes(0), '在國外不能走'); assert.deepEqual(T.tokens(s, 'hudun'), []); } const x = roll(s, 1), ms = T.legal(x); s = ms.includes(1) && s.turn === 1 ? T.move(x, 1).s : ms.length ? T.move(x, ms.at(-1)).s : T.pass(x).s; }
-  assert.equal(turns, 2, '用卡那回合加上接下來兩回合'); assert.deepEqual([s.tj.back, s.pos[0][0], s.pos[1][0], s.tj.tc[0]], [[[0, 0]], 16, 3, 4], '回到原格，和對手共存'); ok('出國：三回合不能動也踩不到，回來時不踩人');
+  assert.equal(turns, 2, '用卡那回合加上接下來兩回合'); assert.deepEqual([s.tj.back, s.pos[0][0], s.pos[1][0], s.tj.tc[0]], [[[0, 0]], 16, 3, 4], '回到原格，和對手共存'); ok('出國：三回合不能動，回來時不踩人；改版前的連線局照舊踩不到');
 }
 { // 出國送走別人的棋
   const s = make({ pos: { 0: [16, B, 52, B], 1: [5, 20, 53, HOME], 2: [7, B, B, B] }, give: { 0: ['chuguo', 'chuguo'] } }); s.tj.mark[1][1] = 'tonggui'; s.tj.mark[2][0] = 'hudun'; assert.deepEqual(T.picks(s, 'chuguo'), [{ p: 0, t: 0 }, { p: 1, t: 0 }, { p: 1, t: 1 }, { p: 2, t: 0 }], '自己的在前；基地、終點通道、終點的不能選；有標記的可以');
   assert.deepEqual(T.picks(s, 'hudun'), [{ p: 0, t: 0 }], '護盾仍然只能選自己的'); for (const a of [{ p: 1, t: 2 }, { p: 1, t: 3 }, { p: 3, t: 0 }, { p: 2, t: 1 }, { p: 9, t: 0 }, { p: 1 }]) no(s, { c: 'chuguo', ...a }, 'BAD_TOK');
   const r = use(s, { c: 'chuguo', p: 1, t: 0 }); assert.deepEqual([r.ev, r.ends, r.s.turn, r.s.tj.air[1], T.abroad(r.s, 1, 0), T.immune(r.s, 1)], [{ s: 0, c: 'chuguo', p: 1, t: 0 }, true, 1, [3, 0, 0, 0], 3, false], '輪到他，這是第一回合；不算指定型');
-  let x = r.s, stuck = 0; for (; ;) { if (x.turn === 1 && !x.tj.air[1][0]) break; if (x.tj.offer) x = T.pick(x, 0).s; if (x.turn === 1) { stuck++; assert.ok(!T.legal(roll(x, 1)).includes(0)); assert.equal(T.abroad(x, 1, 0), 4 - stuck); } const y = roll(x, 1), ms = T.legal(y); x = ms.length ? T.move(y, ms[0]).s : T.pass(y).s; } assert.deepEqual([stuck, x.tj.back, x.pos[1][0]], [3, [[1, 0]], 5], '他的三個回合都不能動，之後回到原格');
+  let x = JSON.parse(JSON.stringify(r.s)), stuck = 0; x.pos[0][0] = 30; /* 紅方挪開，免得走過去踩到 */ for (; ;) { if (x.turn === 1 && !x.tj.air[1][0]) break; if (x.tj.offer) x = T.pick(x, 0).s; if (x.turn === 1) { stuck++; assert.ok(!T.legal(roll(x, 1)).includes(0)); assert.equal(T.abroad(x, 1, 0), 4 - stuck); } const y = roll(x, 1), ms = T.legal(y); x = ms.length ? T.move(y, ms[0]).s : T.pass(y).s; } assert.deepEqual([stuck, x.tj.back, x.pos[1][0]], [3, [[1, 0]], 5], '他的三個回合都不能動，之後回到原格');
   const far = use(make({ pos: { 3: [5, B, B, B] }, give: { 0: ['chuguo'] } }), { c: 'chuguo', p: 3, t: 0 }).s; assert.deepEqual([far.turn, far.tj.air[3][0], T.abroad(far, 3, 0), T.valid(far)], [1, 4, 3, true], '還沒輪到他時顯示 3；自己外圈沒有棋也能用'); no(make({ pos: { 1: [53, HOME, B, B] }, give: { 0: ['chuguo'] } }), { c: 'chuguo', p: 1, t: 0 }, 'NO_TOK');
   const old = make({ pos: { 0: [16, B, B, B], 1: [5, B, B, B] }, give: { 0: ['chuguo'] } }); old.tj.v1 = true; no(old, { c: 'chuguo', p: 1, t: 0 }, 'BAD_TOK'); assert.equal(use(old, { c: 'chuguo', t: 0 }).s.tj.air[0][0], 3); ok('出國送走別人的棋：外圈上誰的都行，他的三個回合都不能動；改版前的連線局只能選自己的');
 }
 { // 電腦把出國用在誰身上
   const ai = (o, lv = 2) => { const s = make({ give: { 0: ['chuguo'] }, ...o }); return T.aiCard(T.veil(s, 0), lv, () => .5); }, chase = { 0: [40, B, 52, B], 2: [12, 3, B, B] }; // 黃方 12 在外圈第 38 格，紅方 40 在它前面 2 格
   assert.deepEqual(ai({ total: 2, pos: chase }), { c: 'chuguo', p: 2, t: 0 }, '送走追兵'); assert.deepEqual(ai({ total: 2, pos: { 0: [5, B, B, B], 2: [HOME, HOME, HOME, 45] } }), { c: 'chuguo', p: 2, t: 3 }, '對手只剩最後一枚：拖住他');
-  const prey = make({ total: 2, pos: { 0: [36, 5, B, B], 2: [12, 3, B, B] }, give: { 0: ['chuguo'] } }); assert.equal(T.aiCard(T.veil(prey, 0), 2, () => .5), null, '快踩到的棋不送走');
-  const gift = o => make({ total: 2, pos: { 0: [5, B, B, B], 2: [HOME, HOME, 45, B] }, give: { 0: ['chuguo'] }, ...o }); assert.ok(T.aiCard(T.veil(gift({}), 0), 2, () => .5)); assert.equal(T.aiCard(T.veil(gift({ rush: true }), 0), 2, () => .5), null, '送走會讓他即刻出發，就不送'); ok('電腦用出國：送走追兵、拖住快贏的人；不幫對手躲、不送他即刻出發');
+  const prey = make({ total: 2, pos: { 0: [36, 5, B, B], 2: [12, 3, B, B] }, give: { 0: ['chuguo'] } }); assert.equal(T.aiCard(T.veil(prey, 0), 2, () => .5), null, '送走快踩到的棋沒有多大好處，留著用');
+  const gift = o => make({ total: 2, pos: { 0: [5, B, B, B], 2: [HOME, HOME, 45, B] }, give: { 0: ['chuguo'] }, ...o }); assert.ok(T.aiCard(T.veil(gift({}), 0), 2, () => .5)); assert.equal(T.aiCard(T.veil(gift({ rush: true }), 0), 2, () => .5), null, '送走會讓他即刻出發，就不送'); ok('電腦用出國：送走追兵、拖住快贏的人；不送他即刻出發');
 }
 { // 迴轉、跳過
   let s = use(make({ give: { 0: ['huizhuan'] } }), { c: 'huizhuan' }).s; assert.deepEqual([s.tj.dir, s.turn], [-1, 3]); s = idle(s); assert.equal(s.turn, 2);

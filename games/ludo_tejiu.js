@@ -13,9 +13,10 @@
      tc／cards／skip／mod／hit／trap  以座位為鍵：過了幾個自己的回合、功能卡、下回合被跳過、下一次擲骰的修飾、上次被指定的回合序號、陷阱所在的外圈格（0–51 或 null）
      mark   {座位:[四枚的標記 ''｜'hudun'｜'tonggui']}
      sh     {座位:[四枚的標記還剩幾回合]}；有 mark 時才看。沒有這一欄（改版前的存檔）護盾就是輪回自己時到期；同歸是 0 就一直掛著（改版前掛上的）
+     safe   只有改版前開的連線局才有：出國的棋踩不到
      early  只有改版前開的連線局才有：出國只能在擲骰前用
      keep   只有改版前開的連線局才有：同歸一直掛著，直到被踩
-     air    {座位:[四枚還要飛幾回合]}；飛走時 pos 仍是原格，原格留著飛機標記。送走自己的棋，用卡那回合算第一回合（3）；送走別人的棋，從他的下一回合開始算（4，畫面仍顯示 3）
+     air    {座位:[四枚還要飛幾回合]}；飛走時 pos 仍是原格，原格留著飛機標記，照樣會被踩回家。送走自己的棋，用卡那回合算第一回合（3）；送走別人的棋，從他的下一回合開始算（4，畫面仍顯示 3）
      ram    {座位: 這顆爆點是不是別人給的}：是的話，他的棋不會轉進終點通道，走到入口會衝過去再繞一圈。沒有這一欄（改版前的存檔與連線局）就照舊
      v1     只有改版前開的連線局才有：出國只能選自己的棋、護盾只保護一輪，照當時的規則打完
      sk／back  上一次換人時被跳過的座位、飛回來的棋 [座位, 第幾枚]
@@ -32,7 +33,7 @@
     chongzhi: { name: '重擲', dice: true, desc: '擲完不滿意，馬上重擲一次。只能用在自己這次擲骰，不佔回合。' },
     hudun: { name: '護盾', tok: true, desc: '選自己外圈上一枚棋，三回合內都不會被踩回家，走到哪裡都有效；所有人都看得到標記和剩下的回合。' },
     tonggui: { name: '同歸', tok: true, desc: '選自己外圈上一枚棋掛上標記，五回合內有效：誰踩了它，兩枚一起回家。不能和護盾掛在同一枚。' },
-    chuguo: { name: '出國', tok: true, any: true, late: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。擲骰前後都能用。' },
+    chuguo: { name: '出國', tok: true, any: true, late: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動，但留在原格的飛機還是會被踩回家；三回合後回到原格，不踩人。擲骰前後都能用。' },
     huizhuan: { name: '迴轉', desc: '行動順序反轉。' },
     baodian: { name: '爆點', rare: true, dice: true, target: true, desc: '指定一位玩家（可以是自己）：下一次擲骰是 8～10，走的那步不踩人。用在別人身上時，他的棋一律不會轉進終點，會衝過去再繞一圈。不佔回合。' },
     wugui: { name: '烏龜', rare: true, dice: true, target: true, desc: '指定一位場上有棋的玩家（可以是自己）：下一次擲骰只會擲出 1。不佔回合。' },
@@ -93,8 +94,8 @@
     if (state.die == null || legal(state).length) throw new Error('cannot pass'); const s = clone(state), again = s.die === 6; if (s.tj.ram && s.die > 6) s.tj.ram[s.turn] = false;
     if (again) { s.die = null; s.tj.roll = ''; return { s, again }; } return { s: advance(s), again };
   }
-  /** 送回基地：身上的標記一起清掉 */
-  function sendHome(s, p, t) { s.pos[p][t] = -1; s.tj.mark[p][t] = ''; }
+  /** 送回基地：身上的標記一起清掉，出國也提早結束 */
+  function sendHome(s, p, t) { s.pos[p][t] = -1; s.tj.mark[p][t] = ''; s.tj.air[p][t] = 0; }
   /** 停在外圈某一格：有陷阱就觸發，同一格的陷阱全部消失 */
   function spring(s, a) { let hit = false; for (const p of s.seats) if (a >= 0 && s.tj.trap[p] === a) { s.tj.trap[p] = null; hit = true; } return hit; }
   /** 走一枚。除了 ludo_engine.move 的欄位，多了 trap 掉進落穴、tong 踩到同歸、spared 沒踩掉而共存的枚數、over 衝過終點入口 */
@@ -103,7 +104,7 @@
     const s = clone(state), tj = s.tj, seat = s.turn, die = s.die, from = s.pos[seat][tok], to = land(s, tok), over = rams(s) && from !== RIM && (to < from || to === RIM), a = abs(seat, to), cap = [], ends = rush(state); let tong = false, spared = 0;
     s.pos[seat][tok] = to; if (!onLoop(to)) tj.mark[seat][tok] = '';
     if (a >= 0) for (const k of s.seats) if (k !== seat) s.pos[k].forEach((p, i) => {
-      if (abs(k, p) !== a) return; if (die > 6 || tj.air[k][i] || tj.mark[k][i] === 'hudun') { spared++; return; }
+      if (abs(k, p) !== a) return; if (die > 6 || (tj.safe && tj.air[k][i]) || tj.mark[k][i] === 'hudun') { spared++; return; }
       if (tj.mark[k][i] === 'tonggui') tong = true; sendHome(s, k, i); cap.push([k, i]);
     });
     const trap = spring(s, a); if (tong || trap) sendHome(s, seat, tok);
@@ -177,7 +178,7 @@
     for (const k of s.seats) { if (k !== p) tj.cards[k] = []; tj.trap[k] = k === p && tj.trap[k] !== null ? -1 : null; }
     if (s.turn !== p) tj.offer = null; tj.rs = 0; tj.fo = []; return s;
   }
-  const guarded = (v, p, t) => v.tj.air[p][t] > 0 || v.tj.mark[p][t] === 'hudun';
+  const guarded = (v, p, t) => (!!v.tj.safe && v.tj.air[p][t] > 0) || v.tj.mark[p][t] === 'hudun';
   /** 下一次輪到主人時還在國外的棋追不到人：算威脅時當作不在路上 */
   const grounded = v => ({ ...v, pos: each(v, k => v.pos[k].map((x, i) => v.tj.air[k][i] > 1 ? GOAL : x)) });
   const risk = (v, p, t) => onLoop(v.pos[p][t]) && !guarded(v, p, t) ? E.threats(grounded(v), p, v.pos[p][t]) * (lap(v.pos[p][t]) + 8) / 6 : 0;
@@ -195,14 +196,14 @@
   }
   /** 後面 7～12 格的追兵：這次踩不到，下一兩回合就追上來了 */
   const soon = (v, p, t) => lap(v.pos[p][t]) >= 6 && onLoop(v.pos[p][t]) ? E.threats(grounded(v), p, v.pos[p][t] - 6) * (v.pos[p][t] + 8) / 6 : 0;
-  /** 出國送誰走最划算，回傳 {w 分數, p, t}。自己的：躲開追兵。別人的：送走追兵、拖住領先的人；他只剩這一枚能動時最有效。
-      快被踩回家的棋不送（等於幫他躲），送走後會讓他「即刻出發」必擲 6 的也不送 */
+  /** 出國送誰走最划算，回傳 {w 分數, p, t}。送走追兵、拖住領先的人；他只剩這一枚能動時最有效，正要被踩的更好（跑不掉）。
+      不送自己的：動不了又會被踩，只有吃虧。送走後會讓他「即刻出發」必擲 6 的也不送 */
   function flight(v) {
     const me = v.turn, prog = k => E.progress(v, k), sum = x => [0, 1, 2, 3].reduce((n, i) => n + risk(x, me, i), 0), now = sum(v);
     return picks(v, 'chuguo').map(({ p, t }) => {
-      if (p === me) return { w: risk(v, p, t) * 1.1 - 3, p, t }; const s = clone(v); s.tj.air[p][t] = AWAY + 1;
+      if (p === me) return { w: v.tj.safe ? risk(v, p, t) * 1.1 - 3 : -99, p, t }; const s = clone(v); s.tj.air[p][t] = AWAY + 1;
       const gap = Math.max(0, prog(p) - prog(me)), alone = !fielded(s, p), gift = !rush({ ...v, turn: p, die: null }) && rush({ ...s, turn: p, die: null });
-      return { w: (now - sum(s)) * 1.1 - 2 - risk(v, p, t) * .6 + (gift ? -4 : alone ? 3 + gap / 20 + (E.done(v, p) >= 3 ? 5 : 0) : gap / 40), p, t };
+      return { w: (now - sum(s)) * 1.1 - 2 + risk(v, p, t) * (v.tj.safe ? -.6 : .3) + (gift ? -4 : alone ? 3 + gap / 20 + (E.done(v, p) >= 3 ? 5 : 0) : gap / 40), p, t };
     }).sort((a, b) => b.w - a.w)[0];
   }
   /** 要不要用卡：v 是 veil() 過的局面。被威脅、落後或手上滿了才用一般卡；用得太勤會一直少走一步，牌局也會拖很長。回傳 {c, …} 或 null。骰子卡免費，有好對象就用；其他卡要比「擲一次骰」划算才用 */

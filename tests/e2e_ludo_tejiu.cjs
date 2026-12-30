@@ -121,6 +121,11 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
     /* 被送走的是真人：輪到他時那枚不能走，說明原因 */
     let v = make({ pos: { 0: [10, 20, B, B], 2: [5, B, B, B] }, total: 2, give: { 2: ['chuguo'] } }); v.turn = 2; v = T.card(v, { c: 'chuguo', p: 0, t: 1 }).s; const q = await open({ save: v, die: 3 }); await ready(q); await q.tap('#dice'); await q.waitForSelector('.tok.can'); assert.equal(await q.locator('.tok.can').count(), 1); assert.match(await q.getAttribute('.tok[data-sq="1"]', 'aria-label'), /出國中，再 3 回合回來/); await done(q); console.log('ok 出國送走別人的棋');
   }
+  /* 出國中的棋留在原格，踩上去照樣擊飛 */
+  async function hitAway() {
+    const s = make({ pos: { 0: [14, B, B, B], 1: [4, B, B, B] } }); s.tj.air[1][0] = 3; const p = await open({ save: s, die: 3 }); await ready(p); await p.waitForSelector('.tok.away[data-sq="4"]'); await p.tap('#dice'); await p.waitForSelector('.tok.can'); assert.equal(await p.locator('.tok-goal.hit:not([hidden])').count(), 1, '落點標成會擊飛'); await shot(p, 'away_goal'); await p.tap('.tok.can', { force: true });
+    await p.waitForFunction(() => /擊飛 1 枚/.test(document.querySelector('#kifu').textContent)); const x = await state(p); assert.deepEqual([x.pos[1][0], x.tj.air[1][0], x.pos[0][0]], [B, 0, 17]); await p.waitForFunction(() => /擊飛！/.test(document.body.textContent)); await shot(p, 'away_hit'); assert.equal(await p.locator('.tok.away,.tokm.air').count(), 0); await done(p); console.log('ok 出國中的棋被踩回家');
+  }
   /* 出國擲骰後才用：走得動時可以改用卡，取消就照常走棋；走不動時等他決定，不會直接換人 */
   async function rolled() {
     for (const size of [[320, 568], [390, 844]]) {
@@ -202,6 +207,6 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
       await p.tap('.tjcard[data-c=baodian]'); const m = await p.evaluate(() => { const r = document.querySelector('[data-tj=use]').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }); assert.ok(m, '使用按鈕看得到 ' + at); await shot(p, 'size_sheet_' + size[0]); await done(p);
     } console.log('ok 版面');
   }
-  const all = { normal, entry, closed, gmset, cards1, cards2, overrun, rolled, dice, rules, party, layout, whole2: () => whole(2), whole4: () => whole(4) }, only = (process.env.ONLY || '').split(',').filter(Boolean); await Promise.all(Object.entries(all).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => { process.exitCode = 1; console.log(`FAIL ${k}: ${String(e.stack).slice(0, 700)}`); })));
+  const all = { normal, entry, closed, gmset, cards1, cards2, overrun, rolled, hitAway, dice, rules, party, layout, whole2: () => whole(2), whole4: () => whole(4) }, only = (process.env.ONLY || '').split(',').filter(Boolean); await Promise.all(Object.entries(all).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => { process.exitCode = 1; console.log(`FAIL ${k}: ${String(e.stack).slice(0, 700)}`); })));
   await browser.close(); assert.deepEqual(errors, [], '沒有程式錯誤'); if (!process.exitCode) console.log('Ludo tejiu e2e checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
