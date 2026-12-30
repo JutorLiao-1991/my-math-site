@@ -97,9 +97,11 @@ const st = (p) => p.evaluate(() => { const O = window.RummikubOnline, s = window
   /* 重新整理（重連）不重播舊動畫 */
   await pb.click('#bDraw');
   await pa.waitForFunction(() => { const O = window.JutorRummikubOnline, g = O.state.room.g; return g.turn === window.RummikubOnline.seatOf(g, O.uid); });
+  /* B 前面可能出過牌，手牌不一定有 14 張：重連後要和房間裡的張數相同 */
+  const left = await pa.evaluate(() => { const O = window.JutorRummikubOnline, g = O.state.room.g; return g.hands[g.seats.findIndex((x) => x.k === 'h' && x.uid !== O.uid)].length; });
   await pb.close();
   const pb2 = await B.open();
-  await pb2.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && document.querySelector('#modal').hidden, null, { timeout: 15000 });
+  await pb2.waitForFunction((k) => document.querySelectorAll('#hand .tile').length === k && document.querySelector('#modal').hidden, left, { timeout: 15000 });
   await pb2.evaluate(() => { window.__anim = 0; new MutationObserver(() => { if (document.querySelector('#melds .meld.brk, #melds .meld.tgt, #melds .meld.new')) window.__anim++; }).observe(document.querySelector('#melds'), { childList: true, subtree: true, attributes: true }); });
   await pb2.waitForTimeout(1500);
   assert.equal(await pb2.evaluate(() => window.__anim), 0);

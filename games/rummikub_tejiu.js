@@ -16,11 +16,18 @@
      sk    上一次換人時被跳過的座位
      intel 每個座位最近一次偵測的結果 [紅鬼牌, 黑鬼牌]：座位、-1 牌池、-2 桌面、-9 不知道（只給該座位自己用）
      fo    測試用：指定接下來會抽到的卡
+     v     規則版本（VER）。沒有這個欄位＝舊版頁面開的局，照舊規則打完：召喚的鳩牌馬上能用，也沒有 sl、sz
+     sl    每張鳩牌（106 起依序）還要沉睡幾回合，0＝可以打出。跟著牌走：換到誰手上就用誰的回合繼續數
+     sz    這回合開始時就在手上的沉睡鳩牌；只有這些在回合結束時扣 1，所以召喚或換到手的那一回合不算
    } */
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
-  const EVERY = 3, HAND = 3, NEVER = -99;
+  const D = root.TejiuDeck || (typeof require === 'function' ? require('./tejiu_deck.js') : null);       /* 抽卡核心，與十字戲共用 */
+  const { EVERY, HAND, NEVER, rint } = D;
+  const LOCK = 3;                                          /* LOCK：召喚的鳩牌之後幾個自己的回合不能打出 */
+  /* 規則版本。連線房的 cfg.tj 也存這個數字：舊版頁面只認得 true，會把房間當一般模式，不會和新頁面混打不同規則 */
+  const VER = 2;
 
   /* tile＝要選自己一張手牌；target＝指定型（防集火只管這四張） */
   const CARDS = {
@@ -31,7 +38,7 @@
     huizhuan: { name: '迴轉', desc: '出牌順序反轉。只剩兩人時，等於你再行動一次。' },
     jiaohuan: { name: '交換', tile: true, target: true, desc: '指定一位玩家和自己一張手牌，和他隨機一張手牌交換。' },
     lianchou: { name: '連抽', target: true, desc: '指定一位對手，讓他立刻抽兩張牌。' },
-    zhaohuan: { name: '召喚鳩牌', img: 'zhaohuan-jiupai', desc: '獲得一張萬用鳩牌，用法和鬼牌一樣。結算時還留在手上要扣 50 分（鬼牌是 30 分）。' },
+    zhaohuan: { name: '召喚鳩牌', img: 'zhaohuan-jiupai', desc: '召喚一張萬用鳩牌到手上，用法和鬼牌一樣，但召喚後三回合不可打出。結算時還留在手上算 50 分（鬼牌是 30 分）。' },
   };
   const IDS = Object.keys(CARDS);
   const isCard = (c) => Object.prototype.hasOwnProperty.call(CARDS, c);
@@ -43,21 +50,19 @@
   const iceOf = (s) => s.iceBroken || s.ice;
   const seats = (s, out) => s.hands.map((_, i) => i).filter((i) => !out(i));
 
-  function rnd(tj) {                                       /* mulberry32 的一步，狀態存在 tj.rs */
-    const r = C.mulberry32(tj.rs)();
-    tj.rs = (tj.rs + 0x6d2b79f5) >>> 0;
-    return r;
-  }
-  const rint = (tj, n) => Math.min(n - 1, Math.floor(rnd(tj) * n));
+  /** 這張牌還要沉睡幾回合（0＝可以打出；一般牌、鬼牌一律 0） */
+  const asleep = (s, id) => (s.tj && s.tj.sl && s.tj.sl[id - C.JIU_BASE]) || 0;
+  const sleepers = (s, p) => s.hands[p].filter((id) => asleep(s, id) > 0);
 
   /* ───────── 開局與換人 ───────── */
-  /** 開局：s.turn 要先設好。opt.give＝{座位:[卡]}、opt.draw＝[卡…] 是單人測試用的強制給卡 */
+  /** 開局：s.turn 要先設好。opt.give＝{座位:[卡]}、opt.draw＝[卡…] 是單人測試用的強制給卡；opt.old＝延續舊版規則的多局賽 */
   function init(s, seed, opt = {}) {
     const n = s.hands.length, give = opt.give || {};
     s.tj = {
       dir: 1, n: 0, tc: Array(n).fill(0), cards: Array.from({ length: n }, (_, i) => (give[i] || []).filter(isCard).slice(0, HAND)),
       frz: Array(n).fill(false), skip: Array(n).fill(false), hit: Array(n).fill(NEVER), offer: null,
       rs: (seed ^ 0x7e11a55) >>> 0, jn: 0, sk: [], intel: Array.from({ length: n }, () => [-9, -9]), fo: (opt.draw || []).filter(isCard),
+      ...(opt.old ? {} : { v: VER, sl: [], sz: [] }),
     };
     begin(s, s.turn);
     return s;
@@ -66,17 +71,13 @@
   function begin(s, p) {
     const tj = s.tj;
     tj.tc[p]++;
-    if (tj.tc[p] % EVERY || tj.cards[p].length >= HAND) return;
-    const bag = IDS.slice(), two = [];
-    while (two.length < 2) {
-      const f = tj.fo.length ? bag.indexOf(tj.fo.shift()) : rint(tj, bag.length);
-      if (f >= 0) two.push(bag.splice(f, 1)[0]);
-    }
-    tj.offer = { s: p, c: two };
+    if (tj.sl) tj.sz = sleepers(s, p);
+    if (D.due(tj.tc[p], tj.cards[p])) tj.offer = { s: p, c: D.two(tj, IDS) };
   }
   /** p 的回合結束，找下一位（照目前方向、略過被移出與被跳過的座位）並開始他的回合。again＝p 再行動一次 */
   function next(s, p, out = none, again = false) {
     const tj = s.tj, n = s.hands.length;
+    if (tj.sl) for (const id of tj.sz) if (s.hands[p].includes(id)) tj.sl[id - C.JIU_BASE]--;
     tj.frz[p] = false; tj.offer = null; tj.sk = []; tj.n++;
     let i = p;
     for (let k = 0; k < 2 * n && !again; k++) {
@@ -109,6 +110,7 @@
     TJ_PICK: '先從兩張卡中選一張。', TJ_FROZEN: '你被凍結了，這回合只能出自己手牌的組合或抽牌。', TJ_NO_CARD: '你沒有這張功能卡。',
     TJ_NO_POOL: '牌池已經空了，這張卡現在用不了。', TJ_NO_TARGET: '對手這一輪都被指定過了，下一輪才能再指定。',
     TJ_BAD_TARGET: '不能指定這位玩家。', TJ_BAD_TILE: '請選自己的一張手牌。', TJ_MAX: '這局的鳩牌已經召喚完了。',
+    TJ_ASLEEP: '鳩牌沉睡中，還不能打出。',
   };
   /** 這張卡現在能不能用；可以回傳 ''，不行回傳原因代碼 */
   function blocked(s, p, c, out = none) {
@@ -121,10 +123,11 @@
     if (CARDS[c].target && !targets(s, p, c, out).length) return 'TJ_NO_TARGET';
     return '';
   }
-  /** 出牌驗證用的 view。被凍結＝桌上牌組一張都不能動、新牌組全用自己的手牌（與「還沒破冰」同一種驗證，已破冰的人不限點數） */
+  /** 出牌驗證用的 view。asleep＝手上沉睡中的鳩牌（沒有就不帶）。被凍結＝桌上牌組一張都不能動、新牌組全用自己的手牌（與「還沒破冰」同一種驗證，已破冰的人不限點數） */
   function viewOf(s, p) {
     const broken = iceOf(s)[p], v = { table: s.table, hand: s.hands[p], iceBroken: broken, iceBreakPoints: s.iceBreakPoints };
     if (s.tj && s.tj.frz[p]) { v.iceBroken = false; if (broken) v.iceBreakPoints = 0; }
+    const zz = s.tj ? sleepers(s, p) : []; if (zz.length) v.asleep = zz;
     return v;
   }
   /** 兩張鬼牌在哪：座位、-1 牌池、-2 桌面 */
@@ -162,7 +165,7 @@
       const h = s.hands[t], k = rint(tj, h.length), got = h[k];
       h[k] = a.tile; me[me.indexOf(a.tile)] = got;
     } else if (c === 'lianchou') for (let k = 0; k < 2 && s.pool.length; k++) s.hands[t].push(s.pool.pop());
-    else if (c === 'zhaohuan') me.push(C.JIU_BASE + tj.jn++);
+    else if (c === 'zhaohuan') { if (tj.sl) tj.sl[tj.jn] = LOCK; me.push(C.JIU_BASE + tj.jn++); }
     return { again };
   }
 
@@ -268,14 +271,17 @@
   function norm(x, n) {
     if (!isObj(x)) return null;
     const each = (f) => Array.from({ length: n }, (_, i) => f(i));
-    const int = (v, d) => (Number.isInteger(v) ? v : d), o = x.offer, oc = isObj(o) ? list(o.c).filter(isCard) : [];
+    const int = (v, d) => (Number.isInteger(v) ? v : d), jn = Math.min(C.JIU_MAX, Math.max(0, int(x.jn, 0))), o = x.offer, oc = isObj(o) ? list(o.c).filter(isCard) : [];
     return {
       dir: x.dir === -1 ? -1 : 1, n: int(x.n, 0), tc: each((i) => int(at(x.tc, i), 0)), cards: each((i) => list(at(x.cards, i)).filter(isCard).slice(0, HAND)),
       frz: each((i) => at(x.frz, i) === true), skip: each((i) => at(x.skip, i) === true), hit: each((i) => int(at(x.hit, i), NEVER)),
-      offer: oc.length === 2 && int(o.s, -1) >= 0 && o.s < n ? { s: o.s, c: oc } : null, rs: int(x.rs, 1) >>> 0, jn: Math.min(C.JIU_MAX, Math.max(0, int(x.jn, 0))),
+      offer: oc.length === 2 && int(o.s, -1) >= 0 && o.s < n ? { s: o.s, c: oc } : null, rs: int(x.rs, 1) >>> 0, jn,
       sk: list(x.sk).filter((i) => Number.isInteger(i) && i >= 0 && i < n), intel: each((i) => [0, 1].map((k) => int(at(at(x.intel, i), k), -9))), fo: list(x.fo).filter(isCard),
+      ...(x.v === VER ? { v: VER, sl: Array.from({ length: jn }, (_, k) => Math.min(LOCK, Math.max(0, int(at(x.sl, k), 0)))), sz: list(x.sz).filter((id) => Number.isInteger(id) && id >= C.JIU_BASE && id < C.JIU_BASE + jn) } : {}),
     };
   }
+  /** 單人的舊存檔換成新規則：已經召喚的鳩牌照舊能用，之後召喚的才會沉睡（單人沒有新舊頁面混打的問題） */
+  const upgrade = (tj) => (tj.v ? tj : { ...tj, v: VER, sl: Array(tj.jn).fill(0), sz: [] });
   /** 連線房：座位轉成「我是 0 號」 */
   function rotate(tj, me) {
     const n = tj.tc.length, loc = (i) => (i - me + n) % n, turn = (a) => a.map((_, i) => a[(me + i) % n]);
@@ -283,7 +289,7 @@
       offer: tj.offer ? { s: loc(tj.offer.s), c: tj.offer.c } : null, sk: tj.sk.map(loc) };
   }
 
-  const TJ = { EVERY, HAND, CARDS, IDS, isCard, imgOf, FX_MS, WHY, init, begin, next, drop, immune, targets, blocked, viewOf, locate, doPick, doCard, play, draw, pick, card, pub, aiPick, aiCard, worstTile, norm, rotate };
+  const TJ = { EVERY, HAND, LOCK, VER, asleep, upgrade, CARDS, IDS, isCard, imgOf, FX_MS, WHY, init, begin, next, drop, immune, targets, blocked, viewOf, locate, doPick, doCard, play, draw, pick, card, pub, aiPick, aiCard, worstTile, norm, rotate };
   if (typeof module === 'object' && module.exports) module.exports = TJ;
   else root.RummikubTejiu = TJ;
 })(typeof window !== 'undefined' ? window : globalThis);

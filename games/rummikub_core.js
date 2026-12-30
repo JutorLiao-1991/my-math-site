@@ -122,7 +122,8 @@
   /**
    * view = { table, hand, iceBroken, iceBreakPoints? } 回合開始狀態；next = { table, hand } 玩家提交的結果
    * 成功 {ok:true, played, points, iceBreakNow}；失敗 {ok:false, code, detail?, meldIndex?}
-   * 錯誤碼：BAD_SHAPE EMPTY_MELD UNKNOWN_TILE DUPLICATE_TILE MISSING_TILE TABLE_TO_HAND
+   * view.asleep（特鳩模式才有）＝手上還在沉睡、不能打出的鳩牌
+   * 錯誤碼：BAD_SHAPE EMPTY_MELD UNKNOWN_TILE DUPLICATE_TILE MISSING_TILE TABLE_TO_HAND TJ_ASLEEP
    *         INVALID_MELD NO_TILE_PLAYED ICE_TOUCHED_TABLE ICE_BORROW ICE_POINTS
    */
   function validateTurn(view, next) {
@@ -146,6 +147,7 @@
     for (const id of tableSet) if (!seen.has(id)) return fail('MISSING_TILE', id, { id });
 
     for (const id of next.hand) if (tableSet.has(id)) return fail('TABLE_TO_HAND', id, { id });   /* 含桌上的 Joker */
+    if (view.asleep) for (const id of view.asleep) if (!next.hand.includes(id)) return fail('TJ_ASLEEP', id, { id });
 
     const infos = [];
     for (let i = 0; i < next.table.length; i++) {
@@ -366,8 +368,15 @@
     return { table, hand };
   }
 
+  /** 手上有沉睡的鳩牌（view.asleep）時，電腦當作沒有那張牌來想，想完再放回手牌。plan(view) → {action, …} */
+  function planAwake(view, plan) {
+    const zz = view.asleep, mv = plan({ ...view, asleep: undefined, hand: view.hand.filter((id) => !zz.includes(id)) });
+    return mv.action === 'play' ? { ...mv, hand: mv.hand.concat(zz) } : mv;
+  }
+
   /** 回傳 {action:'draw'} 或 {action:'play', table, hand}（保證通過 validateTurn） */
   function aiChooseMove(view, level = 'normal', rng = Math.random) {
+    if (view.asleep) return planAwake(view, (v) => aiChooseMove(v, level, rng));
     const o = AI_PRESETS[level] || AI_PRESETS.normal;
     const { table, hand, iceBroken } = view;
     const minPts = iceBroken ? 0 : iceNeed(view);
@@ -477,7 +486,7 @@
   const RK = {
     RULES, JOKER_IDS, JIU_BASE, JIU_MAX, isJoker, isJiu, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
-    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, brokenOriginals, planTable, ANIM, stepMoving, animPlan, netAnim, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, planAwake, brokenOriginals, planTable, ANIM, stepMoving, animPlan, netAnim, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
     soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName, boardRounds, boardLevel, MATCH_ROUNDS, RANK_ROUNDS, ROUND_NAMES, isMatchRounds,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;

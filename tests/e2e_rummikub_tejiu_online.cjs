@@ -38,7 +38,7 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   await a.click('[data-net="cfg"][data-k="tj"][data-v="true"]'); await b.waitForFunction(() => document.querySelector('#modal').innerText.includes('特鳩模式'));
   await a.click('[data-net="fill"][data-v="1"]'); await a.waitForFunction(() => /補 1 位/.test(document.querySelector('[data-net="fill"].on').innerText));
   await a.click('[data-net="cfg"][data-k="tl"][data-v="0"]'); await a.waitForFunction(() => document.querySelector('[data-k="tl"].on').innerText === '無限制');
-  assert.ok(await b.locator('#modal h2 .tjtag').isVisible()); await a.screenshot({ path: path.join(OUT, 'tjnet_lobby.png') });
+  assert.ok(await b.locator('#modal h2 .tjtag').isVisible()); assert.equal(await b.locator('#modal h2 [role="img"]').getAttribute('aria-label'), '鳩特拉密特鳩模式'); await a.screenshot({ path: path.join(OUT, 'tjnet_lobby.png') });
   await x.waitForSelector('.rcard[data-room="r1"] button:has-text("暫不開放")'); assert.ok(!(await x.locator('#modal').innerText()).includes('特鳩')); assert.equal(await x.locator('.rcard[data-room="r1"] button').isDisabled(), true);
   assert.equal((await x.evaluate(() => window.RKNet.join('r1', window.JutorRummikubOnline.uid, 'x', {}))).code, 'TJ_ONLY'); await x.screenshot({ path: path.join(OUT, 'tjnet_gate.png') });
   ok('開放期間外：一般玩家的大廳看不到特鳩字樣，特鳩房顯示「暫不開放」、進不去');
@@ -91,9 +91,17 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   await setup(sa, ['zhence', 'zhaohuan']); const seen = b.waitForFunction(() => /使用「偵測」/.test(document.querySelector('#tjFx').innerText)); await use(a, 'zhence'); await a.waitForSelector('#tjDet:not([hidden])'); await seen;
   assert.equal(await b.evaluate(() => { const e = document.querySelector('#tjDet'); return !e || e.hidden; }), true); await a.click('#tjDet button'); ok('偵測：結果只出現在用卡的人畫面上');
   await setup(sa, ['zhaohuan']); await use(a, 'zhaohuan'); await a.waitForSelector('#hand .tile.ju'); assert.ok(Object.values((await db('rk_rooms/r1/g/hands'))[sa]).includes(106)); ok('召喚鳩牌：寫進房間並同步');
+  /* 沉睡回合：自己看得到倒數、對手畫面完全沒有；重新整理後不變；打不出去 */
+  assert.deepEqual(Object.values(await db('rk_rooms/r1/g/tj/sl')), [3]); assert.equal(await b.locator('.zzt').count(), 0); assert.ok(!(await b.evaluate(() => document.querySelector('#app').innerHTML)).includes('沉睡'));
+  const lock = () => a.locator('#hand .tile.ju .zzt').innerText(); assert.equal(await lock(), '🔒3');
+  await setup(sa, []); { const t0 = await db('rk_rooms/r1/g/tj'); await setup(sa, [], { sz: [106], sl: t0.sl }); }
+  await a.reload(); await a.waitForSelector('#hand .tile.ju .zzt'); assert.equal(await lock(), '🔒3'); await a.waitForFunction(() => window.JutorRummikub.state.phase === 'human');
+  assert.equal(await a.evaluate(() => { const R = window.JutorRummikub; return R.moveTo([106], { fresh: true }); }), false); assert.equal(await a.locator('#tjNote').innerText(), '鳩牌沉睡中，還剩 3 回合');
+  await a.click('#bDraw'); await a.waitForFunction(() => { const e = document.querySelector('#hand .tile.ju .zzt'); return e && e.textContent === '🔒2'; }); assert.deepEqual(Object.values(await db('rk_rooms/r1/g/tj/sl')), [2]);
+  ok('召喚的鳩牌沉睡中：倒數寫進房間、只有本人看得到、重新整理後一致、過完一回合少 1');
 
   /* 跳過、換牌、連抽、迴轉也走一遍 */
-  await setup(sb, ['tiaoguo']); await use(b, 'tiaoguo', loc(sb, sa)); await a.waitForFunction(() => /使用「跳過」/.test(document.querySelector('#tjFx').innerText)); assert.ok((await db('rk_rooms/r1/g/tj')).skip[sa] || (await db('rk_rooms/r1/g/tj/sk')));
+  await setup(sb, ['tiaoguo']); await use(b, 'tiaoguo', loc(sb, sa)); await a.waitForFunction(() => /使用「跳過」/.test((document.querySelector('#tjFx') || {}).innerText)); assert.ok((await db('rk_rooms/r1/g/tj')).skip[sa] || (await db('rk_rooms/r1/g/tj/sk')));
   await setup(sa, ['huanpai']); let h0 = await state(a); const hid = b.waitForSelector('.tjrub.hid'); await use(a, 'huanpai'); await a.waitForSelector('.tjrub'); await hid; assert.equal((await state(a)).hands[0].length, h0.hands[0].length);
   await setup(sb, ['lianchou']); h0 = await state(a); await use(b, 'lianchou', loc(sb, sa)); await a.waitForFunction((k) => window.JutorRummikub.state.G.hands[0].length === k, h0.hands[0].length + 2);
   await setup(sa, ['huizhuan']); await use(a, 'huizhuan'); await b.waitForFunction(() => window.JutorRummikub.state.G.tj.dir === -1);
@@ -109,13 +117,23 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   assert.equal((await x.evaluate((d) => window.RummikubTejiuGate.save(d, d), today)).ok, false);
   const y = await player('阿花', false, null); await set(true); await x.waitForSelector('.rcard[data-room="r1"] .ri:has-text("特鳩模式")');
   await x.click('[data-net="join"][data-r="r3"]'); await x.click('[data-k="tj"][data-v="true"]:not([disabled])'); await y.click('[data-net="join"][data-r="r3"]:not([disabled])'); await y.waitForSelector('#modal h2 .tjtag');
-  const c3 = await db('rk_rooms/r3'); assert.equal(c3.cfg.tj, true); assert.ok(Object.values(c3.mem).every((m) => !('tj' in m)));
+  const c3 = await db('rk_rooms/r3'); assert.equal(c3.cfg.tj, 2); assert.ok(Object.values(c3.mem).every((m) => !('tj' in m)));
   await set(false); await x.waitForSelector('[data-k="tj"]', { state: 'detached' }); await y.waitForFunction(() => !document.querySelector('#modal').innerText.includes('特鳩')); assert.ok(!('tj' in (await db('rk_rooms/r3/cfg'))));
   ok('開放期間：GM 設定後一般玩家就能開特鳩房；還沒開打就關閉，房間自動改回一般模式');
   await set(true); await x.click('[data-k="tj"][data-v="true"]:not([disabled])'); await y.waitForSelector('#modal h2 .tjtag'); await y.click('[data-net="ready"]'); await x.click('[data-net="ready"]'); await x.click('[data-net="start"]:not([disabled])');
   await Promise.all([x, y].map((p) => p.waitForFunction(() => document.querySelectorAll('#hand .tile').length === 14 && !document.querySelector('#tjTray').hidden))); await set(false);
   await y.reload(); await y.waitForFunction(() => document.querySelectorAll('#hand .tile').length >= 14 && !document.querySelector('#tjTray').hidden && !window.RummikubTejiuGate.allowed()); assert.ok((await db('rk_rooms/r3/g')).tj);
   ok('開打後關閉：照打完，重新整理也回得來');
+  /* 從特鳩房回主目錄：一般玩家（已關閉）與 GM 都要是原本的主目錄；GM 名單、開放期間原封不動 */
+  const home = (p) => p.evaluate(() => { const h = document.querySelector('#modal .hm'); return { red: document.body.classList.contains('tj'), stamp: document.querySelectorAll('.tjtag').length, title: h.querySelector('h2').innerText, gm: !!h.querySelector('[data-tj="gm"]'), fest: !!h.querySelector('[data-tj="mode"]'), tj: /特鳩|GM/.test(h.innerText), tray: !document.querySelector('#tjTray').hidden }; });
+  const lists = () => Promise.all([db('gm_keys'), db('rk_tejiu')]), was = await lists();
+  await y.click('#bRestart'); await y.locator('#modal [data-net="leave"], #modal [data-net="quit"], #modal [data-net="away"]').first().click(); await y.waitForSelector('.rcard');
+  assert.equal(await y.evaluate(() => document.body.classList.contains('tj')), false, '離開特鳩房後，大廳是一般主題'); await y.click('#modal [data-net="home"]'); await y.waitForSelector('#modal .hm');
+  assert.deepEqual(await home(y), { red: false, stamp: 0, title: '鳩特拉密', gm: false, fest: false, tj: false, tray: false }); await y.screenshot({ path: path.join(OUT, 'home_B_after_room.png') });
+  const c = await player('GM二號', true, 'r2'); await c.click('[data-k="tj"][data-v="true"]:not([disabled])'); await c.waitForSelector('#modal h2 .tjtag'); assert.equal(await c.evaluate(() => document.body.classList.contains('tj')), true);
+  await c.click('[data-net="leave"]'); await c.waitForSelector('.rcard'); assert.equal(await c.evaluate(() => document.body.classList.contains('tj')), false); await c.click('#modal [data-net="home"]'); await c.waitForSelector('#modal .hm');
+  assert.deepEqual(await home(c), { red: false, stamp: 0, title: '鳩特拉密', gm: true, fest: true, tj: true, tray: false }); assert.deepEqual(await lists(), was);
+  ok('從特鳩房返回：一般玩家與 GM 的主目錄都不變；GM 名單與開放期間沒有被改動');
   await db('.settings/rules', 'PUT', { rules: { '.read': true, '.write': true } });
   assert.deepEqual(errors, []); await browser.close(); console.log(`Rummikub tejiu online e2e passed (${n})`);
 })().catch((e) => { console.error(e); process.exit(1); });

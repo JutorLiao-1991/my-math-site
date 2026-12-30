@@ -10,6 +10,8 @@ GAMES = ROOT / "games"
 SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "../audio_guard.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
 LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
 
+SHARED = ["../page_views.js", "../sync.js", "rummikub_tejiu_gate.js"]  # 全站共用：瀏覽次數、隱藏同步、GM 辨識
+
 
 class RiichiSoloTests(unittest.TestCase):
     def test_computer_players(self):
@@ -88,29 +90,40 @@ class RiichiSoloTests(unittest.TestCase):
         need = set(heads + re.sub(r"[ ！，：；]", "", lessons) + "點數表役種規則八課全部學完這課記住這個東風戰半莊一局" + "鳩特立直麻將吃碰槓榮和自摸流局役滿雙倍二三四五六倍一局" + "".join(lines) + "".join(yakuman) + "".join(winds) + "".join(stages))
         self.assertEqual(sorted(need - set(riichi_font.CHARS)), [])
 
-    def test_test_mode_is_opt_in(self):
-        """測試模式：網址加 ?test=1（或 ?demo=1）、預覽站或本機才看得到，按了才載入；正式網址看不到。"""
+    def test_test_mode_is_for_gm_only(self):
+        """測試模式只看是不是 GM（認法同特鳩模式），不看網址或參數，按了才載入。實際行為由 e2e_riichi_gm.cjs 檢查。"""
         html, ui = ((GAMES / n).read_text(encoding="utf-8") for n in ("riichi.html", "riichi_ui.js"))
         for name in LAZY:
             self.assertNotIn(name, html)
-        self.assertIn(r"/[?&](test|demo)\b/.test(location.search)", ui)
-        host = re.search(r"TEST = ASK \|\| /(.+?)/\.test\(location\.hostname\)", ui).group(1)
-        for name, want in {"jutor-lecture.pages.dev": False, "claude-x.jutor-lecture.pages.dev": True, "localhost": True, "127.0.0.1": True, "example.com": False}.items():
-            self.assertEqual(bool(re.search(host, name)), want, name)
+        self.assertIn("GATE = window.RummikubTejiuGate", ui)
+        self.assertIn("${GATE.gm ? LAB : ''}", ui)
+        self.assertIn("return GATE.gm && lazy('RiichiDemo'", ui)
+        self.assertNotIn("location.hostname", ui)
+        self.assertNotIn("GATE.allowed", ui)  # 特鳩開放期間不會連帶打開測試模式
 
     def test_page_files_exist_and_load_in_order(self):
         html = (GAMES / "riichi.html").read_text(encoding="utf-8")
         scripts = re.findall(r'<script src="([^"]+)"', html)
-        self.assertEqual(scripts, SCRIPTS)
+        self.assertEqual([x for x in scripts if x not in SHARED], SCRIPTS)
+        self.assertEqual([x for x in scripts if x in SHARED], SHARED)
+        self.assertLess(scripts.index("rummikub_tejiu_gate.js"), scripts.index("riichi_ui.js"))
         for name in scripts + LAZY + ["riichi_worker.js", "riichi_thumb.svg", "riichi.css", "fonts/iansui-riichi.woff2"]:
             self.assertTrue((GAMES / name).is_file(), name)
             if name.endswith(".js"):
                 subprocess.run(["node", "--check", str(GAMES / name)], check=True, timeout=60)
 
-    def test_hidden_until_stage_four(self):
-        """第 4 階段前只給測試連結：首頁沒有入口，也請搜尋引擎不要收錄。"""
-        self.assertIn('name="robots" content="noindex"', (GAMES / "riichi.html").read_text(encoding="utf-8"))
-        self.assertNotIn("riichi", (ROOT / "data.js").read_text(encoding="utf-8"))
+    def test_home_page_entry(self):
+        """首頁遊戲區的正式入口：一張卡片，排在同是牌類的花牌、拉密後面；可以被搜尋引擎收錄。"""
+        data = (ROOT / "data.js").read_text(encoding="utf-8")
+        cards = re.findall(r"\{[^{}]*?category: \"games\"[^{}]*?\}", data)
+        urls = [re.search(r'url: "([^"]+)"', c).group(1) for c in cards]
+        self.assertEqual(urls[:3], ["games/hanafuda_koikoi.html", "games/rummikub.html", "games/riichi.html"])
+        self.assertEqual(urls.count("games/riichi.html"), 1)
+        self.assertIn('thumb: "games/thumbs/riichi.svg"', cards[2])
+        self.assertIn('title: "鳩特立直麻將"', cards[2])
+        icon = (GAMES / "thumbs" / "riichi.svg").read_text(encoding="utf-8")
+        self.assertIn('viewBox="0 0 120 120"', icon)
+        self.assertNotIn("noindex", (GAMES / "riichi.html").read_text(encoding="utf-8"))
 
     def test_every_tile_has_artwork(self):
         code = "const T=require('./games/riichi_tiles_jutor.js'),C=require('./games/riichi_core.js');console.log(JSON.stringify([Object.keys(T),[...new Set(C.fullTiles(C.RULES.aka))],Object.values(T).every(x=>x.startsWith('<svg')&&!/inkscape|sodipodi|<script|https?:\\/\\/(?!www\\.w3\\.org)/.test(x))]))"

@@ -28,12 +28,14 @@
       watchConn(cb) { off('conn'); subs.conn = onValue(ref(db, '.info/connected'), s => cb(s.val() === true)); },
       watchRooms(cb) { off('rooms'); subs.rooms = onValue(ref(db, base), s => { const v = s.val() || {}; rooms = {}; for (const x of O.ROOMS) rooms[x.id] = O.normRoom(v[x.id]); cb(rooms); }, e => cb(null, fail(e))); },
       watchPres(cb) { off('pres'); subs.pres = onValue(ref(db, pbase), s => { pres = s.val() || {}; cb(pres); }, () => { }); },
-      join: (rid, uid, name, cfg) => tx(rid, r => O.joinRoom(r, { rid, uid, name, cfg, now: now() })),
+      /* gate：特鳩模式的 {open 開放期間中, gm 這台是 GM}，其他遊戲不用給 */
+      join: (rid, uid, name, cfg, gate) => tx(rid, r => O.joinRoom(r, { rid, uid, name, cfg, gate, now: now() })),
       leave: (rid, uid) => tx(rid, r => O.leaveRoom(r, uid, now())),
       ready: (rid, uid, on) => tx(rid, r => O.setReady(r, uid, on, now())),
-      setCfg: (rid, uid, patch) => tx(rid, r => O.setCfg(r, uid, patch, now())),
+      setCfg: (rid, uid, patch, gate) => tx(rid, r => O.setCfg(r, uid, patch, now(), gate)),
+      beat: (rid, uid) => tx(rid, r => O.beat(r, uid, now())),
       kick: (rid, uid, u) => tx(rid, r => O.kick(r, uid, u, now())),
-      start: (rid, uid) => { const seed = (Math.random() * 4294967296) >>> 0; return tx(rid, r => O.startGame(r, uid, { seed, now: now(), pres: pres[rid] || {} })); },
+      start: (rid, uid, gate) => { const seed = (Math.random() * 4294967296) >>> 0; return tx(rid, r => O.startGame(r, uid, { seed, gate, now: now(), pres: pres[rid] || {} })); },
       act: (rid, uid, a) => tx(rid, r => O.act(r, uid, a, now(), pres[rid] || {})),
       async cleanup(rid) {
         const p = pres[rid] || {}, r = await tx(rid, x => x ? O.cleanup(x, now(), p) : { ok: false, code: 'NOT_YET' }), after = r.ok ? r.room : rooms[rid], keep = new Set(after ? [...O.members(after), ...O.playersIn(after)] : []);

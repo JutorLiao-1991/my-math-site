@@ -26,6 +26,10 @@ class BoardGamesTests(unittest.TestCase):
     def test_ludo_rules_and_ai(self):
         self.run_engine("ludo")
 
+    def test_ludo_bot_strength(self):
+        result = subprocess.run(["node", "tests/test_ludo_bots.cjs"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_shared_emoji_component(self):
         self.run_engine("emoji")
         for name in GAMES:
@@ -122,7 +126,7 @@ class BoardGamesTests(unittest.TestCase):
         for name in GAMES:
             with self.subTest(name):
                 page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
-                self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^":]+)"', page), ["board_game_theme.css"])
+                self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^":]+)"', page), ["board_game_theme.css"] + (["tejiu_cards.css", "ludo_tejiu.css"] if name == "ludo" else []))  # 十字戲另有節慶「特鳩模式」的兩份樣式
                 self.assertIn(f'<body class="{name}', page)
                 self.assertLess(page.index("board_game_audio.js"), page.index("board_shell.js"))
                 script = (ROOT / f"games/{name}.js").read_text(encoding="utf-8")

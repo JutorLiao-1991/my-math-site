@@ -15,7 +15,7 @@ const FAIR = [1, 2, 3, 4, 5, 6], SIX = [6, 6, 6, 6, 6, 6];
   /* 骰子現在的樣子：是不是金色、六面各幾點、有沒有小牌 */
   const die = p => p.evaluate(() => ({ gold: document.querySelector('#dice').classList.contains('gold'), pips: [1, 2, 3, 4, 5, 6].map(n => document.querySelectorAll('#dice .f' + n + ' i').length), tag: document.querySelector('.rush-tag').getClientRects().length > 0 }));
   const GOLD = { gold: true, pips: SIX, tag: true }, PLAIN = { gold: false, pips: FAIR, tag: false }, save = p => p.evaluate(() => JSON.parse(localStorage.getItem('ld_save'))), ready = p => p.waitForSelector('#dice.ready');
-  const logs = p => p.locator('#kifu li').allTextContents(), three = () => { Math.random = () => .4; }; // 亂數固定成 3 點：擲出 6 就一定是即刻出發給的
+  const logs = p => p.locator('#kifu li').allTextContents(), three = () => { Math.random = () => .4; }; // 亂數固定：真人擲 3 點、青年電腦擲 2 點，擲出 6 就一定是即刻出發給的
   const put = s => { if (!localStorage.getItem('ld_save')) localStorage.setItem('ld_save', JSON.stringify({ v: 1, humans: [0], level: 1, elapsed: 0, log: [], lastDie: 3, s: { seats: [0, 2], turn: 0, die: null, winner: null, ...s } })); };
   /* 每個影格記一次骰子的樣子 */
   const film = p => p.evaluate(() => { window.film = []; const f = () => { const d = document.querySelector('#dice'); film.push([d.classList.contains('spin'), d.classList.contains('gold'), [1, 2, 3, 4, 5, 6].map(n => d.querySelectorAll('.f' + n + ' i').length).join('')].join()); requestAnimationFrame(f); }; f(); });
@@ -37,7 +37,7 @@ const FAIR = [1, 2, 3, 4, 5, 6], SIX = [6, 6, 6, 6, 6, 6];
     await p.tap('#dice'); await p.waitForSelector('.tok.can'); assert.equal((await save(p)).s.die, 3, '恢復照亂數擲骰'); await p.locator('.tok.can').first().tap({ force: true });
     /* 重開沿用同一個設定；關掉之後就照一般規則，重新整理也記得 */
     await p.tap('#restartBtn'); await act(p, 'again'); await ready(p); assert.equal((await die(p)).gold, true); await p.tap('#menuBtn'); await act(p, 'solo'); await p.tap('#modal [data-k=rush][data-v="0"]'); await p.reload(); for (const m of ['party', 'solo']) { await act(p, m); assert.equal(await on(), '關', '記得上次的選擇'); if (m === 'party') await act(p, 'menu'); }
-    await act(p, 'start'); await ready(p); assert.deepEqual(await die(p), PLAIN); await p.tap('#dice'); await p.waitForFunction(() => document.querySelectorAll('#kifu li').length >= 4); assert.ok((await logs(p)).every(x => x === '擲 3，不能走')); await p.context().close(); console.log('ok 對戰鳩特');
+    await act(p, 'start'); await ready(p); assert.deepEqual(await die(p), PLAIN); await p.tap('#dice'); await p.waitForFunction(() => document.querySelectorAll('#kifu li').length >= 4); assert.deepEqual((await logs(p)).slice(0, 4), ['擲 3，不能走', '擲 2，不能走', '擲 2，不能走', '擲 2，不能走'], '同一個亂數：真人的均勻骰子是 3，青年電腦的加權骰子是 2'); await p.context().close(); console.log('ok 對戰鳩特');
   }
   /* 指定局面：[棋子, rush, 該不該是金色] */
   async function positions() {

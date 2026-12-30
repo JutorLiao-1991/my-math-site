@@ -90,7 +90,7 @@ const count = Array(7).fill(0); for (let i = 0; i < 12000; i++) count[C.dieAt(12
     let r = play(O, ['ua', 'ub'], { total: 4, lv: seed % 3, rush }, seed), now = T0, gold = 0, bot = 0, wait = 0, i = 0, golden = false, extra = 0; assert.equal(r.g.rush, rush ? 2 : 0); bad(O.setCfg(r, 'ua', { rush: 1 - rush }, T0), 'NOT_LOBBY'); bad(O.setCfg(r, 'ub', { rush: 1 - rush }, T0), 'NOT_HOST');
     while (r.st === 'play') { const v = O.replay(r.g), s = r.g.seats[v.turn], roll = v.s.die == null, f = roll && E.rush(v.s); now += 1e5; r = good(O, O.act(r, 'ua', { t: s.ctl === 'b' ? 'bot' : 'timeout', n: O.steps(r.g) }, now, on('ua', 'ub'))); 
       if (!roll) { const w = O.replay(r.g); if (r.st !== 'play') continue; if (golden) assert.deepEqual([w.turn, w.s.die], [(v.turn + 1) % 4, null], '即刻出發後，同步的當前玩家是下一位'); else if (v.s.die === 6) { extra++; assert.equal(w.turn, v.turn, '自然 6 再一回合'); } continue; } golden = f;
-      const w = O.replay(r.g); assert.equal(w.last, f ? 6 : C.dieAt(seed, i), '點數'); i++; if (f) { gold++; bot += s.ctl === 'b'; assert.deepEqual([w.s.die, w.turn, E.rush(w.s)], [6, v.turn, true]); } else if (v.s.pos[v.s.turn].every(p => p < 0) && w.last !== 6) wait++; }
+      const w = O.replay(r.g); assert.equal(r.g.log.at(-1), s.ctl === 'b' ? '8' : 'r', '電腦與真人的擲骰分開記'); assert.equal(w.last, f ? 6 : O.rawAt(r.g, r.g.log.at(-1), i), '點數'); i++; if (f) { gold++; bot += s.ctl === 'b'; assert.deepEqual([w.s.die, w.turn, E.rush(w.s)], [6, v.turn, true]); } else if (v.s.pos[v.s.turn].every(p => p < 0) && w.last !== 6) wait++; }
     assert.equal(r.g.why, 'win'); assert.ok(rush ? gold >= 4 && bot >= 2 && !wait : !gold && wait > 0, [rush, gold, bot, wait].join()); assert.ok(extra > 0);
   }
   /* 真人自己動手：出發後換人，同一位再送擲骰會被擋；兩台裝置各自重播，結果相同 */
