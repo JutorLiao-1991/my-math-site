@@ -2,11 +2,11 @@
    全程只連本機 Firebase 模擬器，正式資料庫的連線一律改道，連不到的外部主機擋掉。
    前置：python3 -m http.server 8123
         java -jar firebase-database-emulator-*.jar --host 127.0.0.1 --port 9000
-   執行：node tests/e2e_riichi_rank.cjs [截圖資料夾] */
+   執行：node tests/e2e_riichi_rank.cjs [截圖資料夾]（BASE=預覽站網址 可改測預覽站，資料庫仍然是本機模擬器） */
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright'), { fake } = require('./riichi_page.cjs'), R = require('../games/riichi_rank.js'), S = require('../games/season.js');
-const OUT = process.argv[2], URL0 = 'http://127.0.0.1:8123/games/riichi.html', DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
+const OUT = process.argv[2], BASE = process.env.BASE || 'http://127.0.0.1:8123', URL0 = BASE + '/games/riichi.html', DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m), TS = { '.sv': 'timestamp' };
 const req = (p, method, v, headers) => fetch(`${DB}/${p}.json?${NS}`, { method, headers, body: v === undefined ? undefined : JSON.stringify(v) });
 const seed = async (p, v) => assert.ok((await req(p, 'PUT', v, owner)).ok), dump = async (p) => (await req(p, 'GET', undefined, owner)).json();
@@ -15,7 +15,7 @@ const many = (list, t = Date.now()) => Object.fromEntries(list.map(([name, s], i
 /** mode：ok 照規則走、deny 規則還沒發布、down 連不上；db.drop 讓下一次寫入「有寫進去但回應掉了」，db.lose 讓下一次寫入整個失敗 */
 async function open(browser, { size = [390, 844], q = '', gm = false, name, ...st } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 2, hasTouch: true, isMobile: size[0] < 900 }), db = { mode: 'ok', puts: 0, ...st }, errs = [];
-  await fake(ctx, gm);
+  await fake(ctx, gm, new URL(BASE).hostname);
   await ctx.route(/firebaseio\.com\/(ss\/\w+\/)?mj_rank\//, async (r) => {
     const u = new URL(r.request().url()), h = { 'access-control-allow-origin': '*', 'access-control-allow-methods': '*', 'access-control-allow-headers': '*' }, m = r.request().method();
     if (db.mode === 'down') return r.abort(); if (db.mode === 'deny') return r.fulfill({ status: 401, headers: h, body: '{"error":"Permission denied"}' });
