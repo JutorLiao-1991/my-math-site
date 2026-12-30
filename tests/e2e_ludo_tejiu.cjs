@@ -106,7 +106,7 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
   const P = { 0: [10, 20, B, B], 1: [15, B, B, B], 2: [2, 30, B, B], 3: [53, 8, B, B] };
   async function cards1() {
     await weak('hudun', { pos: P, sel: E.cell(0, 10), check: s => assert.equal(s.tj.mark[0][0], 'hudun'), after: async p => { await p.waitForSelector('.tok[data-sq="0"] .tokm.hudun'); assert.equal(await p.textContent('.tok[data-sq="0"] .tokm.hudun i'), '3', '護盾顯示剩下的回合'); await p.waitForSelector('#tjFx', { state: 'hidden' }); await shot(p, 'mark_hudun'); } });
-    await weak('tonggui', { pos: P, sel: E.cell(0, 20), check: s => assert.equal(s.tj.mark[0][1], 'tonggui'), after: p => p.waitForSelector('.tok[data-sq="1"] .tokm.tonggui') });
+    await weak('tonggui', { pos: P, sel: E.cell(0, 20), check: s => assert.equal(s.tj.mark[0][1], 'tonggui'), after: async p => { await p.waitForSelector('.tok[data-sq="1"] .tokm.tonggui'); assert.equal(await p.textContent('.tok[data-sq="1"] .tokm.tonggui i'), '5', '同歸顯示剩下的回合'); await p.waitForSelector('#tjFx', { state: 'hidden' }); await shot(p, 'mark_tonggui'); } });
     await weak('chuguo', { pos: P, sel: E.cell(0, 20), check: s => assert.equal(s.tj.air[0][1], 3), after: async p => { await p.waitForTimeout(OUT ? 400 : 0); await shot(p, 'fx_chuguo_3'); await p.waitForSelector('.tok.away[data-sq="1"] .tokm.air'); assert.equal(await p.textContent('.tok[data-sq="1"] .tokm.air i'), '3'); await p.waitForSelector('#tjFx', { state: 'hidden' }); await shot(p, 'mark_air');
       await p.reload(); await act(p, 'resume'); await p.waitForSelector('.tok.away[data-sq="1"] .tokm.air'); } }); // 重新整理後標記還在
     await foe([320, 568]); await foe();

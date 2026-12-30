@@ -40,15 +40,15 @@ window.LudoTejiuUI = function (app) {
     if (X.offer && app.human(s.turn) && !S.modalOpen() && !G.busy) K.offer(X.offer, turnKey(G), shared(G) ? { gate: `我是${app.names[s.turn]}方，翻牌`, title: `${app.names[s.turn]}方抽卡！選一張留下` } : {}); else K.hidePick();
   }
   function put(html) { if (tray.dataset.h !== html) { tray.innerHTML = html; tray.dataset.h = html; } }
-  /** 棋子上的標記：護盾（含剩下幾回合）、同歸；出國的棋換成原格的飛機標記 */
+  /** 棋子上的標記：護盾、同歸（含剩下幾回合）；出國的棋換成原格的飛機標記 */
   function marks(G) {
     app.toks.forEach((e, i) => {
-      const p = i >> 2, t = i & 3, on = G && G.s.seats.includes(p), away = on && !hold.has(i) ? T.abroad(G.s, p, t) : 0, m = on && !away ? G.s.tj.mark[p][t] : '', left = away || (m === 'hudun' ? T.shield(G.s, p, t) : 0), key = away ? 'a' + away : m && m + (left || ''); if ((e.dataset.mk || '') === key) return;
+      const p = i >> 2, t = i & 3, on = G && G.s.seats.includes(p), away = on && !hold.has(i) ? T.abroad(G.s, p, t) : 0, m = on && !away ? G.s.tj.mark[p][t] : '', left = away || (on ? T.rounds(G.s, p, t) : 0), key = away ? 'a' + away : m && m + (left || ''); if ((e.dataset.mk || '') === key) return;
       e.dataset.mk = key; const old = e.querySelector('.tokm'); if (old) old.remove(); e.classList.toggle('away', !!away); if (key) e.insertAdjacentHTML('beforeend', `<span class="tokm ${away ? 'air' : m}">${away ? PLANE : MARK[m]}${left ? `<i>${left}</i>` : ''}</span>`);
     });
   }
   const hold = new Set(); // 起飛動畫播完前，先不要換成飛機標記
-  function markText(p, t) { const G = tj(); if (!G) return ''; const n = T.abroad(G.s, p, t), m = G.s.tj.mark[p][t]; return n ? `，出國中，再 ${n} 回合回來` : m ? `，掛著${T.CARDS[m].name}${m === 'hudun' ? `，再 ${T.shield(G.s, p, t)} 回合` : ''}` : ''; }
+  function markText(p, t) { const G = tj(); if (!G) return ''; const n = T.abroad(G.s, p, t), m = G.s.tj.mark[p][t], k = T.rounds(G.s, p, t); return n ? `，出國中，再 ${n} 回合回來` : m ? `，掛著${T.CARDS[m].name}${k ? `，再 ${k} 回合` : ''}` : ''; }
   /** 名牌上的小標：卡片張數公開、內容不公開；💥🐢 下一次擲骰被改、⏭ 下回合被跳過、🛡 這一輪不能再被指定 */
   function badges(G) {
     for (let p = 0; p < 4; p++) {
@@ -88,6 +88,7 @@ window.LudoTejiuUI = function (app) {
     <p>爆點、烏龜、跳過是指定型：同一位玩家一輪最多被指定一次（🛡）。「即刻出發」的金色骰子一定是 6，爆點和烏龜會留到他下一次一般擲骰。兩人局沒有迴轉。</p>
     <p><b>爆點用在別人身上</b>：他這次走的棋一律不會轉進終點通道，走到入口會直接衝過去，再繞一圈。已經在通道裡的棋不受影響，點數太多就不能走。用在自己身上則照平常轉進終點。</p>
     <p>護盾只擋「被踩」：用卡那回合算第一回合，到你的第三個回合開始時結束。自己踩到同歸的棋、掉進落穴還是會回家，進終點通道就卸下。</p>
+    <p>同歸有效五回合：用卡那回合算第一回合，到你的第五個回合開始時消失。標記上的數字是剩下的回合，進終點通道也會卸下。</p>
     <p>出國可以選<b>外圈上任何人的棋</b>：送自己的棋躲開追兵，或送別人的棋讓它動不了。送自己的，用卡那回合算第一回合；送別人的，從他的下一回合開始算。出國不是指定型，不受 🛡 限制。</p>${K.gallery(rare)}`;
   const toggle = on => `<button type="button" class="tjsw ${on ? 'on' : ''}" data-act="tjmode" role="switch" aria-checked="${!!on}"><img src="${T.imgOf('back')}" alt=""><span><b>特鳩模式</b>每 3 回合抽功能卡：爆點、烏龜、出國、落穴…</span><i>${on ? '開' : '關'}</i></button>`;
 

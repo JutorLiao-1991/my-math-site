@@ -12,7 +12,8 @@
      offer  抽卡中的兩張，選完才能行動；沒有就是 null
      tc／cards／skip／mod／hit／trap  以座位為鍵：過了幾個自己的回合、功能卡、下回合被跳過、下一次擲骰的修飾、上次被指定的回合序號、陷阱所在的外圈格（0–51 或 null）
      mark   {座位:[四枚的標記 ''｜'hudun'｜'tonggui']}
-     sh     {座位:[四枚的護盾還剩幾回合]}；只有 mark 是 hudun 時才看。沒有這一欄（改版前的存檔）就是輪回自己時到期
+     sh     {座位:[四枚的標記還剩幾回合]}；有 mark 時才看。沒有這一欄（改版前的存檔）護盾就是輪回自己時到期；同歸是 0 就一直掛著（改版前掛上的）
+     keep   只有改版前開的連線局才有：同歸一直掛著，直到被踩
      air    {座位:[四枚還要飛幾回合]}；飛走時 pos 仍是原格，原格留著飛機標記。送走自己的棋，用卡那回合算第一回合（3）；送走別人的棋，從他的下一回合開始算（4，畫面仍顯示 3）
      ram    {座位: 這顆爆點是不是別人給的}：是的話，他的棋不會轉進終點通道，走到入口會衝過去再繞一圈。沒有這一欄（改版前的存檔與連線局）就照舊
      v1     只有改版前開的連線局才有：出國只能選自己的棋、護盾只保護一輪，照當時的規則打完
@@ -23,13 +24,13 @@
   'use strict';
   const node = typeof module === 'object' && module.exports;
   const E = root.LudoEngine || (node ? require('./ludo_engine.js') : null), D = root.TejiuDeck || (node ? require('./tejiu_deck.js') : null);
-  const { GOAL, HOME_IN, RIM, START, LOOP, abs, lap } = E, BOOM = [8, 8, 8, 9, 9, 10], BACK = 3, AWAY = 3, SHIELD = 3;
+  const { GOAL, HOME_IN, RIM, START, LOOP, abs, lap } = E, BOOM = [8, 8, 8, 9, 9, 10], BACK = 3, AWAY = 3, SHIELD = 3, FUSE = 5;
 
   /* rare＝稀有；target＝指定型（防集火只管這三張）；tok＝要選一枚棋，any＝別人的棋也可以選（沒寫就只能選自己的）；cell＝要選一格；dice＝骰子卡：免費，不吃回合 */
   const CARDS = {
     chongzhi: { name: '重擲', dice: true, desc: '擲完不滿意，馬上重擲一次。只能用在自己這次擲骰，不佔回合。' },
     hudun: { name: '護盾', tok: true, desc: '選自己外圈上一枚棋，三回合內都不會被踩回家，走到哪裡都有效；所有人都看得到標記和剩下的回合。' },
-    tonggui: { name: '同歸', tok: true, desc: '選自己外圈上一枚棋掛上標記：誰踩了它，兩枚一起回家。不能和護盾掛在同一枚。' },
+    tonggui: { name: '同歸', tok: true, desc: '選自己外圈上一枚棋掛上標記，五回合內有效：誰踩了它，兩枚一起回家。不能和護盾掛在同一枚。' },
     chuguo: { name: '出國', tok: true, any: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。' },
     huizhuan: { name: '迴轉', desc: '行動順序反轉。' },
     baodian: { name: '爆點', rare: true, dice: true, target: true, desc: '指定一位玩家（可以是自己）：下一次擲骰是 8～10，走的那步不踩人。用在別人身上時，他的棋一律不會轉進終點，會衝過去再繞一圈。不佔回合。' },
@@ -56,13 +57,13 @@
     const tj = s.tj, p = s.turn; Object.assign(tj, { fresh: true, used: false, roll: '', offer: null }); tj.tc[p]++;
     if (D.due(tj.tc[p], tj.cards[p])) tj.offer = D.two(tj, pool(s), weight);
   }
-  /** 輪到某個座位（被跳過也算）：護盾與出國各少一回合，歸零就到期、回來 */
+  /** 輪到某個座位（被跳過也算）：護盾、同歸與出國各少一回合，歸零就到期、回來 */
   function slot(s, p) {
-    const tj = s.tj; tj.mark[p].forEach((m, t) => { if (m !== 'hudun') return; const n = shield(s, p, t) - 1; if (tj.sh) tj.sh[p][t] = n; if (n < 1) tj.mark[p][t] = ''; });
+    const tj = s.tj; tj.mark[p].forEach((m, t) => { const n = rounds(s, p, t) - 1; if (n < 0) return; if (tj.sh) tj.sh[p][t] = n; if (n < 1) tj.mark[p][t] = ''; });
     tj.air[p] = tj.air[p].map((n, t) => { if (n === 1) tj.back.push([p, t]); return Math.max(0, n - 1); });
   }
-  /** 護盾還剩幾回合（0＝沒有護盾）：用卡那回合算第一回合，到主人的第三個回合開始時結束 */
-  const shield = (s, p, t) => s.tj.mark[p][t] !== 'hudun' ? 0 : s.tj.sh ? s.tj.sh[p][t] : 1;
+  /** 護盾、同歸還剩幾回合（0＝沒有標記，或改版前掛上、沒有期限的同歸）：用卡那回合算第一回合，護盾到主人之後的第三個回合開始時結束，同歸是第五個 */
+  const rounds = (s, p, t) => { const m = s.tj.mark[p][t]; return m ? (s.tj.sh && s.tj.sh[p][t]) || (m === 'hudun' ? 1 : 0) : 0; };
   function advance(s) {
     const tj = s.tj, N = s.seats.length; let i = s.seats.indexOf(s.turn); tj.sk = []; tj.back = []; tj.n++;
     for (let k = 0; k < 2 * N; k++) { i = (i + tj.dir + N) % N; const p = s.seats[i]; slot(s, p); if (!tj.skip[p]) break; tj.skip[p] = false; tj.sk.push(p); tj.n++; }
@@ -159,7 +160,7 @@
     if (def.target) { tj.hit[a.p] = tj.n; ev.p = a.p; } if (def.tok) ev.t = a.t; if (def.any) ev.p = whose;
     if (c === 'chongzhi') { s.die = faces(tj.roll)[raw - 1]; ev.die = s.die; }
     else if (c === 'baodian' || c === 'wugui') { tj.mod[a.p] = c; if (tj.ram) tj.ram[a.p] = c === 'baodian' && a.p !== p; }
-    else if (c === 'hudun' || c === 'tonggui') { tj.mark[p][a.t] = c; if (c === 'hudun' && tj.sh) tj.sh[p][a.t] = tj.v1 ? 1 : SHIELD; }
+    else if (c === 'hudun' || c === 'tonggui') { tj.mark[p][a.t] = c; if (tj.sh) tj.sh[p][a.t] = c === 'hudun' ? (tj.v1 ? 1 : SHIELD) : tj.keep ? 0 : FUSE; }
     else if (c === 'chuguo') tj.air[whose][a.t] = whose === p ? AWAY : AWAY + 1;
     else if (c === 'huizhuan') tj.dir = -tj.dir;
     else if (c === 'tiaoguo') tj.skip[a.p] = true;
@@ -234,7 +235,7 @@
     const tj = s.tj, int = (n, a, b) => Number.isInteger(n) && n >= a && n <= b, has = (k, f) => s.seats.every(p => tj[k] && f(tj[k][p]));
     return (tj.dir === 1 || tj.dir === -1) && Number.isInteger(tj.n) && ['', 'gold', 'baodian', 'wugui'].includes(tj.roll) && (tj.offer === null || (Array.isArray(tj.offer) && tj.offer.length === 2 && tj.offer.every(isCard))) && Array.isArray(tj.fo) && Array.isArray(tj.sk) && Array.isArray(tj.back) && Number.isInteger(tj.rs)
       && has('tc', n => int(n, 0, 1e6)) && has('cards', l => Array.isArray(l) && l.length <= D.HAND && l.every(isCard)) && has('skip', x => typeof x === 'boolean') && has('mod', x => ['', 'baodian', 'wugui'].includes(x)) && has('hit', Number.isInteger) && has('trap', x => x === null || int(x, 0, LOOP - 1))
-      && (tj.ram === undefined || has('ram', x => typeof x === 'boolean')) && has('mark', l => Array.isArray(l) && l.length === 4 && l.every(m => ['', 'hudun', 'tonggui'].includes(m))) && has('air', l => Array.isArray(l) && l.length === 4 && l.every(n => int(n, 0, AWAY + 1))) && (tj.sh === undefined || has('sh', l => Array.isArray(l) && l.length === 4 && l.every(n => int(n, 0, SHIELD)))) && (s.die === null || int(s.die, 1, 10));
+      && (tj.ram === undefined || has('ram', x => typeof x === 'boolean')) && has('mark', l => Array.isArray(l) && l.length === 4 && l.every(m => ['', 'hudun', 'tonggui'].includes(m))) && has('air', l => Array.isArray(l) && l.length === 4 && l.every(n => int(n, 0, AWAY + 1))) && (tj.sh === undefined || has('sh', l => Array.isArray(l) && l.length === 4 && l.every(n => int(n, 0, FUSE)))) && (s.die === null || int(s.die, 1, 10));
   }
 
   /* ---------- 線上對決：一個動作記成一個字（0-9a-z），資料庫規則一次只收一個字 ---------- */
@@ -266,6 +267,6 @@
     return s.die == null ? 'r' : legal(s).length ? String((bot ? botThink : think)(v, level, rnd)) : 'p';
   }
 
-  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, shield, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, stuck, step, autoStep };
+  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, stuck, step, autoStep };
   if (node) module.exports = api; else root.LudoTejiu = api;
 })(typeof self !== 'undefined' ? self : this);

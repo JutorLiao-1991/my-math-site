@@ -1,5 +1,5 @@
 /* 十字戲「特鳩模式」線上對決：GM 與一般玩家各一個獨立瀏覽器＋本機 Firebase 模擬器，套用現有的資料庫規則檔（不在 CI 跑，不連正式資料庫）。
-   前置同 e2e_board_online.cjs。執行：FIREBASE_SDK=… [PART=whole|cards1|cards2|misc|freeze] node tests/e2e_ludo_tejiu_online.cjs [截圖資料夾]
+   前置同 e2e_board_online.cjs。執行：FIREBASE_SDK=… [PART=whole|cards1|cards2|misc|freeze|late] node tests/e2e_ludo_tejiu_online.cjs [截圖資料夾]
    前四段各用各的房間；要同時跑時先用 PART=setup 清空一次，再加 KEEP=1。OLD_BASE＝改版前網站的網址（有給才測舊版頁面）。 */
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright'), load = n => require('../games/' + n + '.js');
@@ -40,7 +40,7 @@ async function until(f, what, ms = 15000) { const t = Date.now(); for (;;) { con
   const parts = {
     /* 完整一局：GM 開房、一般玩家（沒開放、不是 GM）加入，兩個畫面自己打到分出勝負 */
     async whole() {
-      const A = await player('GM', { gm: true, fast: 6, still: false }), B = await player('B', { size: [375, 667], fast: 6 }); assert.doesNotMatch(await text(B, '#modal'), /特鳩|GM/); await lobby(A, '小甲'); await enter(A, 'r1'); assert.match(await text(A, '#box'), /特鳩模式/); assert.equal((await getRoom('r1')).cfg.tj, undefined, '預設是一般房'); await act(A, 'netset', '[data-k=tj][data-v="3"]'); await A.waitForSelector('#modalTitle .tjtag');
+      const A = await player('GM', { gm: true, fast: 6, still: false }), B = await player('B', { size: [375, 667], fast: 6 }); assert.doesNotMatch(await text(B, '#modal'), /特鳩|GM/); await lobby(A, '小甲'); await enter(A, 'r1'); assert.match(await text(A, '#box'), /特鳩模式/); assert.equal((await getRoom('r1')).cfg.tj, undefined, '預設是一般房'); await act(A, 'netset', '[data-k=tj][data-v="4"]'); await A.waitForSelector('#modalTitle .tjtag');
       await act(A, 'netset', '[data-k=total][data-v="2"]'); await act(A, 'netset', '[data-k=tl][data-v="0"]'); await lobby(B, '小乙'); await B.waitForSelector('[data-rid=r1] .tjtag'); assert.equal(await B.locator('.tjseal').count(), 0, '還在大廳，標題照舊'); await shot(B, 'lobby'); await enter(B, 'r1'); assert.match(await text(B, '#box'), /特鳩模式：開/); assert.equal(await B.locator('[data-k=tj]').count(), 0); assert.equal(await B.locator('header .tjseal').count(), 1, '特鳩房裡標題蓋印章'); await act(B, 'netcards'); assert.equal(await B.locator('.tjgal>div').count(), 10); await sleep(400); assert.equal(await B.locator('.tjgal').count(), 1, '看說明時不會被房間畫面蓋掉'); await act(B, 'netback'); await B.waitForSelector('.mates');
       for (const p of [A, B]) await act(p, 'netready'); await A.waitForSelector('[data-act=netstart]:enabled'); await shot(A, 'room_gm'); await shot(B, 'room_guest'); await act(A, 'netstart'); await Promise.all([A, B].map(inGame)); assert.deepEqual([(await getRoom('r1')).g.tj, (await getRoom('r1')).g.lv], [O.TJV, 1]); for (const p of [A, B]) { p.uid_ = await uid(p); assert.equal(await p.isVisible('#tjTray'), true); assert.equal(await p.locator('header .tjseal').count(), 1); assert.match(await text(p, '#modeTag'), /特鳩模式・線上對決/); await auto(p); }
       /* 途中停下來三次比對：畫面相同、秘密沒有外露、手牌與房間紀錄一致；第二次順便讓乙重新整理 */
@@ -59,7 +59,7 @@ async function until(f, what, ms = 15000) { const t = Date.now(); for (;;) { con
     },
     /* 10 張卡：先在模擬器擺好「輪到某人、手上有這張卡」的真實對局，再由那個人在畫面上用；另一台看得到動畫，兩邊結果相同 */
     async cards(list, id) {
-      const P = [await player('GM', { gm: true, fast: 2 }), await player('B', { fast: 2 })]; for (const [i, p] of P.entries()) { p.uid_ = await uid(p); await lobby(p, i ? '小乙' : '小甲'); await enter(p, id); if (!i) await act(p, 'netset', '[data-k=tj][data-v="3"]'); await p.waitForSelector('#modalTitle .tjtag'); }
+      const P = [await player('GM', { gm: true, fast: 2 }), await player('B', { fast: 2 })]; for (const [i, p] of P.entries()) { p.uid_ = await uid(p); await lobby(p, i ? '小乙' : '小甲'); await enter(p, id); if (!i) await act(p, 'netset', '[data-k=tj][data-v="4"]'); await p.waitForSelector('#modalTitle .tjtag'); }
       for (const [n, c] of list.entries()) {
         const want = P[n % 2], base = await getRoom(id); let room = null;
         for (let seed = 1; !room && seed < 3000; seed++) {
@@ -100,6 +100,26 @@ async function until(f, what, ms = 15000) { const t = Date.now(); for (;;) { con
       }
       await act(A, 'netleave'); await A.waitForSelector('.room'); await A.context().close();
     },
+    /* 真的逾時，也用真實動畫速度：伺服器替他擲骰、換人、收卡，演完要接得上電腦的下一步，再輪回自己時照常能動 */
+    async late() {
+      const id = 'r2', A = await player('GM', { gm: true, still: false }); A.uid_ = await uid(A); await lobby(A, '小甲'); await enter(A, id); await act(A, 'netset', '[data-k=tj][data-v="4"]'); await A.waitForSelector('#modalTitle .tjtag');
+      await A.evaluate(() => { window.__toast = []; new MutationObserver(() => window.__toast.push(document.getElementById('toast').textContent)).observe(document.getElementById('toast'), { childList: true, characterData: true, subtree: true }); });
+      const passes = (r, v) => { const x = r.g.log.length && v.s.die == null && !v.s.tj.offer && O.act(r, r.host, { t: 'timeout', n: O.steps(r.g) }, r.g.dl + 1, {}); return !!x && x.room.st === 'play' && O.replay(x.room.g).turn !== v.turn; };
+      const cases = [['擲骰逾時、擲出後沒有棋可走', passes], ['沒有棋可走、等著要不要重擲時逾時', (r, v) => T.stuck(v.s)], ['有棋可走時逾時', (r, v) => v.s.die != null && T.legal(v.s).length > 0], ['抽卡逾時', (r, v) => !!v.s.tj.offer], ['選棋子選到一半逾時', (r, v) => v.s.die == null && !v.s.tj.offer && !T.blocked(v.s, 'hudun'), async () => { await A.tap('#tjTray .tjcard.ok[data-c=hudun]'); await A.tap('#modal [data-tj=use]'); await A.waitForSelector('#tjAim:visible'); }], ['逾時的同時自己也按了', passes, async () => { await A.tap('#dice'); }]].filter(c => !process.env.CASE || c[0] === process.env.CASE);
+      for (const [name, want, before] of cases) {
+        await A.waitForSelector('.mates'); const base = await getRoom(id); let room = null;
+        for (let seed = 1; !room && seed < 4000; seed++) {
+          let r = { ...base, st: 'lobby', cfg: { ...base.cfg, total: 2, tl: 60 } }; r.mem[A.uid_].rd = true; r = O.startGame(r, r.host, { seed: seed * 7919, now: Date.now(), gate: { open: true } }).room;
+          for (let i = 0; i < 120 && r.st === 'play'; i++) { const v = O.replay(r.g), s = v.s, bot = r.g.seats[v.turn].k === 'b'; if (!bot && want(r, v)) { room = r; break; } const x = O.act(r, r.host, bot ? { t: 'bot', n: O.steps(r.g) } : { t: 'move', n: O.steps(r.g), m: s.tj.offer ? '0' : s.die == null ? 'r' : T.legal(s).length ? String(T.legal(s)[0]) : 'p' }, Date.now(), {}); assert.ok(x.ok, x.msg); r = x.room; }
+        }
+        assert.ok(room, '找得到局面：' + name); const both = name === '逾時的同時自己也按了'; room.g.ts = Date.now(); room.g.dl = Date.now() + (before && !both ? 4000 : 1200); const n = room.g.log.length, me = O.replay(room.g).s.turn; warns.length = 0; await A.evaluate(() => { window.__toast.length = 0; }); await putRoom(id, room); await inGame(A); if (both) await sleep(Math.max(0, room.g.dl - Date.now() + 150)); if (before) await before();
+        await until(async () => (await getRoom(id)).g.log.length > n, name + '：伺服器替他走');
+        const mine = await until(async () => { const r = await getRoom(id), v = O.replay(r.g); return r.g.log.length > n + (want === passes ? 1 : 0) && r.g.seats[v.turn].uid === A.uid_ && await A.evaluate(() => !!document.querySelector('#dice.ready,.tok.can,#tjPick:not([hidden]) .tjflip,#tjTray [data-tj=pass]')) && r; }, name + '：輪回自己還能動', 30000).catch(async e => { await shot(A, 'late'); console.log('卡住：', await A.textContent('#status'), '／', await A.textContent('#note'), '／提示', await A.evaluate(() => window.__toast), '／錯誤', errors.splice(0)); throw e; });
+        assert.deepEqual(await cards(A), O.replay(mine.g).s.tj.cards[me]); assert.deepEqual(warns, [], name); const said = (await A.evaluate(() => window.__toast)).join(); if (!both) assert.match(said, /時間到，自動幫你/, name); assert.doesNotMatch(said, /你沒有/); console.log('ok 逾時', name);
+        const end = await getRoom(id); await putRoom(id, { ...end, st: 'lobby', g: { ...end.g, status: 'finished', why: 'abort', end: Date.now() } }); await A.waitForFunction(() => /這局結束了/.test(document.querySelector('#modalTitle')?.textContent) && !document.querySelector('#modal').hidden); await act(A, 'netroom');
+      }
+      await act(A, 'netleave'); await A.waitForSelector('.room'); await A.context().close();
+    },
     /* 逾時、斷線接手、舊版頁面、GM 離開 */
     async misc() {
       const id = 'r3', A = await player('GM', { gm: true }); let B = await player('B'); for (const p of [A, B]) p.uid_ = await uid(p); await act(A, 'tjmenu'); await lobby(A, '小甲'); await enter(A, id); await A.waitForSelector('#modalTitle .tjtag'); assert.equal((await getRoom(id)).cfg.tj, O.TJV, '主選單開著特鳩，開房就是特鳩房'); await act(A, 'netset', '[data-k=total][data-v="2"]');
@@ -120,9 +140,9 @@ async function until(f, what, ms = 15000) { const t = Date.now(); for (;;) { con
         await act(B, 'netset', '[data-k=total][data-v="3"]'); await until(async () => (await getRoom(id)).mem[u].v === 1, '新頁面補上版本標記'); await sleep(500); for (const p of [B, D]) if (!(await getRoom(id)).mem[await uid(p)].rd) await act(p, 'netready'); await B.waitForSelector('[data-act=netstart]:enabled'); await act(B, 'netstart'); await Promise.all([B, D].map(inGame)); await auto(B); await auto(D); const g = await until(async () => { const x = await getRoom(id); return (x.g.log.length > 40 || x.st !== 'play') && x; }, '一般局進行', 60000); assert.equal(g.st, 'play'); assert.equal(g.g.lv, undefined); assert.match(g.g.log, /^[r0-3]+$/);
         for (const p of [B, D]) await p.evaluate(() => { window.__stop = true; }); await sleep(1500); await D.tap('.extra [data-act=netmenu]'); await act(D, 'netleaveask'); await act(D, 'netleave'); await D.context().close(); const x = await getRoom(id); await putRoom(id, { ...x, st: 'lobby', g: { ...x.g, status: 'finished', why: 'abort', end: Date.now() } }); await B.waitForFunction(() => /這局結束了/.test(document.querySelector('#modalTitle')?.textContent) && !document.querySelector('#modal').hidden); await act(B, 'netroom'); await B.waitForSelector('.mates'); console.log('ok 改回一般模式後，舊版頁面照常加入，也能同一局'); }
       /* 開放期間：一般玩家自己開得了 */
-      await act(B, 'netleave'); await B.waitForSelector('.room'); const day = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10); await own('rk_tejiu', 'PUT', { from: day, to: day, t: Date.now() }); await B.evaluate(() => window.RummikubTejiuGate.refresh(true)); await enter(B, id); await act(B, 'netset', '[data-k=tj][data-v="3"]'); await B.waitForSelector('#modalTitle .tjtag'); await own('rk_tejiu', 'DELETE'); await B.evaluate(() => window.RummikubTejiuGate.refresh(true)); await until(async () => !(await getRoom(id)).cfg.tj, '期間結束改回一般模式'); await act(B, 'netleave'); await until(async () => await own('bg_rooms/ld/' + id) === null, '房間關閉'); console.log('ok 開放期間一般玩家可開房、結束後改回'); await A.context().close(); await B.context().close();
+      await act(B, 'netleave'); await B.waitForSelector('.room'); const day = new Date(Date.now() + 8 * 36e5).toISOString().slice(0, 10); await own('rk_tejiu', 'PUT', { from: day, to: day, t: Date.now() }); await B.evaluate(() => window.RummikubTejiuGate.refresh(true)); await enter(B, id); await act(B, 'netset', '[data-k=tj][data-v="4"]'); await B.waitForSelector('#modalTitle .tjtag'); await own('rk_tejiu', 'DELETE'); await B.evaluate(() => window.RummikubTejiuGate.refresh(true)); await until(async () => !(await getRoom(id)).cfg.tj, '期間結束改回一般模式'); await act(B, 'netleave'); await until(async () => await own('bg_rooms/ld/' + id) === null, '房間關閉'); console.log('ok 開放期間一般玩家可開房、結束後改回'); await A.context().close(); await B.context().close();
     }
   };
-  const run = only ? only.split(',') : ['whole', 'cards1', 'cards2', 'misc', 'freeze']; for (const n of run) { await parts[n](); console.log('part', n, 'ok'); } // 沒有指定時依序跑
+  const run = only ? only.split(',') : ['whole', 'cards1', 'cards2', 'misc', 'freeze', 'late']; for (const n of run) { await parts[n](); console.log('part', n, 'ok'); } // 沒有指定時依序跑
   await browser.close(); assert.deepEqual(errors, []); console.log('Ludo tejiu online e2e passed');
 })().catch(e => { console.error('FAIL', e); process.exit(1); });
