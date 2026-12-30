@@ -674,7 +674,7 @@ function playSound(type) {
     if ((type === "correct" || type === "wrong") && window.JutorSound) { window.JutorSound.play(type); return; } // 全站統一答對／答錯音效
     try {
         if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioContext.state === "suspended") audioContext.resume();
+        if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audioContext, () => playSound(type))) return; } else if (audioContext.state !== 'running') audioContext.resume(); // 沒醒就先叫醒，醒了才播
         const now = audioContext.currentTime;
         if (type === "correct") {
             // 叮咚：高音 E6「叮」接 C6「咚」，每個音加一點高八度泛音讓聲音更清脆，像鐘聲一樣自然衰減

@@ -83,12 +83,13 @@
   function master(c) { const g = c.createGain(); g.gain.value = GAIN; g.connect(c.destination); return g; }
   function ctx() {
     if (!AC) { try { AC = new (root.AudioContext || root.webkitAudioContext)(); } catch (_) { return null; } }
-    if (AC.state === 'suspended') AC.resume();
+    if (root.JutorAudioGuard) root.JutorAudioGuard.wake(AC); else if (AC.state !== 'running') AC.resume();
     return AC;
   }
   function play(name) {
     if (muted || !SOUNDS[name]) return;
     const c = ctx(); if (!c) return;
+    if (root.JutorAudioGuard && root.JutorAudioGuard.defer(c, () => play(name))) return;     /* 音效引擎醒了才播 */
     try { SOUNDS[name](c, master(c), c.currentTime + 0.01); } catch (_) { /* 音效失敗不影響遊戲 */ }
   }
   /* 離線渲染（試聽 WAV、測試用）：回傳 AudioBuffer */
@@ -113,10 +114,11 @@
       return true;
     } catch (_) { return false; }
   }
-  /* 瀏覽器 autoplay 限制：AudioContext 要在使用者互動中建立／resume，之後輪到自己的提示音才響得出來 */
+  /* 瀏覽器 autoplay 限制：AudioContext 要在使用者互動中建立／resume，之後輪到自己的提示音才響得出來。
+     監聽常駐不移除：iPhone 切去別的 App 回來後要再叫醒一次 */
   if (root.addEventListener) {
-    const first = () => { if (!muted) ctx(); if (AC && AC.state === 'running') ['pointerdown', 'keydown', 'touchend'].forEach((e) => root.removeEventListener(e, first, true)); };
-    ['pointerdown', 'keydown', 'touchend'].forEach((e) => root.addEventListener(e, first, true));
+    const touch = () => { if (!muted) ctx(); };
+    ['pointerdown', 'keydown', 'touchend'].forEach((e) => root.addEventListener(e, touch, { capture: true, passive: true }));
   }
   const A = {
     play, render, stampOnLand, STAMP_LAND_MS, IDENT, SOUNDS,

@@ -199,7 +199,7 @@
     if (window.JutorSound) { window.JutorSound.play(correct ? 'correct' : 'wrong'); return; }
     try {
       if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-      if (audio.state === 'suspended') audio.resume().catch(() => {});
+      if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audio, () => playSound(correct))) return; } else if (audio.state !== 'running') audio.resume(); // 沒醒就先叫醒，醒了才播
       const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
       o.connect(g); g.connect(audio.destination); o.type = correct ? 'sine' : 'triangle';
       o.frequency.setValueAtTime(correct ? 620 : 240, t); o.frequency.linearRampToValueAtTime(correct ? 820 : 150, t + .18);

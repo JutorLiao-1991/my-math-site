@@ -76,6 +76,7 @@
     /** 播一句；播完（或不能播）呼叫 done(有沒有播)。queue＝排在前一句後面，不打斷 */
     function play(k, { seat = 0, queue = false, done } = {}) {
       if (!queue) stop(); const my = token, c = ctx(), fin = (ms, did) => { if (done) timers.push(setTimeout(() => { if (my === token) done(did); }, ms)); return did; };
+      if (c && c.state !== 'running' && root.JutorAudioGuard) root.JutorAudioGuard.wake(c);   /* 這句來不及，叫醒後下一句播得出來 */
       if (!ready(k) || !c || c.state !== 'running') { if (k) load(); return fin(0, false); }
       try {
         if (!gain || gain.context !== c) { gain = c.createGain(); gain.connect(out() || c.destination); }

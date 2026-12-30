@@ -166,6 +166,7 @@ body.note .k::before{content:'筆';position:absolute;left:5px;top:3px;font:900 1
 #lessonBar .dots{flex:1;font:800 12px var(--num);color:var(--ink2);letter-spacing:.2em}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<script src="../audio_guard.js" defer></script>
 <script src="../page_views.js" defer></script>
 <script src="../sync.js" defer></script>
 <script src="season.js"></script>
@@ -249,7 +250,8 @@ if(typeof window!=='undefined')(window.requestIdleCallback||(f=>setTimeout(f,600
 function sfx(k) {
   if (!OPT.sound) return;
   try {
-    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(AC, () => sfx(k))) return; } else if (AC.state !== 'running') AC.resume(); // 沒醒就先叫醒，醒了才播
     const t = AC.currentTime;
     if (k === 'put') { tone(880, t, .09, 'triangle', .08); tone(1320, t, .05, 'sine', .03); }
     else if (k === 'note') tone(1500, t, .04, 'sine', .04);

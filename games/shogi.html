@@ -181,6 +181,7 @@ body.hint .hints,.showhint .hints{display:block}
 #b3host .camseg button.on{background:var(--gold);color:#2a1a0c;font-weight:700}
 #b3d.on{background:var(--gold);color:#2a1a0c}
 </style>
+<script src="../audio_guard.js" defer></script>
 <script src="../page_views.js" defer></script>
 <script src="../sync.js" defer></script>
 <script src="season.js"></script>
@@ -407,7 +408,7 @@ const BRAND={"gold":"data:image/webp;base64,UklGRt4zAABXRUJQVlA4WAoAAAAQAAAAxwAA
 /* ===== 音效（網頁音訊即時合成） ===== */
 let AC=null,MUTE=false;
 try{MUTE=localStorage.getItem('hf_mute')==='1'}catch(e){}
-function ac(){if(SIM)return null;if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}if(typeof VO!=='undefined'&&VO)setTimeout(()=>VO.load(),0)}if(AC.state==='suspended')AC.resume();return AC}
+function ac(){if(SIM)return null;if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){return null}if(typeof VO!=='undefined'&&VO)setTimeout(()=>VO.load(),0)}if(window.JutorAudioGuard)JutorAudioGuard.wake(AC);else if(AC.state!=='running')AC.resume();return AC}
 function noise(dur,freq,q,gain,shape,t0=0){
  const a=ac();if(!a||MUTE)return;
  const n=Math.floor(a.sampleRate*dur),b=a.createBuffer(1,n,a.sampleRate),d=b.getChannelData(0);
@@ -431,7 +432,7 @@ const SFX={
  koi(){tone(523,.14,.25,0,'square');tone(659,.14,.25,.13,'square');tone(784,.35,.25,.26,'square')},
  win(){[523,659,784,1047].forEach((f,k)=>tone(f,.45,.2,k*.11))}
 };
-const sfx=n=>{if(!SIM)SFX[n]()};
+const sfx=n=>{if(SIM)return;const a=ac();if(a&&!MUTE&&window.JutorAudioGuard&&JutorAudioGuard.defer(a,()=>sfx(n)))return;SFX[n]()}; /* 音效引擎醒了才播 */
 /* 預熱：頁面空閒時先建好音效引擎與配樂音色，第一次點畫面或開配樂時不會卡一下 */
 if(typeof window!=='undefined')(window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{try{if(ac()&&typeof BGM!=='undefined')BGM.init()}catch(e){}},{timeout:3000});
 /* ===== 配樂：程式即時合成的原創和風音樂（都節音階：古箏、尺八、太鼓） ===== */
@@ -500,7 +501,8 @@ const BGM={
   if(!BGM_ON||document.hidden||!this.init())return;
   const a=AC;this.out.gain.cancelScheduledValues(a.currentTime);this.out.gain.setTargetAtTime(.34,a.currentTime,.4);
   if(this.timer)return;this.next=a.currentTime+.15;this.st=0;
-  this.timer=setInterval(()=>{while(this.next<AC.currentTime+.3){this.play(this.st,this.next);this.next+=60/this.bpm()/2;this.st=(this.st+1)%16}},50);
+  this.timer=setInterval(()=>{if(AC.state!=='running')return;if(this.next<AC.currentTime)this.next=AC.currentTime+.08; /* 被系統中斷時不排；醒來從現在接著排，不補播 */
+   while(this.next<AC.currentTime+.3){this.play(this.st,this.next);this.next+=60/this.bpm()/2;this.st=(this.st+1)%16}},50);
  },
  stop(){
   if(!this.timer)return;const a=AC;this.out.gain.setTargetAtTime(0,a.currentTime,.25);

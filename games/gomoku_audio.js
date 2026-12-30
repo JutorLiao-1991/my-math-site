@@ -21,7 +21,7 @@
     newMusicBus(); return ctx;
   }
   function newMusicBus() { musicBus = ctx.createGain(); musicBus.gain.value = 0; musicBus.connect(master); const s = ctx.createGain(); s.gain.value = .42; musicBus.connect(s).connect(rev); }
-  function unlock() { const a = init(); if (a && a.state === 'suspended') a.resume().catch(() => {}); return a; }
+  function unlock() { const a = init(); if (a) { if (window.JutorAudioGuard) window.JutorAudioGuard.wake(a); else if (a.state !== 'running') Promise.resolve(a.resume()).catch(e => console.warn('音效喚醒失敗：', e)); } return a; }
   function impulse(sec, decay) {
     const r = ctx.sampleRate, n = Math.floor(r * sec), b = ctx.createBuffer(2, n, r);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let lp = 0; for (let i = 0; i < n; i++) { const x = Math.random() * 2 - 1; lp += (x - lp) * .5; d[i] = lp * Math.pow(1 - i / n, decay) * (i < r * .015 ? i / (r * .015) : 1); } }
@@ -156,7 +156,7 @@
   function percussion(t, beatPos) { if (!tense) return; const sub = Math.round(beatPos * 2) % 8; if (sub % 2 === 0) drum(t, sub % 4 === 0 ? .35 : .2, musicBus); else muyu(t, .08, musicBus); }
   function schedule() {
     if (!ctx || !musicOn) return;
-    if (document.hidden) { schedTime = Math.max(schedTime, ctx.currentTime + .15); return; }
+    if (document.hidden || ctx.state !== 'running') { schedTime = Math.max(schedTime, ctx.currentTime + .15); return; }
     if (schedTime < ctx.currentTime) schedTime = ctx.currentTime + .08;
     const horizon = ctx.currentTime + .35;
     while (schedTime < horizon) {
@@ -186,7 +186,9 @@
   function phrase(t, notes, vol = .16) { let tt = t; notes.forEach(([m, len]) => { if (!samp('flute', m, tt, { vol: vol * 2.2, dur: len + .15, attack: .03, release: .12, out: sfxBus })) fluteTone(tt, hz(m), len, vol * .5); tt += len; }); }
   function sweep(t, notes, gap = .07, vol = .22) { notes.forEach((m, i) => { if (!samp('koto', m, t + i * gap, { vol, dur: 1.8, attack: .004, release: .6, out: sfxBus })) tone(t + i * gap, hz(m), hz(m), .1, .6, 'triangle'); }); }
   function sfx(type, arg) {
-    if (!init()) return; unlock(); const t = ctx.currentTime + .01;
+    if (!init()) return; unlock();
+    if (window.JutorAudioGuard && window.JutorAudioGuard.defer(ctx, () => sfx(type, arg))) return; /* 音效引擎醒了才播 */
+    const t = ctx.currentTime + .01;
     switch (type) {
       case 'place': stone(t, arg === 2 || arg === true); break;
       case 'tap': noiseHit(t, { freq: 4200, q: 3, vol: .12, decay: .015 }); tone(t, 1300, 1150, .04, .025); break;

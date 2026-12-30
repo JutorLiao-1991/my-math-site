@@ -139,6 +139,7 @@
         .confetti { position: fixed; width: 10px; height: 10px; background-color: #f2d74e; animation: fall linear forwards; z-index: 9999; pointer-events: none;}
         @keyframes fall { to { transform: translateY(100vh) rotate(720deg); } }
     </style>
+<script src="../../audio_guard.js" defer></script>
 <script src="../../page_views.js" defer></script>
 </head>
 <body>
@@ -370,7 +371,8 @@
         }
 
         function wakeUpAudio() {
-            if (audioCtx.state === 'suspended') {
+            if (window.JutorAudioGuard) JutorAudioGuard.wake(audioCtx);
+            if (audioCtx.state !== 'running') {
                 audioCtx.resume().then(() => {
                     const osc = audioCtx.createOscillator();
                     const gain = audioCtx.createGain();
@@ -379,7 +381,7 @@
                     gain.connect(audioCtx.destination);
                     osc.start();
                     osc.stop(audioCtx.currentTime + 0.001);
-                });
+                }).catch(e => console.warn('叫不醒音效，下次觸碰再試：', e));
             }
             if(!cardNoiseBuffer) createNoiseBuffer();
         }
@@ -388,7 +390,7 @@
         document.addEventListener('click', wakeUpAudio);
 
         function playSound(type) {
-            if(audioCtx.state === 'suspended') audioCtx.resume();
+            if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audioCtx, () => playSound(type))) return; } else if (audioCtx.state !== 'running') audioCtx.resume(); // 沒醒就先叫醒，醒了才播
             const now = audioCtx.currentTime;
 
             if(type === 'pop') {

@@ -242,6 +242,7 @@
 
 </style>
 
+<script src="../../audio_guard.js" defer></script>
 <script src="../../battle_log.js"></script>
 <script src="../../scratchpad.js" defer></script>
 </head>
@@ -685,8 +686,8 @@
             if (AudioContext && !audioCtx) {
                 audioCtx = new AudioContext();
             }
-            if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
+            if (audioCtx) {
+                if (window.JutorAudioGuard) JutorAudioGuard.wake(audioCtx); else if (audioCtx.state !== 'running') audioCtx.resume();
             }
         } catch(e) {
             console.log("Audio Context Error: ", e);
@@ -708,6 +709,7 @@
     function playSound(type) {
         try {
             if (!audioCtx) return;
+            if (window.JutorAudioGuard) { if (JutorAudioGuard.defer(audioCtx, () => playSound(type))) return; } else if (audioCtx.state !== 'running') audioCtx.resume(); // 沒醒就先叫醒，醒了才播
             const oscillator = audioCtx.createOscillator();
             const gainNode = audioCtx.createGain();
             oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);

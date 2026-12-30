@@ -129,6 +129,7 @@
         }
     </style>
     <link rel="stylesheet" href="elementary_theme.css">
+<script src="../audio_guard.js" defer></script>
 <script src="../answer_sounds.js"></script>
 </head>
 <body>
@@ -194,7 +195,7 @@
         function initAudio() {
             try {
                 if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-                if (audioCtx.state === 'suspended') audioCtx.resume();
+                if (window.JutorAudioGuard) JutorAudioGuard.wake(audioCtx); else if (audioCtx.state !== 'running') audioCtx.resume();
             } catch (e) {}
         }
 
@@ -203,6 +204,7 @@
             try {
                 initAudio();
                 if (!audioCtx) return;
+                if (window.JutorAudioGuard && JutorAudioGuard.defer(audioCtx, () => playSound(type))) return; // 醒了才播
                 const oscillator = audioCtx.createOscillator();
                 const gainNode = audioCtx.createGain();
                 oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
