@@ -40,8 +40,29 @@ const idle = (s, raw = 3) => { if (s.tj.offer) s = T.pick(s, 0).s; const r = rol
   let s = use(make({ pos: { 0: [16, 20, B, B], 1: [0, B, B, B] }, give: { 0: ['hudun'] } }), { c: 'hudun', t: 0 }).s; assert.equal(s.tj.mark[0][0], 'hudun'); const hit = step(s, 3, 0); assert.deepEqual([hit.cap, hit.spared, hit.s.pos[0][0], hit.s.pos[1][0], hit.again], [[], 1, 16, 3, false]);
   const seen = []; s = hit.s; for (; ;) { if (s.turn === 0) { seen.push(T.rounds(s, 0, 0)); if (!seen.at(-1)) break; } assert.equal(s.tj.mark[0][0], 'hudun'); s = idle(s, 1); } assert.deepEqual([seen, s.tj.mark[0][0], s.tj.tc[0]], [[2, 1, 0], '', 4], '用卡那回合之後再撐過自己的兩個回合，第三個回合開始時到期');
   let far = use(make({ pos: { 0: [16, B, B, B], 1: [B, B, B, B] }, give: { 0: ['hudun'] } }), { c: 'hudun', t: 0 }).s; for (let i = 0; i < 3; i++) far = idle(far); far = step(far, 4, 0).s; assert.deepEqual([far.pos[0][0], T.rounds(far, 0, 0)], [20, 2], '走到哪裡都有效'); far.pos[1][1] = 4; const late = step(far, 3, 1); assert.deepEqual([late.cap, late.spared], [[], 1], '第二輪還踩不走');
-  const lane = make({ pos: { 0: [48, B, B, B] } }); lane.tj.mark[0][0] = 'hudun'; lane.tj.sh[0][0] = 3; assert.equal(T.rounds(step(lane, 5, 0).s, 0, 0), 0); const hole = make({ pos: { 0: [10, B, B, B] } }); hole.tj.mark[0][0] = 'hudun'; hole.tj.sh[0][0] = 2; hole.tj.trap[1] = 14; assert.equal(step(hole, 4, 0).s.pos[0][0], B, '落穴不擋');
+  const lane = make({ pos: { 0: [48, B, B, B] } }); lane.tj.mark[0][0] = 'hudun'; lane.tj.sh[0][0] = 3; assert.equal(T.rounds(step(lane, 5, 0).s, 0, 0), 0);
   for (const cut of [x => { delete x.tj.sh; }, x => { x.tj.v1 = true; }]) { let o = make({ pos: { 0: [16, B, B, B] }, give: { 0: ['hudun'] } }); cut(o); assert.ok(T.valid(o)); o = use(o, { c: 'hudun', t: 0 }).s; assert.equal(T.rounds(o, 0, 0), 1); while (o.turn !== 0) o = idle(o); assert.equal(T.rounds(o, 0, 0), 0, '改版前的局照舊保護一輪'); } ok('護盾：三回合內踩不走、兩枚共存、跟著棋走；第三個回合開始時到期');
+}
+{ // 卡 #327：護盾擋落穴
+  const go = (cut = x => x) => { const s = make({ pos: { 0: [10, 30, B, B], 1: [B, B, B, B] } }); s.tj.mark[0][0] = 'hudun'; s.tj.sh[0][0] = 2; s.tj.trap[1] = 14; cut(s); return s; };
+  /* 有護盾：沒事，護盾不提早用掉，落穴不觸發、留在原地，回報的內容看不出那裡有落穴 */
+  const on = step(go(), 4, 0), plain = step(go(s => { s.tj.trap[1] = null; }), 4, 0); assert.deepEqual([on.trap, on.s.pos[0][0], on.s.tj.mark[0][0], on.s.tj.sh[0][0], on.s.tj.trap[1], on.s.turn], [false, 14, 'hudun', 2, 14, 1]); assert.deepEqual({ ...on, s: null }, { ...plain, s: null }, '和沒有落穴時一模一樣');
+  /* 沒護盾、同歸、護盾掛在另一枚：照常回家、落穴消失 */
+  for (const mark of [['', '', '', ''], ['tonggui', '', '', ''], ['', 'hudun', '', '']]) { const r = step(go(s => { s.tj.mark[0] = mark; s.tj.sh[0] = mark.map(m => m ? 2 : 0); }), 4, 0); assert.deepEqual([r.trap, r.s.pos[0][0], r.s.tj.trap[1]], [true, B, null], mark.join()); }
+  /* 自己埋的也擋；停在落穴上時護盾到期不會補觸發，下次別的棋停上來才觸發 */
+  assert.equal(step(go(s => { s.tj.trap = { ...s.tj.trap, 0: 14, 1: null }; }), 4, 0).s.pos[0][0], 14); let s = on.s; for (let i = 0; i < 2; i++) { while (s.turn !== 0) s = idle(s, 1); if (!i) s = step(s, 1, 1).s; } assert.deepEqual([s.tj.mark[0][0], s.pos[0][0], s.tj.trap[1]], ['', 14, 14], '到期後還站在原地');
+  /* 真的用卡、過完三回合：第二回合擋得住，到期後照常 */
+  let u = use(make({ pos: { 0: [10, B, B, B] }, give: { 0: ['hudun'] } }), { c: 'hudun', t: 0 }).s; const next = () => { do u = idle(u, 1); while (u.turn !== 0); u = JSON.parse(JSON.stringify(u)); u.tj.offer = null; u.tj.trap[1] = u.pos[0][0] + 4; }; next(); assert.equal(step(u, 4, 0).trap, false); next(); assert.deepEqual([T.rounds(u, 0, 0), step(u, 4, 0).trap], [1, false]); next(); assert.deepEqual([T.rounds(u, 0, 0), step(u, 4, 0).trap, step(u, 4, 0).s.pos[0][0]], [0, true, B], '第三個回合開始時到期，照常掉進去');
+  /* 判定順序：先看那一格的棋，再看落穴。踩到同歸照樣回家，落穴仍不觸發；擊飛照常再一回合 */
+  const foe = mark => step(go(s => { s.pos[1][0] = E.abs(0, 14) - 13; s.tj.mark[1][0] = mark; s.tj.sh[1][0] = mark ? 3 : 0; }), 4, 0), boom = foe('tonggui'), kick = foe(''); assert.deepEqual([boom.tong, boom.trap, boom.s.pos[0][0], boom.s.pos[1][0], boom.s.tj.trap[1]], [true, false, B, B, 14]); assert.deepEqual([kick.cap, kick.trap, kick.again, kick.s.pos[0][0]], [[[1, 0]], false, true, 14]);
+  /* 退散退進落穴：有護盾的沒事，同一格沒護盾的照常；只有護盾的棋時落穴留著 */
+  const wind = (t, mark) => { const s = make({ pos: { 0: [40, B, B, B], 1: [10, B, B, B], 2: [49, B, B, B] }, give: { 0: ['tuisan'] } }); mark.forEach((m, i) => { s.tj.mark[i + 1][0] = m; s.tj.sh[i + 1][0] = m ? 3 : 0; }); s.tj.trap[0] = t; const r = use(s, { c: 'tuisan' }); return [r.s.pos[1][0], r.s.pos[2][0], r.ev.moves.map(m => m.trap), r.s.tj.trap[0]]; }; assert.equal(E.abs(1, 7), E.abs(2, 46), '兩家退到同一格'); assert.deepEqual(wind(E.abs(1, 7), ['hudun', '']), [7, B, [false, true], null]); assert.deepEqual(wind(E.abs(1, 7), ['hudun', 'hudun']), [7, 46, [false, false], E.abs(1, 7)]);
+  /* 第 1～6 版開的連線局照當時的規則 */
+  assert.deepEqual([step(go(s => { s.tj.soft = true; }), 4, 0).trap, step(go(s => { s.tj.soft = true; }), 4, 0).s.pos[0][0]], [true, B]);
+  /* 電腦：場上有落穴才會多看重護盾，但不知道在哪；埋落穴不會只衝著有護盾的對手 */
+  const bot = (trap, soft) => { const s = make({ total: 2, pos: { 0: [45, 44, 43, B], 2: [B, B, B, B] }, give: { 0: ['hudun', 'huizhuan', 'luoxue'] } }); s.tj.trap[2] = trap; if (soft) s.tj.soft = true; return JSON.stringify(T.aiCard(T.veil(s, 0), 2, () => 0)); }; assert.equal(bot(47), bot(3), '位置換了，決定不變'); assert.equal(T.veil(go(), 0).tj.pit, true); assert.equal(T.veil(plain.s, 0).tj.pit, false); assert.ok(!JSON.stringify(T.veil(go(), 0).tj.trap).includes('14'));
+  const dig = mark => { const s = make({ total: 2, pos: { 0: [B, B, B, B], 2: [30, B, B, B] }, give: { 0: ['luoxue'] } }); s.tj.mark[2][0] = mark; s.tj.sh[2][0] = mark ? 3 : 0; return (T.aiCard(T.veil(s, 0), 2, () => .5) || {}).c; }; assert.deepEqual([dig(''), dig('hudun')], ['luoxue', undefined]);
+  ok('卡 #327：護盾擋落穴（護盾照常倒數、落穴留在原地、不透露位置）；沒護盾與到期後照常；同歸仍不擋；退散同理');
 }
 { // 同歸
   const s = use(make({ pos: { 0: [16, B, B, B], 1: [0, 30, B, B] }, give: { 0: ['tonggui', 'hudun', 'tonggui'] } }), { c: 'tonggui', t: 0 }).s, r = step(s, 3, 0); assert.deepEqual([r.tong, r.cap, r.s.pos[0][0], r.s.pos[1], r.again, r.s.tj.mark[0][0]], [true, [[0, 0]], B, [B, 30, B, B], false, '']);
