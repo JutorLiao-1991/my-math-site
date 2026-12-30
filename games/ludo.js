@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const E = window.LudoEngine, TJ = window.LudoTejiu, GATE = window.RummikubTejiuGate, NAMES = ['紅', '綠', '黃', '藍'], COLORS = ['#d63c30', '#2c9a58', '#f0b429', '#2f74d6'], LEVELS = ['嬰兒鳩特', '青年鳩特', '大師鳩特'];
-  const INFO = ['隨意挑一枚棋走。', '會搶著擊飛對手、進終點和出發。', '還會衡量被追上的風險，保護走得遠的棋。'];
+  const INFO = ['骰骰子的運氣非常差，隨意挑一枚棋走。', '骰骰子的運氣比較差，會搶著擊飛對手、進終點和出發。', '骰骰子的運氣正常，還會衡量被追上的風險，保護走得遠的棋。'];
   let G = null, epoch = 0, X = null; // X：特鳩模式的畫面
   const S = window.BoardShell({
     key: 'ld', title: '鳩特十字戲', sound: 'ludo', defaults: { tj: 0, level: 1, total: 4, humans: 1, rush: 1 }, game: () => G && !G.preview ? G : null, render, pick, action, onEmoji: e => { if (G && G.net) N.emoji(e); }, cover: `<div class="crest" aria-hidden="true"><svg viewBox="0 0 120 132"><path d="M32 20l-7-15 17 9L60 0l18 14 17-9-7 15z" fill="#ffd76b" stroke="#8a5f12" stroke-width="2.5" stroke-linejoin="round"/><path d="M12 26h96v44c0 30-22 48-48 60C34 118 12 100 12 70z" fill="#fff6e0" stroke="#d9a93f" stroke-width="5"/><path d="M19 33h39v43H19.6C19 73 19 70 19 68z" fill="#2c9a58"/><path d="M62 33h39v35c0 3 0 5-.6 8H62z" fill="#f0b429"/><path d="M20.5 80H58v41C40 112 25 99 20.5 80z" fill="#d63c30"/><path d="M62 80h37.5C95 99 80 112 62 121z" fill="#2f74d6"/><rect x="41" y="56" width="38" height="38" rx="9" fill="#fffdf4" stroke="#c9ab6d" stroke-width="2.5"/><g fill="#26315f"><circle cx="50.5" cy="65.5" r="3.7"/><circle cx="69.5" cy="65.5" r="3.7"/><circle cx="50.5" cy="75" r="3.7"/><circle cx="69.5" cy="75" r="3.7"/><circle cx="50.5" cy="84.5" r="3.7"/><circle cx="69.5" cy="84.5" r="3.7"/></g></svg></div><h2 id="modalTitle">鳩特十字戲</h2><p>擲骰子、繞一圈，把四枚棋子都送回家</p>`,
@@ -20,6 +20,7 @@
       <li>必須擲出<b>剛好的點數</b>才能進終點；點數太多，那枚棋就不能走。沒有棋可走就換下一位。</li>
       <li><b>最先讓四枚棋子全部到終點的人獲勝</b>。</li></ol>
       <p class="note">除了「即刻出發」是本站自訂，其餘照條目規則：不設安全格，連擲三次 6 也不受罰。骰子有運氣成分，所以沒有悔棋。</p>
+      <p class="note">電腦的程度也看骰運：嬰兒鳩特骰骰子的運氣非常差，青年鳩特比較差，大師鳩特正常。真人的骰子不受影響。</p>
       <p class="note">規則依據：<a href="https://zh.wikipedia.org/wiki/%E8%8B%B1%E5%9C%8B%E5%8D%81%E5%AD%97%E6%88%B2" target="_blank" rel="noopener">維基百科的 Ludo 條目</a></p>`
   });
   const { $, LS, OPT } = S, wait = ms => new Promise(r => setTimeout(r, ms));
