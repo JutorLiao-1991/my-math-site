@@ -165,8 +165,8 @@ button.warn{border-color:#c0574a;color:#f3a497}
   function panel() {
     const sh = root(); sh.querySelectorAll('.w').forEach(e => e.remove());
     const w = document.createElement('div'); w.className = 'w'; sh.appendChild(w);
-    const close = () => w.remove();
-    w.addEventListener('click', e => { if (e.target === w) close(); });
+    const close = () => w.remove(), born = Date.now();
+    w.addEventListener('click', e => { if (e.target === w && Date.now() - born > 500) close(); }); /* 觸控時第六下的 click 會落在剛跳出來的遮罩上，不能算點外面關閉 */
     const draw = (msg = '') => {
       const c = cfg();
       if (c && okCode(c.code)) {

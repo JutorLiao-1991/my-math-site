@@ -1,12 +1,14 @@
 /* 鳩特十字戲：棋盤、棋兵、立體骰子，單機、本地多人、線上對決與新手教學；規則在 ludo_engine.js。
+   節慶「特鳩模式」：對局有 s.tj 時才會用到 ludo_tejiu.js（規則）與 ludo_tejiu_ui.js（畫面），沒有就完全照一般模式。
+   入口只在開放期間或 GM 的裝置上出現：GATE（rummikub_tejiu_gate.js）與拉密共用同一份開放期間、同一套 GM 辨識。
    每位玩家的名牌直接放在棋盤上自己的基地裡，手機不用另外留位置。 */
 (function () {
   'use strict';
-  const E = window.LudoEngine, NAMES = ['紅', '綠', '黃', '藍'], COLORS = ['#d63c30', '#2c9a58', '#f0b429', '#2f74d6'], LEVELS = ['嬰兒鳩特', '青年鳩特', '大師鳩特'];
+  const E = window.LudoEngine, TJ = window.LudoTejiu, GATE = window.RummikubTejiuGate, NAMES = ['紅', '綠', '黃', '藍'], COLORS = ['#d63c30', '#2c9a58', '#f0b429', '#2f74d6'], LEVELS = ['嬰兒鳩特', '青年鳩特', '大師鳩特'];
   const INFO = ['隨意挑一枚棋走。', '會搶著擊飛對手、進終點和出發。', '還會衡量被追上的風險，保護走得遠的棋。'];
-  let G = null, epoch = 0;
+  let G = null, epoch = 0, X = null; // X：特鳩模式的畫面
   const S = window.BoardShell({
-    key: 'ld', title: '鳩特十字戲', sound: 'ludo', defaults: { level: 1, total: 4, humans: 1, rush: 1 }, game: () => G && !G.preview ? G : null, render, pick, action, onEmoji: e => { if (G && G.net) N.emoji(e); }, cover: `<div class="crest" aria-hidden="true"><svg viewBox="0 0 120 132"><path d="M32 20l-7-15 17 9L60 0l18 14 17-9-7 15z" fill="#ffd76b" stroke="#8a5f12" stroke-width="2.5" stroke-linejoin="round"/><path d="M12 26h96v44c0 30-22 48-48 60C34 118 12 100 12 70z" fill="#fff6e0" stroke="#d9a93f" stroke-width="5"/><path d="M19 33h39v43H19.6C19 73 19 70 19 68z" fill="#2c9a58"/><path d="M62 33h39v35c0 3 0 5-.6 8H62z" fill="#f0b429"/><path d="M20.5 80H58v41C40 112 25 99 20.5 80z" fill="#d63c30"/><path d="M62 80h37.5C95 99 80 112 62 121z" fill="#2f74d6"/><rect x="41" y="56" width="38" height="38" rx="9" fill="#fffdf4" stroke="#c9ab6d" stroke-width="2.5"/><g fill="#26315f"><circle cx="50.5" cy="65.5" r="3.7"/><circle cx="69.5" cy="65.5" r="3.7"/><circle cx="50.5" cy="75" r="3.7"/><circle cx="69.5" cy="75" r="3.7"/><circle cx="50.5" cy="84.5" r="3.7"/><circle cx="69.5" cy="84.5" r="3.7"/></g></svg></div><h2 id="modalTitle">鳩特十字戲</h2><p>擲骰子、繞一圈，把四枚棋子都送回家</p>`,
+    key: 'ld', title: '鳩特十字戲', sound: 'ludo', defaults: { tj: 0, level: 1, total: 4, humans: 1, rush: 1 }, game: () => G && !G.preview ? G : null, render, pick, action, onEmoji: e => { if (G && G.net) N.emoji(e); }, cover: `<div class="crest" aria-hidden="true"><svg viewBox="0 0 120 132"><path d="M32 20l-7-15 17 9L60 0l18 14 17-9-7 15z" fill="#ffd76b" stroke="#8a5f12" stroke-width="2.5" stroke-linejoin="round"/><path d="M12 26h96v44c0 30-22 48-48 60C34 118 12 100 12 70z" fill="#fff6e0" stroke="#d9a93f" stroke-width="5"/><path d="M19 33h39v43H19.6C19 73 19 70 19 68z" fill="#2c9a58"/><path d="M62 33h39v35c0 3 0 5-.6 8H62z" fill="#f0b429"/><path d="M20.5 80H58v41C40 112 25 99 20.5 80z" fill="#d63c30"/><path d="M62 80h37.5C95 99 80 112 62 121z" fill="#2f74d6"/><rect x="41" y="56" width="38" height="38" rx="9" fill="#fffdf4" stroke="#c9ab6d" stroke-width="2.5"/><g fill="#26315f"><circle cx="50.5" cy="65.5" r="3.7"/><circle cx="69.5" cy="65.5" r="3.7"/><circle cx="50.5" cy="75" r="3.7"/><circle cx="69.5" cy="75" r="3.7"/><circle cx="50.5" cy="84.5" r="3.7"/><circle cx="69.5" cy="84.5" r="3.7"/></g></svg></div><h2 id="modalTitle">鳩特十字戲</h2><p>擲骰子、繞一圈，把四枚棋子都送回家</p>`,
     icon: i => `<svg class="pawn" style="--c:${COLORS[i]}"><use href="#pawn"/></svg>`, rank: i => `<span class="mini-die">${'<i></i>'.repeat([1, 3, 6][i])}</span>`,
     rules: `<ol class="rules"><li>2～4 人，每人四枚棋子，由電腦補足空位；順時針輪流擲一顆骰子。</li>
       <li><b>擲出 6</b> 才能把一枚棋子從基地放到自己的起點，也可以改走場上的棋子。</li>
@@ -22,7 +24,7 @@
   });
   const { $, LS, OPT } = S, wait = ms => new Promise(r => setTimeout(r, ms));
   const fresh = (s, o) => ({ s, view: copy(s.pos), humans: [0], level: 1, elapsed: 0, log: [], over: false, busy: false, cue: 0, ...o });
-  function reset() { epoch++; S.clearEmoji(); G = fresh(E.start(4), { preview: true }); render(); S.fit(); }
+  function reset() { epoch++; S.clearEmoji(); if (X) X.reset(); G = fresh(E.start(4), { preview: true }); render(); S.fit(); }
 
   /* ---------- 新手教學、線上對決：流程各在自己的模組，這裡只負責把動作擺出來 ---------- */
   const T = window.BoardTutorials.Tutor({ S, key: 'ld', engine: E, host: {
@@ -30,14 +32,19 @@
     load(n) { epoch++; let s = E.start(2); T.list.slice(0, n).forEach((m, i) => { s = i % 2 === 0 ? E.roll(s, +m) : m === '-' ? E.pass(s).s : E.move(s, +m).s; }); G = fresh(s, { tut: true, lastDie: n ? +T.list[(n - 1) >> 1 << 1] : 6 }); },
     async play(m, n) { if (!human(G.s.turn) && !await hold(450, epoch)) return; return m === '-' ? skip() : n % 2 === 0 ? roll(+m) : play(+m); }
   } });
-  const N = window.BoardOnline({ S, key: 'ld', engine: E, host: {
-    log: () => G.acts || '', render: g => { if (!G.net) return; if (g) G.g = g; G.names = names(G.g); render(); }, reset, menu: showMenu, confirm: confirmBox, emojiId: s => String(s.p), apply: (a, g) => { G.g = g; if (human(G.s.turn) && g.status === 'playing' && g.seats.find(x => x.p === G.s.turn).ctl === 'h') S.toast('時間到，自動幫你走了一步'); return step(a); },
-    begin(g, me) { S.clearEmoji(); G = fresh(E.start(g.seats.length), { net: true, seed: g.seed, humans: [g.seats[me].p] }); this.load(g); S.sfx('start'); S.fit(); },
-    load(g) { epoch++; const v = N.O.replay(g); Object.assign(G, { g, s: v.s, view: copy(v.s.pos), acts: g.log, names: names(g), busy: false, rolling: false, walking: false, lastDie: v.last }); render(); },
+  const N = window.BoardOnline({ S, key: 'ld', engine: E, tejiu: {
+    rules: TJ, allowed: () => GATE.allowed(), wish: () => tjOn(), gate: () => ({ open: GATE.isOpen(), gm: GATE.gm }), online: net => { GATE.setClock(net.now); GATE.refresh(); }, // 連線後改用伺服器時間判斷開放期間
+    get tag() { return X.PLATE; }, note: '每 3 回合抽 2 張功能卡選 1 張；用一般卡那回合不能擲骰。', theme: on => X.theme(on), cards: back => cardsHtml(back, back === 'close' ? '回到對局' : '回房間')
+  }, host: {
+    log: () => G.acts || '', render: g => { if (!G.net) return; if (g) G.g = g; G.names = names(G.g); render(); }, reset, menu: showMenu, confirm: confirmBox, emojiId: s => String(s.p), apply: (a, g) => { G.g = g; if (human(G.s.turn) && g.status === 'playing' && g.seats.find(x => x.p === G.s.turn).ctl === 'h') S.toast(G.s.tj && G.s.tj.offer ? '時間到，自動幫你收下一張功能卡' : '時間到，自動幫你走了一步'); return step(a); },
+    begin(g, me) { S.clearEmoji(); X.reset(); G = fresh(E.start(g.seats.length), { net: true, seed: g.seed, humans: [g.seats[me].p] }); this.load(g); S.sfx('start'); S.fit(); },
+    load(g) { epoch++; X.reset(); const v = N.O.replay(g); Object.assign(G, { g, s: v.s, view: copy(v.s.pos), acts: g.log, names: names(g), busy: false, rolling: false, walking: false, lastDie: v.last }); render(); if (g.tj) S.fit(); },
     end(g) { if (g.why === 'win') return finish(); epoch++; G.over = true; G.why = '有玩家離線太久，房主結束了這局。'; render(); showAbort(); }
   } });
   S.routes.tut = T.action; S.routes.net = N.action;
   function names(g) { const out = {}; for (const x of g.seats) if (x.k === 'h') out[x.p] = x.uid === N.uid ? '你' : x.n + (x.ctl === 'b' ? '（電腦代走）' : ''); return out; }
+  const eng = () => G.s.tj ? TJ : E; // 這局用哪一套規則
+  const tjOn = () => GATE.allowed() && !!OPT.tj; // 開局要不要用特鳩模式；OPT.tj 是裝置記住的選擇，不在開放期間時保留但不生效
   const human = seat => G.humans.includes(seat), local = () => G && !G.preview && !G.over && !G.tut && !G.net; // local：可以存檔續局的單機對局
   const label = seat => G.net ? G.names[seat] || NAMES[seat] + '・' + LEVELS[G.level] : G.tut ? (seat ? '黃方' : '你') : human(seat) ? (G.humans.length === 1 ? '你' : NAMES[seat] + '方') : NAMES[seat] + '・' + LEVELS[G.level];
 
@@ -79,36 +86,36 @@
   /* 立體骰子：六面固定，轉到指定點數那一面 */
   const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }, TURN = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] }, cube = $('dice').firstElementChild; let spins = 0;
   /* 即刻出發的骰子：換成金色，六面都是六點，所以翻滾途中每一面也都是 6 */
-  let gold = null; function paintDie(on) {
-    if (on === gold) return; gold = on; $('dice').classList.toggle('gold', on); $('dice').setAttribute('aria-label', on ? '擲骰子，即刻出發，必擲出 6' : '擲骰子');
-    cube.innerHTML = [1, 2, 3, 4, 5, 6].map(n => `<span class="face f${n}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => PIPS[on ? 6 : n].includes(i) ? '<i></i>' : '<b></b>').join('')}</span>`).join('');
+  let gold = null, skin = ''; function paintDie(on, mod = '') { // mod：特鳩模式的爆點（面上寫 8、9、10）與烏龜（六面都是一點）
+    if (on === gold && mod === skin) return; gold = on; skin = mod; $('dice').classList.toggle('gold', on); $('dice').classList.toggle('boom', mod === 'baodian'); $('dice').classList.toggle('slow', mod === 'wugui'); $('dice').setAttribute('aria-label', on ? '擲骰子，即刻出發，必擲出 6' : mod ? '擲骰子，' + TJ.CARDS[mod].name + '骰子' : '擲骰子');
+    cube.innerHTML = [1, 2, 3, 4, 5, 6].map(n => mod === 'baodian' ? `<span class="face num f${n}">${TJ.BOOM[n - 1]}</span>` : `<span class="face f${n}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => PIPS[on ? 6 : mod ? 1 : n].includes(i) ? '<i></i>' : '<b></b>').join('')}</span>`).join('');
   }
-  const face = n => { const [x, y] = TURN[n]; cube.style.transform = `rotateX(-17deg) rotateY(21deg) rotateX(${x + spins * 360}deg) rotateY(${y + spins * 360}deg)`; };
-  const mayAct = () => G && !G.preview && !G.over && !G.busy && human(G.s.turn) && (!G.tut || T.want() !== null) && (!G.net || N.free()), canRoll = () => mayAct() && G.s.die == null, canMove = () => mayAct() && G.s.die != null;
+  const face = n => { const [x, y] = TURN[n > 6 ? { 8: 1, 9: 4, 10: 6 }[n] : n]; cube.style.transform = `rotateX(-17deg) rotateY(21deg) rotateX(${x + spins * 360}deg) rotateY(${y + spins * 360}deg)`; };
+  const mayAct = () => G && !G.preview && !G.over && !G.busy && human(G.s.turn) && !(G.s.tj && (G.s.tj.offer || X.aiming)) && (!G.tut || T.want() !== null) && (!G.net || N.free()), canRoll = () => mayAct() && G.s.die == null, canMove = () => mayAct() && G.s.die != null;
   const lost = () => T.miss(G.s.die == null ? '請先點骰子' : '請點發亮的棋子'); // 教學時點錯：不推進，說出現在該點什麼
   /* 現在可以走的棋：教學時只有棋譜那一枚 */
-  const moves = () => !canMove() ? [] : G.tut ? [+T.want()] : E.legal(G.s);
+  const moves = () => !canMove() ? [] : G.tut ? [+T.want()] : eng().legal(G.s);
 
   function render() {
-    if (!G) return; const s = G.s, t = s.turn, ms = moves(), guide = OPT.guides || G.tut; place(); if (!G.walking) paintDie(!G.preview && E.rush(s)); // 棋子還在走就先不換骰子，那是上一次擲的
+    if (!G) return; const s = G.s, t = s.turn, ms = moves(), guide = OPT.guides || G.tut; place(); if (!G.walking) { const k = s.tj && !G.preview ? TJ.kind(s) : ''; paintDie(!G.preview && (s.tj ? k === 'gold' : E.rush(s)), k === 'gold' ? '' : k); } // 棋子還在走就先不換骰子，那是上一次擲的
     TOKS.forEach((el, i) => {
       const seat = i >> 2, ok = seat === t && ms.includes(i & 3), p = s.pos[seat] ? s.pos[seat][i & 3] : -1; el.classList.toggle('can', ok); el.classList.toggle('ring', ok && guide); el.tabIndex = ok ? 0 : -1;
-      el.setAttribute('aria-label', `${NAMES[seat]}方第 ${(i & 3) + 1} 枚，${p < 0 ? '在基地' : p === E.GOAL ? '已到終點' : '離終點 ' + (E.GOAL - p) + ' 格'}${ok ? '，可以走' : ''}`);
+      el.setAttribute('aria-label', `${NAMES[seat]}方第 ${(i & 3) + 1} 枚，${p < 0 ? '在基地' : p === E.GOAL ? '已到終點' : '離終點 ' + (E.GOAL - p) + ' 格'}${s.tj && s.pos[seat] ? X.markText(seat, i & 3) : ''}${ok ? '，可以走' : ''}`);
     });
-    GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const [r, c] = E.cell(t, E.target(s.pos[t][i], s.die), i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', E.move(s, i).cap.length > 0); } }); // 會擊飛對方的落點畫大一圈
+    GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const [r, c] = E.cell(t, E.target(s.pos[t][i], s.die), i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', eng().move(s, i).cap.length > 0); } }); // 會擊飛對方的落點畫大一圈
     const st = G.preview ? '選擇模式開始' : G.over && s.winner == null ? '對局結束' : G.over ? label(s.winner) + (label(s.winner) === '你' ? '贏了！' : ' 獲勝') : label(t) === '你' ? '輪到你了' : '輪到 ' + label(t);
-    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
+    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : s.tj && !G.busy && human(t) && s.tj.offer ? '先從兩張功能卡中選一張。' : s.tj && X.aiming ? '在棋盤上選好，再按「確定」。' : canRoll() && skin ? (skin === 'wugui' ? '烏龜骰子：這次只會擲出 1。' : '爆點骰子：這次會擲出 8、9 或 10！') : stuck() ? `擲出 ${s.die}，沒有棋可以走。用「重擲」，或換下一位。` : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
     $('status').textContent = st; $('note').textContent = G.net && !G.over && N.notice || tip || '擲 6 出發，順時針繞一圈，剛好的點數才能進終點。'; $('say').style.setProperty('--c', COLORS[G.over && s.winner != null ? s.winner : t]);
     if (G.tut && !G.over) { const x = T.text(); $('status').textContent = x.title; $('note').textContent = x.say; }
     $('dice').disabled = !canRoll() && !(G.tut && !G.over); $('dice').classList.toggle('ready', canRoll()); if (!G.rolling) face(s.die || G.lastDie || 6);
-    $('modeTag').textContent = G.tut ? '新手教學' : G.net ? '線上對決' : G.humans.length > 1 ? '本地多人' : '對戰鳩特'; $('modeLabel').textContent = G.preview ? '擲六出發・步步為營' : G.tut ? '新手教學' : G.net ? `線上・${s.seats.length} 人局` : `${s.seats.length} 人局・真人 ${G.humans.length}`;
+    $('modeTag').textContent = G.tut ? '新手教學' : (s.tj && !G.preview ? '特鳩模式・' : '') + (G.net ? '線上對決' : G.humans.length > 1 ? '本地多人' : '對戰鳩特'); $('modeLabel').textContent = G.preview ? '擲六出發・步步為營' : G.tut ? '新手教學' : G.net ? `線上・${s.seats.length} 人局` : `${s.seats.length} 人局・真人 ${G.humans.length}`;
     for (let k = 0; k < 4; k++) { // 基地裡的名牌：名字、到家幾枚；輪到的那一家整塊亮起來
       const el = $('seat' + k), on = !G.preview && s.seats.includes(k), n = on ? E.done(s, k) : 0; el.classList.toggle('empty', !G.preview && !on); el.classList.toggle('plain', !!G.preview); el.classList.toggle('active', on && k === t && !G.over); el.classList.toggle('won', on && G.over && k === s.winner); el.classList.toggle('gone', !!G.net && N.gone.includes(k)); if (!on) continue;
       el.querySelector('b').textContent = human(k) || G.tut || (G.names && G.names[k]) ? label(k) : LEVELS[G.level]; const m = el.querySelector('small'); m.innerHTML = [0, 1, 2, 3].map(i => `<i class="${i < n ? 'in' : ''}"></i>`).join(''); m.setAttribute('aria-label', `${NAMES[k]}方，到家 ${n} 枚`);
     }
     S.emoji.setPlayers(G.preview || G.tut ? [] : s.seats.map(k => ({ id: String(k), name: label(k), anchor: $('seat' + k), tip: $('seat' + k).querySelector('.seat-dot'), canSend: human(k) })));
     $('seats').innerHTML = s.seats.map(k => `<li class="${k === t && !G.over ? 'on' : ''}"><span class="seat-dot" style="--c:${COLORS[k]}"></span><b>${label(k)}</b><span class="bar"><i style="width:${E.progress(s, k) / (4 * (E.GOAL + 1)) * 100}%;background:${COLORS[k]}"></i></span><small>${E.done(s, k)}／4</small></li>`).join('');
-    $('kifu').innerHTML = G.log.map(x => `<li><i class="dot" style="background:${COLORS[x[0]]}"></i>${x[1]}</li>`).join(''); $('kifu').scrollTop = 1e6;
+    $('kifu').innerHTML = G.log.map(x => `<li><i class="dot" style="background:${COLORS[x[0]] || '#8d8267'}"></i>${x[1]}</li>`).join(''); $('kifu').scrollTop = 1e6; X.paint();
   }
 
   /* ---------- 流程：每次狀態改變先存檔再演出，重新整理也不能重擲 ---------- */
@@ -119,31 +126,66 @@
   async function hold(ms, e) { await wait(S.RM ? Math.min(ms, 120) : ms); while (e === epoch && !G.net && S.paused()) await wait(150); return e === epoch; }
   async function next() { // 換下一個動作；連線與教學時只處理「沒有棋可走」，其餘由各自的模組推進
     const e = ++epoch; if (!G || G.preview || G.over) return; G.busy = G.walking = false; render(); if (G.tut) return; // 教學：下一步由棋譜決定
+    if (G.s.tj) return tjNext(e);
     if (G.s.die != null && !E.legal(G.s).length) return skip(); // 沒有棋可走
     if (G.net && !human(G.s.turn)) { G.cue = null; return; }
     if (human(G.s.turn)) { if (G.s.die == null && G.cue !== G.s.turn) S.sfx('turn'); G.cue = G.s.turn; return; } // 換到真人時叮咚一聲；再得一回合不重複
     G.cue = null; if (!await hold(550, e)) return;
-    if (G.s.die == null) return roll(); return play(E.think(G.s, G.level));
+    if (G.s.die == null) return roll(); return play(E.botThink(G.s, G.level));
   }
-  async function skip() { const e = epoch, seat = G.s.turn, die = G.s.die; G.busy = true; if (human(seat)) S.sfx('pass'); if (!await hold(850, e)) return; const r = E.pass(G.s); G.s = r.s; log(seat, `擲 ${die}，不能走${r.again ? '，再擲' : ''}`); save(); return next(); }
+  async function skip() { const e = epoch, seat = G.s.turn, die = G.s.die; G.busy = true; if (human(seat)) S.sfx('pass'); if (!await hold(850, e)) return; const r = eng().pass(G.s); G.s = r.s; log(seat, `擲 ${die}，不能走${r.again ? '，再擲' : ''}`); save(); if (G.s.tj && !r.again) X.news(G.s); return next(); }
+  /* 單機擲骰：真人每面 1/6；電腦照難度加權（爆點、烏龜照卡片的骰面，不加權）。連線的點數在 step() 由房間紀錄算 */
+  const d6 = (s = G.s, k = s.tj ? TJ.kind(s) : '') => !human(s.turn) && (!s.tj || TJ.fair(k)) ? E.botDie(G.level, Math.random()) : 1 + Math.floor(Math.random() * 6);
   async function roll(fixed) {
-    const e = ++epoch, die = fixed || E.cast(G.s, 1 + Math.floor(Math.random() * 6)); G.busy = true; G.rolling = true; G.s = E.roll(G.s, die); G.lastDie = die; save();
+    const e = ++epoch, die = fixed || (G.s.tj ? TJ.cast(G.s, d6()) : E.cast(G.s, d6())); G.busy = true; G.s = eng().roll(G.s, die); return spin(die, e);
+  }
+  /* 演出擲骰：局面已經有點數，先存檔再翻滾 */
+  async function spin(die, e) {
+    G.rolling = true; G.lastDie = Math.min(6, die); save();
     render(); S.sfx('roll'); const d = $('dice'); d.classList.add('spin'); if (!S.RM) spins += 2; face(die); // 骰子翻滾兩圈，停在擲出的那一面
     await wait(S.RM ? 80 : 620); d.classList.remove('spin'); if (e !== epoch) return; G.rolling = false; S.sfx('land', { n: die }); if (gold) S.banner('即刻出發！', 'go'); return next();
   }
   async function play(tok) {
-    const e = ++epoch, seat = G.s.turn, die = G.s.die, r = E.move(G.s, tok), rush = E.rush(G.s); G.busy = G.walking = true; G.s = r.s; const g = G;
-    log(seat, `${rush ? '即刻出發，' : ''}擲 ${die}，${r.from < 0 ? '出發' : '走 ' + die + ' 格'}${r.cap.length ? '，擊飛 ' + r.cap.length + ' 枚' : ''}${r.home ? '，到終點' : ''}${r.again ? '，再一回合' : ''}`);
+    const e = ++epoch, seat = G.s.turn, die = G.s.die, r = eng().move(G.s, tok), rush = eng().rush(G.s); G.busy = G.walking = true; G.s = r.s; const g = G;
+    log(seat, `${rush ? '即刻出發，' : ''}擲 ${die}，${r.from < 0 ? '出發' : '走 ' + die + ' 格'}${r.cap.length ? '，擊飛 ' + r.cap.length + ' 枚' : ''}${r.home ? '，到終點' : ''}${r.tong ? '，同歸於盡' : ''}${r.trap ? '，掉進落穴' : ''}${r.again ? '，再一回合' : ''}`);
     if (r.s.winner != null) { if (!G.net && !G.tut) LS.del('save'); } else save(); render();
     for (let p = r.from < 0 ? 0 : r.from + 1; p <= r.to; p++) {
       g.view[seat][tok] = p; place(); if (r.from < 0) S.sfx('out'); else S.sfx('step', { n: p - r.from - 1 }); hop(seat * 4 + tok); await wait(S.RM ? 0 : r.from < 0 ? 260 : 130); if (e !== epoch) return;
     }
-    const sent = r.cap.map(([k, i]) => TOKS[k * 4 + i]); if (!S.RM) sent.forEach(el => { el.classList.add('fly'); setTimeout(() => el.classList.remove('fly'), 620); });
+    if (r.tong || r.trap) { await X.fall(r.trap ? 'trap' : 'tong', E.cell(seat, r.to)); if (e !== epoch) return; }
+    const sent = r.cap.concat(r.tong || r.trap ? [[seat, tok]] : []).map(([k, i]) => TOKS[k * 4 + i]); if (!S.RM) sent.forEach(el => { el.classList.add('fly'); setTimeout(() => el.classList.remove('fly'), 620); });
     g.view = copy(r.s.pos); place();
-    if (r.cap.length) { S.sfx('knock'); S.banner(r.cap.length > 1 ? `擊飛 ${r.cap.length} 枚` : '擊飛！', 'hit'); } else if (r.home) { S.sfx('home'); S.banner('到家'); } else if (r.from >= 0) S.sfx('stop');
+    if (r.tong || r.trap) S.sfx('knock'); else if (r.cap.length) { S.sfx('knock'); S.banner(r.cap.length > 1 ? `擊飛 ${r.cap.length} 枚` : '擊飛！', 'hit'); } else if (r.home) { S.sfx('home'); S.banner('到家'); } else if (r.from >= 0) S.sfx('stop');
     if (r.s.winner != null) return G.net ? undefined : finish(); // 連線時由伺服器的紀錄決定何時結束
-    if (!await hold(r.cap.length || r.home ? 700 : 160, e)) return; return next();
+    if (!await hold(sent.length || r.home ? 700 : 160, e)) return; if (G.s.tj && !r.again) X.news(G.s); return next();
   }
+
+  /* ---------- 特鳩模式：抽卡、用卡、電腦用卡（對局有 s.tj 才會走到） ---------- */
+  /* 擲出後沒有棋可走，但手上有重擲可以用：等真人決定 */
+  const stuck = () => !!G && !!G.s.tj && !G.preview && !G.over && !G.busy && G.s.die != null && human(G.s.turn) && !TJ.legal(G.s).length && !TJ.blocked(G.s, 'chongzhi');
+  async function tjNext(e) {
+    const s = G.s, seat = s.turn;
+    if (G.net && !human(seat)) { G.cue = null; if (s.die != null && !TJ.legal(s).length && !TJ.stuck(s)) return skip(); return; } // 連線：別人和電腦的動作由房間紀錄推進
+    if (human(seat)) { if (s.die != null && !stuck() && !TJ.legal(s).length) return skip(); if (s.die == null && G.cue !== seat) S.sfx('turn'); G.cue = seat; return; }
+    G.cue = null; if (!await hold(550, e)) return; const v = TJ.veil(s, seat); // 電腦只拿得到遮住手牌與落穴的局面
+    if (s.tj.offer) return tjPick(TJ.aiPick(v));
+    const a = TJ.aiCard(v, G.level); if (a) return tjUse(a); if (s.die == null) return roll();
+    return TJ.legal(s).length ? play(TJ.botThink(v, G.level)) : skip();
+  }
+  async function tjPick(k) { const seat = G.s.turn, r = TJ.pick(G.s, k); if (!r.ok) return; G.s = r.s; log(seat, '抽了一張功能卡'); if (human(seat)) S.sfx('tjget'); save(); return next(); }
+  async function tjUse(a, raw = d6()) {
+    const e = ++epoch, g = G, r = TJ.card(g.s, a, raw); if (!r.ok) { S.sfx('error'); S.toast(TJ.WHY[r.code]); return next(); } const { ev } = r, seat = ev.s, def = TJ.CARDS[ev.c], fell = (ev.moves || []).filter(m => m.trap);
+    g.busy = true; g.s = r.s; log(def.cell ? null : seat, def.cell ? '有人埋了一個落穴' : `使用「${def.name}」${def.target ? '：' + (ev.p === seat ? '自己' : label(ev.p)) : ''}${ev.moves ? `，${ev.moves.length} 枚後退` : ''}${fell.length ? `，${fell.length} 枚掉進落穴` : ''}`); save(); $('note').textContent = ''; $('dice').disabled = true; $('dice').classList.remove('ready'); TOKS.forEach(el => el.classList.remove('can', 'ring')); GOALS.forEach(el => { el.hidden = true; });
+    await X.fx(ev, r.s); if (e !== epoch) return;
+    if (ev.c === 'chongzhi') { log(seat, `重擲成 ${ev.die}`); return spin(ev.die, e); }
+    if (ev.moves) { // 退散：先滑到落點，再把掉進落穴的送回基地
+      for (const m of ev.moves) g.view[m.p][m.t] = m.to; TOKS.forEach(el => el.classList.add('slide')); place(); S.sfx('stop'); await wait(S.RM ? 60 : 750); TOKS.forEach(el => el.classList.remove('slide')); if (e !== epoch) return;
+      if (fell.length) { await X.fall('trap', E.cell(fell[0].p, fell[0].to)); if (e !== epoch) return; const els = fell.map(m => TOKS[m.p * 4 + m.t]); if (!S.RM) els.forEach(el => { el.classList.add('fly'); setTimeout(() => el.classList.remove('fly'), 620); }); }
+    }
+    g.view = copy(r.s.pos); place(); if (r.ends) X.news(r.s); if (!await hold(fell.length ? 700 : 260, e)) return; return next();
+  }
+  /* GM 測試用網址參數（只在單機的特鳩模式有效）：?tj_cards=baodian,luoxue 我開局就有這些卡；?tj_bot=wugui 第一位電腦開局就有；?tj_draw=… 接下來抽卡依序出現的卡 */
+  function tjForce(s, humans) { if (!GATE.gm) return {}; const q = new URLSearchParams(location.search), l = k => (q.get(k) || '').split(',').filter(TJ.isCard), bot = s.seats.find(p => !humans.includes(p)); return { give: { [humans[0]]: l('tj_cards'), ...(bot === undefined ? {} : { [bot]: l('tj_bot') }) }, draw: l('tj_draw') }; }
   const hop = i => { const el = TOKS[i].firstElementChild; if (!S.RM && el.animate) el.animate([{ transform: 'none' }, { transform: 'translateY(-32%) scale(1.08)' }, { transform: 'none' }], { duration: 130, easing: 'ease-out' }); };
   /* 手機上棋兵比手指小又常擠在一起：點棋盤時挑離手指最近、可以走的棋（點亮起的落點也算） */
   $('board').addEventListener('click', e => {
@@ -152,20 +194,26 @@
     if (hit !== null) { e.stopPropagation(); pick(hit); } else if (G && G.tut && !G.over && !e.target.closest('[data-sq]')) lost();
   });
   /* 不能走的原因，講給玩家聽 */
-  function why(t) { const p = G.s.pos[G.s.turn][t], to = E.target(p, G.s.die); return p === E.GOAL ? '這枚已經到終點了' : to === null ? (p < 0 ? '要擲出 6 才能出發' : '點數超過終點，這枚不能走') : p < 0 ? '起點有自己的棋子，先把它走開才能出發' : '落點已經有自己的棋子，不能站在同一格'; }
+  function why(t) { const p = G.s.pos[G.s.turn][t], to = E.target(p, G.s.die); return G.s.tj && G.s.tj.air[G.s.turn][t] ? '這枚正在出國，還不能移動' : p === E.GOAL ? '這枚已經到終點了' : to === null ? (p < 0 ? '要擲出 6 才能出發' : '點數超過終點，這枚不能走') : p < 0 ? '起點有自己的棋子，先把它走開才能出發' : '落點已經有自己的棋子，不能站在同一格'; }
   /* 自己動手：單機直接演出；連線時先演出再送出；教學交給棋譜 */
   function act(a) {
     if (G.tut) return T.hit(); if (!G.net) return a === 'r' ? roll() : play(+a);
-    const n = G.acts.length; step(a); N.send(a, n);
+    const n = G.acts.length; step(a[0], a.slice(1)); N.send(a, n);
   }
   /* 連線與教學共用：演出一個動作。連線的骰子點數由房間種子決定，每台裝置都一樣 */
-  function step(a) { G.acts += a; return a === 'r' ? roll(E.cast(G.s, N.O.dieAt(G.seed, G.acts.split('r').length - 2))) : play(+a); }
+  function step(a, cell) {
+    if (!G.s.tj) return stepPlain(a);
+    const k = G.acts.split('x').length - 1, nth = G.acts.replace(/[^rc89]/g, '').length, c = a, raw = N.O.rawAt(G.g, c, nth, TJ.fair(TJ.kind(G.s))); G.acts += c; a = N.O.plainCh(G.g, c); // k 第幾個落穴、nth 第幾次擲骰
+    if (G.s.tj.offer) return tjPick(+a); if (a === 'r') return roll(TJ.cast(G.s, raw)); if (a === 'p') return skip(); if (/[0-3]/.test(a)) return play(+a);
+    return tjUse(cell ? TJ.dec(a, cell) : TJ.dec(a, G.g.tp, k), raw);
+  }
+  function stepPlain(a) { const nth = G.acts.replace(/[^r8]/g, '').length; G.acts += a; return a === 'r' || a === '8' ? roll(E.cast(G.s, N.O.rawAt(G.g, a, nth))) : play(+a); }
   function pick(i) {
     const own = canMove() && i >> 2 === G.s.turn; if (own && moves().includes(i & 3)) return act(String(i & 3));
     if (G && G.tut && !G.over) return lost(); if (own) { S.sfx('error'); S.toast(why(i & 3)); }
   }
   function finish() {
-    G.over = true; G.busy = false; const w = G.s.winner; if (G.humans.length === 1 && !G.tut && !G.net) { S.record(G.level, human(w) ? 'w' : 'l'); G.rank = { r: human(w) ? 'w' : 'l', l: G.level, o: G.s.seats.length - 1, x: E.ranking(G.s).indexOf(G.humans[0]) + 1 }; } render(); // 只有一位真人對電腦能登榜，依名次與對手數計分
+    G.over = true; G.busy = false; const w = G.s.winner; if (!G.s.tj) if (G.humans.length === 1 && !G.tut && !G.net) { S.record(G.level, human(w) ? 'w' : 'l'); G.rank = { r: human(w) ? 'w' : 'l', l: G.level, o: G.s.seats.length - 1, x: E.ranking(G.s).indexOf(G.humans[0]) + 1 }; } render(); // 只有一位真人對電腦能登榜，依名次與對手數計分；特鳩模式不列入戰績與排行榜
     const g = G;
     setTimeout(() => { if (G !== g) return; S.sfx(human(w) ? 'win' : 'lose'); if (G.net) N.close(); if (!S.modalOpen()) showFinish(); }, S.RM ? 100 : 900);
   }
@@ -173,48 +221,69 @@
     if (G.tut) return T.finish('四枚棋子都到家了！換你自己玩一局試試。', '最先讓四枚棋子全部到達終點的人獲勝。');
     const w = G.s.winner, solo = G.humans.length === 1, big = solo ? (human(w) ? '勝利' : '敗北') : NAMES[w] + '勝', rank = E.ranking(G.s), pawn = k => `<svg class="pawn" style="--c:${COLORS[k]}" aria-hidden="true"><use href="#pawn"/></svg>`;
     const say = human(w) ? (solo ? '四枚都到家，恭喜你！' : `恭喜${label(w)}，全員到家！`) : '骰子下次會站在你這邊！';
-    S.modal(`<div class="finish ${human(w) ? 'win' : 'lose'}"><small class="eyebrow">鳩特十字戲・對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2>
+    S.modal(`<div class="finish ${human(w) ? 'win' : 'lose'}"><small class="eyebrow">鳩特十字戲・${G.s.tj ? '特鳩模式・' : ''}對局結束</small><h2 id="modalTitle" class="finish-title">${big}</h2>
       <div class="hog"><span aria-hidden="true">🦔</span><p>${say}</p></div>
       <div class="podium" aria-hidden="true">${[1, 0, 2].map(i => rank[i] === undefined ? '' : `<span class="p${i + 1}">${pawn(rank[i])}<i>${i + 1}</i></span>`).join('')}</div>
       <p class="reason">${label(w)}最先讓四枚棋子全部到達終點，用時 ${S.fmt(G.elapsed)}。</p>
       <ol class="places">${rank.map((k, i) => `<li><b>${i + 1}</b><span class="seat-dot" style="--c:${COLORS[k]}"></span><span>${label(k)}</span><small>到終點 ${E.done(G.s, k)} 枚</small></li>`).join('')}</ol><div id="lbClaim"></div>
       <div class="actions"><button data-act="close">查看棋局</button>${G.net ? '<button class="pri" data-act="netroom">回房間再來一局</button><button data-act="netleave">離開房間</button>' : '<button class="pri" data-act="again">再玩一局</button><button data-act="menu">選單</button>'}</div></div>`, 'result');
-    if (G.rank) S.claim(G.rank);
+    X.stamp($('box').querySelector('.eyebrow'), !!G.s.tj); if (G.rank) S.claim(G.rank);
   }
   function confirmBox(title, text, a, name) { S.modal(`<h2 id="modalTitle">${title}</h2><p>${text}</p><div class="actions"><button data-act="close">繼續玩</button><button class="danger" data-act="${a}">${name}</button></div>`); }
   function showAbort() { S.modal('<h2 id="modalTitle">這局結束了</h2><p>有玩家離線太久，房主結束了這局，不分勝負。</p><div class="actions"><button data-act="netleave">離開房間</button><button class="pri" data-act="netroom">回房間</button></div>'); }
   /* 真人座位平均分散：兩人局坐對面 */
-  function newGame(total, humans, level, rush) { T.stop(); epoch++; S.clearEmoji(); const s = E.start(total, rush), order = total === 4 ? [0, 2, 1, 3] : s.seats; G = fresh(s, { humans: order.slice(0, humans), level }); S.hideModal(); S.sfx('start'); save(); S.fit(); next(); }
+  function newGame(total, humans, level, rush, tj) { T.stop(); epoch++; S.clearEmoji(); X.reset(); let s = E.start(total, rush); const order = total === 4 ? [0, 2, 1, 3] : s.seats; if (tj) s = TJ.init(s, Math.random() * 2 ** 32, tjForce(s, order.slice(0, humans))); G = fresh(s, { humans: order.slice(0, humans), level }); S.hideModal(); S.sfx('start'); save(); S.fit(); next(); }
   function load() {
     const v = LS.get('save', null); if (!v || v.v !== 1) return null;
-    try { E.legal(v.s); return { s: v.s, view: copy(v.s.pos), humans: v.humans, level: v.level, elapsed: +v.elapsed || 0, log: v.log || [], lastDie: v.lastDie, over: false, busy: false }; } catch (e) { LS.del('save'); return null; }
+    if (v.s && v.s.tj && !GATE.allowed()) return null; // 特鳩模式的存檔：不在開放期間就當作沒有，但不刪除
+    try { E.legal(v.s); if (v.s.tj && !TJ.valid(v.s)) throw new Error('bad tj'); return { s: v.s, view: copy(v.s.pos), humans: v.humans, level: v.level, elapsed: +v.elapsed || 0, log: v.log || [], lastDie: v.lastDie, over: false, busy: false }; } catch (e) { LS.del('save'); return null; }
   }
   function showMenu() {
     if (N.active) return N.menu(); if (T.on) { T.stop(); reset(); }
     save(); const cur = local(), sv = cur ? G : load();
     S.menu([['solo', '對戰鳩特', '你對一到三位電腦'], ['party', '本地多人', '同一台輪流，電腦補位'], ['netopen', '線上對決', '二到四人，和朋友連線'], ['tutmenu', '新手教學', '開局與結局，跟著走一次']],
-      sv && [cur ? 'close' : 'resume', `${sv.s.seats.length} 人局・真人 ${sv.humans.length} 位`]);
+      sv && [cur ? 'close' : 'resume', `${sv.s.tj && GATE.allowed() ? '特鳩模式・' : ''}${sv.s.seats.length} 人局・真人 ${sv.humans.length} 位`]);
+    tjMenu();
   }
+  /* 主選單：節慶企劃的入口，只有開放期間或 GM 才有；開啟後標題蓋上「特鳩」印章，兩種單機模式與線上對決掛小牌。GM 另有設定開放期間的按鈕 */
+  function tjMenu() {
+    const on = tjOn(); X.theme(on); if (!GATE.allowed()) return;
+    $('box').querySelector('.menu-items').insertAdjacentHTML('beforebegin', `<div class="tjrow"><button class="tjentry ${on ? 'on' : ''}" data-act="tjmenu" role="switch" aria-checked="${on}"><span>${GATE.isOpen() ? `開放到 ${X.md(GATE.win.to)}` : '節慶企劃'}</span><b>特鳩模式</b><i>${on ? '開' : '關'}</i></button>${GATE.gm ? `<button class="tjentry tjgm" data-act="tjgm"><b>GM 設定</b><small>${{ none: '未開放', before: '還沒開始', open: '開放中', after: '已結束' }[GATE.phase()]}</small></button>` : ''}</div>`);
+    if (on) { X.stamp($('modalTitle')); for (const i of [0, 1, 2]) $('box').querySelector(`.menu-item.i${i} b`).insertAdjacentHTML('beforeend', X.PLATE); }
+  }
+  function showGm(msg = '', bad = false) { S.modal(X.gmForm(GATE, { msg, bad, row: 'actions', back: '<button data-act="menu">返回主選單</button>' })); X.theme(tjOn()); }
+  /* 讀到新的開放期間、到了開關的時刻、辨識出 GM：更新正在看的選單；已經開打的那一局不動 */
+  GATE.on(() => {
+    if (N.active || !S.modalOpen()) return; const has = q => $('modal').querySelector(q);
+    if (has('.menu-items')) showMenu(); else if (has('[data-act=start]') || (has('.tjgal') && !GATE.allowed())) showSetup(); else if (has('.gmp') && !GATE.gm) showMenu();
+  });
   let party = false;
   function showSetup() {
     if (T.on) { T.stop(); reset(); }
-    if (!party) OPT.humans = 1; else OPT.humans = Math.max(2, OPT.humans); if (OPT.total < OPT.humans) OPT.total = OPT.humans; const bots = OPT.total - OPT.humans;
-    S.modal(`<h2 id="modalTitle">${party ? '本地多人' : '對戰鳩特'}</h2>${party ? `<h3>真人幾位</h3>${S.choice('humans', [[2, '2 位'], [3, '3 位'], [4, '4 位']], OPT.humans)}` : ''}
+    if (!party) OPT.humans = 1; else OPT.humans = Math.max(2, OPT.humans); if (OPT.total < OPT.humans) OPT.total = OPT.humans; const bots = OPT.total - OPT.humans, tj = tjOn();
+    S.modal(`<h2 id="modalTitle">${party ? '本地多人' : '對戰鳩特'}${tj ? X.PLATE : ''}</h2>${GATE.allowed() ? `<div class="sheet">${X.toggle(tj)}</div>` : ''}${tj ? '<p class="note">不列入戰績與排行榜。<button class="tjlink" data-act="tjcards">看 10 張功能卡與規則</button></p>' : ''}${party ? `<h3>真人幾位</h3>${S.choice('humans', [[2, '2 位'], [3, '3 位'], [4, '4 位']], OPT.humans)}` : ''}
       <h3>這局幾人</h3>${S.choice('total', [2, 3, 4].filter(n => n >= OPT.humans).map(n => [n, n + ' 人']), OPT.total)}<p class="note">${bots ? `其中 ${bots} 位由電腦補位。` : '全部都是真人，不需要電腦。'}</p>
       ${bots ? `<h3>電腦程度</h3>${S.levels(LEVELS, OPT.level, party ? {} : LS.get('record', {}))}<p class="note">${INFO[OPT.level]}</p>` : ''}
-      <h3>即刻出發</h3>${S.choice('rush', [[1, '開'], [0, '關']], OPT.rush)}<p class="note">沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰。</p><div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`);
+      <h3>即刻出發</h3>${S.choice('rush', [[1, '開'], [0, '關']], OPT.rush)}<p class="note">沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰。</p><div class="actions"><button data-act="menu">返回</button><button class="pri" data-act="start">開始對局</button></div>`); X.theme(tj);
   }
+  const cardsHtml = (act, text) => `<h2 id="modalTitle">特鳩模式的 10 張功能卡</h2>${X.rules()}<div class="actions"><button class="pri" data-act="${act}">${text}</button></div>`;
+  function showCards() { S.modal(cardsHtml('tjback', '返回設定')); }
   function action(a, el) {
     if (a === 'roll') { if (canRoll()) act('r'); else if (G.tut && !G.over) lost(); return; }
     if (a === 'menu') return showMenu();
     if (a === 'close') { if (N.active && G.preview) return; if (!G || G.preview) return showMenu(); S.hideModal(); return render(); }
+    if (a === 'tjgm') return GATE.gm ? showGm() : showMenu(); if (a === 'tjmode' || a === 'tjmenu') { if (GATE.allowed()) OPT.tj = OPT.tj ? 0 : 1; S.savePrefs(); return a === 'tjmenu' ? showMenu() : showSetup(); } if (a === 'tjcards') return showCards(); if (a === 'tjback') return showSetup();
     if (a === 'solo' || a === 'party') { party = a === 'party'; return showSetup(); }
     if (a === 'set') { OPT[el.dataset.k] = Number(el.dataset.v); S.savePrefs(); return showSetup(); }
-    if (a === 'start') { S.savePrefs(); return newGame(OPT.total, OPT.humans, OPT.level, OPT.rush); }
-    if (a === 'resume') { const v = load(); if (!v) return showMenu(); G = v; G.cue = v.s.turn; S.hideModal(); S.sfx('start'); S.fit(); return next(); }
-    if (a === 'again') return newGame(G.s.seats.length, G.humans.length, G.level, G.s.rush ?? OPT.rush); // 改版前的存檔沒有 rush
+    if (a === 'start') { S.savePrefs(); return newGame(OPT.total, OPT.humans, OPT.level, OPT.rush, tjOn()); }
+    if (a === 'resume') { const v = load(); if (!v) return showMenu(); X.reset(); G = v; G.cue = v.s.turn; S.hideModal(); S.sfx('start'); S.fit(); return next(); }
+    if (a === 'again') return newGame(G.s.seats.length, G.humans.length, G.level, G.s.rush ?? OPT.rush, !!G.s.tj && GATE.allowed()); // 改版前的存檔沒有 rush
     if (a === 'restart') { if (!G || G.preview) return showMenu(); if (G.over) return action('again'); return confirmBox('重新開始', '目前這局不會保留，確定要重開嗎？', 'again', '重開一局'); }
   }
+  /* 連線時要等畫面追上房間、網路正常才能動手；動不了就說明，畫面回到最新狀態（選卡面板會再出現） */
+  const ready = () => !G.net || N.free();
+  function notReady() { S.toast('連線中，請稍等一下再試'); X.again(); render(); }
+  X = window.LudoTejiuUI({ S, G: () => G, human, label, colors: COLORS, names: NAMES, toks: TOKS, stuck, gmRun: a => GATE.gm && X.gmRun(GATE, a, showGm, S.modalOpen), use: a => G.net ? (ready() ? act(TJ.enc(a)) : notReady()) : tjUse(a), pick: k => G.net ? (ready() ? act(String(k)) : notReady()) : tjPick(k), pass: () => { if (stuck() && ready()) return G.net ? act('p') : skip(); }, redraw: render, free: () => !!G && !!G.s.tj && !G.preview && !G.over && !G.busy && human(G.s.turn) && !G.s.tj.offer && ready() });
   addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   reset(); if (!N.resume()) showMenu();
 })();

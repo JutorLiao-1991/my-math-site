@@ -77,6 +77,17 @@
     }
     return best;
   }
-  const api = { LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, blocked, target, rush, cast, roll, pass, move, done, progress, ranking, threats, think };
+  /* 電腦的難度（0 嬰兒 1 青年 2 大師），一般模式與特鳩模式共用；真人一律是每面 1/6 的骰子，不看這裡。
+     BOT_DICE：電腦擲出 1～6 的權重，期望值約 2.5、3.0、3.43。BOT_SLIP：選步失誤率，失誤時從能走的棋隨便挑一枚。要調強弱改這兩行就好；
+     改 BOT_DICE 時，board_online_core.js 的 BOTV 與 TJV 要一起加一，否則新舊頁面在連線時會算出不同的點數 */
+  const BOT_DICE = [[7, 5, 3, 2, 2, 1], [3, 3, 2, 2, 2, 1], [6, 6, 6, 6, 6, 5]], BOT_SLIP = [1, .25, .05];
+  /** 電腦擲一次：u 是 0～1（不含 1）的亂數，回傳 1～6 */
+  function botDie(level, u) { const w = BOT_DICE[level] || BOT_DICE[1]; let x = u * w.reduce((a, b) => a + b, 0); for (let i = 0; i < 6; i++) if ((x -= w[i]) < 0) return i + 1; return 6; }
+  /** 電腦選步：先看這次有沒有失誤，沒有才照評分挑。特鳩模式把自己的 legal、think 傳進來 */
+  function botThink(s, level = 1, rnd = Math.random, rules = { legal, think }) {
+    const ms = rules.legal(s); if (!ms.length) return null;
+    return rnd() < BOT_SLIP[level] ? ms[Math.floor(rnd() * ms.length)] : rules.think(s, level, rnd);
+  }
+  const api = { BOT_DICE, BOT_SLIP, botDie, botThink, LOOP, HOME_IN, GOAL, START, TRACK, HOMEWAY, YARD, abs, cell, start, legal, blocked, target, rush, cast, roll, pass, move, done, progress, ranking, threats, think };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.LudoEngine = api;
 })(typeof self !== 'undefined' ? self : this);

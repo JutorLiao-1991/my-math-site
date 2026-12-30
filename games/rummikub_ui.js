@@ -721,29 +721,11 @@
     const b = e.target.closest('[data-tj]'), a = b && b.dataset.tj;
     if (a === 'back') drawSetup();
     else if (a === 'gm' && GATE.gm) { snd('tap'); showGm(); }
-    else if (a === 'gmsave') gmWrite(() => GATE.save($('#gmFrom').value, $('#gmTo').value), '已儲存，所有玩家的裝置都會照這個期間開放。');
-    else if (a === 'gmclear') gmWrite(() => GATE.clear(), '已關閉，一般玩家看不到特鳩模式了。');
+    else if (a === 'gmsave' || a === 'gmclear') TU.gmRun(GATE, a, showGm, () => !$('#modal').hidden);
   });
 
   /* ───────── GM 設定（只有 GM 看得到入口；寫入由資料庫規則再核對一次） ───────── */
-  function showGm(msg = '', bad = false) {
-    const w = GATE.win, t = GATE.today(GATE.now());
-    modal(`<div class="gmp"><h2>GM 設定</h2><p class="stp"><b>特鳩模式開放期間</b></p>
-      <p class="gmst">${TU.gmState(GATE)}</p>
-      <div class="gmd"><label>起始日<input type="date" id="gmFrom" value="${w ? w.from : t}"></label><label>結束日<input type="date" id="gmTo" value="${w ? w.to : GATE.addDays(t, 6)}"></label></div>
-      <p class="sum">以台北時間為準：起始日 00:00 開放，結束日整天都能玩，隔天 00:00 關閉。</p>
-      <p class="gmsg ${bad ? 'err' : ''}" role="status">${msg}</p>
-      <div class="row"><button type="button" class="pri" data-tj="gmsave">儲存開放期間</button>${w ? '<button type="button" data-tj="gmclear">立即關閉</button>' : ''}</div>
-      <p class="sum">關閉後，已經開打的那一場可以打完。你是 GM，不受期間限制，隨時都能開特鳩模式測試。</p>
-      <div class="row"><button type="button" data-do="home">返回主目錄</button></div></div>`, true);
-  }
-  async function gmWrite(f, done) {
-    const box = document.querySelector('.gmp'), from = $('#gmFrom').value, to = $('#gmTo').value; if (!box) return;
-    box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); box.querySelector('.gmsg').textContent = '儲存中…';
-    const r = await f(); if (!box.isConnected || $('#modal').hidden) return;
-    snd(r.ok ? 'tjget' : 'error'); showGm(r.ok ? done : esc(r.msg), !r.ok);
-    if (!r.ok) { $('#gmFrom').value = from; $('#gmTo').value = to; }      /* 沒寫成功：保留剛才選的日期 */
-  }
+  function showGm(msg = '', bad = false) { modal(TU.gmForm(GATE, { msg, bad, back: '<button type="button" data-do="home">返回主目錄</button>' }), true); }
   /** 不在開放期間：開局設定裡的特鳩模式一律當作關（已經開打的那一場不動） */
   const tjClamp = () => { if (!GATE.allowed()) rules.tj = false; };
   let tjWas = GATE.allowed();

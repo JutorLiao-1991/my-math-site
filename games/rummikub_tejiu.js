@@ -23,7 +23,9 @@
 (function (root) {
   'use strict';
   const C = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
-  const EVERY = 3, HAND = 3, NEVER = -99, LOCK = 3;           /* LOCK：召喚的鳩牌之後幾個自己的回合不能打出 */
+  const D = root.TejiuDeck || (typeof require === 'function' ? require('./tejiu_deck.js') : null);       /* 抽卡核心，與十字戲共用 */
+  const { EVERY, HAND, NEVER, rint } = D;
+  const LOCK = 3;                                          /* LOCK：召喚的鳩牌之後幾個自己的回合不能打出 */
   /* 規則版本。連線房的 cfg.tj 也存這個數字：舊版頁面只認得 true，會把房間當一般模式，不會和新頁面混打不同規則 */
   const VER = 2;
 
@@ -52,13 +54,6 @@
   const asleep = (s, id) => (s.tj && s.tj.sl && s.tj.sl[id - C.JIU_BASE]) || 0;
   const sleepers = (s, p) => s.hands[p].filter((id) => asleep(s, id) > 0);
 
-  function rnd(tj) {                                       /* mulberry32 的一步，狀態存在 tj.rs */
-    const r = C.mulberry32(tj.rs)();
-    tj.rs = (tj.rs + 0x6d2b79f5) >>> 0;
-    return r;
-  }
-  const rint = (tj, n) => Math.min(n - 1, Math.floor(rnd(tj) * n));
-
   /* ───────── 開局與換人 ───────── */
   /** 開局：s.turn 要先設好。opt.give＝{座位:[卡]}、opt.draw＝[卡…] 是單人測試用的強制給卡；opt.old＝延續舊版規則的多局賽 */
   function init(s, seed, opt = {}) {
@@ -77,13 +72,7 @@
     const tj = s.tj;
     tj.tc[p]++;
     if (tj.sl) tj.sz = sleepers(s, p);
-    if (tj.tc[p] % EVERY || tj.cards[p].length >= HAND) return;
-    const bag = IDS.slice(), two = [];
-    while (two.length < 2) {
-      const f = tj.fo.length ? bag.indexOf(tj.fo.shift()) : rint(tj, bag.length);
-      if (f >= 0) two.push(bag.splice(f, 1)[0]);
-    }
-    tj.offer = { s: p, c: two };
+    if (D.due(tj.tc[p], tj.cards[p])) tj.offer = { s: p, c: D.two(tj, IDS) };
   }
   /** p 的回合結束，找下一位（照目前方向、略過被移出與被跳過的座位）並開始他的回合。again＝p 再行動一次 */
   function next(s, p, out = none, again = false) {
