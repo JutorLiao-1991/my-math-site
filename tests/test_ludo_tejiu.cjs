@@ -104,6 +104,24 @@ const idle = (s, raw = 3) => { if (s.tj.offer) s = T.pick(s, 0).s; const r = rol
     const fix = () => { let k = i; return () => (k = (k * 16807 + 11) % 2147483647) / 2147483647; }, brain = x => { const a = T.aiCard(T.veil(x, 0), 2, fix()), r = roll(x, 1 + i % 6); return JSON.stringify([a, T.think(T.veil(r, 0), 2, fix()), T.aiCard(T.veil(r, 0), 1, fix())]); }; assert.equal(brain(g), brain(h));
   } ok('電腦不偷看：手牌只剩張數，落穴（連自己埋的）位置全部遮掉；改動這些資料不影響決定');
 }
+{ // 爆點用在別人身上：一律不轉進終點，衝過入口再繞一圈
+  const RIM = E.RIM, at = (x, raw, own) => { const s = make({ total: 2, turn: own ? 0 : 2, pos: { 0: [x, B, B, B] }, give: { [own ? 0 : 2]: ['baodian'] } }); let r = use(s, { c: 'baodian', p: 0 }).s; if (!own) { r = idle(r); assert.equal(r.turn, 0); assert.equal(r.tj.ram[0], true); } r = roll(r, raw); return T.legal(r).length ? T.move(r, 0) : null; };
+  for (let x = 0; x <= 50; x++) for (const [raw, die] of [[1, 8], [4, 9], [6, 10]]) {
+    const m = at(x, raw), n = x + die; assert.deepEqual([m.to, m.over, m.home, m.s.tj.ram[0]], [n < 51 ? n : n === 51 ? RIM : n - 52, n >= 51, false, false], `${x} 走 ${die}`); assert.equal(E.abs(0, m.to), (E.START[0] + n) % 52, '外圈上剛好前進那麼多格');
+    const path = E.trail(x, m.to); assert.equal(path.length, die); path.forEach((q, i) => assert.equal(E.abs(0, q), (x + i + 1) % 52, '一格一格都在外圈'));
+    const own = at(x, raw, true); if (n > 56) assert.equal(own, null, '用在自己身上：超過終點照樣不能走'); else assert.deepEqual([own.to, own.over, own.s.tj.ram[0]], [n, false, false], '用在自己身上照常轉進終點');
+  }
+  for (const x of [51, 53, 55]) assert.equal(at(x, 1), null, '已經在通道裡的不受影響，點數太多不能走');
+  /* 停在入口外側那一格：會被踩、能被送出國、退散不動；下一次一般擲骰 1 點就到起點，再繞一圈照樣能進終點 */
+  const rim = make({ total: 2, pos: { 0: [RIM, B, B, B], 2: [20, B, B, B] }, give: { 2: ['chuguo', 'tuisan'] } }); assert.equal(E.abs(0, RIM), 51); assert.deepEqual([step(rim, 1, 0).to, step(rim, 6, 0).to, E.progress(rim, 0)], [0, 5, 0]); assert.deepEqual(E.trail(RIM, 5), [0, 1, 2, 3, 4, 5]); assert.equal(T.valid(rim), true); rim.turn = 2; assert.ok(T.picks(rim, 'chuguo').some(x => x.p === 0 && x.t === 0)); assert.deepEqual(T.retreat(rim), []);
+  const hit = make({ total: 2, turn: 2, pos: { 0: [RIM, B, B, B], 2: [24, B, B, B] } }); assert.deepEqual([E.abs(2, 25), E.threats(hit, 0, RIM), step(hit, 1, 0).cap], [51, 1, [[0, 0]]]); const lane = make({ pos: { 0: [55, B, B, B] } }); assert.equal(E.threats(lane, 3, 12), 0, '終點通道裡的棋不會踩到外圈'); assert.equal(E.abs(3, 12), 51);
+  /* 改版前的存檔與第 1、2 版的連線局沒有 ram：照舊 */
+  const old = make({ total: 2, turn: 2, pos: { 0: [45, B, B, B] }, give: { 2: ['baodian'] } }); delete old.tj.ram; assert.equal(T.valid(old), true); assert.equal(step(idle(use(old, { c: 'baodian', p: 0 }).s), 1, 0).to, 53);
+  /* 落點有自己的棋不能走；金骰先用掉也不會忘記 */
+  const b = make({ total: 2, turn: 2, pos: { 0: [45, 1, B, B] }, give: { 2: ['baodian'] } }); assert.deepEqual(T.legal(roll(idle(use(b, { c: 'baodian', p: 0 }).s), 1)), [1]); assert.match(T.CARDS.baodian.desc, /一律不會轉進終點/);
+  /* 電腦：會讓對手白走一圈時才打出去 */
+  const ai = x => { const v = make({ total: 2, turn: 2, pos: { 0: x, 2: [10, B, B, B] }, give: { 2: ['baodian'] } }); return T.aiCard(T.veil(v, 2), 1, () => .1); }; assert.deepEqual(ai([46, B, B, B]), { c: 'baodian', p: 0 }); assert.notDeepEqual(ai([20, B, B, B]), { c: 'baodian', p: 0 }); ok('爆點用在別人身上：不轉進終點，衝過入口再繞一圈');
+}
 { // 整局模擬：各種人數與等級都打得完，十種卡電腦都會用
   const used = {}, turns = {}; let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647, d6 = () => 1 + Math.floor(rnd() * 6), events = { trap: 0, tong: 0, spared: 0, own: 0, away: 0, sent: 0 };
   for (let game = 0; game < 180; game++) {

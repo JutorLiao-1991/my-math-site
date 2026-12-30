@@ -121,6 +121,14 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
     /* 被送走的是真人：輪到他時那枚不能走，說明原因 */
     let v = make({ pos: { 0: [10, 20, B, B], 2: [5, B, B, B] }, total: 2, give: { 2: ['chuguo'] } }); v.turn = 2; v = T.card(v, { c: 'chuguo', p: 0, t: 1 }).s; const q = await open({ save: v, die: 3 }); await ready(q); await q.tap('#dice'); await q.waitForSelector('.tok.can'); assert.equal(await q.locator('.tok.can').count(), 1); assert.match(await q.getAttribute('.tok[data-sq="1"]', 'aria-label'), /出國中，再 3 回合回來/); await done(q); console.log('ok 出國送走別人的棋');
   }
+  /* 被別人爆點：骰子旁有說明，落點標在外圈，棋子一格一格衝過入口再繞一圈 */
+  async function overrun() {
+    for (const [from, to, n] of [[45, 1, 8], [43, E.RIM, 8]]) {
+      const s = make({ pos: { 0: [from, B, B, B], 1: [20, B, B, B] } }); s.tj.mod[0] = 'baodian'; s.tj.ram[0] = true; const p = await open({ save: s, die: 1 }); await ready(p); assert.match(await p.textContent('#note'), /被爆點了：擲 8～10，不會轉進終點/); await shot(p, 'over_dice'); await p.tap('#dice'); await p.waitForSelector('.tok.can');
+      const at = await p.$eval('.tok-goal:not([hidden])', e => [e.style.top, e.style.left].map(x => Math.round(parseFloat(x) * 15 / 100 - .5))); assert.deepEqual(at, E.cell(0, to), '落點在外圈'); await shot(p, 'over_goal'); await p.evaluate(() => { window.__way = []; const t = document.querySelector('.tok[data-sq="0"]'); new MutationObserver(() => { const v = [t.style.top, t.style.left].map(x => Math.round(parseFloat(x) * 15 / 100 - .5)).join(); if (window.__way.at(-1) !== v) window.__way.push(v); }).observe(t, { attributes: true, attributeFilter: ['style'] }); }); await p.tap('.tok.can');
+      await p.waitForFunction(() => /衝過終點入口/.test(document.querySelector('#kifu').textContent)); const x = await state(p); assert.equal(x.pos[0][0], to); assert.equal(x.tj.ram[0], false); await p.waitForFunction(() => /衝過頭/.test(document.body.textContent)); await shot(p, 'over_done'); const way = (await p.evaluate(() => window.__way)).filter(w => w !== E.cell(0, from).join()); assert.deepEqual(way.slice(0, n), E.trail(from, to).map(q => E.cell(0, q).join())); await done(p);
+    } console.log('ok 被別人爆點衝過終點入口');
+  }
   async function cards2() {
     await weak('huizhuan', { pos: P, check: s => { assert.equal(s.tj.dir, -1); assert.equal(s.turn, 3, '反過來輪到上一家'); } });
     await weak('tuisan', { pos: P, check: s => assert.deepEqual([s.pos[1], s.pos[2], s.pos[3]], [[12, B, B, B], [0, 27, B, B], [53, 5, B, B]], '外圈退 3 格、不退過起點、終點通道不動') });
@@ -184,6 +192,6 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
       await p.tap('.tjcard[data-c=baodian]'); const m = await p.evaluate(() => { const r = document.querySelector('[data-tj=use]').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }); assert.ok(m, '使用按鈕看得到 ' + at); await shot(p, 'size_sheet_' + size[0]); await done(p);
     } console.log('ok 版面');
   }
-  const all = { normal, entry, closed, gmset, cards1, cards2, dice, rules, party, layout, whole2: () => whole(2), whole4: () => whole(4) }, only = (process.env.ONLY || '').split(',').filter(Boolean); await Promise.all(Object.entries(all).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => { process.exitCode = 1; console.log(`FAIL ${k}: ${String(e.stack).slice(0, 700)}`); })));
+  const all = { normal, entry, closed, gmset, cards1, cards2, overrun, dice, rules, party, layout, whole2: () => whole(2), whole4: () => whole(4) }, only = (process.env.ONLY || '').split(',').filter(Boolean); await Promise.all(Object.entries(all).filter(([k]) => !only.length || only.includes(k)).map(([k, f]) => f().catch(e => { process.exitCode = 1; console.log(`FAIL ${k}: ${String(e.stack).slice(0, 700)}`); })));
   await browser.close(); assert.deepEqual(errors, [], '沒有程式錯誤'); if (!process.exitCode) console.log('Ludo tejiu e2e checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

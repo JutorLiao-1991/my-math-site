@@ -1,6 +1,7 @@
 /* 黑白棋、西瓜棋、十字戲共用的線上對決畫面：取名字 → 大廳三間房 → 房間準備 → 對局 → 回房間再來一局。
    作法比照鳩特拉密與鳩特花牌；規則與房間狀態機在 board_online_core.js，連線在 board_net.js。
    host（各遊戲提供）：begin(g, 我的位置)、load(g) 直接擺到最新局面、apply(一步) 演出一步並回傳 Promise、log() 目前畫面上的紀錄、
+        same(重播結果)（選用）：畫面上的局面和房間紀錄是不是同一個、
         tejiu（選用，只有十字戲）：特鳩模式的 {rules 規則引擎, gate() 開放期間與 GM, allowed() 看不看得到開關, wish() 開房時預設要不要開, online(net), tag, note, cards(), theme(開)}。
         end(g) 顯示結算、reset() 回到選單前的空棋盤、render() 重畫、emojiId(座位)、menu() 主選單、confirm(標題, 內文, 動作, 按鈕)。 */
 window.BoardOnline = function (cfg) {
@@ -9,7 +10,7 @@ window.BoardOnline = function (cfg) {
   const O = window.BoardOnlineCore.create(key, engine, TJ && TJ.rules), gate = () => TJ ? TJ.gate() : null, { $, LS } = S, duel = O.duel, stepLen = duel ? 2 : 1;
   const store = { get(k) { try { return localStorage.getItem('bg_' + k) || ''; } catch (e) { return ''; } }, set(k, v) { try { localStorage.setItem('bg_' + k, v); } catch (e) { /* 無法儲存就只用這一次 */ } } };
   let uid = store.get('uid'); if (!/^u[a-z0-9]{8,24}$/.test(uid)) { uid = 'u' + Array.from({ length: 16 }, () => Math.floor(Math.random() * 36).toString(36)).join(''); store.set('uid', uid); }
-  let NET = null, active = false, view = '', rid = '', rooms = null, pres = {}, conn = true, seen = null, cur = 0, ended = 0, pending = 0, chain = Promise.resolve(), pumping = false, dirty = false, timer = 0, slow = 0, busy = false, notice = '', html = '', waitDrop = 0, asking = -1, last = {};
+  let NET = null, active = false, view = '', rid = '', rooms = null, pres = {}, conn = true, seen = null, cur = 0, ended = 0, pending = 0, chain = Promise.resolve(), pumping = false, showing = null, dirty = false, timer = 0, slow = 0, busy = false, notice = '', html = '', waitDrop = 0, asking = -1, last = {}; const PLAY_MS = 12000; // 一步最久演多久，正常不超過 5 秒
   function badName(v) { const t = String(v).normalize('NFKC').toLowerCase().replace(/[\s._\-~*+=#^%&/\\,，。．、·'"`()（）[\]{}<>《》「」『』:：;；?？\u200b]/g, ''); return /幹你|幹妳|靠北|靠杯|靠夭|操你|雞巴|雞掰|機掰|智障|白癡|白痴|腦殘|去死|死全家|婊|賤人|他媽|你媽|媽的|三小|北七|王八|廢物|畜生|做愛|強姦|陰莖|陰道|色情|屁眼|fuck|fuk|fck|shit|bitch|cunt|dick|pussy|asshole|bastard|nigg|retard|porn|penis|vagina|stfu|kys/i.test(t); }
   const myName = () => { const n = O.cleanName(store.get('name')); return n && !badName(n) ? n : ''; };
   const room = () => rid && rooms ? rooms[rid] : null, presIn = () => pres[rid] || {};
@@ -85,23 +86,30 @@ window.BoardOnline = function (cfg) {
   /* ---------- 對局：伺服器上的紀錄是唯一標準，畫面照著一步一步演出 ---------- */
   function game(r) {
     if (r.g.why === 'void' || !O.verify(r.g)) return broken(r);
-    if (cur !== r.g.gid) { cur = r.g.gid; view = 'game'; dirty = false; asking = -1; S.hideModal(); host.begin(r.g, O.seatOf(r.g, uid)); S.mode('net', `${duel ? '<button data-act="netresign">認輸</button>' : ''}<button data-act="rules">規則</button>${r.g.tj ? '<button data-act="netcards">功能卡</button>' : ''}<button data-act="netmenu">房間</button>`); }
+    if (cur !== r.g.gid) { cur = r.g.gid; view = 'game'; dirty = false; showing = null; asking = -1; S.hideModal(); host.begin(r.g, O.seatOf(r.g, uid)); S.mode('net', `${duel ? '<button data-act="netresign">認輸</button>' : ''}<button data-act="rules">規則</button>${r.g.tj ? '<button data-act="netcards">功能卡</button>' : ''}<button data-act="netmenu">房間</button>`); }
     pump();
   }
+  /* 防凍結：等一步演完。中途出錯或太久沒演完，就改成直接擺到最新局面，同步流程不能停在這裡 */
+  async function played(f) {
+    let t = 0; try { await Promise.race([Promise.resolve().then(f), new Promise((_, no) => { t = setTimeout(() => no(new Error('演出逾時')), PLAY_MS); })]); } catch (e) { dirty = true; console.warn('線上對決：這一步沒有演完，重新載入', e.message); } clearTimeout(t);
+  }
   async function pump() {
-    if (pumping) return; pumping = true; const id = cur;
+    if (pumping) return; pumping = true; const id = cur; let healed = false;
     for (;;) {
+      if (showing) { const p = showing; await played(() => p); if (showing === p) showing = null; continue; } // 自己剛走的一步還在演：演完才能接下一步，不然會套到舊局面上
       const r = room(); if (!r || !r.g || cur !== id || r.g.gid !== id || view !== 'game' || !O.verify(r.g)) break; const g = r.g, L = host.log();
-      if (g.log === L && !dirty) break; if (L.startsWith(g.log) && pending) break; // 自己剛走的一步還在路上
+      if (g.log === L && !dirty) { if (pending || healed || !host.same || host.same(O.replay(g))) break; healed = dirty = true; console.warn('線上對決：畫面和房間紀錄對不上，重新載入'); } // 防凍結：步數一樣、局面卻不同
+      if (L.startsWith(g.log) && pending) break; // 自己剛走的一步還在路上
       if (dirty || !g.log.startsWith(L) || g.log.length - L.length > stepLen * 8) { dirty = false; host.load(g); continue; } // 對不上或落後太多：直接擺到最新
-      await host.apply(g.log.substr(L.length, stepLen), g);
+      await played(() => host.apply(g.log.substr(L.length, stepLen), g));
     }
-    pumping = false; const r = room(); if (!active || !r || !r.g || cur !== id || !O.verify(r.g)) return; host.render(r.g);
+    pumping = false; const r = room(); if (!active || !r || !r.g) return; if (cur !== id) { if (cur && view === 'game') pump(); return; } if (!O.verify(r.g)) return; host.render(r.g);
     if (r.g.status === 'finished' && ended !== id && !pending) { ended = id; S.clock(null); host.end(r.g); }
   }
-  /** 自己走了一步：畫面已經先動了，再送出去；伺服器不接受就回到伺服器的局面 */
-  function send(m, n) {
-    pending++; const id = rid, gid = cur; chain = chain.then(() => NET.act(id, uid, { t: 'move', m, n })).then(x => {
+  /** 自己走了一步：畫面已經先動了，再送出去；伺服器不接受就回到伺服器的局面。done 是這一步的演出（Promise），演完才會接著演別人的 */
+  function send(m, n, done) {
+    if (done) { showing = done; done.catch(() => { }); }
+    pending++; const id = rid, gid = cur; chain = chain.then(() => NET.act(id, uid, { t: 'move', m, n })).catch(() => ({ ok: false, msg: '連線失敗，請稍後再試。' })).then(x => {
       pending--; if (rid !== id || cur !== gid) return; if (!x.ok) { dirty = true; S.toast(x.msg); } else if (x.room && x.room.g && (!room() || !room().g || x.room.g.log.length >= room().g.log.length)) rooms[id] = x.room; refresh();
     });
   }
@@ -118,6 +126,7 @@ window.BoardOnline = function (cfg) {
     if (r.st === 'play' && cur === r.g.gid) {
       const g = r.g, v = O.replay(g), n = O.steps(g), me = O.seatOf(g, uid), turn = v && g.seats[v.turn]; if (!O.verify(g)) return conn && once('void', 3000, () => act({ t: 'void' }, true));
       S.clock(g.dl ? Math.min(g.tl || 999, Math.max(0, Math.ceil((g.dl - now) / 1000))) : null); // 期限含過場動畫的時間，不顯示超過設定的秒數
+      if (view === 'game' && !pumping && !pending && g.log !== host.log()) pump(); // 防凍結：沒有新的通知進來，畫面也要自己追上
       if (conn) {
         if (g.dl && now > g.dl + (v.turn === me ? 200 : 1800 + rank * 700)) once('late' + n, 3000, () => act({ t: 'timeout', n }, true));
         if (turn.ctl === 'b' && (r.host === uid ? !pumping && now - g.ts > 700 : now - g.ts > O.LIMITS.botBackupMs + rank * 1200)) once('bot' + n, 3000, () => act({ t: 'bot', n }, true));

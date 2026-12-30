@@ -37,7 +37,7 @@
     NOT_OFFLINE: '這位玩家已經回來了。', BAD_ARG: '資料格式不正確。', BAD_MOVE: '這一步不合規則。', BAD_LOG: '這局的棋譜不合規則，不能繼續。', TJ_SHUT: '特鳩模式目前沒有開放。'
   };
   const BOTV = 1, BOT_ROLL = '8', BOT_REROLL = '9'; // 見檔頭 lv
-  const TJV = 2, TJ_OK = [1, TJV], FAKE = ['utejiuroom1', 'utejiuroom2', 'utejiuroom3', 'utejiuroom4'], FAKE_NAMES = ['特鳩房', '請重新整理網頁', '舊版頁面不支援', '或改用別間房']; // 每個名字最多 8 個字；手機上只看得到前十來個字，重點放前面
+  const TJV = 3, TJ_OK = [1, 2, TJV], FAKE = ['utejiuroom1', 'utejiuroom2', 'utejiuroom3', 'utejiuroom4'], FAKE_NAMES = ['特鳩房', '請重新整理網頁', '舊版頁面不支援', '或改用別間房']; // 每個名字最多 8 個字；手機上只看得到前十來個字，重點放前面
   const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
   const num = (x, d = 0) => typeof x === 'number' && isFinite(x) ? x : d;
   const arr = x => Array.isArray(x) ? x.slice() : isObj(x) ? Object.keys(x).filter(k => /^\d$/.test(k)).sort().map(k => x[k]) : []; // Firebase 可能把陣列讀回成物件
@@ -79,7 +79,7 @@
     let memo = null; // 特鳩模式上次驗過的紀錄：同一局接著往後驗，不必每次從頭
     function tjReplay(g) {
       if (!T) return null; const key = [g.tj, g.seed, g.rush, g.lv, g.seats.map(x => x.p)].join();
-      if (!memo || memo.key !== key || !g.log.startsWith(memo.log) || !g.tp.startsWith(memo.tp)) { let s = E.start(g.seats.length, g.rush > 0); if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] }; s = T.init(s, g.seed ^ 0x7e11); if (g.tj === 1) s.tj.v1 = true; memo = { key, log: '', tp: '', s, rolls: 0, last: 6 }; }
+      if (!memo || memo.key !== key || !g.log.startsWith(memo.log) || !g.tp.startsWith(memo.tp)) { let s = E.start(g.seats.length, g.rush > 0); if (s.seats.some((p, i) => p !== g.seats[i].p)) return null; s = { ...s, turn: s.seats[Math.floor(hash(g.seed, 9999) * s.seats.length)] }; s = T.init(s, g.seed ^ 0x7e11); if (g.tj === 1) s.tj.v1 = true; if (g.tj < 3) delete s.tj.ram; memo = { key, log: '', tp: '', s, rolls: 0, last: 6 }; }
       let { s, rolls, last } = memo, tp = memo.tp.length / 2;
       for (const c of g.log.slice(memo.log.length)) { const ch = plainCh(g, c), a = T.dec(ch, g.tp, tp), k = ch === 'r' ? T.kind(s) : s.tj.roll; if (ch === 'x') tp++; s = T.step(s, ch, () => { const raw = rawAt(g, c, rolls++, T.fair(k)); last = Math.min(6, T.faces(k)[raw - 1]); return raw; }, a); if (!s) return null; }
       if (g.tp.length !== tp * 2) return null; memo = { key, log: g.log, tp: g.tp, s, rolls, last };
