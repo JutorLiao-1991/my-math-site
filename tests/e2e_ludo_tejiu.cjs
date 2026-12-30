@@ -105,10 +105,21 @@ const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {}
   }
   const P = { 0: [10, 20, B, B], 1: [15, B, B, B], 2: [2, 30, B, B], 3: [53, 8, B, B] };
   async function cards1() {
-    await weak('hudun', { pos: P, sel: E.cell(0, 10), check: s => assert.equal(s.tj.mark[0][0], 'hudun'), after: async p => { await p.waitForSelector('.tok[data-sq="0"] .tokm.hudun'); await p.waitForSelector('#tjFx', { state: 'hidden' }); await shot(p, 'mark_hudun'); } });
+    await weak('hudun', { pos: P, sel: E.cell(0, 10), check: s => assert.equal(s.tj.mark[0][0], 'hudun'), after: async p => { await p.waitForSelector('.tok[data-sq="0"] .tokm.hudun'); assert.equal(await p.textContent('.tok[data-sq="0"] .tokm.hudun i'), '3', '護盾顯示剩下的回合'); await p.waitForSelector('#tjFx', { state: 'hidden' }); await shot(p, 'mark_hudun'); } });
     await weak('tonggui', { pos: P, sel: E.cell(0, 20), check: s => assert.equal(s.tj.mark[0][1], 'tonggui'), after: p => p.waitForSelector('.tok[data-sq="1"] .tokm.tonggui') });
     await weak('chuguo', { pos: P, sel: E.cell(0, 20), check: s => assert.equal(s.tj.air[0][1], 3), after: async p => { await p.waitForTimeout(OUT ? 400 : 0); await shot(p, 'fx_chuguo_3'); await p.waitForSelector('.tok.away[data-sq="1"] .tokm.air'); assert.equal(await p.textContent('.tok[data-sq="1"] .tokm.air i'), '3'); await p.waitForSelector('#tjFx', { state: 'hidden' }); await shot(p, 'mark_air');
       await p.reload(); await act(p, 'resume'); await p.waitForSelector('.tok.away[data-sq="1"] .tokm.air'); } }); // 重新整理後標記還在
+    await foe([320, 568]); await foe();
+  }
+  /* 出國送走別人的棋：自己和別人的都發亮；兩枚停在同一格時再點一次換另一枚；用完輪到對方，那枚不能動 */
+  async function foe(size = [390, 844]) {
+    const pos = { 0: [20, B, B, B], 1: [B, 49, B, B], 2: [2, 30, 53, B], 3: [12, B, B, B] }, p = await open({ save: make({ pos: { ...pos, 3: [23, B, B, B] }, give: { 0: ['chuguo'] } }), die: 3, size }); assert.equal(E.abs(1, 49), E.abs(3, 23), '綠和藍停在同一格'); await ready(p); await p.tap('.tjcard[data-c=chuguo]'); assert.match(await p.textContent('.tjtop'), /自己或別人的都可以/); await p.tap('[data-tj=use]');
+    assert.equal(await p.locator('#tjAim i').count(), 5, '外圈上每一枚都能選，終點通道的不行'); assert.match(await p.textContent('#tjTray'), /別人的也行/); assert.equal(await p.locator('[data-tj=go]').isDisabled(), true); await shot(p, 'aim_foe_0');
+    const said = () => p.textContent('#tjTray .tjinfo'); await cell(p, E.cell(0, 20)); assert.match(await said(), /自己的棋選好了，按「確定」/); await cell(p, E.cell(1, 49)); assert.match(await said(), /綠方的棋再點一次換同格另一枚/); await cell(p, E.cell(1, 49)); assert.match(await said(), /藍方的棋/); await cell(p, E.cell(1, 49)); assert.match(await said(), /綠方的棋/); await shot(p, 'aim_foe_1'); assert.equal(await p.evaluate(() => { const r = document.querySelector('#tjTray'), b = r.getBoundingClientRect(), i = r.querySelector('.tjinfo').getBoundingClientRect(); return r.scrollWidth <= r.clientWidth + 1 && i.top >= b.top && i.bottom <= b.bottom; }), true, '說明不超出卡牌列'); await p.tap('[data-tj=go]');
+    const s = await state(p); assert.deepEqual([s.turn, s.tj.air[1], s.tj.air[0], s.pos], [1, [0, 3, 0, 0], [0, 0, 0, 0], { ...pos, 3: [23, B, B, B] }]); await bigCard(p, 'chuguo'); assert.match(await p.textContent('#tjFx .tjsay'), /你 使用「出國」 → 綠.*的棋/); await p.waitForTimeout(OUT ? 1500 : 50); await shot(p, 'fx_foe');
+    await p.waitForSelector('.tok.away[data-sq="5"] .tokm.air'); await p.waitForSelector('#tjFx', { state: 'hidden' }); assert.match(await p.textContent('#kifu'), /使用「出國」：綠.*的棋/); await shot(p, 'mark_foe'); await done(p);
+    /* 被送走的是真人：輪到他時那枚不能走，說明原因 */
+    let v = make({ pos: { 0: [10, 20, B, B], 2: [5, B, B, B] }, total: 2, give: { 2: ['chuguo'] } }); v.turn = 2; v = T.card(v, { c: 'chuguo', p: 0, t: 1 }).s; const q = await open({ save: v, die: 3 }); await ready(q); await q.tap('#dice'); await q.waitForSelector('.tok.can'); assert.equal(await q.locator('.tok.can').count(), 1); assert.match(await q.getAttribute('.tok[data-sq="1"]', 'aria-label'), /出國中，再 3 回合回來/); await done(q); console.log('ok 出國送走別人的棋');
   }
   async function cards2() {
     await weak('huizhuan', { pos: P, check: s => { assert.equal(s.tj.dir, -1); assert.equal(s.turn, 3, '反過來輪到上一家'); } });

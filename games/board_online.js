@@ -71,7 +71,7 @@ window.BoardOnline = function (cfg) {
   /* 特鳩模式：房主決定開或關，其他人跟著房間。開關只給開放期間內的玩家與 GM；已經是特鳩房的，每個人都看得到 */
   function tejiuRow(c, host1) {
     const link = '<button class="tjlink" data-act="netcards">看 10 張功能卡與規則</button>';
-    if (host1 && (c.tj || TJ.allowed())) return `<h3>特鳩模式</h3><div class="opts">${[[O.TJV, '開'], [0, '關']].map(([v, t]) => `<button data-act="netset" data-k="tj" data-v="${v}" aria-pressed="${(c.tj || 0) === v}">${t}</button>`).join('')}</div><p class="note">${c.tj ? TJ.note + link : '節慶企劃：每 3 回合抽功能卡整對手。'}</p>`;
+    if (host1 && (c.tj || TJ.allowed())) return `<h3>特鳩模式</h3><div class="opts">${[[c.tj || O.TJV, '開'], [0, '關']].map(([v, t]) => `<button data-act="netset" data-k="tj" data-v="${v}" aria-pressed="${(c.tj || 0) === v}">${t}</button>`).join('')}</div><p class="note">${c.tj ? TJ.note + link : '節慶企劃：每 3 回合抽功能卡整對手。'}</p>`;
     return c.tj ? `<p class="note"><b>特鳩模式：開。</b>${TJ.note}${link}</p>` : '';
   }
   function refresh() {

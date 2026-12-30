@@ -40,7 +40,9 @@ body.ludo.tj header:after{content:"";position:absolute;left:0;right:0;bottom:-4p
 /* 棋子上的標記 */
 .tokm{position:absolute;pointer-events:none;z-index:3;left:56%;top:-62%;width:66%;filter:drop-shadow(0 1px 1px #0008)}.tokm svg{position:static;display:block;width:100%;height:auto;margin:0;animation:none!important}
 .tok.away>svg{display:none}.tokm.air{left:4%;top:4%;width:92%;height:92%;padding:13%;border-radius:50%;background:var(--c);box-shadow:0 0 0 2px #fffaf0,0 0 0 3.5px #5d3d05aa}
-.tokm.air i{position:absolute;right:-22%;bottom:-20%;display:grid;place-items:center;width:60%;height:60%;border-radius:50%;font:700 max(8.5px,calc(var(--board)*.021))/1 sans-serif;color:#5c1319;background:#ffd75e;box-shadow:0 0 0 1.5px #fff}
+.tokm i{position:absolute;right:-22%;bottom:-20%;display:grid;place-items:center;width:60%;height:60%;border-radius:50%;font:700 max(8.5px,calc(var(--board)*.021))/1 sans-serif;color:#5c1319;background:#ffd75e;box-shadow:0 0 0 1.5px #fff}
+/* 兩枚棋同格時，後面那枚會蓋住右下角 */
+.tokm.air i{right:auto;left:-20%}
 .tok:has(.hudun):before{content:"";position:absolute;inset:-46% -16% -14%;border-radius:50%;background:radial-gradient(circle,#8ecbff30 45%,#5aaeffa0);box-shadow:0 0 0 1.5px #fff}
 .tok.slide{transition:left .6s ease-in-out,top .6s ease-in-out}
 /* 在棋盤上選棋、選格 */

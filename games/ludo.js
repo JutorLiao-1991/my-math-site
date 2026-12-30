@@ -175,7 +175,7 @@
   async function tjPick(k) { const seat = G.s.turn, r = TJ.pick(G.s, k); if (!r.ok) return; G.s = r.s; log(seat, '抽了一張功能卡'); if (human(seat)) S.sfx('tjget'); save(); return next(); }
   async function tjUse(a, raw = d6()) {
     const e = ++epoch, g = G, r = TJ.card(g.s, a, raw); if (!r.ok) { S.sfx('error'); S.toast(TJ.WHY[r.code]); return next(); } const { ev } = r, seat = ev.s, def = TJ.CARDS[ev.c], fell = (ev.moves || []).filter(m => m.trap);
-    g.busy = true; g.s = r.s; log(def.cell ? null : seat, def.cell ? '有人埋了一個落穴' : `使用「${def.name}」${def.target ? '：' + (ev.p === seat ? '自己' : label(ev.p)) : ''}${ev.moves ? `，${ev.moves.length} 枚後退` : ''}${fell.length ? `，${fell.length} 枚掉進落穴` : ''}`); save(); $('note').textContent = ''; $('dice').disabled = true; $('dice').classList.remove('ready'); TOKS.forEach(el => el.classList.remove('can', 'ring')); GOALS.forEach(el => { el.hidden = true; });
+    g.busy = true; g.s = r.s; log(def.cell ? null : seat, def.cell ? '有人埋了一個落穴' : `使用「${def.name}」${def.target || def.any ? '：' + (ev.p === seat ? '自己' : label(ev.p)) + (def.any ? '的棋' : '') : ''}${ev.moves ? `，${ev.moves.length} 枚後退` : ''}${fell.length ? `，${fell.length} 枚掉進落穴` : ''}`); save(); $('note').textContent = ''; $('dice').disabled = true; $('dice').classList.remove('ready'); TOKS.forEach(el => el.classList.remove('can', 'ring')); GOALS.forEach(el => { el.hidden = true; });
     await X.fx(ev, r.s); if (e !== epoch) return;
     if (ev.c === 'chongzhi') { log(seat, `重擲成 ${ev.die}`); return spin(ev.die, e); }
     if (ev.moves) { // 退散：先滑到落點，再把掉進落穴的送回基地

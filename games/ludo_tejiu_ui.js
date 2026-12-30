@@ -40,15 +40,15 @@ window.LudoTejiuUI = function (app) {
     if (X.offer && app.human(s.turn) && !S.modalOpen() && !G.busy) K.offer(X.offer, turnKey(G), shared(G) ? { gate: `我是${app.names[s.turn]}方，翻牌`, title: `${app.names[s.turn]}方抽卡！選一張留下` } : {}); else K.hidePick();
   }
   function put(html) { if (tray.dataset.h !== html) { tray.innerHTML = html; tray.dataset.h = html; } }
-  /** 棋子上的標記：護盾、同歸；出國的棋換成原格的飛機標記 */
+  /** 棋子上的標記：護盾（含剩下幾回合）、同歸；出國的棋換成原格的飛機標記 */
   function marks(G) {
     app.toks.forEach((e, i) => {
-      const p = i >> 2, t = i & 3, on = G && G.s.seats.includes(p), away = on && !hold.has(i) ? G.s.tj.air[p][t] : 0, m = on && !away ? G.s.tj.mark[p][t] : '', key = away ? 'a' + away : m; if ((e.dataset.mk || '') === key) return;
-      e.dataset.mk = key; const old = e.querySelector('.tokm'); if (old) old.remove(); e.classList.toggle('away', !!away); if (key) e.insertAdjacentHTML('beforeend', `<span class="tokm ${away ? 'air' : m}">${away ? PLANE + `<i>${away}</i>` : MARK[m]}</span>`);
+      const p = i >> 2, t = i & 3, on = G && G.s.seats.includes(p), away = on && !hold.has(i) ? T.abroad(G.s, p, t) : 0, m = on && !away ? G.s.tj.mark[p][t] : '', left = away || (m === 'hudun' ? T.shield(G.s, p, t) : 0), key = away ? 'a' + away : m && m + (left || ''); if ((e.dataset.mk || '') === key) return;
+      e.dataset.mk = key; const old = e.querySelector('.tokm'); if (old) old.remove(); e.classList.toggle('away', !!away); if (key) e.insertAdjacentHTML('beforeend', `<span class="tokm ${away ? 'air' : m}">${away ? PLANE : MARK[m]}${left ? `<i>${left}</i>` : ''}</span>`);
     });
   }
   const hold = new Set(); // 起飛動畫播完前，先不要換成飛機標記
-  function markText(p, t) { const G = tj(); if (!G) return ''; const n = G.s.tj.air[p][t], m = G.s.tj.mark[p][t]; return n ? `，出國中，再 ${n} 回合回來` : m ? `，掛著${T.CARDS[m].name}` : ''; }
+  function markText(p, t) { const G = tj(); if (!G) return ''; const n = T.abroad(G.s, p, t), m = G.s.tj.mark[p][t]; return n ? `，出國中，再 ${n} 回合回來` : m ? `，掛著${T.CARDS[m].name}${m === 'hudun' ? `，再 ${T.shield(G.s, p, t)} 回合` : ''}` : ''; }
   /** 名牌上的小標：卡片張數公開、內容不公開；💥🐢 下一次擲骰被改、⏭ 下回合被跳過、🛡 這一輪不能再被指定 */
   function badges(G) {
     for (let p = 0; p < 4; p++) {
@@ -70,21 +70,24 @@ window.LudoTejiuUI = function (app) {
   function closeSheet() { sh = null; if (S.modalOpen() && $('modal').className === 'tjm') S.hideModal(); }
 
   /* ---------- 在棋盤上選：可以選的地方發亮，點最靠近的一個，再按確定 ---------- */
-  function startAim(c) { const s = tj().s; aim = { c, list: T.CARDS[c].tok ? T.tokens(s, c).map(t => ({ t, at: T.cell(s.turn, s.pos[s.turn][t]) })) : T.cells(s).map(a => ({ cell: a, at: T.TRACK[a] })), k: -1 }; if (aim.list.length === 1) aim.k = 0; board.classList.add('aiming'); drawAim(); app.redraw(); }
+  function startAim(c) { const s = tj().s; aim = { c, list: T.CARDS[c].tok ? T.picks(s, c).map(({ p, t }) => ({ p, t, at: T.cell(p, s.pos[p][t]) })) : T.cells(s).map(a => ({ cell: a, at: T.TRACK[a] })), k: -1 }; if (aim.list.length === 1) aim.k = 0; board.classList.add('aiming'); drawAim(); app.redraw(); }
   function stopAim() { if (!aim) return; aim = null; aimArt.hidden = true; aimArt.innerHTML = ''; board.classList.remove('aiming'); }
+  const stack = x => aim.list.filter(y => y.at[0] === x.at[0] && y.at[1] === x.at[1]); // 不同人的棋可能停在同一格
   function drawAim() {
-    const tok = T.CARDS[aim.c].tok, on = aim.k >= 0; aimArt.hidden = false; aimArt.className = tok ? 'aimt' : 'aimc'; aimArt.innerHTML = aim.list.map((x, k) => `<i class="${k === aim.k ? 'on' : ''}" style="left:${(x.at[1] + .5) / 15 * 100}%;top:${(x.at[0] + .5) / 15 * 100}%"></i>`).join('');
-    put(`${img(aim.c, 'tjmini')}<div class="tjinfo"><b>${T.CARDS[aim.c].name}：${tok ? '選一枚棋子' : '選一格埋陷阱'}</b><span>${on ? (tok ? '選好了，按「確定」' : '選好了；埋下後不會有記號，記住位置') : '點棋盤上發亮的地方'}</span></div><button type="button" class="tjgo" data-tj="cancel">取消</button><button type="button" class="tjgo pri" data-tj="go" ${on ? '' : 'disabled'}>確定</button>`);
+    const tok = T.CARDS[aim.c].tok, any = T.CARDS[aim.c].any, on = aim.k >= 0, x = aim.list[aim.k], twin = tok && on ? stack(x).length : 0; aimArt.hidden = false; aimArt.className = tok ? 'aimt' : 'aimc'; aimArt.innerHTML = aim.list.map((x, k) => `<i class="${k === aim.k ? 'on' : ''}" style="left:${(x.at[1] + .5) / 15 * 100}%;top:${(x.at[0] + .5) / 15 * 100}%"></i>`).join('');
+    put(`${img(aim.c, 'tjmini')}<div class="tjinfo"><b>${T.CARDS[aim.c].name}：${any ? (on ? (x.p === tj().s.turn ? '自己' : app.names[x.p] + '方') + '的棋' : '選一枚，別人的也行') : tok ? '選一枚棋子' : '選一格埋陷阱'}</b><span>${on ? (tok ? (twin > 1 ? '再點一次換同格另一枚' : '選好了，按「確定」') : '選好了；埋下後不會有記號，記住位置') : '點棋盤上發亮的地方'}</span></div><button type="button" class="tjgo" data-tj="cancel">取消</button><button type="button" class="tjgo pri" data-tj="go" ${on ? '' : 'disabled'}>確定</button>`);
   }
   board.addEventListener('click', e => {
     if (!aim) return; e.stopPropagation(); e.preventDefault(); const b = board.getBoundingClientRect(), c = (e.clientX - b.left) / b.width * 15 - .5, r = (e.clientY - b.top) / b.height * 15 - .5; let best = 1.6, k = -1;
-    aim.list.forEach((x, i) => { const d = Math.hypot(x.at[0] - r, x.at[1] - c); if (d < best) { best = d; k = i; } }); if (k < 0) return S.sfx('error'); aim.k = k; S.sfx('tap'); drawAim();
+    aim.list.forEach((x, i) => { const d = Math.hypot(x.at[0] - r, x.at[1] - c); if (d < best) { best = d; k = i; } }); if (k < 0) return S.sfx('error'); const same = stack(aim.list[k]), i = same.indexOf(aim.list[aim.k]); aim.k = aim.list.indexOf(same[(i + 1) % same.length]); S.sfx('tap'); drawAim();
   }, true);
 
   /* ---------- 說明與開關 ---------- */
   const rare = c => T.CARDS[c].rare ? '<em>稀有</em>' : '';
   const rules = () => `<p>每 3 個自己的回合抽 2 張功能卡、選 1 張留下，手上最多 3 張，每回合限用 1 張。</p><p><b>用卡那回合不能擲骰、不能移動</b>，而且要在回合一開始用。只有骰子卡例外：重擲、爆點、烏龜免費，用完照常走棋。</p>
-    <p>爆點、烏龜、跳過是指定型：同一位玩家一輪最多被指定一次（🛡）。「即刻出發」的金色骰子一定是 6，爆點和烏龜會留到他下一次一般擲骰。兩人局沒有迴轉。</p>${K.gallery(rare)}`;
+    <p>爆點、烏龜、跳過是指定型：同一位玩家一輪最多被指定一次（🛡）。「即刻出發」的金色骰子一定是 6，爆點和烏龜會留到他下一次一般擲骰。兩人局沒有迴轉。</p>
+    <p>護盾只擋「被踩」：用卡那回合算第一回合，到你的第三個回合開始時結束。自己踩到同歸的棋、掉進落穴還是會回家，進終點通道就卸下。</p>
+    <p>出國可以選<b>外圈上任何人的棋</b>：送自己的棋躲開追兵，或送別人的棋讓它動不了。送自己的，用卡那回合算第一回合；送別人的，從他的下一回合開始算。出國不是指定型，不受 🛡 限制。</p>${K.gallery(rare)}`;
   const toggle = on => `<button type="button" class="tjsw ${on ? 'on' : ''}" data-act="tjmode" role="switch" aria-checked="${!!on}"><img src="${T.imgOf('back')}" alt=""><span><b>特鳩模式</b>每 3 回合抽功能卡：爆點、烏龜、出國、落穴…</span><i>${on ? '開' : '關'}</i></button>`;
 
   /* ---------- 動畫 ---------- */
@@ -92,12 +95,12 @@ window.LudoTejiuUI = function (app) {
   const add = (box, cls, html = '') => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; box.append(d); return d; };
   /** 用卡：大卡圖＋效果。落穴只說「有人」，不寫是誰、在哪一格。ev 是規則引擎給的公開內容（落穴沒有位置），before 是用卡前的局面 */
   async function fx(ev, after) {
-    const { s: p, c } = ev, def = T.CARDS[c], hot = def.target && ev.p !== p && app.human(ev.p); if (c === 'chuguo') hold.add(p * 4 + ev.t); marks(tj());
-    const { box, live, out, ms } = await K.intro(c, { from: def.cell ? board : app.human(p) ? tray : seat(p), hot, html: def.cell ? '有人使用「落穴」' : `<b>${who(p)}</b> 使用「${def.name}」${def.target ? ` → <b>${ev.p === p ? '自己' : who(ev.p)}</b>` : ''}` }), end = () => { hold.delete(p * 4 + ev.t); if (live()) K.clearFx(); }; if (!live()) return end();
+    const { s: p, c } = ev, def = T.CARDS[c], at = def.any ? ev.p : p, hot = (def.target || def.any) && ev.p !== p && app.human(ev.p); if (c === 'chuguo') hold.add(at * 4 + ev.t); marks(tj());
+    const { box, live, out, ms } = await K.intro(c, { from: def.cell ? board : app.human(p) ? tray : seat(p), hot, html: def.cell ? '有人使用「落穴」' : `<b>${who(p)}</b> 使用「${def.name}」${def.target || def.any ? ` → <b>${ev.p === p ? '自己' : who(ev.p)}${def.any ? '的棋' : ''}</b>` : ''}` }), end = () => { hold.delete(at * 4 + ev.t); if (live()) K.clearFx(); }; if (!live()) return end();
     out(); box.classList.add('see');
     if (c === 'baodian') { S.sfx('tjboom'); buzz([30, 30, 120]); add(box, 'tjboom', '<b>9</b>' + [8, 8, 8, 9, 9, 10].map((n, i) => `<i style="--a:${i * 60 + 10}deg">${n}</i>`).join('')); await ms(1000); fly(box, '<span class="tjsnow big">💥</span>', box, seat(ev.p), 0, 500); await ms(550); }
     else if (c === 'wugui') { S.sfx('tjslow'); buzz([40, 160, 40]); add(box, 'tjturtle', '<span>🐢</span><i>1</i>'); await ms(2000); }
-    else if (c === 'chuguo') { await takeoff(box, tok(p, ev.t), ms); }
+    else if (c === 'chuguo') { await takeoff(box, tok(at, ev.t), ms); }
     else if (c === 'hudun' || c === 'tonggui') { S.sfx('tjget'); fly(box, `<span class="tjbigm">${MARK[c]}</span>`, box, tok(p, ev.t), 0, 750); await ms(900); }
     else if (c === 'huizhuan') { S.sfx('tjwhoosh'); add(box, 'tjspin' + (after.tj.dir < 0 ? ' rev' : ''), '↻'); await ms(1200); }
     else if (c === 'tiaoguo') { S.sfx('tjwhoosh'); fly(box, '<span class="tjsnow big">⏭</span>', seat(p), seat(ev.p), 0, 800); await ms(1000); }
@@ -123,7 +126,7 @@ window.LudoTejiuUI = function (app) {
     if (a === 'open') { S.sfx('tap'); return open(b.dataset.c); }
     if (a === 'pass') { S.sfx('tap'); return app.pass(); }
     if (a === 'cancel') { S.sfx('tap'); stopAim(); return app.redraw(); }
-    if (a === 'go' && aim && aim.k >= 0) { const x = aim.list[aim.k], u = { c: aim.c, ...(x.t !== undefined ? { t: x.t } : { cell: x.cell }) }; stopAim(); app.redraw(); return app.use(u); }
+    if (a === 'go' && aim && aim.k >= 0) { const x = aim.list[aim.k], u = { c: aim.c, ...(x.t === undefined ? { cell: x.cell } : T.CARDS[aim.c].any ? { p: x.p, t: x.t } : { t: x.t }) }; stopAim(); app.redraw(); return app.use(u); }
     if (a === 'close') { S.sfx('tap'); closeSheet(); return app.redraw(); }
     if (!sh) return;
     if (a === 'who') { sh.p = +b.dataset.p; S.sfx('tap'); return draw(); }
