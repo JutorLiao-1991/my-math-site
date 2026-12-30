@@ -8,6 +8,7 @@
 <title>鳩特立直麻將</title>
 <link rel="icon" href="../logo.png">
 <link rel="stylesheet" href="riichi.css">
+<link rel="stylesheet" href="riichi_land.css" media="(min-aspect-ratio:11/10)">
 <script src="../page_views.js" defer></script>
 <script src="../sync.js" defer></script>
 </head>
@@ -38,6 +39,8 @@
     <button type="button" data-act="snd" id="bSnd" aria-label="聲音開關">🔊</button>
     <button type="button" data-act="rules">說明</button>
     <button type="button" data-act="menu">選單</button>
+    <button type="button" id="bFull" hidden>全螢幕</button>
+    <button type="button" id="bMore" hidden aria-label="聲音、說明與選單" aria-expanded="false">☰</button>
   </header>
   <div id="strip" aria-label="這一局的資訊"></div>
   <section id="board" aria-label="牌桌"><div id="sq"></div></section>
@@ -54,6 +57,7 @@
 <script src="riichi_tiles.js"></script>
 <script src="riichi_tiles_jutor.js"></script>
 <script src="riichi_info.js"></script>
+<script src="riichi_land.js"></script>
 <script src="../audio_guard.js"></script>
 <script src="board_game_audio.js"></script>
 <script src="riichi_music.js"></script>

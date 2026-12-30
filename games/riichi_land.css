@@ -1,0 +1,100 @@
+/* 鳩特立直麻將：橫屏滿版版面。riichi.html 用 media="(min-aspect-ratio:11/10)" 載入，直屏不會套用這個檔案的任何一行。
+   疊在 riichi.css 之後：牌桌鋪滿整個畫面，手牌貼底，資訊與按鈕收在四個角落。大小與位置（--t --hw --cx --cy --cw）由 riichi_land.js 計算。
+   牌桌以 (--cx, --cy) 為中心，單位是河裡一張牌的寬度 --t：中央 7.3×3.6，四邊各三排河。 */
+body{background:radial-gradient(ellipse 62% 78% at 50% 42%,#2b6a64 0,var(--felt) 38%,var(--felt2) 74%,#0c2424 100%)}
+#app{--lz:calc(var(--cx,50vw) - var(--t)*9);position:relative;width:100%;max-width:calc(225dvh + env(safe-area-inset-left) + env(safe-area-inset-right));margin:0 auto;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+#board,#strip,#hint,#acts,header{grid-area:1/1}#hand{grid-area:2/1}
+#board{display:block;overflow:visible}
+#sq{position:absolute;inset:0;width:auto;height:auto;border-radius:0;background:none;box-shadow:none}
+#sq .wm{left:var(--cx);top:var(--cy);width:calc(var(--t)*13);height:calc(var(--t)*13);opacity:.045}
+/* 有人立直：整個畫面的邊緣亮起來 */
+#board:not([data-mood="0"]) #sq::after{position:fixed;z-index:-1;inset:0;border-radius:0;box-shadow:inset 0 0 0 2px var(--glow),inset 0 0 calc(var(--t)*1.5) -2px var(--glow)}
+
+/* 中央：局數、剩幾張、寶牌指示牌，四邊是各家的風與點數 */
+#ctr{left:calc(var(--cx) - var(--t)*3.65);top:calc(var(--cy) - var(--t)*1.8);width:calc(var(--t)*7.3);height:calc(var(--t)*3.6);gap:calc(var(--t)*.1);border-radius:calc(var(--t)*.5);background:linear-gradient(#12302f,#0a1d20);box-shadow:inset 0 0 0 1px #ffffff26,0 calc(var(--t)*.14) calc(var(--t)*.5) #0008}
+#ctr .c1{display:flex;align-items:center;gap:calc(var(--t)*.16);white-space:nowrap}
+#ctr .c1 b{font:700 calc(var(--t)*.78)/1 var(--fh)}
+#ctr .c1 span{font-size:max(9.5px,calc(var(--t)*.43));line-height:1;color:var(--mut)}
+#ctr .c1 .pet{margin:0;font-size:calc(var(--t)*.62)}
+#ctr .ind{gap:calc(var(--t)*.07);margin:0;--w:calc(var(--t)*.65)}
+#ctr .ind .back{opacity:.5}
+.side{inset:auto;left:var(--cx);top:var(--cy);width:0;height:0;--d:calc(var(--t)*1.8)}.side.r1,.side.r3{--d:calc(var(--t)*3.65)}
+.river{--k:1!important;left:calc(var(--t)*-3.1);top:calc(var(--d) + var(--t)*.28);transform-origin:calc(var(--t)*3.1) 0}
+/* 第 19 張起要第四排：整條河等比縮小，每張牌還是完整看得到 */
+.river:has(.rw:nth-child(4)){transform:scale(.75)}.river:has(.rw:nth-child(5)){transform:scale(.6)}
+.stk{left:calc(var(--t)*-1.6);top:calc(var(--d) + var(--t)*.02);height:calc(var(--t)*.22)}
+.sc{left:calc(var(--t)*-2.4);width:calc(var(--t)*4.8);top:calc(var(--d) - var(--t)*.84);height:calc(var(--t)*.76);font-size:max(10px,calc(var(--t)*.56))}
+.side.r1 .sc,.side.r3 .sc{left:calc(var(--t)*-1.72);width:calc(var(--t)*3.44)}
+.sc.dl em,.sc.dl.turn em{padding:0 .25em;border-radius:.25em;background:var(--red);color:#fff}
+
+/* 三家的名牌、副露與蓋著的手牌；自己的副露在手牌右邊 */
+.cor{width:auto;height:auto;padding:0;gap:calc(var(--t)*.14);overflow:visible}
+.cor.r0{display:none}
+.cor .np{--f:clamp(11px,min(calc(var(--t)*.56),calc(var(--sw)/6.8)),20px);order:0!important;padding:.12em .6em .12em .15em;border-radius:99px;background:#0716188f}
+.cor .mds,.cor .mds.n3,.cor .mds.n4{--w:calc(var(--t)*var(--mw,.6));flex-flow:row wrap;gap:calc(var(--t)*.12) calc(var(--t)*.2)}
+.cor.r1{left:calc(var(--cx) + var(--t)*9.05);right:0;top:calc(var(--cy) - var(--t)*2.9);align-items:flex-start}.cor.r1 .mds{align-items:flex-start}
+.cor.r2{left:auto;right:calc(100% - var(--cx) + var(--t)*3.7);top:4px;width:calc(var(--t)*4.44);align-items:flex-end}.cor.r2 .mds{justify-content:flex-end}
+.cor.r3{left:0;bottom:auto;top:calc(var(--cy) - var(--t)*2.1);width:var(--lz);justify-content:flex-start;align-items:flex-end}.cor.r3 .mds{justify-content:flex-end}
+.bk{position:absolute;display:flex;gap:calc(var(--t)*.04)}
+.bk i{flex:none;width:calc(var(--t)*.44);height:calc(var(--t)*.62);border-radius:calc(var(--t)*.07);background:linear-gradient(#2a8069,#124637 72%,#e6dcc0 73%);box-shadow:0 1px 2px #0007}
+.bk.r2{left:var(--cx);top:calc(var(--cy) - var(--t)*6.86);transform:translateX(-50%)}
+.bk.r1,.bk.r3{top:var(--cy);flex-direction:column}
+.bk.r1 i,.bk.r3 i{width:calc(var(--t)*.6);height:calc(var(--t)*.44)}
+.bk.r1{left:calc(var(--cx) + var(--t)*8.25);transform:translateY(-50%)}.bk.r3{left:calc(var(--cx) - var(--t)*8.85);transform:translateY(-50%)}
+.bub.r0{left:var(--cx);top:calc(var(--cy) + var(--t)*4)}.bub.r1{left:calc(var(--cx) + var(--t)*6);top:var(--cy)}.bub.r2{left:var(--cx);top:calc(var(--cy) - var(--t)*4)}.bub.r3{left:calc(var(--cx) - var(--t)*6);top:var(--cy)}
+
+/* 左上：本場、立直棒、寶牌（局數在中央） */
+#strip{z-index:2;align-self:start;justify-self:start;flex-wrap:wrap;gap:3px 9px;max-width:calc(var(--cx) - var(--t)*8.2);min-height:0;margin:4px 0 0 4px;padding:5px 9px;border-radius:10px;background:#0716188f;font-size:12.5px;line-height:1.2}
+#strip b{display:none}
+#strip .dora{margin-left:0;flex-wrap:wrap;row-gap:3px;--w:20px}
+/* 右上：☰ */
+header{z-index:5;align-self:start;justify-self:end;margin:4px 4px 0 0;padding:0;border-radius:12px}
+header>*,header .home{display:none}
+header #bMore{display:inline-flex}
+#bMore{align-items:center;justify-content:center;width:44px;min-height:40px;padding:0;font-size:19px;background:#0716188f}
+.tools header{background:#0b1c20f2;box-shadow:0 0 0 1px var(--line),0 8px 24px #000a}
+.tools header button:not(#bFull),.tools header .home,.tools #bFull.can{display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.tools header button,.tools header #bSnd,.tools header .home{min-width:44px}.tools header .home{order:-1;padding:0 8px}
+
+/* 左下：不鳴牌、振聽，旁邊是提示；右下：吃碰槓、立直、和牌、過 */
+#hint{z-index:2;align-self:end;justify-self:start;width:calc(var(--cx) - var(--t)*3.75 - 90px);height:auto;max-height:calc(var(--t)*3);margin:0 0 4px 84px;padding:0;flex-wrap:wrap;gap:3px 6px;white-space:normal;overflow:auto;font-size:clamp(12.5px,calc(var(--t)*.36),16px);line-height:1.35;--w:18px;text-shadow:0 1px 2px #0009}
+#hint .sh,#hint .bad{text-shadow:none}
+/* 聽六種以上（九蓮、國士十三面）：牌縮小、不寫剩幾張，才不會壓到手牌 */
+#hint:has(.wt~.wt~.wt~.wt~.wt~.wt){--w:16px!important;gap:2px 4px}#hint:has(.wt~.wt~.wt~.wt~.wt~.wt) .wt{font-size:0}
+@media (max-width:760px){#hint:has(.wt~.wt~.wt~.wt~.wt~.wt){--w:12px!important;gap:1px 3px;line-height:1.15}}
+#acts{z-index:3;position:relative;align-self:end;min-height:0;padding:0 6px 4px calc(var(--cx) + var(--t)*3.7);flex-wrap:wrap;gap:6px;pointer-events:none}
+#acts button{min-width:62px;min-height:48px;font-size:18px;pointer-events:auto;box-shadow:0 2px 8px #0007}
+#acts .lt{position:absolute;left:6px;bottom:4px;flex-direction:column-reverse;align-items:flex-start;gap:6px}
+#acts .tog{min-height:42px;padding:4px 10px;background:#0716188f}#acts .tog[aria-pressed=true]{background:var(--gold)}
+#acts .fu{min-height:42px;padding:4px 11px;font-size:17px}
+/* 五顆以上（.lt 也算一個）：手機縮一點，同一排放得下；要選吃法時只留牌 */
+@media (max-height:480px){
+ #acts:has(>:nth-child(5)) button{min-width:46px;padding:4px 7px;font-size:16px;--w:14px;gap:3px}#acts:has(>:nth-child(5)) .lt button{font-size:13px;min-width:0}#acts:has(>:nth-child(5)) .lt .fu{font-size:17px}
+ #acts:has(>:nth-child(6)){gap:4px}#acts:has(>:nth-child(6))>button{min-width:42px;padding:4px 5px;font-size:15px}
+ #acts:has(>:nth-child(6)) [data-act^=pick]{font-size:0}
+}
+/* 很窄的手機（iPhone SE）：四顆以上時，吃碰槓只留字、選吃法只留牌（要拿哪張牌，提示和牌河都看得到） */
+@media (max-width:760px){#acts:has(>:nth-child(5)){gap:4px}#acts:has(>:nth-child(5))>button{min-width:44px;padding:4px 5px}#acts:has(>:nth-child(5)) [data-act^=pick]{font-size:0}#acts:has(>:nth-child(5)) [data-act^="call:"] .mt{display:none}}
+@media (min-height:700px){#hint{--w:24px}#acts button{min-width:84px;min-height:58px;font-size:22px;--w:26px}#acts .tog{min-height:46px;font-size:15px}#acts .fu{min-height:48px;font-size:21px}#strip{display:grid;grid-template-columns:auto auto;font-size:15px}#strip .dora{grid-column:1/-1;--w:28px}#hint{margin-left:104px;width:calc(var(--cx) - var(--t)*3.75 - 110px)}}
+
+/* 手牌貼底一排，自己的副露靠右；沒摸牌時先留好位置，摸牌後其他牌不會移動 */
+#hand{flex-wrap:nowrap;align-items:flex-end;gap:10px;min-height:0;height:calc(var(--hw)*1.36 + 16px);padding:10px 6px 6px}
+#hand::before{content:"";position:fixed;z-index:-1;left:0;right:0;bottom:0;height:calc(var(--hw)*1.36 + 20px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#04100f8c 34%);pointer-events:none}
+#hand .hr{flex:0 0 auto;width:auto;margin-inline:auto}
+#hand .hr:not(:has(.drawn))::after{content:"";width:calc(var(--w)*1.22)}
+#hand .mine{flex:none;display:flex;align-items:flex-end;gap:calc(var(--hw)*.14);--w:calc(var(--hw)*.66)}
+#hand .mine .md{position:static}
+
+/* 和牌演出蓋住整個寬度（瀏海旁邊也蓋），不留圓角 */
+#show{left:0!important;width:100%!important;border-radius:0}#sqz .ps{border-radius:0}
+
+/* 教學：左邊一欄放刺蝟的說明，牌桌往右移 */
+#hint.coach{width:var(--cw);max-height:none;min-height:0;margin:0 0 4px 4px;padding:9px 12px;display:grid;grid-template-columns:1fr auto;gap:6px 9px;font-size:14.5px;text-shadow:none}
+#hint.coach p{grid-column:1/-1;font-size:clamp(14px,calc(var(--cw)*.055),19px)}
+#hint.coach .lf{display:flex;align-items:center;gap:7px}
+#hint.coach button{order:3;grid-column:1/-1;justify-self:end}
+#app:has(#acts .lt button) #hint.coach{margin-bottom:50px}
+#app:has(#hint.coach) #acts .lt{flex-direction:row}
+#app:has(#hint.coach) #strip{max-width:var(--cw)}
+#app:has(#hint.coach) .cor.r3{left:auto;right:calc(100% - var(--cx) + var(--t)*3.7);top:calc(var(--cy) + var(--t)*3.3);width:calc(var(--t)*4.44)}
+#toast{font-size:13.5px;line-height:1.4;padding:7px 12px}

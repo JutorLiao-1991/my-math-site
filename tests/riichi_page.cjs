@@ -12,4 +12,9 @@ async function fake(ctx, gm = false, host = '127.0.0.1') {
   if (gm) await ctx.addInitScript((c) => { if (!sessionStorage.gmSet) { sessionStorage.gmSet = 1; localStorage.setItem('jutor-sync-v1', JSON.stringify({ code: c })); } }, CODE);
   return db;
 }
-module.exports = { CODE, fake };
+/** 點上方工具列的按鈕（選單、聲音、說明）：橫屏時收在右上角的 ☰ 裡，要先展開 */
+async function bar(p, sel) {
+  const b = p.locator(sel).first(), more = p.locator('#bMore'); if (!await b.isVisible() && await more.isVisible()) await more.tap({ timeout: 8000 });
+  await b.tap({ timeout: 8000 });
+}
+module.exports = { CODE, fake, bar };

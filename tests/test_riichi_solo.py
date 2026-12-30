@@ -7,7 +7,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 GAMES = ROOT / "games"
-SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "../audio_guard.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
+SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "riichi_land.js", "../audio_guard.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
 LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
 
 SHARED = ["../page_views.js", "../sync.js", "rummikub_tejiu_gate.js"]  # 全站共用：瀏覽次數、隱藏同步、GM 辨識
@@ -124,6 +124,21 @@ class RiichiSoloTests(unittest.TestCase):
         icon = (GAMES / "thumbs" / "riichi.svg").read_text(encoding="utf-8")
         self.assertIn('viewBox="0 0 120 120"', icon)
         self.assertNotIn("noindex", (GAMES / "riichi.html").read_text(encoding="utf-8"))
+
+    def test_landscape_layout_is_isolated_from_portrait(self):
+        """橫屏滿版版面只在寬高比 11:10 以上生效：樣式檔用 media 載入、程式都先問 LAND.on()，直屏走原本的路。實際畫面由 e2e_riichi_land.cjs 檢查。"""
+        html, ui, land, css, sheet = ((GAMES / n).read_text(encoding="utf-8") for n in ("riichi.html", "riichi_ui.js", "riichi_land.js", "riichi.css", "riichi_land.css"))
+        self.assertIn('<link rel="stylesheet" href="riichi_land.css" media="(min-aspect-ratio:11/10)">', html)
+        self.assertIn("matchMedia('(min-aspect-ratio:11/10)')", land)
+        for button in ("bFull", "bMore"):  # 只有橫屏樣式會讓這兩顆出現
+            self.assertRegex(html, rf'<button type="button" id="{button}" hidden')
+            self.assertNotIn(button, css)
+        self.assertNotRegex(css, r"@media \(min-aspect-ratio:11/10\)\{\s*#app")  # 舊的左右分欄橫放版已由新檔取代
+        for line in ui.splitlines():
+            if re.search(r"\bLAND\.(center|backs|fit)\b", line):
+                self.assertRegex(line, r"LAND\.on\(\)|if \(lastLand\)", line[:120])
+        self.assertNotRegex(land, r"RiichiCore|RiichiAI|RiichiAudio|RiichiVoice|localStorage|fetch\(")  # 只管版面
+        self.assertEqual(sheet.count("{"), sheet.count("}"))
 
     def test_every_tile_has_artwork(self):
         code = "const T=require('./games/riichi_tiles_jutor.js'),C=require('./games/riichi_core.js');console.log(JSON.stringify([Object.keys(T),[...new Set(C.fullTiles(C.RULES.aka))],Object.values(T).every(x=>x.startsWith('<svg')&&!/inkscape|sodipodi|<script|https?:\\/\\/(?!www\\.w3\\.org)/.test(x))]))"

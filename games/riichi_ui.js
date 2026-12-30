@@ -9,7 +9,7 @@
   const ME = 0, SAVE = 'riichi_save', PREF = 'riichi_pref';
   const BOT_NAMES = ['小廖', '小鳩', '小特'], COLORS = ['#8a5a9c', '#b8892b', '#4a9a5b', '#3b78c4'];
   const SPEED = { slow: 1100, mid: 650, fast: 260 }, FAST = 45, LEN = { one: '一局', east: '東風戰', south: '半莊' };
-  const REDUCE = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const REDUCE = matchMedia('(prefers-reduced-motion:reduce)').matches, LAND = window.JutorRiichiLand;      /* LAND：橫屏滿版版面 */
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const num = (x) => Number(x).toLocaleString('en-US');
   const sgn = (x) => (x > 0 ? '+' : x < 0 ? '−' : '±') + num(Math.abs(x));
@@ -246,7 +246,8 @@
     const hot = sel >= 0 ? C.norm(list[sel].p) : '', hit = (p) => (hot && C.norm(p) === hot ? 'same' : '');
     $('#strip').innerHTML = `<b>${C.roundName(v)}</b><em>${v.honba} 本場</em><em>立直棒 ${v.sticks}</em><span class="dora ${v.dora.length > 2 ? 'many' : ''}">寶牌 ${v.dora.map((p) => dt(C.doraOf(p))).join('')}</span>`;
     const m = tension(v); A.mood(m); $('#board').dataset.mood = m; $('#board').style.setProperty('--beat', (60 / A.state.bpm).toFixed(3) + 's');
-    let h = `<svg class="wm" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div id="ctr"><span>剩 ${v.left} 張</span><div class="ind" style="--n:${v.dora.length}">${v.dora.length < 3 ? '<i class="pet" aria-hidden="true">🦔</i>' : ''}${mini(v.dora)}</div><small>寶牌指示牌</small></div>`;
+    let h = `<svg class="wm" viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><div id="ctr">${LAND.on() ? LAND.center(C.roundName(v), v.left, mini(v.dora), back, v.dora.length) : `<span>剩 ${v.left} 張</span><div class="ind" style="--n:${v.dora.length}">${v.dora.length < 3 ? '<i class="pet" aria-hidden="true">🦔</i>' : ''}${mini(v.dora)}</div><small>寶牌指示牌</small>`}</div>`;
+    if (LAND.on()) h += LAND.backs(v.counts, ME);
     for (let s = 0; s < 4; s++) {
       const r = rel(s), riv = v.rivers[s], rows = [[], [], []]; let sideways = false;
       riv.forEach((x, i) => {
@@ -272,6 +273,7 @@
     const btn = (x, i) => `<button type="button" data-i="${i}" class="${x.drawn ? 'drawn' : ''} ${i === sel ? 'sel' : ''} ${v.options && v.options.kind === 'turn' ? (x.ok ? (riichiMode ? 'ok' : '') : 'no') : ''}" aria-label="${tname(x.p)}${x.drawn ? '（剛摸的牌）' : ''}${isDora(x.p) ? '，寶牌' : ''}${i === sel ? '，已選，再按一次打出' : ''}">${dt(x.p)}</button>`, hid = () => `<button type="button" class="drawn" aria-label="剛摸的牌，還沒翻開">${back()}</button>`;
     const one = rowsNow() === 1, cut = one ? list.length : 7, out = [];
     for (let i = 0; i < list.length; i += cut) out.push(`<div class="hr">${list.slice(i, i + cut).map((x, k) => (peek && x.drawn ? hid() : btn(x, i + k))).join('')}</div>`);
+    if (LAND.on() && v.melds[ME].length) out.push(`<div class="mine" aria-label="我的副露">${v.melds[ME].map((m) => meld(m)).join('')}</div>`);   /* 橫屏：自己的副露接在手牌右邊 */
     e.innerHTML = out.join('');
     if (focus !== undefined && e.contains(e.querySelector(`[data-i="${focus}"]`))) e.querySelector(`[data-i="${focus}"]`).focus({ preventScroll: true });
   }
@@ -327,15 +329,16 @@
   }
 
   /* ───────── 尺寸 ───────── */
-  const wide = () => innerWidth / innerHeight >= 1.1;
-  let lastRows = 0;
+  let lastRows = 0, lastLand = LAND.on();                                  /* 橫屏的大小與位置都在 riichi_land.js；以下是直屏 */
   function handSize(rows) {
     const w = $('#hand').clientWidth - 12, cols = rows === 1 ? 14.3 : 7.25, gap = (rows === 1 ? 13 : 6) * 3;
-    const maxH = wide() ? innerHeight - (innerHeight <= 430 ? 152 : 190) - (guide ? 52 : 0) : innerHeight * (rows === 1 ? 0.16 : innerHeight <= 620 ? (guide ? 0.265 : 0.29) : 0.27);   /* 教學時說明較長，小手機的手牌縮一點，讓給牌桌 */
+    const maxH = innerHeight * (rows === 1 ? 0.16 : innerHeight <= 620 ? (guide ? 0.265 : 0.29) : 0.27);   /* 教學時說明較長，小手機的手牌縮一點，讓給牌桌 */
     return Math.floor(Math.min(76, (w - gap) / cols, (maxH - 22 - (rows - 1) * 12) / (1.36 * rows)));
   }
-  function rowsNow() { if (pref.rows !== 'auto') return +pref.rows; return handSize(1) >= Math.min(52, handSize(2)) ? 1 : 2; }
+  function rowsNow() { if (LAND.on()) return 1; if (pref.rows !== 'auto') return +pref.rows; return handSize(1) >= Math.min(52, handSize(2)) ? 1 : 2; }
   function fit() {
+    if (lastLand !== LAND.on()) { lastLand = !lastLand; lastRows = 0; if (G) return render(); }      /* 轉了方向：整個重畫，render 最後會再回到這裡 */
+    if (lastLand) return LAND.fit();
     const st = document.documentElement.style, r = rowsNow(), hw = Math.max(18, handSize(r));
     st.setProperty('--rows', r); st.setProperty('--hw', hw + 'px');
     const b = $('#board'); st.setProperty('--t', Math.max(12, Math.floor((Math.min(b.clientWidth, b.clientHeight) - 6) / 14.6 * 10) / 10) + 'px');
@@ -368,7 +371,7 @@
       <h3>配樂風格</h3>${seg('song', pref.song, Object.values(SND.SONGS).map((x) => [x.id, x.name]))}
       <h3>日文播報音量（鳩特老師親錄）</h3>${seg('voice', String(pref.voice), VOLS)}
       <h3>立直後用拇指秀牌</h3>${seg('peek', pref.peek ? '1' : '0', ONOFF)}
-      <h3>手牌排成</h3>${seg('rows', String(pref.rows), [['auto', '自動'], ['1', '一排'], ['2', '兩排']])}
+      ${LAND.on() ? '' : `<h3>手牌排成</h3>${seg('rows', String(pref.rows), [['auto', '自動'], ['1', '一排'], ['2', '兩排']])}`}
       <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="close">繼續打牌</button></div>
       <p>牌局會自動存在這台裝置，回開始畫面後可以繼續。</p>`);
   }

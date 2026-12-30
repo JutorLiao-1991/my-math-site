@@ -1,6 +1,6 @@
 @font-face{font-family:"Iansui";font-style:normal;font-weight:400;font-display:swap;src:url("fonts/iansui-riichi.woff2") format("woff2")}
 /* 芫荽（Iansui，SIL OFL 1.1）子集：只含標題、局名與和牌大字，其餘文字一律系統字體。重新產生：tools/riichi_font.py */
-/* 鳩特立直麻將：手機一屏。直放＝牌桌在上、手牌在下；橫放＝牌桌在左、手牌在右（牌較大）。
+/* 鳩特立直麻將：手機一屏。這個檔案是共用樣式與直放版面（牌桌在上、手牌在下）；橫放的滿版版面在 riichi_land.css。
    --t 是河裡一張牌的寬度、--hw 是手牌寬度，都由 riichi_ui.js 的 fit() 依畫面大小算出。 */
 :root{color-scheme:dark;--bg:#101b22;--felt:#1f5250;--felt2:#143836;--line:#35605f;--ink:#f3efe4;--mut:#a9bdbb;--gold:#e8c15f;--paper:#fbf7ec;--dora:#ffd84a;--red:#e0483a;--t:24px;--hw:48px;
  --fh:"Iansui","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
@@ -118,13 +118,6 @@ button.pri{background:var(--gold);color:#2a1e08;font-weight:700}
 #hand .no .mt{filter:brightness(.62)}
 #hand.idle button{cursor:default}
 #hand .ok .mt{box-shadow:0 0 0 2px var(--gold),0 calc(var(--w)*.05) 0 #c9bd9d}
-
-@media (min-aspect-ratio:11/10){
- #app{grid-template-columns:minmax(0,min(100dvh,56vw)) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
-  grid-template-areas:"bd hd" "bd st" "bd ." "bd ht" "bd ac" "bd hn"}
- header{grid-area:hd}#strip{grid-area:st}#board{grid-area:bd;padding:4px}#hint{grid-area:ht}#acts{grid-area:ac}#hand{grid-area:hn}
-}
-@media (min-aspect-ratio:11/10) and (max-height:430px){#strip{min-height:30px;padding-block:0}#acts{min-height:46px;padding-block:0}#acts button{min-height:42px}#hand{padding-block:10px 6px}header{padding-block:2px}#hint{height:28px}}
 
 /* 很矮的直放畫面（小手機＋瀏覽器工具列）：標題讓給局況列，牌桌才夠大 */
 @media (max-aspect-ratio:11/10) and (max-height:620px){
