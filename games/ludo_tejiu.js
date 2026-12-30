@@ -16,7 +16,7 @@
      hide   {座位: 還要隱身幾回合}；大於 0 時別人看不到他的棋、也不能用卡片指定他，但照樣會被踩。沒有這一欄（改版前的存檔與連線局）就沒有「隱身」這張卡
      seen   上一次換人時結束隱身的座位
      low    只有第 6 版的連線局才有：出國的棋踩得到
-     soft   只有第 1～6 版的連線局才有：護盾不擋落穴，踩到護盾是共存、不反彈
+     soft   只有第 1～6 版的連線局才有：護盾不擋落穴，踩到護盾是共存、不反彈，別人的爆點與出國也還能指定護盾棋
      early  只有改版前開的連線局才有：出國只能在擲骰前用
      keep   只有改版前開的連線局才有：同歸一直掛著，直到被踩
      air    {座位:[四枚還要飛幾回合]}；飛走時 pos 仍是原格，原格留著飛機標記，但不參與踩棋判定：踩不到、也不會觸發同歸；護盾、同歸的回合數照常倒數。送走自己的棋，用卡那回合算第一回合（3）；送走別人的棋，從他的下一回合開始算（4，畫面仍顯示 3）
@@ -36,10 +36,10 @@
     chongzhi: { name: '重擲', dice: true, desc: '擲完不滿意，馬上重擲一次。只能用在自己這次擲骰，不佔回合。' },
     hudun: { name: '護盾', tok: true, desc: '選自己外圈上一枚棋，三回合內不怕被踩、不怕落穴，踩到它的人會彈回上一格。它自己照樣可以踩人。所有人都看得到標記。' },
     tonggui: { name: '同歸', tok: true, desc: '選自己外圈上一枚棋掛上標記，五回合內有效：誰踩了它，兩枚一起回家。不能和護盾掛在同一枚。' },
-    chuguo: { name: '出國', tok: true, any: true, late: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。擲骰前後都能用。' },
+    chuguo: { name: '出國', tok: true, any: true, late: true, desc: '選外圈上一枚棋，自己或別人的都可以（別人有護盾的除外），讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。擲骰前後都能用。' },
     yinshen: { name: '隱身', desc: '自己所有的棋隱身三回合：其他人看不見，也不能用卡片指定你；你自己看是半透明的。隱身的棋照樣會被踩回家。' },
     huizhuan: { name: '迴轉', desc: '行動順序反轉。' },
-    baodian: { name: '爆點', rare: true, dice: true, target: true, desc: '指定一位玩家（可以是自己）：下一次擲骰是 8～10，走的那步不踩人。用在別人身上時，他的棋一律不會轉進終點，會衝過去再繞一圈。不佔回合。' },
+    baodian: { name: '爆點', rare: true, dice: true, target: true, desc: '指定一位玩家（可以是自己；有護盾棋的對手除外）：下一次擲骰是 8～10，走的那步不踩人。用在別人身上，棋子一律不會轉進終點，會衝過去再繞一圈。' },
     wugui: { name: '烏龜', rare: true, dice: true, target: true, desc: '指定一位場上有棋的玩家（可以是自己）：下一次擲骰只會擲出 1。不佔回合。' },
     tuisan: { name: '退散', rare: true, desc: '所有對手在外圈的棋後退 3 格，最多退到自己的起點。已進終點通道的不受影響。' },
     luoxue: { name: '落穴', rare: true, cell: true, desc: '在外圈偷偷埋一個陷阱：任何人（包括你）停在那格就回家，有護盾的棋除外。埋好後不會有提示，要自己記住。同時最多 1 個。' },
@@ -136,12 +136,14 @@
   const fielded = (s, p) => s.pos[p].some((x, t) => x >= 0 && x !== GOAL && !s.tj.air[p][t]);
   /** 防集火：指定型卡片還沒生效完、或從被命中起還沒過完一輪（全場人數個回合），都不能再被指定 */
   const immune = (s, p) => s.tj.skip[p] || !!s.tj.mod[p] || s.tj.n - s.tj.hit[p] < s.seats.length;
+  /** 別人的護盾棋不能用爆點、出國指定，只有主人自己可以。爆點指定的是人（下一顆骰子走哪一枚由他決定），所以場上掛著護盾的對手整個人都不能指定。在指定的當下判定：先被爆點、之後才掛護盾的，那次爆點照舊 */
+  const warded = (s, p) => p !== s.turn && [0, 1, 2, 3].some(t => safe(s, p, t));
   /** 隱身中的人只有自己能指定自己 */
-  const targets = (s, c) => !CARDS[c].target ? [] : s.seats.filter(p => !immune(s, p) && (p === s.turn || !hid(s, p)) && (c !== 'tiaoguo' || p !== s.turn) && (c !== 'wugui' || fielded(s, p)));
+  const targets = (s, c) => !CARDS[c].target ? [] : s.seats.filter(p => !immune(s, p) && (p === s.turn || !hid(s, p)) && (c !== 'baodian' || !warded(s, p)) && (c !== 'tiaoguo' || p !== s.turn) && (c !== 'wugui' || fielded(s, p)));
   /** 可以掛護盾、同歸或出國的棋：自己在外圈、沒有標記、不在國外（出國可以帶著同歸走） */
   const tokens = (s, c) => !CARDS[c].tok ? [] : [0, 1, 2, 3].filter(t => onLoop(s.pos[s.turn][t]) && !s.tj.air[s.turn][t] && (c === 'chuguo' || !s.tj.mark[s.turn][t]));
-  /** 這張卡可以選的棋 [{p 座位, t 第幾枚}]，自己的排在前面。出國可以選任何人的：在外圈、還沒出國、主人沒有隱身就行，身上有護盾或同歸也可以 */
-  const picks = (s, c) => tokens(s, c).map(t => ({ p: s.turn, t })).concat(CARDS[c].any && !s.tj.v1 ? s.seats.filter(p => p !== s.turn && !hid(s, p)).flatMap(p => [0, 1, 2, 3].filter(t => onLoop(s.pos[p][t]) && !s.tj.air[p][t]).map(t => ({ p, t }))) : []);
+  /** 這張卡可以選的棋 [{p 座位, t 第幾枚}]，自己的排在前面。出國可以選任何人的：在外圈、還沒出國、沒有護盾、主人沒有隱身就行，身上有同歸也可以；自己的有護盾也可以 */
+  const picks = (s, c) => tokens(s, c).map(t => ({ p: s.turn, t })).concat(CARDS[c].any && !s.tj.v1 ? s.seats.filter(p => p !== s.turn && !hid(s, p)).flatMap(p => [0, 1, 2, 3].filter(t => onLoop(s.pos[p][t]) && !s.tj.air[p][t] && !safe(s, p, t)).map(t => ({ p, t }))) : []);
   /** 這枚還要出國幾回合（給畫面用）：別人送走的那枚，在他下一回合開始前也顯示 3 */
   const abroad = (s, p, t) => Math.min(AWAY, s.tj.air[p][t]);
   /** 可以埋落穴的外圈格：不含四個起點（本站唯一當成安全格的格子）與現在有棋子或飛機標記的格子；終點通道不在外圈，本來就不能埋。別人隱身的棋不排除，不然選格子時就看得出他在哪裡 */
@@ -156,8 +158,8 @@
   }
   const WHY = {
     PICK: '先從兩張卡中選一張。', NO_CARD: '你沒有這張功能卡。', USED: '一回合只能用一張功能卡。', ROLLED: '這張卡要在回合一開始、還沒擲骰時使用。', NOT_ROLLED: '擲完骰子、還沒走棋時才能重擲。',
-    GOLD: '「即刻出發」的金色骰子一定是 6，不用重擲。', SLOW: '烏龜骰子每一面都是 1，重擲也一樣。', DIE_OUT: '要在擲骰之前使用。', NO_TARGET: '現在沒有可以指定的玩家：這一輪都被指定過了、正在隱身，或場上沒有棋。', BAD_TARGET: '不能指定這位玩家。',
-    NO_TOK: '外圈上沒有可以選的棋子。', BAD_TOK: '不能選這枚棋子。', TRAP: '你已經有一個還沒觸發的落穴。', BAD_CELL: '這一格不能埋落穴。', NO_BACK: '對手沒有棋子可以後退。', TWO: '兩人局不能用迴轉。', HID: '你還在隱身中。', OVER: '這局已經結束。'
+    GOLD: '「即刻出發」的金色骰子一定是 6，不用重擲。', SLOW: '烏龜骰子每一面都是 1，重擲也一樣。', DIE_OUT: '要在擲骰之前使用。', NO_TARGET: '現在沒有可以指定的玩家：這一輪都被指定過了、正在隱身、有護盾，或場上沒有棋。', BAD_TARGET: '不能指定這位玩家。',
+    NO_TOK: '外圈上沒有可以選的棋子。別人有護盾或正在隱身的棋不能選。', BAD_TOK: '不能選這枚棋子。', TRAP: '你已經有一個還沒觸發的落穴。', BAD_CELL: '這一格不能埋落穴。', NO_BACK: '對手沒有棋子可以後退。', TWO: '兩人局不能用迴轉。', HID: '你還在隱身中。', OVER: '這局已經結束。'
   };
   /** 目前輪到的人能不能用這張卡；可以回傳 ''，不行回傳原因代碼 */
   function blocked(s, c) {
@@ -302,6 +304,6 @@
     return s.die == null ? 'r' : legal(s).length ? String((bot ? botThink : think)(v, level, rnd)) : 'p';
   }
 
-  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, HIDE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, hid, mask, cells, retreat, risk, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, after, stuck, step, autoStep };
+  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, HIDE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, hid, mask, cells, retreat, risk, warded, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, after, stuck, step, autoStep };
   if (node) module.exports = api; else root.LudoTejiu = api;
 })(typeof self !== 'undefined' ? self : this);
