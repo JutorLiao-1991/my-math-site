@@ -35,7 +35,7 @@ window.LudoTejiuUI = function (app) {
       const cards = X.cards[me], full = cards.length >= T.HAND, left = T.EVERY - X.tc[me] % T.EVERY, go = app.free() && s.turn === me, down = shared(G) && peek !== turnKey(G);
       const st = X.mod[me] ? `下一次擲骰會是「${T.CARDS[X.mod[me]].name}」骰子` : X.skip[me] ? '⏭ 你的下一回合會被跳過' : T.immune(s, me) ? '🛡 這一輪不會再被指定' : '';
       put(K.tray({ cards, ok: c => go && !T.blocked(s, c), down, title: full ? '已滿 3 張，先用掉才會再抽' : `再 ${left} 回合抽卡`, sub: st || (!cards.length ? '抽 2 張選 1 張' : down ? '點卡背看自己的卡' : X.used && s.turn === me ? '這回合已經用過卡' : '點卡片看說明、使用'), dir: s.seats.length > 2 ? X.dir : 0, dirName: '行動順序', dirIcon: '↺↻' })
-        + (app.stuck() ? '<button type="button" class="tjpass" data-tj="pass">不重擲<br>換下一位</button>' : ''));
+        + (app.stuck() ? '<button type="button" class="tjpass" data-tj="pass">不用卡<br>換下一位</button>' : ''));
     }
     if (X.offer && app.human(s.turn) && !S.modalOpen() && !G.busy) K.offer(X.offer, turnKey(G), shared(G) ? { gate: `我是${app.names[s.turn]}方，翻牌`, title: `${app.names[s.turn]}方抽卡！選一張留下` } : {}); else K.hidePick();
   }
@@ -62,7 +62,7 @@ window.LudoTejiuUI = function (app) {
   function draw() {
     const G = tj(); if (!G || !sh) return; const { c } = sh, def = T.CARDS[c], s = G.s, go = app.free() && s.turn === mine(G), why = (sh.go = go, !go) ? '輪到你時才能使用。' : T.WHY[T.blocked(s, c)] || '', ts = why ? [] : T.targets(s, c); if (sh.p === null && ts.length === 1) sh.p = ts[0];
     const who = why || !def.target ? '' : `<p class="stp"><b>指定${c === 'tiaoguo' ? '對手' : '玩家'}</b></p><div class="tjwho">${s.seats.filter(p => c !== 'tiaoguo' || p !== s.turn).map(p => `<button type="button" class="${sh.p === p ? 'on' : ''}" data-tj="who" data-p="${p}" ${ts.includes(p) ? '' : 'disabled'}><b>${dot(p)}${p === s.turn ? '自己' : app.names[p] + '方'}</b><small>${ts.includes(p) ? `到家 ${T.done(s, p)}／4` : T.immune(s, p) ? '🛡 這輪已被指定' : '場上沒有棋'}</small></button>`).join('')}</div>`;
-    S.modal(`<div class="sheet tjsheet"><div class="tjtop">${img(c, 'big')}<div><h2 id="modalTitle">${def.name}</h2><p>${def.desc}</p><p class="tjwarn">${def.dice ? '骰子卡：不佔回合，用完照常擲骰、走棋。' : '用卡後這回合直接結束，不能擲骰、不能移動。'}</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : who}
+    S.modal(`<div class="sheet tjsheet"><div class="tjtop">${img(c, 'big')}<div><h2 id="modalTitle">${def.name}</h2><p>${def.desc}</p><p class="tjwarn">${def.dice ? '骰子卡：不佔回合，用完照常擲骰、走棋。' : def.late && s.die != null && go && !why ? `用卡後這回合直接結束，放棄這次擲出的 ${s.die}，不能移動。` : '用卡後這回合直接結束，不能擲骰、不能移動。'}</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : who}
       <div class="actions"><button type="button" data-tj="close">關閉</button><button type="button" class="pri" data-tj="use" ${why || (def.target && sh.p === null) ? 'disabled' : ''}>${def.tok ? '去棋盤選棋子' : def.cell ? '去棋盤選格子' : '使用'}</button></div></div>`, 'tjm');
   }
   /** 說明開著時換人了（連線時會發生）：重畫，按鈕跟著變 */
@@ -85,6 +85,7 @@ window.LudoTejiuUI = function (app) {
   /* ---------- 說明與開關 ---------- */
   const rare = c => T.CARDS[c].rare ? '<em>稀有</em>' : '';
   const rules = () => `<p>每 3 個自己的回合抽 2 張功能卡、選 1 張留下，手上最多 3 張，每回合限用 1 張。</p><p><b>用卡那回合不能擲骰、不能移動</b>，而且要在回合一開始用。只有骰子卡例外：重擲、爆點、烏龜免費，用完照常走棋。</p>
+    <p><b>出國比較特別</b>：擲骰後、走棋前也能用，用了就放棄這次的點數，直接換下一位；擲完沒有棋可走時也可以用。</p>
     <p>爆點、烏龜、跳過是指定型：同一位玩家一輪最多被指定一次（🛡）。「即刻出發」的金色骰子一定是 6，爆點和烏龜會留到他下一次一般擲骰。兩人局沒有迴轉。</p>
     <p><b>爆點用在別人身上</b>：他這次走的棋一律不會轉進終點通道，走到入口會直接衝過去，再繞一圈。已經在通道裡的棋不受影響，點數太多就不能走。用在自己身上則照平常轉進終點。</p>
     <p>護盾只擋「被踩」：用卡那回合算第一回合，到你的第三個回合開始時結束。自己踩到同歸的棋、掉進落穴還是會回家，進終點通道就卸下。</p>

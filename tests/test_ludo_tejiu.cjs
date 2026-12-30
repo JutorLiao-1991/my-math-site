@@ -106,6 +106,18 @@ const idle = (s, raw = 3) => { if (s.tj.offer) s = T.pick(s, 0).s; const r = rol
     const fix = () => { let k = i; return () => (k = (k * 16807 + 11) % 2147483647) / 2147483647; }, brain = x => { const a = T.aiCard(T.veil(x, 0), 2, fix()), r = roll(x, 1 + i % 6); return JSON.stringify([a, T.think(T.veil(r, 0), 2, fix()), T.aiCard(T.veil(r, 0), 1, fix())]); }; assert.equal(brain(g), brain(h));
   } ok('電腦不偷看：手牌只剩張數，落穴（連自己埋的）位置全部遮掉；改動這些資料不影響決定');
 }
+{ // 出國：擲骰後、走棋前也能用，放棄這次的點數
+  const s = make({ pos: { 0: [10, B, B, B], 1: [5, B, B, B] }, give: { 0: ['chuguo', 'hudun'] } }), r = roll(s, 3); assert.deepEqual(T.after(r), ['chuguo']); no(r, { c: 'hudun', t: 0 }, 'ROLLED'); const u = use(r, { c: 'chuguo', p: 1, t: 0 }); assert.deepEqual([u.ends, u.s.turn, u.s.die, u.s.pos[0][0], u.s.tj.roll, T.abroad(u.s, 1, 0)], [true, 1, null, 10, '', 3]);
+  const more = step(s, 6, 0).s; assert.deepEqual([more.turn, more.die, T.blocked(more, 'chuguo'), T.blocked(more, 'hudun')], [0, null, '', 'ROLLED'], '再得一回合時也能用');
+  /* 沒有棋可走時不會直接換人；可以用，也可以不用 */
+  const w = make({ pos: { 0: [52, 53, B, B], 1: [5, B, B, B] }, give: { 0: ['chuguo'] } }), k = roll(w, 5); assert.deepEqual([T.legal(k), T.stuck(k), T.stuck(roll(make({ pos: { 0: [52, 53, B, B] }, give: { 0: ['chuguo'] } }), 5))], [[], true, false], '沒有對象可以選就照舊換人'); assert.equal(T.step(k, 'p').turn, 1); assert.equal(T.step(k, 'x', () => 1, { c: 'chuguo', p: 1, t: 0 }).turn, 1); assert.equal(T.step(w, 'r', () => 5).turn, 0, '等他決定');
+  /* 被別人爆點後擲出 8，改用出國：爆點用掉了，不會留到下次 */
+  const b = make({ total: 2, pos: { 0: [45, B, B, B], 2: [5, B, B, B] }, give: { 0: ['chuguo'] } }); b.tj.mod[0] = 'baodian'; b.tj.ram[0] = true; const x = use(roll(b, 1), { c: 'chuguo', t: 0 }).s; assert.deepEqual([x.tj.mod[0], x.tj.ram[0], x.pos[0][0], x.tj.air[0][0]], ['', false, 45, 3]);
+  /* 第 1～4 版的連線局：只能擲骰前用。用過卡就不能再用 */
+  const old = make({ pos: { 0: [10, B, B, B] }, give: { 0: ['chuguo'] } }); old.tj.early = true; assert.equal(T.blocked(old, 'chuguo'), ''); assert.equal(T.blocked(roll(old, 3), 'chuguo'), 'ROLLED'); const twice = make({ pos: { 0: [10, B, B, B] }, give: { 0: ['wugui', 'chuguo'] } }); no(roll(use(twice, { c: 'wugui', p: 0 }).s, 3), { c: 'chuguo', t: 0 }, 'USED');
+  /* 電腦：走不動時有好對象就順便用；走得動就照常走 */
+  const ai = make({ total: 2, pos: { 0: [52, 53, B, B], 2: [50, HOME, HOME, HOME] }, give: { 0: ['chuguo'] } }); assert.deepEqual(T.aiCard(T.veil(roll(ai, 5), 0), 1, () => .5), { c: 'chuguo', p: 2, t: 0 }); assert.equal(T.aiCard(T.veil(roll(ai, 1), 0), 1, () => .5), null); ok('出國：擲骰後也能用，放棄這次的點數');
+}
 { // 爆點用在別人身上：一律不轉進終點，衝過入口再繞一圈
   const RIM = E.RIM, at = (x, raw, own) => { const s = make({ total: 2, turn: own ? 0 : 2, pos: { 0: [x, B, B, B] }, give: { [own ? 0 : 2]: ['baodian'] } }); let r = use(s, { c: 'baodian', p: 0 }).s; if (!own) { r = idle(r); assert.equal(r.turn, 0); assert.equal(r.tj.ram[0], true); } r = roll(r, raw); return T.legal(r).length ? T.move(r, 0) : null; };
   for (let x = 0; x <= 50; x++) for (const [raw, die] of [[1, 8], [4, 9], [6, 10]]) {

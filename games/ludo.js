@@ -35,7 +35,7 @@
   } });
   const N = window.BoardOnline({ S, key: 'ld', engine: E, tejiu: {
     rules: TJ, allowed: () => GATE.allowed(), wish: () => tjOn(), gate: () => ({ open: GATE.isOpen(), gm: GATE.gm }), online: net => { GATE.setClock(net.now); GATE.refresh(); }, // 連線後改用伺服器時間判斷開放期間
-    get tag() { return X.PLATE; }, note: '每 3 回合抽 2 張功能卡選 1 張；用一般卡那回合不能擲骰。', theme: on => X.theme(on), cards: back => cardsHtml(back, back === 'close' ? '回到對局' : '回房間')
+    get tag() { return X.PLATE; }, note: '每 3 回合抽 2 張功能卡選 1 張；用一般卡那回合不能走棋。', theme: on => X.theme(on), cards: back => cardsHtml(back, back === 'close' ? '回到對局' : '回房間')
   }, host: {
     log: () => G.acts || '', render: g => { if (!G.net) return; if (g) G.g = g; G.names = names(G.g); render(); }, reset, menu: showMenu, confirm: confirmBox, emojiId: s => String(s.p), apply: (a, g) => { G.g = g; if (human(G.s.turn) && g.status === 'playing' && g.seats.find(x => x.p === G.s.turn).ctl === 'h') S.toast(G.s.tj && G.s.tj.offer ? '時間到，自動幫你收下一張功能卡' : '時間到，自動幫你走了一步'); return step(a); },
     begin(g, me) { S.clearEmoji(); X.reset(); G = fresh(E.start(g.seats.length), { net: true, seed: g.seed, humans: [g.seats[me].p] }); this.load(g); S.sfx('start'); S.fit(); },
@@ -109,7 +109,7 @@
     });
     GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const [r, c] = E.cell(t, land(i), i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', eng().move(s, i).cap.length > 0); } }); // 會擊飛對方的落點畫大一圈
     const st = G.preview ? '選擇模式開始' : G.over && s.winner == null ? '對局結束' : G.over ? label(s.winner) + (label(s.winner) === '你' ? '贏了！' : ' 獲勝') : label(t) === '你' ? '輪到你了' : '輪到 ' + label(t);
-    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : s.tj && !G.busy && human(t) && s.tj.offer ? '先從兩張功能卡中選一張。' : s.tj && X.aiming ? '在棋盤上選好，再按「確定」。' : canRoll() && skin ? (skin === 'wugui' ? '烏龜骰子：這次只會擲出 1。' : s.tj.ram && s.tj.ram[t] ? '被爆點了：擲 8～10，不會轉進終點！' : '爆點骰子：這次會擲出 8、9 或 10！') : stuck() ? `擲出 ${s.die}，沒有棋可以走。用「重擲」，或換下一位。` : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
+    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : s.tj && !G.busy && human(t) && s.tj.offer ? '先從兩張功能卡中選一張。' : s.tj && X.aiming ? '在棋盤上選好，再按「確定」。' : canRoll() && skin ? (skin === 'wugui' ? '烏龜骰子：這次只會擲出 1。' : s.tj.ram && s.tj.ram[t] ? '被爆點了：擲 8～10，不會轉進終點！' : '爆點骰子：這次會擲出 8、9 或 10！') : stuck() ? `擲出 ${s.die}，沒有棋可以走。用${extra()}，或換下一位。` : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子${extra() ? '，或用' + extra() : ''}。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
     $('status').textContent = st; $('note').textContent = G.net && !G.over && N.notice || tip || '擲 6 出發，順時針繞一圈，剛好的點數才能進終點。'; $('say').style.setProperty('--c', COLORS[G.over && s.winner != null ? s.winner : t]);
     if (G.tut && !G.over) { const x = T.text(); $('status').textContent = x.title; $('note').textContent = x.say; }
     $('dice').disabled = !canRoll() && !(G.tut && !G.over); $('dice').classList.toggle('ready', canRoll()); if (!G.rolling) face(s.die || G.lastDie || 6);
@@ -166,8 +166,9 @@
   }
 
   /* ---------- 特鳩模式：抽卡、用卡、電腦用卡（對局有 s.tj 才會走到） ---------- */
-  /* 擲出後沒有棋可走，但手上有重擲可以用：等真人決定 */
-  const stuck = () => !!G && !!G.s.tj && !G.preview && !G.over && !G.busy && G.s.die != null && human(G.s.turn) && !TJ.legal(G.s).length && !TJ.blocked(G.s, 'chongzhi');
+  /* 擲出後沒有棋可走，但手上還有重擲或出國可以用：等真人決定 */
+  const stuck = () => !!G && !!G.s.tj && !G.preview && !G.over && !G.busy && human(G.s.turn) && TJ.stuck(G.s);
+  const extra = () => G.s.tj ? TJ.after(G.s).map(c => `「${TJ.CARDS[c].name}」`).join('') : ''; // 擲完骰還能用的卡
   async function tjNext(e) {
     const s = G.s, seat = s.turn;
     if (G.net && !human(seat)) { G.cue = null; if (s.die != null && !TJ.legal(s).length && !TJ.stuck(s)) return skip(); return; } // 連線：別人和電腦的動作由房間紀錄推進

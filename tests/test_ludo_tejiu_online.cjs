@@ -5,7 +5,7 @@ const C = load('board_online_core'), E = load('ludo_engine'), T = load('ludo_tej
 const make = () => C.create('ld', E, T), O = make(), on = (...us) => Object.fromEntries(us.map(u => [u, { on: true, t: 1 }])), T0 = 1e9, GM = { open: false, gm: true }, OPEN = { open: true, gm: false }, SHUT = { open: false, gm: false };
 const db = r => { const x = JSON.parse(JSON.stringify(O.toDb(r))); if (x.g && x.g.seats) x.g.seats = { ...x.g.seats }; if (x.g && x.g.hold && !Object.keys(x.g.hold).length) delete x.g.hold; return x; }; // 寫進資料庫的樣子
 const good = x => { assert.equal(x.ok, true, JSON.stringify(x).slice(0, 300)); return x.room && O.normRoom(db(x.room)); }, bad = (x, code) => assert.equal(x.code, code, JSON.stringify(x).slice(0, 200));
-const V = O.TJV; let done = 0; assert.equal(V, 4); const ok = t => { done++; console.log('ok ' + t); };
+const V = O.TJV; let done = 0; assert.equal(V, 5); const ok = t => { done++; console.log('ok ' + t); };
 const join = (r, uid, gate, cfg) => good(O.joinRoom(r, { rid: 'r1', uid, name: '玩家' + uid, now: T0, cfg, gate }));
 const lobby = (us, cfg = {}, gate = GM) => us.reduce((r, u, i) => join(r, u, i ? SHUT : gate, { tj: V, ...cfg }), null);
 const play = (us, cfg, seed = 7, gate = GM) => { let r = lobby(us, cfg, gate); for (const u of us) r = good(O.setReady(r, u, true, T0)); return good(O.startGame(r, r.host, { seed, now: T0, pres: on(...us), gate })); };

@@ -13,6 +13,7 @@
      tc／cards／skip／mod／hit／trap  以座位為鍵：過了幾個自己的回合、功能卡、下回合被跳過、下一次擲骰的修飾、上次被指定的回合序號、陷阱所在的外圈格（0–51 或 null）
      mark   {座位:[四枚的標記 ''｜'hudun'｜'tonggui']}
      sh     {座位:[四枚的標記還剩幾回合]}；有 mark 時才看。沒有這一欄（改版前的存檔）護盾就是輪回自己時到期；同歸是 0 就一直掛著（改版前掛上的）
+     early  只有改版前開的連線局才有：出國只能在擲骰前用
      keep   只有改版前開的連線局才有：同歸一直掛著，直到被踩
      air    {座位:[四枚還要飛幾回合]}；飛走時 pos 仍是原格，原格留著飛機標記。送走自己的棋，用卡那回合算第一回合（3）；送走別人的棋，從他的下一回合開始算（4，畫面仍顯示 3）
      ram    {座位: 這顆爆點是不是別人給的}：是的話，他的棋不會轉進終點通道，走到入口會衝過去再繞一圈。沒有這一欄（改版前的存檔與連線局）就照舊
@@ -26,12 +27,12 @@
   const E = root.LudoEngine || (node ? require('./ludo_engine.js') : null), D = root.TejiuDeck || (node ? require('./tejiu_deck.js') : null);
   const { GOAL, HOME_IN, RIM, START, LOOP, abs, lap } = E, BOOM = [8, 8, 8, 9, 9, 10], BACK = 3, AWAY = 3, SHIELD = 3, FUSE = 5;
 
-  /* rare＝稀有；target＝指定型（防集火只管這三張）；tok＝要選一枚棋，any＝別人的棋也可以選（沒寫就只能選自己的）；cell＝要選一格；dice＝骰子卡：免費，不吃回合 */
+  /* rare＝稀有；target＝指定型（防集火只管這三張）；tok＝要選一枚棋，any＝別人的棋也可以選（沒寫就只能選自己的）；cell＝要選一格；late＝擲完骰、走棋前也能用（放棄這次的點數）；dice＝骰子卡：免費，不吃回合 */
   const CARDS = {
     chongzhi: { name: '重擲', dice: true, desc: '擲完不滿意，馬上重擲一次。只能用在自己這次擲骰，不佔回合。' },
     hudun: { name: '護盾', tok: true, desc: '選自己外圈上一枚棋，三回合內都不會被踩回家，走到哪裡都有效；所有人都看得到標記和剩下的回合。' },
     tonggui: { name: '同歸', tok: true, desc: '選自己外圈上一枚棋掛上標記，五回合內有效：誰踩了它，兩枚一起回家。不能和護盾掛在同一枚。' },
-    chuguo: { name: '出國', tok: true, any: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。' },
+    chuguo: { name: '出國', tok: true, any: true, late: true, desc: '選外圈上一枚棋，自己或別人的都可以，讓它搭飛機離開三回合：期間不能移動、也不會被踩；三回合後回到原格，不踩人。擲骰前後都能用。' },
     huizhuan: { name: '迴轉', desc: '行動順序反轉。' },
     baodian: { name: '爆點', rare: true, dice: true, target: true, desc: '指定一位玩家（可以是自己）：下一次擲骰是 8～10，走的那步不踩人。用在別人身上時，他的棋一律不會轉進終點，會衝過去再繞一圈。不佔回合。' },
     wugui: { name: '烏龜', rare: true, dice: true, target: true, desc: '指定一位場上有棋的玩家（可以是自己）：下一次擲骰只會擲出 1。不佔回合。' },
@@ -141,7 +142,7 @@
   function blocked(s, c) {
     const tj = s.tj, p = s.turn, def = CARDS[c]; if (s.winner != null) return 'OVER'; if (tj.offer) return 'PICK'; if (!isCard(c) || !tj.cards[p].includes(c)) return 'NO_CARD'; if (tj.used) return 'USED';
     if (c === 'chongzhi') return s.die == null ? 'NOT_ROLLED' : tj.roll === 'gold' ? 'GOLD' : tj.roll === 'wugui' ? 'SLOW' : '';
-    if (s.die != null) return def.dice ? 'DIE_OUT' : 'ROLLED'; if (!def.dice && !tj.fresh) return 'ROLLED';
+    const late = def.late && !tj.early; if (s.die != null && !late) return def.dice ? 'DIE_OUT' : 'ROLLED'; if (!def.dice && !late && !tj.fresh) return 'ROLLED';
     if (def.target && !targets(s, c).length) return 'NO_TARGET'; if (def.tok && !picks(s, c).length) return 'NO_TOK';
     if (c === 'luoxue' && tj.trap[p] !== null) return 'TRAP'; if (c === 'tuisan' && !retreat(s).length) return 'NO_BACK'; if (c === 'huizhuan' && s.seats.length < 3) return 'TWO'; return '';
   }
@@ -166,7 +167,7 @@
     else if (c === 'tiaoguo') tj.skip[a.p] = true;
     else if (c === 'luoxue') tj.trap[p] = a.cell;
     else if (c === 'tuisan') { ev.moves = retreat(s); for (const m of ev.moves) s.pos[m.p][m.t] = m.to; const hit = new Set(ev.moves.map(m => abs(m.p, m.to)).filter(x => spring(s, x))); for (const m of ev.moves) if ((m.trap = hit.has(abs(m.p, m.to)))) sendHome(s, m.p, m.t); }
-    if (!def.dice) advance(s); return { ok: true, s, ev, ends: !def.dice };
+    if (!def.dice) { if (tj.ram && s.die > 6) tj.ram[p] = false; advance(s); } return { ok: true, s, ev, ends: !def.dice };
   }
 
   /* ---------- 電腦：先把看不到的資料拿掉，再做決定 ---------- */
@@ -207,7 +208,9 @@
   /** 要不要用卡：v 是 veil() 過的局面。被威脅、落後或手上滿了才用一般卡；用得太勤會一直少走一步，牌局也會拖很長。回傳 {c, …} 或 null。骰子卡免費，有好對象就用；其他卡要比「擲一次骰」划算才用 */
   function aiCard(v, level = 1, rnd = Math.random) {
     const p = v.turn, tj = v.tj, can = tj.cards[p].filter(c => !blocked(v, c)), full = tj.cards[p].length >= D.HAND; if (!can.length) return null;
-    if (v.die != null) { if (!can.includes('chongzhi')) return null; const ms = legal(v), good = ms.some(t => { const r = move(v, t); return r.home || (r.cap.length && !r.tong); }); return !ms.length || (full && level && v.die <= 2 && !good) ? { c: 'chongzhi' } : null; }
+    if (v.die != null) {
+      const ms = legal(v); if (!can.includes('chongzhi')) { if (ms.length || v.die === 6 || !can.includes('chuguo')) return null; const { w, p: k, t } = flight(v); return w >= 2 ? { c: 'chuguo', p: k, t } : null; } // 反正走不動，出國不用多花回合
+      const good = ms.some(t => { const r = move(v, t); return r.home || (r.cap.length && !r.tong); }); return !ms.length || (full && level && v.die <= 2 && !good) ? { c: 'chongzhi' } : null; }
     if (rush(v)) return null; // 這次必定出發，先出發再說
     const opps = v.seats.filter(k => k !== p), prog = k => E.progress(v, k), top = list => list.slice().sort((a, b) => prog(b) - prog(a))[0], lead = top(opps), one = list => list[Math.floor(rnd() * list.length)];
     const run = k => [8, 9, 10].every(die => legal({ ...v, turn: k, die }).length);
@@ -239,7 +242,7 @@
   }
 
   /* ---------- 線上對決：一個動作記成一個字（0-9a-z），資料庫規則一次只收一個字 ---------- */
-  /** r 擲骰、0–3 走第幾枚（抽卡時是 0、1 收下第幾張）、p 不重擲換下一位；其餘是用卡，指定的座位或第幾枚棋也包含在字裡。
+  /** r 擲骰、0–3 走第幾枚（抽卡時是 0、1 收下第幾張）、p 不用卡換下一位；其餘是用卡，指定的座位或第幾枚棋也包含在字裡。
       裝不進一個字的記成 x，內容另外存在這局的 tp（每個 x 兩碼 36 進位，依序接在後面），和 x 在同一次寫入：
       0–51 是落穴的外圈格；52 起是送別人的棋出國，52 + 座位 × 4 + 第幾枚（送自己的棋仍是 4–7） */
   const ONE = { chongzhi: 'c', huizhuan: 'h', tuisan: 't', luoxue: 'x' }, FOUR = { baodian: 'abde', wugui: 'fgij', tiaoguo: 'klmn', hudun: 'oqsu', tonggui: 'vwyz', chuguo: '4567' }, CODE = {};
@@ -249,8 +252,10 @@
   const enc = (a, turn) => CARDS[a.c].any && a.p !== undefined && a.p !== turn ? 'x' + two(LOOP + a.p * 4 + a.t) : FOUR[a.c] ? FOUR[a.c][CARDS[a.c].tok ? a.t : a.p] : ONE[a.c] + (a.c === 'luoxue' ? two(a.cell) : '');
   /** 紀錄裡的一個字 → 用卡；tp 是這局的 x 內容、k 是第幾個 x。不是用卡就回傳 null */
   function dec(ch, tp = '', k = 0) { const a = CODE[ch]; if (!a) return null; if (a.c !== 'luoxue') return { ...a }; const x = tp.slice(k * 2, k * 2 + 2); if (!/^[0-9a-z]{2}$/.test(x)) return null; const n = parseInt(x, 36); return n < LOOP ? { c: 'luoxue', cell: n } : n < LOOP + 16 ? { c: 'chuguo', p: n - LOOP >> 2, t: n - LOOP & 3 } : null; }
-  /** 擲完沒有棋可走，但可以用重擲：等他決定（c 重擲或 p 不重擲）；沒有重擲可用就直接換人 */
-  const stuck = s => s.die != null && s.winner == null && !legal(s).length && !blocked(s, 'chongzhi');
+  /** 擲完骰還能用的卡：重擲、出國 */
+  const after = s => s.die == null ? [] : ['chongzhi', 'chuguo'].filter(c => !blocked(s, c));
+  /** 擲完沒有棋可走，但還有卡可以用：等他決定（用卡或 p 換下一位）；沒有可用的就直接換人 */
+  const stuck = s => s.die != null && s.winner == null && !legal(s).length && after(s).length > 0;
   /** 重播一個動作：s 局面、ch 一個字、raw() 下一個亂數骰面、a 是 dec() 的結果。不合規則回傳 null */
   function step(s, ch, raw, a) {
     const auto = x => x.die != null && x.winner == null && !legal(x).length && !stuck(x) ? pass(x).s : x;
@@ -267,6 +272,6 @@
     return s.die == null ? 'r' : legal(s).length ? String((bot ? botThink : think)(v, level, rnd)) : 'p';
   }
 
-  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, stuck, step, autoStep };
+  const api = { ...E, EVERY: D.EVERY, HAND: D.HAND, AWAY, SHIELD, FUSE, BOOM, COMMON, RARE, CARDS, IDS, WHY, weight, isCard, imgOf, pool, init, legal, land, rush, kind, faces, fair, cast, roll, pass, move, fielded, immune, targets, tokens, picks, abroad, rounds, cells, retreat, blocked, pick, card, veil, aiPick, aiCard, think, botThink, valid, enc, dec, after, stuck, step, autoStep };
   if (node) module.exports = api; else root.LudoTejiu = api;
 })(typeof self !== 'undefined' ? self : this);
