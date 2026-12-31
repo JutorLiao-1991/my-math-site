@@ -72,7 +72,7 @@ function questionRow(q, full) {
 // 可篩選、可分頁的清單。fixed 是固定條件（待補充、某位學生）
 function questionList(fixed, empty, full = false) {
   const box = el("div.stack"), subject = subjectSelect("", "全部科目"), state = el("select", { ariaLabel: "學生留言" },
-    [["", "全部學生留言"], ["confused", "還是不懂"], ["ask_teacher", "想問鳩特"], ["doubt", "答案好像不對"]].map(([v, t]) => el("option", { value: v }, t)));
+    [["", "全部學生留言"], ["any", "有留言"], ["none", "沒有留言"], ["confused", "還是不懂"], ["ask_teacher", "想問鳩特"], ["doubt", "答案好像不對"]].map(([v, t]) => el("option", { value: v }, t)));
   let turn = 0;
   const load = async (before) => {
     const mine = turn;

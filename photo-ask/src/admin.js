@@ -57,7 +57,7 @@ async function listQuestions(env, params) {
   const student = params.get("student") || "", pending = params.get("pending") === "1";
   const subject = params.get("subject") || "", state = params.get("state") || "";
   if (subject && !isSubject(subject)) throw new HttpError(400, BAD_SUBJECT);
-  if (state && !["confused", "doubt", "ask_teacher"].includes(state)) throw new HttpError(400, "沒有這種學生留言");
+  if (state && !["any", "none", "confused", "doubt", "ask_teacher"].includes(state)) throw new HttpError(400, "沒有這種學生留言");
   const { results } = await env.DB.prepare(
     `SELECT q.id, q.created_at, q.status, q.error, substr(q.recognized, 1, 200) AS recognized, substr(q.hint, 1, 200) AS hint, substr(q.answer, 1, 200) AS answer,
             q.subject, q.topic, q.student_state, q.student_note, q.verify_status, q.verify_ok, q.student_id, st.name AS student_name, st.grade,
@@ -68,7 +68,9 @@ async function listQuestions(env, params) {
      WHERE q.created_at < ?1 AND (?2 = '' OR q.student_id = ?2)
        AND (?3 = 0 OR EXISTS (SELECT 1 FROM flags f WHERE f.question_id = q.id AND f.resolved_at IS NULL))
        AND (?4 = '' OR q.subject = ?4)
-       AND (?5 = '' OR q.student_state = ?5 OR EXISTS (SELECT 1 FROM flags f WHERE f.question_id = q.id AND f.reason = ?5 AND f.resolved_at IS NULL))
+       AND (?5 IN ('', 'any', 'none') OR q.student_state = ?5 OR EXISTS (SELECT 1 FROM flags f WHERE f.question_id = q.id AND f.reason = ?5 AND f.resolved_at IS NULL))
+       AND (?5 NOT IN ('any', 'none') OR (?5 = 'any') = (q.student_note <> '' OR COALESCE(q.student_state, '') IN ('confused','doubt','ask_teacher')
+         OR EXISTS (SELECT 1 FROM flags f WHERE f.question_id = q.id AND f.reason IN ('confused','doubt','ask_teacher') AND f.resolved_at IS NULL)))
      ORDER BY q.created_at DESC LIMIT 50`,
   ).bind(before, student, pending ? 1 : 0, subject, state).all();
   return json({

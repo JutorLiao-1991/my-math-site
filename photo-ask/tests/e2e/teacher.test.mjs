@@ -81,6 +81,7 @@ test("逐生詳情：只有這位學生的題目，含解法摘要、驗證狀�
   const by = async (p) => (await get(`questions?student=${a.id}&${p}`)).questions.map((q) => q.id);
   assert.deepEqual(await by("state=ask_teacher"), [q1], "後來按懂了，沒處理的提問仍找得到");
   assert.deepEqual(await by("state=confused"), [], "乙生的留言不會混進來");
+  assert.deepEqual(await by("state=any"), [q1], "有留言"); assert.deepEqual(await by("state=none"), [q2], "沒有留言");
   assert.equal((await T("questions?state=nope")).status, 400);
 
   const d = await get(`students/${a.id}`);

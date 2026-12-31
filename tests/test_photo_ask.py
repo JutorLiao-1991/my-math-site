@@ -18,6 +18,12 @@ class PhotoAskTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_demo_admin(self):
+        """老師後台驗收預覽：假資料對帳與頁面外殼；和真後台的比對見 photo-ask/tests/e2e/demo-admin.test.mjs。"""
+        result = subprocess.run(["node", "--test", "tests/unit/demo-admin.test.mjs"], cwd=ROOT / "photo-ask",
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
