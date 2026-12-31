@@ -40,7 +40,7 @@ const measure = (p) => p.evaluate(() => {
   const W = innerWidth, H = innerHeight, bad = [], css = getComputedStyle(document.querySelector('#app')), pad = ['Left', 'Right', 'Bottom'].map((k) => parseFloat(css['padding' + k]));
   const box = (e) => e.getBoundingClientRect(), all = (s) => [...document.querySelectorAll(s)].filter((e) => { const b = box(e); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== 'hidden'; });
   const text = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
-  const groups = { 中央: all('#ctr'), 名牌: all('.cor .np'), 副露: all('.cor .md'), 左上資訊: all('#strip'), 右上: all('#bMore'), 振聽: all('#acts .fu'), 不鳴牌: all('#acts .tog'), 操作: all('#acts > button'), 手牌: all('#hand button'), 自己的副露: all('#hand .mine .md'), 提示: all('#hint.coach').length ? all('#hint') : all('#hint > *') };
+  const groups = { 中央: all('#ctr'), 名牌: all('.cor .np'), 副露: all('.cor .md'), 蓋著的手牌: all('#sq .bk'), 左上資訊: all('#strip'), 右上: all('#bMore'), 振聽: all('#acts .fu'), 不鳴牌: all('#acts .tog'), 操作: all('#acts > button'), 手牌: all('#hand button'), 自己的副露: all('#hand .mine .md'), 提示: all('#hint.coach').length ? all('#hint') : all('#hint > *') };
   for (const r of [0, 1, 2, 3]) groups['河' + r] = all(`.side.r${r} .river .mt`);
   const list = Object.entries(groups).flatMap(([k, l]) => l.map((e) => ({ k, e, b: box(e) })));
   for (const { k, b } of list) if (b.left < -0.6 || b.right > W + 0.6 || b.top < -0.6 || b.bottom > H + 0.6) bad.push(`${k} 超出畫面 ${[b.left, b.top, b.right, b.bottom].map(Math.round)}`);
@@ -101,6 +101,18 @@ const measure = (p) => p.evaluate(() => {
     const off = await open(browser, '844x390', { init: () => { for (const k of ['fullscreenEnabled', 'webkitFullscreenEnabled']) Object.defineProperty(Document.prototype, k, { get: () => undefined }); } }); await tap(off.p, '[data-do=start]'); await tap(off.p, '#bMore'); assert.ok(await off.p.locator('[data-act=menu]').isVisible()); assert.equal(await off.p.locator('#bFull').isVisible(), false, '不支援全螢幕（iPhone）就不出現'); assert.deepEqual(off.errs, []); await off.ctx.close();
     ok('橫屏的首頁、聲音、說明、選單、全螢幕收在右上角 ☰，點開才出現；裝置不支援全螢幕時沒有那顆按鈕');
   };
+  /* 方向：蓋著的手牌白面朝向拿牌的那一家（右家朝右、對家朝上、左家朝左），副露和牌河是同一個視角。白面直接看畫面上的顏色 */
+  const facing = async (size) => {
+    const { p, errs, ctx } = await open(browser, size, { deviceScaleFactor: 2 }); await tap(p, '[data-do=start]'); await p.waitForSelector('#hand button'); await put(p, 'melds'); await p.waitForTimeout(80);
+    const png = (await p.screenshot()).toString('base64'), got = await p.evaluate(async (src) => {
+      const im = new Image(); im.src = 'data:image/png;base64,' + src; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const k = im.width / innerWidth;
+      const white = (e) => { const b = e.getBoundingClientRect(), at = { 上: [.5, .13], 下: [.5, .87], 左: [.13, .5], 右: [.87, .5] }; return Object.keys(at).filter((d) => Math.min(...x.getImageData(Math.round((b.left + b.width * at[d][0]) * k), Math.round((b.top + b.height * at[d][1]) * k), 1, 1).data.slice(0, 3)) > 190).join(''); };
+      const turn = (s) => { const m = new DOMMatrix(getComputedStyle(document.querySelector(s)).transform); return Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI); }, box = (s) => [...document.querySelectorAll(s)].map((e) => e.getBoundingClientRect());
+      return ['r1', 'r2', 'r3'].map((r) => { const m = box(`.cor.${r} .md:first-child .mt`); return { r, white: [...new Set([...document.querySelectorAll(`.bk.${r} i`)].map(white))].join('、'), n: document.querySelectorAll(`.bk.${r} i`).length, river: turn('.side.' + r), melds: turn(`.cor.${r} .mds`), run: m[2].top - m[0].bottom > 0 ? '往下' : m[0].top - m[2].bottom > 0 ? '往上' : m[0].left - m[2].right > 0 ? '往左' : '往右' }; });
+    }, png);
+    assert.deepEqual(got, [{ r: 'r1', white: '右', n: 7, river: -90, melds: -90, run: '往上' }, { r: 'r2', white: '上', n: 7, river: 180, melds: 180, run: '往左' }, { r: 'r3', white: '左', n: 7, river: 90, melds: 90, run: '往下' }], size); assert.deepEqual(errs, []); await ctx.close();
+  };
+  await Promise.all(['844x390', '667x331', '1180x820', '1440x900'].map(facing)); ok('方向：右家手牌白面朝右、對家朝上、左家朝左，每一張都一樣；三家的副露和自己的牌河同一個視角');
   /* 教學：說明在左欄，不壓到牌桌任何東西 */
   const coach = async (size, safe) => {
     const { p, errs, ctx } = await open(browser, size, { safe }); await tap(p, '[data-do=tut]'); await p.waitForSelector('.les'); await tap(p, '.stick .pri'); await p.waitForSelector('#hint.coach [data-act=ok]');

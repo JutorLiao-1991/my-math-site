@@ -27,19 +27,25 @@ body{background:radial-gradient(ellipse 62% 78% at 50% 42%,#2b6a64 0,var(--felt)
 .side.r1 .sc,.side.r3 .sc{left:calc(var(--t)*-1.72);width:calc(var(--t)*3.44)}
 .sc.dl em,.sc.dl.turn em{padding:0 .25em;border-radius:.25em;background:var(--red);color:#fff}
 
-/* 三家的名牌、副露與蓋著的手牌；自己的副露在手牌右邊 */
+/* 三家的名牌、副露與蓋著的手牌；自己的副露在手牌右邊。
+   副露跟牌河一樣轉成該家的視角：右家逆時針 90 度、對家 180 度、左家順時針 90 度，並靠在該家的右手邊；名牌不轉，才看得懂。
+   --ml 是副露一欄的長度，由 riichi_land.js 計算 */
 .cor{width:auto;height:auto;padding:0;gap:calc(var(--t)*.14);overflow:visible}
 .cor.r0{display:none}
 .cor .np{--f:clamp(11px,min(calc(var(--t)*.56),calc(var(--sw)/6.8)),20px);order:0!important;padding:.12em .6em .12em .15em;border-radius:99px;background:#0716188f}
 .cor .mds,.cor .mds.n3,.cor .mds.n4{--w:calc(var(--t)*var(--mw,.6));flex-flow:row wrap;gap:calc(var(--t)*.12) calc(var(--t)*.2)}
-.cor.r1{left:calc(var(--cx) + var(--t)*9.05);right:0;top:calc(var(--cy) - var(--t)*2.9);align-items:flex-start}.cor.r1 .mds{align-items:flex-start}
-.cor.r2{left:auto;right:calc(100% - var(--cx) + var(--t)*3.7);top:4px;width:calc(var(--t)*4.44);align-items:flex-end}.cor.r2 .mds{justify-content:flex-end}
-.cor.r3{left:0;bottom:auto;top:calc(var(--cy) - var(--t)*2.1);width:var(--lz);justify-content:flex-start;align-items:flex-end}.cor.r3 .mds{justify-content:flex-end}
+.cor.r1{left:calc(var(--cx) + var(--t)*9.05);right:0;top:calc(var(--cy) - var(--t)*3.7);align-items:flex-start}
+.cor.r1 .mds,.cor.r3 .mds{position:absolute;width:calc(var(--t)*var(--ml));justify-content:flex-end;transform-origin:0 0}
+.cor.r1 .mds{left:0;top:calc(var(--t)*(1.2 + var(--ml)));transform:rotate(-90deg)}
+.cor.r2{left:auto;right:calc(100% - var(--cx) + var(--t)*3.7);top:4px;width:calc(var(--t)*4.44);align-items:flex-end}.cor.r2 .mds{transform:rotate(180deg)}
+.cor.r3{left:0;bottom:auto;top:calc(var(--cy) - var(--t)*3.7);width:var(--lz);justify-content:flex-start;align-items:flex-end}.cor.r3 .mds{left:100%;top:calc(var(--t)*(6.7 - var(--ml)));transform:rotate(90deg)}
 .bk{position:absolute;display:flex;gap:calc(var(--t)*.04)}
-.bk i{flex:none;width:calc(var(--t)*.44);height:calc(var(--t)*.62);border-radius:calc(var(--t)*.07);background:linear-gradient(#2a8069,#124637 72%,#e6dcc0 73%);box-shadow:0 1px 2px #0007}
+/* 蓋著的手牌：白色的牌面朝向拿牌的那一家，綠色的牌背朝向牌桌中央。--to 是白面的方向 */
+.bk i{flex:none;width:calc(var(--t)*.44);height:calc(var(--t)*.62);border-radius:calc(var(--t)*.07);background:linear-gradient(var(--to),#124637,#2a8069 68%,#f6efdc 69%);box-shadow:0 1px 2px #0007}
+.bk.r1{--to:to right}.bk.r2{--to:to top}.bk.r3{--to:to left}
 .bk.r2{left:var(--cx);top:calc(var(--cy) - var(--t)*6.86);transform:translateX(-50%)}
 .bk.r1,.bk.r3{top:var(--cy);flex-direction:column}
-.bk.r1 i,.bk.r3 i{width:calc(var(--t)*.6);height:calc(var(--t)*.44)}
+.bk.r1 i,.bk.r3 i{width:calc(var(--t)*.62);height:calc(var(--t)*.44)}
 .bk.r1{left:calc(var(--cx) + var(--t)*8.25);transform:translateY(-50%)}.bk.r3{left:calc(var(--cx) - var(--t)*8.85);transform:translateY(-50%)}
 .bub.r0{left:var(--cx);top:calc(var(--cy) + var(--t)*4)}.bub.r1{left:calc(var(--cx) + var(--t)*6);top:var(--cy)}.bub.r2{left:var(--cx);top:calc(var(--cy) - var(--t)*4)}.bub.r3{left:calc(var(--cx) - var(--t)*6);top:var(--cy)}
 
@@ -96,5 +102,5 @@ header #bMore{display:inline-flex}
 #app:has(#acts .lt button) #hint.coach{margin-bottom:50px}
 #app:has(#hint.coach) #acts .lt{flex-direction:row}
 #app:has(#hint.coach) #strip{max-width:var(--cw)}
-#app:has(#hint.coach) .cor.r3{left:auto;right:calc(100% - var(--cx) + var(--t)*3.7);top:calc(var(--cy) + var(--t)*3.3);width:calc(var(--t)*4.44)}
+#app:has(#hint.coach) .cor.r3{left:auto;right:calc(100% - var(--cx) + var(--t)*3.7);top:calc(var(--cy) + var(--t)*3.05);width:calc(var(--t)*4.44)}#app:has(#hint.coach) .cor.r3 .mds{top:calc(var(--t)*1.05)}
 #toast{font-size:13.5px;line-height:1.4;padding:7px 12px}
