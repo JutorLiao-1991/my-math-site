@@ -57,7 +57,7 @@ async function view(env, q) {
   const [s, keys] = await Promise.all([supplementOf(env, q.id), keysOf(env, q.id)]);
   return {
     id: q.id, created_at: q.created_at, status: q.status, closed_subject: q.error === CLOSED,
-    recognized: q.recognized, hint: q.hint, solution: q.solution, answer: q.answer, topic: q.topic,
+    recognized: q.recognized, hint: q.hint, solution: q.solution, answer: q.answer, subject: q.subject, topic: q.topic,
     student_state: q.student_state,
     beyond: Boolean(q.ai_beyond || q.verify_beyond),
     ask: await askState(env, q.id, keys),

@@ -12,6 +12,12 @@ class PhotoAskTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_desk(self):
+        """虛擬自習室的進場、便利貼、降級與版面規則；瀏覽器測試見 photo-ask/tests/e2e/desk-ui.mjs。"""
+        result = subprocess.run(["node", "--test", "tests/unit/desk.test.mjs"], cwd=ROOT / "photo-ask",
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,104 @@
+/* 虛擬自習室（學生端首頁）。只在 #desk、#sheet 底下生效，其他頁面不受影響。
+   層次：靜態圖 < 3D 畫布 < 可點物件與文字 < 開門遮罩（40）< 拍照鈕（50）。拍照鈕永遠在最上面。
+   --s 是取景比例，和 layout.js 的 CONTENT／ROOM／CROP 同一套數字；3D 直接量靜態圖的位置，所以兩邊不會錯開。 */
+.desk { display: none; --vh: 100vh; --w: min(100vw, 560px); --cta: calc(94px + max(10px, env(safe-area-inset-bottom)));
+  --top: calc(56px + env(safe-area-inset-top)); --s: min((var(--w) / 2 - 12px) / .198, (var(--vh) - var(--top) - var(--cta)) / .497); --oy: calc(var(--vh) - var(--cta) - .252 * var(--s));
+  position: fixed; inset: 0; height: var(--vh); overflow: hidden; background: #1a100b; color: #f8efe0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+@supports (height: 100dvh) { .desk { --vh: 100dvh; } }
+html[data-layer="desk"], html[data-layer="desk"] body, html[data-layer="sheet"], html[data-layer="sheet"] body { overflow: hidden; overscroll-behavior: none; background: #1a100b; }
+html[data-layer="desk"] .desk, html[data-layer="sheet"] .desk { display: block; }
+html[data-layer="desk"] #sheet, html[data-layer="desk"] #tabs { display: none; }
+.desk .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.desk-stage { position: absolute; inset: 0; width: var(--w); margin: 0 auto; }
+.desk-still, .desk-art, .desk-gl { position: absolute; pointer-events: none; }
+.desk-still { left: calc(50% - .34 * var(--s)); top: calc(var(--oy) - .62 * var(--s)); width: calc(.68 * var(--s)); height: calc(.98 * var(--s)); background: url(room.webp) 0 0 / 100% 100%; }
+.desk-art { left: calc(50% - .21 * var(--s)); top: calc(var(--oy) - .25 * var(--s)); width: calc(.42 * var(--s)); height: calc(.375 * var(--s)); background: 0 0 / 100% 100%; opacity: 0; transition: opacity .3s; }
+.desk-gl { inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .3s; }
+.desk[data-skin="3d"] .desk-gl { opacity: 1; } html[data-enter="door"] .desk-gl { transition: none; } .desk[data-skin="2d"] .desk-art.on { opacity: 1; } .desk[data-skin="3d"] .desk-art { visibility: hidden; }
+.desk[data-lamp="off"]:not([data-skin="3d"]) :is(.desk-still, .desk-art) { filter: brightness(.6); }
+.desk-stage::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(#0d0806cc, #0d080600 96px), linear-gradient(0deg, #1a100b 26px, #170d0999 calc(var(--cta) - 30px), #140b0700 calc(var(--cta) + 14px)); }
+@media (min-width: 561px) { .desk-stage { box-shadow: 0 0 90px #000; overflow: hidden; } }
+
+.desk-top { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) 12px 0; }
+.desk-name { margin: 0; font-size: .95rem; font-weight: 700; padding: 5px 13px; border-radius: 99px; background: #1b110cb8; border: 1px solid #fbbf2447; color: #fef3c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk button { font: inherit; color: inherit; border: 0; background: none; padding: 0; min-height: 44px; border-radius: 12px; touch-action: manipulation; }
+.desk .desk-mode { flex: none; font-size: .82rem; font-weight: 600; padding: 0 12px; background: #1b110c8c; border: 1px solid #ffffff2e; border-radius: 99px; color: #e9dccb; }
+.desk :focus-visible { outline: 3px solid #fde68a; outline-offset: 2px; }
+
+/* 物件：按鈕是可點範圍，裡面的 .lb 用 matrix3d 貼在紙面、黑板面上 */
+.desk-items { position: absolute; inset: 0; z-index: 2; }
+.desk-items > * { position: absolute; display: block; text-align: left; }
+.desk a.d-book { color: inherit; text-decoration: none; } .desk button.d-mail, .desk .d-pad, .desk button.d-task { border-radius: 8px; }
+.lb { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; display: flex; flex-direction: column; color: #2d1d12; line-height: 1.34; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.desk.inked .lb.on, .lb-plaque.on { opacity: 1; } .lb b { font-weight: 700; }
+.lb .clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.lb-board { padding: 9px 13px; justify-content: center; gap: 3px; color: #f3f1e6; } .lb-board .k { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; color: #bfe3cd; }
+.lb-board .t { font-size: 19px; font-weight: 700; line-height: 1.26; } .lb-board .m { font-size: 12.5px; color: #d2dfd0; }
+.lb-board .new { background: #b45309; color: #fffbeb; border: 1.5px solid #fef3c7; border-radius: 99px; padding: 0 8px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.lb-sticky { padding: 11px 13px 6px; gap: 3px; } .lb-sticky .t { font-size: 14.5px; font-weight: 700; line-height: 1.26; } .lb-sticky .m { font-size: 14px; color: #4a3319; }
+.lb-badge { align-items: center; justify-content: center; background: #c2410c; color: #fff; border: 2px solid #fff7ed; border-radius: 99px; font-size: 16.5px; font-weight: 700; white-space: nowrap; }
+.lb-pad { padding: 26px 18px 0; gap: 8px; } .lb-pad .t { font-size: 17.5px; font-weight: 700; } .lb-pad .m { font-size: 13.5px; color: #5d4a3a; text-wrap: balance; }
+.lb-task { padding: 18px 16px 10px; gap: 9px; justify-content: center; } .lb-task .head { display: flex; gap: 11px; align-items: center; } .lb-task img { width: 62px; height: 52px; object-fit: cover; border-radius: 6px; border: 1.5px solid #c9b493; background: #fff; flex: none; }
+.lb-task .t { font-size: 18px; font-weight: 700; } .lb-task .m { font-size: 13.5px; color: #5d4a3a; }
+.lb-task ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 5px; font-size: 13px; font-weight: 600; } .lb-task li { flex: 1; border-top: 4px solid #dccbb0; padding-top: 4px; color: #7a6650; white-space: nowrap; }
+.lb-task li.ok { border-color: #4d7c4f; color: #2f5f34; } .lb-task li.now { border-color: #d97706; color: #8a3f06; }
+.lb-plate { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; } .lb-plate .t { font-size: 18.5px; font-weight: 700; white-space: nowrap; } .lb-plate .m { font-size: 13.5px; color: #6b3d14; font-weight: 600; white-space: nowrap; }
+.lb-plaque { align-items: center; justify-content: center; font-size: 34px; font-weight: 700; letter-spacing: .1em; color: #4a2a14; z-index: 41; }
+.desk.opening :is(.lb-sticky, .lb-badge, .lb-board) { opacity: 0; transition-duration: .08s; }
+/* 2D 版的底圖還沒到或離線缺圖時，字下面仍有紙色 */
+.desk[data-skin="2d"]:not(.arted) .lb-sticky { background: #f3da67; } .desk[data-skin="2d"]:not(.arted) :is(.lb-pad, .lb-task) { background: #f7f0e1; }
+
+/* 資料還沒到：閱讀架上先放一張空白紙，大小位置和之後的內容相同 */
+.d-skel { background: #f7f0e10f; border-radius: 10px; overflow: hidden; opacity: 0; transition: opacity .25s; pointer-events: none; }
+html:not([data-enter="door"]) .desk.waiting .d-skel { opacity: 1; } .d-skel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, #fff0 30%, #ffe9c42e 50%, #fff0 70%) 0 0 / 220% 100%; animation: desk-shine 1.3s linear infinite; } @keyframes desk-shine { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+
+.desk .bubble3 { position: absolute; z-index: 6; width: 200px; background: #fffbeb; color: #292524; border: 1.5px solid #f59e0b; border-radius: 12px 12px 2px 12px; padding: 8px 12px; font-size: .88rem; line-height: 1.45; font-weight: 500; box-shadow: 0 8px 20px #0007; opacity: 0; transform: translateY(4px); transition: .18s; pointer-events: none; }
+.desk .bubble3.on { opacity: 1; transform: none; }
+
+/* 開門：靜態門圖先頂著，3D 就緒後在同一個畫面上接手 */
+.desk-door { position: absolute; inset: 0; z-index: 40; display: none; cursor: pointer; } html[data-enter="door"] .desk-door { display: block; }
+.desk-door-art { position: absolute; inset: 0; background: #131826 url(door.webp) 50% 44% / cover; transition: opacity .12s linear; } .desk-door.live .desk-door-art { opacity: 0; }
+.desk-door.gone { opacity: 0; transition: opacity .12s linear; pointer-events: none; } .desk-door.gone.slow { transition-duration: .3s; }
+.desk button.desk-skip { position: absolute; top: max(8px, env(safe-area-inset-top)); right: 12px; min-width: 76px; padding: 0 14px; border-radius: 99px; background: #0b0f1ab3; border: 1px solid #ffffff59; color: #fff; font-weight: 600; font-size: .92rem; }
+.desk-load { position: absolute; left: 50%; bottom: calc(var(--cta) + 6px); transform: translateX(-50%); width: 190px; text-align: center; font-size: .84rem; color: #dbe3f4; text-shadow: 0 1px 3px #000; }
+.desk-load i { display: block; height: 4px; margin-top: 6px; border-radius: 9px; background: #ffffff2e; overflow: hidden; } .desk-load i::after { content: ""; display: block; height: 100%; width: 100%; background: #fbbf24; transform-origin: 0 0; transform: scaleX(var(--p, .08)); transition: transform .25s; }
+.desk-door.live .desk-load { opacity: 0; transition: opacity .2s; }
+html[data-enter="door"] .desk-top { opacity: 0; } .desk.settling :is(.desk-items, .desk-top) { pointer-events: none; } .desk-top { transition: opacity .3s; }
+
+/* 當日回訪：0.45 秒暖燈快入。減少動態：0.3 秒淡入 */
+.desk-dim { position: absolute; inset: 0; z-index: 4; pointer-events: none; background: #0d0704; opacity: 0; }
+html[data-enter="warm"] .desk-dim { animation: desk-warm .45s cubic-bezier(.2, .9, .3, 1) both; } @keyframes desk-warm { from { opacity: .72; } }
+html[data-enter="warm"] :is(.desk-still, .desk-gl, .desk-art, .desk-items) { animation: desk-settle .45s cubic-bezier(.2, .9, .3, 1); } @keyframes desk-settle { from { translate: 0 -6px; } }
+html[data-enter="fade"] .desk-dim { animation: desk-fade .3s linear both; } @keyframes desk-fade { from { opacity: 1; } }
+
+.desk-cta { position: absolute; z-index: 50; inset: auto 0 0; display: grid; grid-template-columns: 1fr 64px; gap: 10px; padding: 0 16px max(14px, env(safe-area-inset-bottom)); }
+.desk .desk-shoot { min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 12px; border-radius: 18px; background: linear-gradient(#c2620a, #a34a06); color: #fff; border: 1px solid #ffd9a0a6; box-shadow: 0 8px 22px #0009, inset 0 1px 0 #ffffff47; }
+.desk-shoot svg { width: 32px; height: 32px; flex: none; } .desk-shoot b { display: block; font-size: 1.2rem; line-height: 1.25; letter-spacing: .04em; } .desk-shoot small { display: block; white-space: nowrap; font-size: clamp(.7rem, 3.5vw, .8rem); line-height: 1.3; font-weight: 500; }
+.desk .desk-album { min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 18px; background: #2c1c13e6; border: 1px solid #ffffff40; font-size: .8rem; font-weight: 600; } .desk-album svg { width: 24px; height: 24px; }
+.desk-cta button:active { transform: translateY(1px); } .desk-cta button:disabled { opacity: 1; background: #4b3b30; color: #d8cabb; box-shadow: none; }
+
+/* 手機橫放：拍照鈕移到右邊，書桌用滿高度，字才看得清楚 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .desk { --s: calc((var(--vh) - 22px) / .497); --cta: 12px; --w: min(.67 * var(--s), 100vw - 206px); }
+  .desk-stage { margin-left: max(6px, 50vw - var(--w) / 2 - 98px); overflow: visible; box-shadow: none; } .desk-stage::before { inset: 0 -200px; background: linear-gradient(90deg, #1a100b 200px, #1a100b00 230px calc(100% - 230px), #1a100b calc(100% - 200px)); }
+  .desk-cta { inset: auto auto max(14px, env(safe-area-inset-bottom)) calc(100% + 8px); width: 184px; grid-template-columns: 1fr; padding: 0; } .desk .desk-shoot { flex-direction: column; min-height: 124px; gap: 4px; } .desk .desk-load { bottom: 24px; }
+}
+
+/* 回覆閱讀卡：同一個 #app，換成蓋在書桌上的抽屜 */
+#sheet-bar { display: none; }
+html[data-layer="sheet"] #sheet { position: fixed; z-index: 60; inset: 7vh 0 0; inset: max(7dvh, calc(20px + env(safe-area-inset-top))) 0 0; max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; background: var(--bg); border-radius: 22px 22px 0 0; box-shadow: 0 -14px 44px #000a; overflow: hidden; animation: desk-sheet .2s cubic-bezier(.16, 1, .3, 1); }
+@keyframes desk-sheet { from { transform: translateY(16%) scale(.95); opacity: .3; } }
+html[data-layer="sheet"] .desk::after { content: ""; position: absolute; inset: 0; z-index: 55; background: #0a0503a6; animation: desk-in .2s linear; } @keyframes desk-in { from { opacity: 0; } }
+html[data-layer="sheet"] #toast { z-index: 70; } html[data-layer="desk"] #toast { bottom: calc(108px + env(safe-area-inset-bottom)); }
+html[data-layer="sheet"] #app { flex: 1; overflow-y: auto; overscroll-behavior: contain; width: 100%; padding: 14px 16px calc(28px + env(safe-area-inset-bottom)); }
+html[data-layer="sheet"] #tabs { display: none; }
+html[data-layer="sheet"] #sheet-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 14px 10px 6px 16px; border-bottom: 1px solid var(--line); position: relative; touch-action: none; }
+#sheet-bar::before { content: ""; position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 9px; background: #64748b; }
+#sheet-bar strong { flex: 1; font-size: 1.05rem; } #sheet-bar .left { color: var(--warm); font-size: .9rem; font-weight: 600; flex: 1; } #sheet-bar .more { display: flex; align-items: center; width: 100%; gap: 6px; } #sheet-bar button { min-height: 44px; padding: 6px 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .desk *, .desk *::before, .desk *::after { transition-duration: .15s !important; } .d-skel::after { animation: none; }
+  .desk .bubble3 { transform: none; } .desk-cta button:active { transform: none; }
+  html[data-layer="sheet"] #sheet { animation: desk-in .15s linear; }
+}

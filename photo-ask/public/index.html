@@ -13,11 +13,37 @@
   <link rel="icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/vendor/katex/katex.min.css">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/desk/desk.css">
+  <script src="/desk/boot.js"></script>
   <script defer src="/vendor/katex/katex.min.js"></script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <main id="app"><p class="muted center">載入中…</p></main>
+  <section class="desk" id="desk" aria-labelledby="desk-hello">
+    <div class="desk-stage">
+      <div class="desk-still" aria-hidden="true"></div><div class="desk-art" aria-hidden="true"></div>
+      <canvas class="desk-gl" aria-hidden="true"></canvas>
+      <header class="desk-top"><p class="desk-name">鳩特自習室</p><h1 class="sr" id="desk-hello">今天想問哪一題？</h1><button class="desk-mode" id="desk-mode">3D 畫面</button></header>
+      <div class="desk-items"></div>
+      <div class="desk-dim"></div>
+      <div class="desk-door">
+        <div class="desk-door-art" aria-hidden="true"></div>
+        <div class="desk-load" role="progressbar" aria-label="自習室準備中" aria-valuemin="0" aria-valuemax="100">正在開燈<i></i></div>
+        <button class="desk-skip" aria-label="跳過入座動畫，直接進入書桌">跳過 ▸</button>
+      </div>
+      <div class="desk-cta">
+        <button class="desk-shoot" id="desk-shoot" data-pick="cam" aria-label="拍照提問，拍題目就看 AI 解析"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="13" r="3.8"/></svg><span><b>拍照提問</b><small>看 AI 解析</small></span></button>
+        <button class="desk-album" data-pick="album" aria-label="從相簿選圖"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3.5-4 5 5"/></svg>相簿</button>
+      </div>
+    </div>
+    <p class="sr" id="desk-live" role="status"></p>
+  </section>
+  <input type="file" accept="image/*" id="album" hidden>
+  <input type="file" accept="image/*" capture="environment" id="cam" hidden>
+  <div id="sheet">
+    <div id="sheet-bar"></div>
+    <main id="app"><p class="muted center">載入中…</p></main>
+  </div>
   <nav id="tabs" hidden>
     <a href="#/">提問</a>
     <a href="#/list">我的問題<b id="badge" hidden></b></a>
