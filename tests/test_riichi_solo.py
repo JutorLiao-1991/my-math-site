@@ -97,8 +97,9 @@ class RiichiSoloTests(unittest.TestCase):
         for name in LAZY + ONLINE:
             self.assertNotIn(name, html)
         self.assertIn("GATE = window.RummikubTejiuGate", ui)
-        self.assertIn("${GATE.gm ? NET + LAB : ''}", ui)
-        self.assertIn("if (d === 'online') return GATE.gm && online('');", ui)  # 線上對戰的入口也只給 GM
+        self.assertIn("${NET}${GATE.gm ? LAB : ''}", ui)  # 線上對戰所有人都看得到，測試模式仍然只給 GM
+        self.assertIn("if (d === 'online') return online('');", ui)
+        self.assertIn("insertAdjacentHTML('beforeend', LAB)", ui)
         self.assertIn("return GATE.gm && lazy('RiichiDemo'", ui)
         self.assertNotIn("location.hostname", ui)
         self.assertNotIn("GATE.allowed", ui)  # 特鳩開放期間不會連帶打開測試模式
