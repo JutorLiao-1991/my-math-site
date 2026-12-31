@@ -111,7 +111,7 @@
     });
     GOALS.forEach((el, i) => { const on = guide && ms.includes(i); el.hidden = !on; if (on) { const m = eng().move(s.tj ? TJ.mask(s, t) : s, i), [r, c] = E.cell(t, m.to, i); el.style.left = pct(c); el.style.top = pct(r); el.style.setProperty('--c', COLORS[t]); el.classList.toggle('hit', m.cap.length > 0); el.classList.toggle('back', m.bump != null); } }); // 會擊飛對方的落點畫大一圈、會被護盾彈回的標在彈回後的那一格；隱身的棋不能透露
     const st = G.preview ? '選擇模式開始' : G.over && s.winner == null ? '對局結束' : G.over ? label(s.winner) + (label(s.winner) === '你' ? '贏了！' : ' 獲勝') : label(t) === '你' ? '輪到你了' : '輪到 ' + label(t);
-    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : s.tj && !G.busy && human(t) && s.tj.offer ? '先從兩張功能卡中選一張。' : s.tj && X.aiming ? '在棋盤上選好，再按「確定」。' : canRoll() && skin ? (skin === 'wugui' ? '烏龜骰子：這次只會擲出 1。' : s.tj.ram && s.tj.ram[t] ? '被爆點了：擲 8～10，不會轉進終點！' + ([0, 1, 2, 3].some(i => TJ.safe(s, t, i)) ? '護盾棋不受影響。' : '') : '爆點骰子：這次會擲出 8、9 或 10！') : canMove() && veiled(t) ? `擲出 ${s.die}。你在隱身中，先按「看自己的棋」。` : stuck() ? `擲出 ${s.die}，沒有棋可以走。用${extra()}，或換下一位。` : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子${extra() ? '，或用' + extra() : ''}。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
+    const tip = G.preview ? '' : G.over ? (G.why || '四枚棋子全部到達終點。') : s.tj && !G.busy && human(t) && s.tj.offer ? '先從兩張功能卡中選一張。' : s.tj && X.aiming ? '在棋盤上選好，再按「確定」。' : canRoll() && skin ? (skin === 'wugui' ? '烏龜骰子：這次只會擲出 1。' : s.tj.ram && s.tj.ram[t] ? '被爆點了：擲 8～10，不會轉進終點！' : '爆點骰子：這次會擲出 8、9 或 10！') : canMove() && veiled(t) ? `擲出 ${s.die}。你在隱身中，先按「看自己的棋」。` : stuck() ? `擲出 ${s.die}，沒有棋可以走。用${extra()}，或換下一位。` : canRoll() ? (gold ? '沒有棋子可動，這次必擲出 6！' : '點骰子擲出點數。') : canMove() ? (ms.length ? gold ? '點發亮的棋子出發，然後換下一位。' : `擲出 ${s.die}，點發亮的棋子${extra() ? '，或用' + extra() : ''}。` : `擲出 ${s.die}，沒有棋可以走。`) : human(t) ? (G.net && !G.busy ? '連線中…' : '移動中…') : G.names && G.names[t] ? '等對方走…' : '電腦行動中…';
     $('status').textContent = st; $('note').textContent = G.net && !G.over && N.notice || tip || '擲 6 出發，順時針繞一圈，剛好的點數才能進終點。'; $('say').style.setProperty('--c', COLORS[G.over && s.winner != null ? s.winner : t]);
     if (G.tut && !G.over) { const x = T.text(); $('status').textContent = x.title; $('note').textContent = x.say; }
     $('dice').disabled = !canRoll() && !(G.tut && !G.over); $('dice').classList.toggle('ready', canRoll()); if (!G.rolling) face(s.die || G.lastDie || 6);
@@ -206,7 +206,7 @@
     if (hit !== null) { e.stopPropagation(); pick(hit); } else if (G && G.tut && !G.over && !e.target.closest('[data-sq]')) lost();
   });
   /* 不能走的原因，講給玩家聽 */
-  function why(t) { const p = G.s.pos[G.s.turn][t], to = land(t); return G.s.tj && G.s.tj.air[G.s.turn][t] ? '這枚正在出國，還不能移動' : G.s.tj && TJ.rams(G.s) && TJ.safe(G.s, G.s.turn, t) ? '這枚有護盾，不受這次爆點影響，請走其他棋' : p === E.GOAL ? '這枚已經到終點了' : to === null ? (p < 0 ? '要擲出 6 才能出發' : '點數超過終點，這枚不能走') : p < 0 ? '起點有自己的棋子，先把它走開才能出發' : '落點已經有自己的棋子，不能站在同一格'; }
+  function why(t) { const p = G.s.pos[G.s.turn][t], to = land(t); return G.s.tj && G.s.tj.air[G.s.turn][t] ? '這枚正在出國，還不能移動' : p === E.GOAL ? '這枚已經到終點了' : to === null ? (p < 0 ? '要擲出 6 才能出發' : '點數超過終點，這枚不能走') : p < 0 ? '起點有自己的棋子，先把它走開才能出發' : '落點已經有自己的棋子，不能站在同一格'; }
   /* 自己動手：單機直接演出；連線時先演出再送出；教學交給棋譜 */
   function act(a) {
     if (G.tut) return T.hit(); if (!G.net) return a === 'r' ? roll() : play(+a);

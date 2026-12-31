@@ -61,7 +61,7 @@ window.LudoTejiuUI = function (app) {
   function open(c) { sh = { c, p: null }; draw(); }
   function draw() {
     const G = tj(); if (!G || !sh) return; const { c } = sh, def = T.CARDS[c], s = G.s, go = app.free() && s.turn === mine(G), why = (sh.go = go, !go) ? '輪到你時才能使用。' : T.WHY[T.blocked(s, c)] || '', ts = why ? [] : T.targets(s, c); if (sh.p === null && ts.length === 1) sh.p = ts[0];
-    const who = why || !def.target ? '' : `<p class="stp"><b>指定${c === 'tiaoguo' ? '對手' : '玩家'}</b></p><div class="tjwho">${s.seats.filter(p => c !== 'tiaoguo' || p !== s.turn).map(p => `<button type="button" class="${sh.p === p ? 'on' : ''}" data-tj="who" data-p="${p}" ${ts.includes(p) ? '' : 'disabled'}><b>${dot(p)}${p === s.turn ? '自己' : app.names[p] + '方'}</b><small>${ts.includes(p) ? `到家 ${T.done(s, p)}／4` : p !== s.turn && T.hid(s, p) ? '👻 隱身中，不能指定' : c === 'baodian' && T.warded(s, p) ? '只有護盾棋，不能指定' : T.immune(s, p) ? '🛡 這輪已被指定' : '場上沒有棋'}</small></button>`).join('')}</div>`;
+    const who = why || !def.target ? '' : `<p class="stp"><b>指定${c === 'tiaoguo' ? '對手' : '玩家'}</b></p><div class="tjwho">${s.seats.filter(p => c !== 'tiaoguo' || p !== s.turn).map(p => `<button type="button" class="${sh.p === p ? 'on' : ''}" data-tj="who" data-p="${p}" ${ts.includes(p) ? '' : 'disabled'}><b>${dot(p)}${p === s.turn ? '自己' : app.names[p] + '方'}</b><small>${ts.includes(p) ? `到家 ${T.done(s, p)}／4` : p !== s.turn && T.hid(s, p) ? '👻 隱身中，不能指定' : T.immune(s, p) ? '🛡 這輪已被指定' : '場上沒有棋'}</small></button>`).join('')}</div>`;
     S.modal(`<div class="sheet tjsheet"><div class="tjtop">${img(c, 'big')}<div><h2 id="modalTitle">${def.name}</h2><p>${def.desc}</p><p class="tjwarn">${def.dice ? '骰子卡：不佔回合，用完照常擲骰、走棋。' : def.late && s.die != null && go && !why ? `用卡後這回合直接結束，放棄這次擲出的 ${s.die}，不能移動。` : '用卡後這回合直接結束，不能擲骰、不能移動。'}</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : who}
       <div class="actions"><button type="button" data-tj="close">關閉</button><button type="button" class="pri" data-tj="use" ${why || (def.target && sh.p === null) ? 'disabled' : ''}>${def.tok ? '去棋盤選棋子' : def.cell ? '去棋盤選格子' : '使用'}</button></div></div>`, 'tjm');
   }
@@ -88,7 +88,7 @@ window.LudoTejiuUI = function (app) {
     <p><b>出國比較特別</b>：擲骰後、走棋前也能用，用了就放棄這次的點數，直接換下一位；擲完沒有棋可走時也可以用。</p>
     <p>爆點、烏龜、跳過是指定型：同一位玩家一輪最多被指定一次（🛡）。「即刻出發」的金色骰子一定是 6，爆點和烏龜會留到他下一次一般擲骰。兩人局沒有迴轉。</p>
     <p><b>爆點用在別人身上</b>：他這次走的棋一律不會轉進終點通道，走到入口會直接衝過去，再繞一圈。已經在通道裡的棋不受影響，點數太多就不能走。用在自己身上則照平常轉進終點。</p>
-    <p><b>別人不能對護盾棋用爆點、出國</b>，只有主人自己可以。護盾只保護那一枚：對手有護盾棋時，還是可以對他用爆點，但那顆 8～10 不能拿來走護盾棋，只能走其他棋；其他棋都走不動就換人。場上能動的只有護盾棋時，就不能對他用爆點。烏龜和跳過不受護盾影響。</p>
+    <p><b>護盾擋不了爆點、烏龜、跳過</b>：這三張指定的是玩家，不是棋子。被爆點時，有護盾的棋和其他棋一樣走 8～10，也一樣會衝過終點入口。出國選的是棋子，所以<b>別人有護盾的棋不能選</b>，只有主人自己可以。</p>
     <p>護盾擋「被踩」和「落穴」：用卡那回合算第一回合，到你的第三個回合開始時結束，擋幾次都不會提早用掉。有護盾的棋<b>自己照樣可以踩人</b>。有護盾的棋停在落穴上沒事，也不會有提示，落穴還留在原地。自己踩到同歸的棋還是會回家，進終點通道就卸下。</p>
     <p><b>踩到別人的護盾會反彈</b>：沿原路彈回上一格。那一格有對手的棋就踩回家，有同歸或落穴也照常觸發；又是護盾，或站著自己的棋，就再往回一格，最多退回原本出發的地方。擲 6 出發時起點有護盾，就退回基地。爆點那一步不踩人，不會反彈；出國的護盾棋不在場上，也不會擋。</p>
     <p>同歸有效五回合：用卡那回合算第一回合，到你的第五個回合開始時消失。標記上的數字是剩下的回合，進終點通道也會卸下。</p>
