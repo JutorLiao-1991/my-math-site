@@ -3,7 +3,7 @@
    - 每台裝置只把「自己該看到的牌局」交給畫面（RiichiRoom.frame），看不到別人的手牌，也看不出誰在考慮鳴牌。
    - 每次打牌後畫面固定停 0.65 秒才輪到下一家，中間不管有沒有人能鳴牌，看起來都一樣。
    - 自己打牌先動畫面，再送出；被拒絕就換回最新的牌局。
-   - 線上對戰不登排行榜。只有 GM 看得到入口。 */
+   - 線上對戰不登排行榜。入口對所有玩家開放。 */
 (function () {
   'use strict';
   const R = window.RiichiRoom, C = window.RiichiCore, AI = window.RiichiAI, UI = window.JutorRiichi, RANK = window.JutorRiichiRank, $ = (q) => document.querySelector(q);
