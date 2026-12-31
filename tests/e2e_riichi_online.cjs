@@ -11,7 +11,7 @@ const req = (p, method = 'GET', v) => fetch(`http://127.0.0.1:${EMU}/${p}.json?$
 const reset = async (extra = ['riichi', 'riichi_online']) => { assert.ok((await req('.settings/rules', 'PUT', { rules: Object.assign({}, ...['rummikub_tejiu', ...extra].map(rules)) })).ok); await req('', 'PUT', { gm_keys: { [CODE]: true } }); };
 
 const all = [];
-async function device(name, { size = [390, 844], gm = true, hold } = {}) {
+async function device(name, { size = [390, 844], gm = false, hold } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }), d = { ctx, name, errs: [], socks: new Set(), down: 0, live: true };
   d.srv = await new Promise((done) => { const s = tcp.createServer((a) => { if (!d.live) return a.destroy(); const b = tcp.connect(EMU, '127.0.0.1'); d.socks.add(a); a.on('data', (x) => { b.write(x); if (d.trap && x.length > 1200) { d.trap = false; a.destroy(); } }); b.on('data', (x) => { d.down += x.length; }); b.pipe(a); for (const [x, y] of [[a, b], [b, a]]) { x.on('close', () => { d.socks.delete(a); y.destroy(); }); x.on('error', () => y.destroy()); } }); s.listen(0, '127.0.0.1', () => done(s)); });
   d.db = await fake(ctx, gm, new URL(BASE).hostname);
@@ -45,11 +45,11 @@ const closeAll = async () => { for (const d of all) assert.deepEqual(d.errs, [])
 
 const T = {
   async lobby() {
-    await reset(); const x = await device('路人', { gm: false }); await sleep(400); assert.equal(await x.p.locator('[data-do=online]').count(), 0, '一般玩家看不到入口'); assert.equal(await x.p.evaluate(() => !!window.RiichiOnline), false);
+    await reset(); const x = await device('路人'), y = await device('管理', { gm: true }); await y.p.waitForSelector('#modal .lab'); assert.deepEqual([await x.p.evaluate(() => RummikubTejiuGate.gm), await x.p.locator('.net').count(), await x.p.locator('.lab').count(), await x.p.evaluate(() => !!window.RiichiOnline)], [false, 1, 0, false], '一般玩家看得到線上對戰、看不到測試模式，按之前不下載'); assert.deepEqual([await y.p.evaluate(() => RummikubTejiuGate.gm), await y.p.locator('.net').count()], [true, 1]); await shot(x, 'online_home'); await y.lobby(); await y.p.close();
     const a = await device('小明'), b = await device('阿華'), c = await device('旁觀'); await a.lobby(); assert.equal(await a.p.locator('.mj-card').count(), 3); await a.see('.mj-note', /好友同樂，手牌資料未加密/); await c.lobby(); await shot(c, 'online_lobby_empty');
     await a.tap('[data-mj="join:r1"]'); await a.p.waitForSelector('.mj-seats'); await a.see('.mj-note', /好友同樂，手牌資料未加密/); await c.see('[data-room=r1]', /等待中・真人 1／4.*小明房主/); await b.sit('r1'); await c.see('[data-room=r1]', /真人 2／4/);
     await cfg(a, 'len', 'one'); await cfg(a, 'tm', 'slow'); await b.see('.mj-cfg', /一局/); assert.equal(await b.p.locator('[data-mj^="cfg:"]').count(), 0, '只有房主能改設定'); await b.tap('[data-mj=ready]'); await a.see('.mj-seats', /阿華準備好了/); assert.ok(await a.p.locator('[data-mj=start]').isDisabled()); await shot(a, 'online_room');
-    await b.p.close(); await a.see('.mj-seats', /阿華房?主?.*斷線/); await b.open(); await b.p.waitForSelector('.mj-seats', { timeout: 9000 }); await b.see('.mj-seats', /阿華（你）/); ok('入口只有 GM 看得到；大廳三間房即時更新；開房、加入、設定、準備；關掉網頁再開會回到同一間');
+    await b.p.close(); await a.see('.mj-seats', /阿華房?主?.*斷線/); await b.open(); await b.p.waitForSelector('.mj-seats', { timeout: 9000 }); await b.see('.mj-seats', /阿華（你）/); ok('一般玩家與 GM 都進得去，測試模式仍只有 GM；大廳三間房即時更新；開房、加入、設定、準備；關掉網頁再開會回到同一間');
     await a.tap('[data-mj="ready"]'); if (await b.p.locator('[data-mj=ready].pri').count()) await b.tap('[data-mj=ready]'); await a.p.waitForSelector('[data-mj=start]:not([disabled])'); await a.tap('[data-mj=start]'); await c.see('[data-room=r1]', /對局中・東一局/); assert.ok(await c.p.locator('[data-room=r1] button').isDisabled()); await a.see('#sq', /阿華/); await a.see('#sq', /電腦小/); const d = await device('丁'); await d.sit('r2'); await c.see('[data-room=r2]', /丁/); await shot(c, 'online_lobby'); ok('開打：兩位真人加兩位電腦；大廳看得到第幾局，不能中途加入');
     await bar(a.p, '[data-act=menu]'); await a.see('#modal', /離開牌桌/); assert.equal(await a.p.locator('[data-do^="set:speed"]').count(), 0); await a.tap('[data-mj=quit]'); await a.tap('[data-mj=lobby]'); await a.see('[data-room=r1]', /回到對局|對局中/); await b.see('#sq', /小明代打/); await a.tap('[data-mj="join:r1"]'); await a.p.waitForFunction(() => RiichiOnline.state.screen === 'table'); await until(async () => (await b.p.locator('.mj-tag').count()) === 0, '回來'); ok('離開牌桌由電腦代打，從大廳按「回到對局」拿回座位'); await closeAll();
   },

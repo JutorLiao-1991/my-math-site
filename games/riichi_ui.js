@@ -377,7 +377,7 @@
       <div class="ttl"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><h2>鳩特立直麻將</h2></div>
       ${hog('和三隻鳩特刺蝟打日式麻將：湊成四組加一對，還要有役才能和牌。')}
       ${sv ? `<div class="row"><button type="button" class="pri" data-do="resume">繼續上一場（${C.roundName(sv.G)}，你 ${num(sv.G.scores[ME])} 點）</button></div>` : ''}
-      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${GATE.gm ? NET + LAB : ''}</div>
+      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${NET}${GATE.gm ? LAB : ''}</div>
       <h3>一場多長</h3>${seg('len', pref.len, Object.entries(LEN))}
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
@@ -525,13 +525,13 @@
   /* ───────── 按了才載入的部分 ───────── */
   /* 測試模式只給 GM，在哪個網址都一樣。GM 的認法和特鳩模式相同（rummikub_tejiu_gate.js：隱藏同步的同步碼有在資料庫登記）。
      一般玩家看不到按鈕，網址加 ?test=1、?demo=1 也沒有作用；GM 加了就直接打開。 */
-  const GATE = window.RummikubTejiuGate, LAB = '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>GM 限定</small></button>', NET = '<button type="button" class="lab net" data-do="online">👥 線上對戰<small>GM 限定</small></button>';
+  const GATE = window.RummikubTejiuGate, LAB = '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>GM 限定</small></button>', NET = '<button type="button" class="net" data-do="online">👥 線上對戰<small>和朋友一起打</small></button>';   /* 線上對戰所有人都能進，不看 GM */
   let ask = /[?&](test|demo)\b/.test(location.search);
   /** 認出 GM（要等資料庫回應）就補上按鈕；不再是 GM 就收掉，正在用測試模式的話回開始畫面 */
   function gmUI() {
     const top = $('#modal .row.top'), b = top && top.querySelector('.lab');
-    if (!GATE.gm) { if (b) top.querySelectorAll('.lab').forEach((x) => x.remove()); if ((demo && !guide) || $('#modal .lab2')) showHome(); return; }
-    if (top && !b) top.insertAdjacentHTML('beforeend', NET + LAB);
+    if (!GATE.gm) { if (b) b.remove(); if ((demo && !guide) || $('#modal .lab2')) showHome(); return; }
+    if (top && !b) top.insertAdjacentHTML('beforeend', LAB);
     if (top && ask) { ask = false; doModal('demo'); }
   }
   const add = (f) => new Promise((ok, no) => { const x = document.createElement('script'); x.src = f; x.onload = ok; x.onerror = () => { x.remove(); no(new Error(f)); }; document.body.appendChild(x); });
@@ -580,7 +580,7 @@
     if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; demo = guide = null; enter(); return pump(); }
     if (d === 'snd') return setMuted(!pref.muted);
     if (d === 'demo' || d.startsWith('demo:')) return GATE.gm && lazy('RiichiDemo', 'riichi_demo.js', d.slice(5));
-    if (d === 'online') return GATE.gm && online('');
+    if (d === 'online') return online('');
     if (d === 'tut' || d.startsWith('tut:')) return lazy('RiichiTutorial', 'riichi_tutorial.js', d.slice(4));
     if (d === 'gd' || d.startsWith('gd:')) return lazy('RiichiGuided', 'riichi_guided.js', d.slice(3));
     if (d.startsWith('info:')) return showInfo(d.slice(5), info.back);
