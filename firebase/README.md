@@ -98,7 +98,7 @@
 
 - 分榜＝三位對手中最弱的難度，只有 4 個：`d3`（全大師）、`d2`（成年以上）、`d1`（青年以上）、`d0`（幼年以上）。一局、東風戰、半莊一起排，紀錄裡不寫場長。
 - 成績 `s`＝整場結束時自己的最終點數（第一名收走的立直棒算在內）。大於 0 而且進得了該分榜前十名，結算畫面就能填名字登榜；同名不合併，每場各一筆，同一場只能登一次。
-- 測試模式、教學、線上對戰都不登榜。線上對戰還沒實作，設計已定案放在 Firebase，見 [`RIICHI_ONLINE.md`](RIICHI_ONLINE.md)；它需要的 `mj_rooms`、`mj_pres` 規則等實作完成再發布。
+- 測試模式、教學、線上對戰都不登榜。線上對戰見下一節。
 - 賽季共用 `games/season.js`：2026Q4 在 `mj_rank/{分榜}`，之後在 `ss/{季別}/mj_rank/{分榜}`。名人堂與開季頒獎典禮讀同一份資料。
 - 資料層在 `games/riichi_rank.js`，走 REST，不佔即時連線數。規則還沒發布時，畫面會寫「排行榜還沒開通」，遊戲照常。
 
@@ -115,6 +115,27 @@
 | 路徑 | 內容 | 誰能讀 | 誰能寫 |
 | --- | --- | --- | --- |
 | `mj_rank/{分榜}/{紀錄代號}`<br>`ss/{季別}/mj_rank/{分榜}/{紀錄代號}` | `{n 名字 1～12 字, s 最終點數, t 伺服器時間}` | 所有人（只限 4 個合法分榜） | 只能新增；不能改寫、刪除。`s` 要是 100 的倍數、大於 0、最多 400,000；`t` 必須是伺服器時間；不能多帶欄位 |
+
+## 鳩特立直麻將線上對戰：三間房（好友同樂，手牌資料未加密）
+
+設計、計時、流量與限制見 [`RIICHI_ONLINE.md`](RIICHI_ONLINE.md)。入口目前只有 GM 看得到，不登排行榜。規則還沒發布時，畫面會寫「線上對戰還沒開通」，單機照常。
+
+### ⚠️ 正式規則要加兩段（只需做一次）
+
+規則在 `firebase/riichi_online.database.rules.json`。**只新增兩個全新的節點，不改也不刪任何現有的規則**：
+
+1. Firebase 主控台 → `element-uno` 專案 → Realtime Database → 規則。先把整份規則複製一份留底。
+2. 把檔案裡的 `mj_rooms` 整段貼進 `"rules": { … }`，和 `rk_rooms` 並排。
+3. 把 `mj_pres` 整段也貼進去，和 `rk_pres` 並排。
+4. 發布。不要整份覆蓋，也不要用「匯入 JSON」。
+5. 用 GM 的裝置打開鳩特立直麻將 → 線上對戰，看到三間「空房」就完成了。
+
+要暫停線上對戰：把 `mj_rooms` 底下的 `.write` 改成 `false` 再發布。要清掉卡住的房間：在資料頁刪除 `mj_rooms/r1`（或 r2、r3）。
+
+| 路徑 | 內容 | 誰能讀 | 誰能寫 |
+| --- | --- | --- | --- |
+| `mj_rooms/{r1～r3}` | 房間：成員、設定、座位、整份牌局 | 所有人 | 所有人，只限三間房，格式要符合；打完會清空 |
+| `mj_pres/{r1～r3}/{代號}` | `{on 是否在線, t 時間}` | 所有人 | 所有人，只限三間房與合法代號 |
 
 ## 本機測試（不會連到正式資料庫）
 
@@ -134,6 +155,9 @@ FIREBASE_SDK=<node_modules/firebase> node tests/e2e_rummikub_tejiu_online.cjs   
 node tests/test_rummikub_tejiu_rules.cjs       # 特鳩模式開放期間的安全規則（需要模擬器）
 node tests/e2e_rummikub_tejiu.cjs             # 特鳩模式單機（不需要模擬器）
 node tests/e2e_riichi_rank.cjs                # 立直麻將排行榜：規則＋登榜（需要模擬器與 8123）
+node tests/test_riichi_room.cjs 1000          # 立直麻將線上：房間邏輯，隨機模擬 1,000 場（CI 跑 20 場）
+NODE_PATH=<firebase@10.7.1 的 node_modules> node tests/test_riichi_net_emulator.cjs   # 立直麻將線上：連線層與規則（需要模擬器）
+FIREBASE_SDK=<node_modules/firebase> node tests/e2e_riichi_online.cjs                 # 立直麻將線上：2～4 台瀏覽器（需要模擬器與 8123）
 ```
 
 開發時可在網址加 `?rk_emu=localhost:9000` 讓頁面改連本機模擬器（只接受 localhost）。

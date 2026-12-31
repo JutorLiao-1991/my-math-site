@@ -1,0 +1,20 @@
+/* 鳩特立直麻將線上對戰：大廳、房間、名牌與倒數的樣式。按了「線上對戰」才載入；牌桌版面直屏用 riichi.css、橫屏用 riichi_land.css，這裡不改。 */
+.sheet .mj-note{margin:4px 0 10px;padding:7px 11px;border-radius:9px;background:#4a3517;color:#ffe6ae;font-weight:700}.mj-note small{display:block;font-weight:400;font-size:12.5px;color:#ead9b4}
+.sheet .mj-err{min-height:0;color:#ffb3a7;font-weight:600}.mj-err:empty{display:none}
+.sheet button.tiny{min-height:32px;padding:3px 11px;font-size:13px}
+.mj-cards{display:grid;gap:9px}
+.mj-card{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;border-radius:12px;background:#213b41;border-left:4px solid #4f7f7a}.mj-card.play,.mj-card.over{border-color:var(--gold)}.mj-card.none{border-color:#35505a}
+.mj-card h3{grid-column:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 9px;margin:0;font-size:16px;color:var(--ink)}.mj-card h3 span{font-size:13px;font-weight:500;color:var(--mut)}
+.mj-card p{grid-column:1;margin:0;font-size:13px}.mj-card button{grid-column:2;grid-row:1/4;min-width:84px;min-height:46px;font-size:15px}
+.mj-card .who{display:flex;flex-wrap:wrap;gap:3px 9px;font-size:14px;color:var(--ink)}.mj-card i,.mj-tag{margin-left:4px;padding:0 5px;border-radius:5px;background:#5a4a22;color:#ffe6ae;font-size:11px;font-style:normal;font-weight:600}.mj-card .off{opacity:.65}
+.mj-seats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0;padding:0;list-style:none}
+.mj-seats li{position:relative;display:grid;gap:1px;min-height:58px;align-content:center;padding:7px 11px;border-radius:11px;background:#213b41;border:2px solid transparent}.mj-seats li.rd{border-color:#5fc08a}.mj-seats li.off{opacity:.65}.mj-seats li.pc,.mj-seats li.none{background:none;border:2px dashed #3d5a60}
+.mj-seats b{overflow-wrap:anywhere}.mj-seats span{font-size:12.5px;color:var(--mut)}.mj-seats .rd span{color:#9fe3bd}.mj-seats button{position:absolute;right:7px;top:7px}
+.mj-opt h3{margin:11px 0 4px;font-size:14px}.mj-opt .seg button{min-height:42px;line-height:1.2}.mj-opt small{display:block;font-size:11px;font-weight:400;color:var(--mut)}
+.mj-cfg{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:6px 0;font-size:14px}.mj-cfg dt{color:var(--mut)}.mj-cfg dd{margin:0;font-weight:600}
+.sheet .mj-why{flex:1 0 100%;margin:0;text-align:center;font-size:13px;color:var(--mut)}
+@media (min-width:560px) and (max-height:480px){.mj-seats{grid-template-columns:repeat(4,1fr)}}
+/* 牌桌：名牌上的小標籤、倒數 */
+.np .mj-tag{flex:none;margin-left:.1em;padding:0 .35em;font-size:.82em}.np .av{font-weight:700;color:#fff}
+#hint .mj-tm{flex:none;min-width:1.9em;padding:0 5px;border-radius:7px;background:#0a1d20;color:#fff;text-align:center;font-variant-numeric:tabular-nums}#hint .mj-tm:empty{display:none}#hint .mj-tm.hot{background:var(--red)}
+.sheet [data-do=next] small{display:block;font-size:12px;font-weight:500}.sheet [data-do=next] small:empty{display:none}
