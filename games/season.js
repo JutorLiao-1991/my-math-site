@@ -50,9 +50,13 @@
     rummikub: { name: '鳩特拉密', url: 'rummikub.html', thumb: 'thumbs/rummikub.svg', theme: 'rummikub', desc: true,
       boards: [1, 3].flatMap(r => [3, 2, 1, 0].map(d => ({ r: 'rk_rank', b: `i30_d${d}` + (r === 1 ? '' : '_r' + r), n: (r === 1 ? '一局' : '三局') + '・' + (d === 3 ? '全大師' : L4[d].slice(0, 2) + '以上'), f: s => s + ' 點' }))),
       ladder: [3, 2, 1, 0].flatMap(d => [`i30_d${d}_r3`, `i30_d${d}`]), vac: '在三局賽打贏三位大師鳩特' },
-    hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), ladder: [3, 2, 1, 0].flatMap(d => [6, 12, 3].map(r => `d${d}_r${r}`)), vac: '在 6 局賽贏過大師鳩特' }
+    hanafuda: { name: '鳩特花牌', url: 'hanafuda_koikoi.html', thumb: 'thumbs/hanafuda.svg', theme: 'hanafuda', desc: true, boards: L4.flatMap((n, d) => [3, 6, 12].map(r => ({ r: 'hanafuda_rank', b: `d${d}_r${r}`, n: n + '・' + r + ' 局', f: s => s + ' 文' }))), ladder: [3, 2, 1, 0].flatMap(d => [6, 12, 3].map(r => `d${d}_r${r}`)), vac: '在 6 局賽贏過大師鳩特' },
+    /* 立直麻將只有單機有榜：依三位對手中最弱的難度分 4 個榜，不分場長，成績是整場的最終點數 s（高者在前）。分榜順序、名稱與 riichi_rank.js 的 BOARDS／boardName 一致。
+       since：這一季起才有完整一季的榜；更早的季沒人上榜時不播頒獎典禮 */
+    riichi: { name: '鳩特立直麻將', url: 'riichi.html', thumb: 'thumbs/riichi.svg', theme: 'riichi', desc: true, since: '2027Q1',
+      boards: [3, 2, 1, 0].map(d => ({ r: 'mj_rank', b: 'd' + d, n: d === 3 ? '全大師' : L4[d].slice(0, 2) + '以上', f: s => s.toLocaleString('en-US') + ' 點' })), ladder: ['d3', 'd2', 'd1', 'd0'], vac: '挑戰三位大師鳩特、打完一場' }
   };
-  const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'rummikub', 'minesweeper', 'sudoku'];
+  const ORDER = ['xiangqi', 'chess', 'shogi', 'gomoku', 'hanafuda', 'rummikub', 'riichi', 'minesweeper', 'sudoku'];
   const boardOf = (g, b) => GAMES[g].boards.find(x => x.b === b) || GAMES[g].boards[0];
   /* 主榜＝「有人上榜的最高難度」：沿著 ladder 由難到易找第一個有人上榜的榜；最難的榜沒人上榜時顯示「虛位以待」 */
   const ladder = g => GAMES[g].ladder.map(b => boardOf(g, b));

@@ -28,6 +28,8 @@
       v: '--bg:#1b130a;--bg2:#4a3518;--cur:#3d5a3a;--cur2:#1f3320;--trim:#e2c37a;--ink:#fbf3df;--pod:#e1b56b;--pod2:#a87a35;--podink:#3a2610;--card:#fffaf0;--cardink:#2a1d0c;--font:"LXGW WenKai TC","Noto Serif TC",serif', hello: '黑白對弈' },
     rummikub: { music: 'organ', roll: 'snare', climax: 'chime', num: ['1', '2', '3'], conf: ['#d8402f', '#2f6fd8', '#1d1d1d', '#e89a22'], shape: 'rect',
       v: '--bg:#0f2219;--bg2:#24503a;--cur:#1f5a3c;--cur2:#0f3322;--trim:#e6c46a;--ink:#fdf6e3;--pod:#f6efdc;--pod2:#c9bb94;--podink:#1f5a3c;--card:#fffaf0;--cardink:#14281d;--font:"LXGW WenKai TC","Noto Serif TC",serif', hello: '牌桌封王' },
+    riichi: { music: 'east', roll: 'taiko', climax: 'luo', num: ['一', '二', '三'], conf: ['#e8c15a', '#c0392b', '#2f8f6b', '#fbf6e9'], shape: 'rect',
+      v: '--bg:#0b161b;--bg2:#1d3f44;--cur:#1f5a4c;--cur2:#0e2f2a;--trim:#e8c15a;--ink:#f6f1e2;--pod:#fbf6e9;--pod2:#cdbf98;--podink:#1f5a4c;--card:#fffaf0;--cardink:#1a2a2e;--font:"LXGW WenKai TC","Noto Serif TC",serif', hello: '雀士加冕' },
     minesweeper: { music: 'bugle', roll: 'snare', climax: 'cymbal', num: ['1', '2', '3'], conf: ['#c9e05a', '#e3d27a', '#6b7140', '#f3eccf'], shape: 'star',
       v: '--bg:#151809;--bg2:#3c4322;--cur:#4b5326;--cur2:#2a2f14;--trim:#e3d27a;--ink:#f3eccf;--pod:#6e6e3b;--pod2:#3b3b1d;--podink:#f0dc72;--card:#efe6c8;--cardink:#1d2114;--font:"Bahnschrift","DIN Condensed","PingFang TC",sans-serif', hello: '授勳典禮' },
     sudoku: { music: 'east', roll: 'snare', climax: 'chime', num: ['1', '2', '3'], conf: ['#2c4f86', '#c23b2a', '#b08a3e', '#f4ecda'], shape: 'rect',
@@ -272,6 +274,7 @@
     if (f !== '1' && (S.now() - S.cur().start > WINDOW || seen(g) === S.cur().key)) return;
     const data = await gather(g, prev.key);
     if (!data) return; /* 連不上就下次再播，不算看過 */
+    if (f !== '1' && prev.key < (S.GAMES[g].since || '') && !data.main.list.length && !data.others.length) return; /* 那一季還沒有完整的榜，也沒人上榜 */
     play(g, prev.key, false, data);
   }
   const gather = (g, k) => S.stage(g, k).then(v => v, () => null);

@@ -6,6 +6,7 @@
   'use strict';
   const C = window.RiichiCore, AI = window.RiichiAI, SND = window.RiichiAudio, SHOW = window.RiichiShow, VO = window.RiichiVoice, INFO = window.RiichiInfo, TILES = window.RiichiTiles;
   const $ = (q) => document.querySelector(q);
+  const RANK = window.JutorRiichiRank;
   const ME = 0, SAVE = 'riichi_save', PREF = 'riichi_pref';
   const BOT_NAMES = ['小廖', '小鳩', '小特'], COLORS = ['#8a5a9c', '#b8892b', '#4a9a5b', '#3b78c4'];
   const SPEED = { slow: 1100, mid: 650, fast: 260 }, FAST = 45, LEN = { one: '一局', east: '東風戰', south: '半莊' };
@@ -358,7 +359,7 @@
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
       <p>幼年只顧自己湊牌；青年會挑有效的牌，也會防守；成年會比打點、看筋與壁；大師會算期望得分，決定要進攻還是防守。四級都不會偷看牌。</p>
-      <div class="row stick"><button type="button" data-do="rules">說明・點數表</button><button type="button" class="hsnd" data-do="snd" aria-label="聲音開關"></button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button></div>`, true); sndIcon();
+      <div class="row stick"><button type="button" data-do="rules">說明・點數表</button><button type="button" class="hsnd" data-do="snd" aria-label="聲音開關"></button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button><button type="button" class="plaque" data-do="rank" aria-haspopup="dialog"></button></div>`, true); sndIcon(); plaque();
   }
   const VOLS = [['0', '關'], ['1', '小'], ['2', '中'], ['3', '大']], ONOFF = [['1', '開'], ['0', '關']];
   function showMenu() {
@@ -429,11 +430,57 @@
     const f = G.final, place = f.order.indexOf(ME) + 1;
     music(false);
     modal(`<h2>${LEN[G.rules.length]}結束：你是第 ${place} 名</h2>${hog(['拿下第一！鳩特刺蝟以你為榮。', '第二名，下一場把第一搶過來！', '第三名，下次多守一點看看。', '這次牌運不好，再打一場討回來！'][place - 1])}
-      <table class="res"><thead><tr><th>名次</th><th style="text-align:left">玩家</th><th>點數</th><th>結算分</th></tr></thead><tbody>${f.order.map((s, i) => `<tr class="${s === ME ? 'me' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(pname(s))}</td><td>${num(f.scores[s])}</td><td class="${f.points[s] >= 0 ? 'pos' : 'neg'}">${f.points[s] > 0 ? '+' : f.points[s] < 0 ? '−' : ''}${Math.abs(f.points[s]).toFixed(1)}</td></tr>`).join('')}</tbody></table>
+      <table class="res"><thead><tr><th>名次</th><th style="text-align:left">玩家</th><th>點數</th><th>結算分</th></tr></thead><tbody>${f.order.map((s, i) => `<tr class="${s === ME ? 'me' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(pname(s))}</td><td>${num(f.scores[s])}</td><td class="${f.points[s] >= 0 ? 'pos' : 'neg'}">${f.points[s] > 0 ? '+' : f.points[s] < 0 ? '−' : ''}${Math.abs(f.points[s]).toFixed(1)}</td></tr>`).join('')}</tbody></table>${demo ? '' : '<div id="rkBox"></div>'}
       <p>結算分＝（點數－30,000）÷1,000，再加順位點 +20、+10、−10、−20；第一名補足差額，四家合計為 0。</p>
       <div class="mark"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>鳩特數理</div>
       <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="start">再打一場</button></div>`, true);
-    snd(place === 1 ? 'win' : 'over'); if (!demo) write(SAVE, null);
+    snd(place === 1 ? 'win' : 'over'); if (!demo) { write(SAVE, null); offer(); }
+  }
+  /* ───────── 排行榜：只有單機的正式對局（測試模式與教學的 demo 不列入）；資料層在 riichi_rank.js ───────── */
+  let entry = null;                     /* 這一場的登榜資料：{G, b 分榜, s 最終點數, id 紀錄代號, done} */
+  /** 開始畫面最底下的牌匾：依目前選的對手，顯示那個難度榜的本季榜首 */
+  function plaque() {
+    const el = $('#modal .plaque'); if (!el) return;
+    const b = RANK.boardOf(pref.levels), put = (t, name = '') => { el.innerHTML = `<span>🏆 ${RANK.boardName(b)}</span><span class="who">${t}${name ? `<b>${esc(name)}</b>` : ''}</span><i>›</i>`; el.setAttribute('aria-label', `${RANK.boardName(b)}，${t}${name}，打開排行榜`); };
+    el.dataset.b = b; put('排行榜');
+    RANK.top(b).then((l) => { if (el.isConnected && el.dataset.b === b) put(l.length ? '本季榜首 ' : '還沒有人上榜，搶第一吧', l.length ? l[0].n : ''); }).catch(() => { /* 連不上：牌匾照樣可以點 */ });
+  }
+  function rankTable(list, hi) {
+    if (!list.length) return '<p>本季這個分榜還沒有人上榜，搶第一吧！</p>';
+    return `<table class="res top10"><thead><tr><th>名次</th><th>玩家</th><th>最終點數</th></tr></thead><tbody>${list.map((x, i) => `<tr class="${x.id === hi ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td class="rk-nm">${esc(x.n)}</td><td>${num(x.s)}</td></tr>`).join('')}</tbody></table>`;
+  }
+  function showRank(b = RANK.boardOf(pref.levels)) {
+    const sheet = modal(`<div class="lb"><h2>🏆 戰功彪炳</h2><p>單機模式打完整場的最終點數，每個分榜取前十名。依「三位對手中最弱的難度」分榜，一局、東風戰、半莊一起排，每季換新榜。</p>
+      <div class="seg">${RANK.BOARDS.map((x) => `<button type="button" data-do="rank:${x}" aria-pressed="${x === b}">${RANK.boardName(x)}</button>`).join('')}</div>
+      <div id="rkRank"><p>讀取中…</p></div></div>
+      <div class="row stick"><button type="button" class="pri" data-do="home">回開始畫面</button></div>`, true), el = sheet.querySelector('#rkRank');
+    RANK.top(b).then((l) => { if (!el.isConnected) return; el.innerHTML = rankTable(l); window.JutorSeason.decorate(el, 'riichi', b); }).catch((e) => { el.innerHTML = `<p>${RANK.errText(e)}</p>`; });
+  }
+  /** 結算：進得了該分榜前十名就可以填名字登榜；同一場只能登一次 */
+  function offer() {
+    if (!entry || entry.G !== G) entry = { G, b: RANK.boardOf(levels), s: G.final.scores[ME], id: RANK.newId(), done: false };
+    const my = entry, el = $('#rkBox'), head = `<h3>排行榜・${RANK.boardName(my.b)}</h3>`; if (!el || !my.b) return;
+    if (!RANK.isScore(my.s)) { el.innerHTML = head + '<p>最終點數大於 0 才能登榜，下一場再來。</p>'; return; }
+    el.innerHTML = head + '<p>讀取中…</p>';
+    RANK.top(my.b, true).then((l) => {
+      if (!el.isConnected) return;
+      if (my.done) { el.innerHTML = head + rankTable(l, my.id); return; }
+      el.innerHTML = head + (RANK.fits(l, my.s) ? `<p>${num(my.s)} 點可以排第 ${l.filter((x) => x.s >= my.s).length + 1} 名！填名字登上排行榜，名字會公開顯示，用暱稱就好。</p>
+        <div class="row rkf"><input id="rkName" maxlength="${RANK.NAME_MAX}" autocomplete="nickname" aria-label="登榜的名字" placeholder="輸入你的名字" value="${esc(RANK.myName())}"><button type="button" class="pri" data-do="rksend">登上排行榜</button></div><p class="rke" role="status"></p>`
+        : `<p>再多 ${num(l[l.length - 1].s - my.s + 100)} 點就能進前十。</p>`) + rankTable(l);
+    }).catch((e) => { el.innerHTML = head + `<p>${RANK.errText(e)}</p>`; });
+  }
+  async function sendRank() {
+    const my = entry, el = $('#rkBox'), inp = $('#rkName'), btn = $('[data-do="rksend"]'); if (!my || my.done || !inp || btn.disabled) return;
+    const say = (t) => { el.querySelector('.rke').textContent = t; }, n = RANK.cleanName(inp.value);
+    if (!n) { inp.focus(); return say('請輸入名字。'); }
+    if (RANK.badName(n)) { inp.focus(); return say('名字含有不適當的字詞，請換一個。'); }
+    RANK.keepName(n); inp.disabled = btn.disabled = true; btn.textContent = '送出中…'; say('');
+    try { await RANK.submit(my.b, { n, s: my.s }, my.id); my.done = true; } catch (_) {
+      inp.disabled = btn.disabled = false; btn.textContent = '再送一次'; return say('排行榜暫時連不上，這場還沒登榜，請再送一次。');
+    }
+    const ok = `<h3>排行榜・${RANK.boardName(my.b)}</h3><p>已登上排行榜！</p>`; if (el.isConnected) el.innerHTML = ok; snd('stamp', { big: true });
+    RANK.top(my.b, true).then((l) => { if (el.isConnected) el.innerHTML = ok + rankTable(l, my.id); }).catch(() => { /* 已經寫進去了，名次之後再看 */ });
   }
   /* ───────── 說明：役種、點數表、規則 ───────── */
   let info = null;
@@ -496,7 +543,7 @@
       const [, k, val] = d.split(':');
       if (k.startsWith('lv')) pref.levels[+k[2]] = val; else if (VOLS.some((x) => x[0] === val) && (k === 'bgm' || k === 'sfx' || k === 'voice')) { pref[k] = +val; if (k === 'voice') V.volume(+val); else A.volume(k, +val); if (+val && pref.muted) setMuted(false); if (k === 'sfx') snd('discard', { me: true }); if (k === 'voice') V.call('riichi'); } else if (k === 'peek') pref[k] = val === '1'; else if (k === 'song') { pref.song = val; A.song(val); } else pref[k] = val;
       savePref(); document.querySelectorAll(`[data-do^="set:${k}:"]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.do === d)));
-      if (G && k === 'rows') render(); return;
+      if (k.startsWith('lv')) plaque(); if (G && k === 'rows') render(); return;
     }
     if (d === 'start') { return start(); }
     if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; demo = guide = null; enter(); return pump(); }
@@ -511,6 +558,9 @@
     if (d === 'result') return showResult(true);
     if (d === 'home') { save(); return showHome(); }
     if (d === 'rules') return showInfo('yaku', 'home');
+    if (d === 'rank') return showRank();
+    if (d.startsWith('rank:')) return showRank(d.slice(5));
+    if (d === 'rksend') return sendRank();
     if (d === 'close') { closeModal(); return; }
     if (d === 'final') return showFinal();
     if (d === 'next') { const r = C.apply(G, { t: 'next' }); if (r.ok) { G = r.s; if (guide && guide.turned) guide.turned(G); hushAll(); clearSel(); shown = false; newest = null; bubs = []; closeModal(); snd('deal'); pump(); } }
@@ -528,7 +578,7 @@
     if (turn && !x.ok) { snd('error'); toast(v.riichi[ME] ? '立直後只能打剛摸的牌。' : riichiMode ? '打這張不會聽牌，不能用來立直。' : '剛鳴牌，不能馬上打出同一張或同組另一端的牌（食替）。', 2200); return; }
     sel = sel === i ? -1 : i; snd('tap'); render();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden && !$('#modal').dataset.lock) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'rkName' && !e.isComposing) { e.preventDefault(); return sendRank(); } if (e.key === 'Escape' && !$('#modal').hidden && !$('#modal').dataset.lock) closeModal(); });
   sndIcon();
 
   window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; enter(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, audio: A, play(a) { stop(); if (commit(a)) pump(); },
