@@ -47,6 +47,8 @@
         goOnline(db); conns.push(onValue(ref(db, '.info/serverTimeOffset'), (s) => { offset = s.val() || 0; }), onValue(ref(db, '.info/connected'), (s) => { conn = s.val() === true; if (conn && mine) mark(mine.rid, mine.uid); cb(conn); }));
       },
       close() { api.unwatch(); conns.forEach((f) => f()); conns = []; mine = null; conn = false; goOffline(db); },
+      /** 斷線越久，Firebase 自己重試的間隔越長（可以到幾分鐘）；叫一次就立刻重試 */
+      nudge() { if (!conn) { goOffline(db); goOnline(db); } },
       unwatch() { subs.forEach((f) => f()); subs = []; pres = {}; },
 
       join: (rid, uid, name) => (R.isRoom(rid) ? tx(rid, (room) => R.join(room, { rid, uid, name, now: now() })) : act()(rid)), leave: act((room, uid) => R.leave(room, uid, now())),

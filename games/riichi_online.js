@@ -16,7 +16,7 @@
   let uid = read('mj_uid'); if (!R.isUid(uid)) { const a = new Uint32Array(3); crypto.getRandomValues(a); uid = 'u' + [...a].map((x) => x.toString(36)).join('').slice(0, 16).padEnd(8, '0'); write('mj_uid', uid); }
   let name = R.cleanName(read('mj_name') || RANK.myName()), net = null, loading = null;
   /* screen：'' 沒開｜name｜lobby｜room｜table｜sleep。fed＝已經排給畫面的牌局、ahead＝自己先動了、還沒確認的版本、queue＝等著播的畫面、hold＝在這之前不能換下一家 */
-  const S = { screen: '', rid: null, room: undefined, rooms: null, pres: {}, err: null, gid: 0, fed: null, ahead: 0, queue: [], timer: 0, hold: 0, seats: [], me: 0, touch: Date.now(), tick: 0, duty: null, backing: 0, voted: 0, resume: false, busy: false, cleaned: {} };
+  const S = { screen: '', rid: null, room: undefined, rooms: null, pres: {}, err: null, gid: 0, fed: null, ahead: 0, queue: [], timer: 0, hold: 0, seats: [], me: 0, touch: Date.now(), tick: 0, duty: null, backing: 0, tried: 0, voted: 0, resume: false, busy: false, cleaned: {} };
 
   /* ───────── 連線元件：第一次用到才下載 ───────── */
   function boot() {
@@ -29,7 +29,7 @@
     }).catch((e) => { loading = null; throw e; });
     return loading;
   }
-  function open() { if (S.tick) return; net.open((on) => { if (on) S.backing = 0; status(); }); S.touch = Date.now(); S.tick = setInterval(tick, 200); }
+  function open() { if (S.tick) return; net.open((on) => { if (on) S.backing = 0; status(); }); S.touch = S.tried = Date.now(); S.tick = setInterval(tick, 200); }
   function close() { clearInterval(S.tick); S.tick = 0; clearQueue(); if (net) net.close(); Object.assign(S, { rid: null, room: undefined, rooms: null, gid: 0, fed: null, ahead: 0, duty: null }); }
 
   /* ───────── 視窗 ───────── */
@@ -204,6 +204,7 @@
   }
   function tick() {
     if (!net) return; const idle = Date.now() - S.touch; if (idle > (S.rid ? ROOM_IDLE : LOBBY_IDLE)) return sleep();
+    if (net.conn) S.tried = Date.now(); else if (Date.now() - S.tried > 6000) { S.tried = Date.now(); net.nudge(); }
     const x = S.room; if (S.screen === 'lobby') return tidy2(); if (!x || !S.rid) return; paint(); if (!net.conn) return;
     if (x.st === 'play' && x.seats[R.seatOf(x, uid)].why === 'off') { if (Date.now() - S.backing > 3000) { S.backing = Date.now(); net.back(S.rid, uid); } return; }      /* 斷線被接管、現在連回來了：自動拿回座位 */
     if (S.duty && !S.ahead && R.inRoom(x, uid)) S.duty(x);
