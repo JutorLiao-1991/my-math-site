@@ -6,7 +6,7 @@ const { chromium } = require('playwright'), { CODE, fake, bar } = require('./rii
 const OUT = process.argv[2], BASE = process.env.BASE || 'http://127.0.0.1:8123', PAGE = BASE + '/games/riichi.html', HOST = new URL(BASE).hostname, OTHER = 'ZZZZAAAABBBBCCCCDDDDEEEEFFFF';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 } };
-const LAB = '#modal .row.top .lab', PANEL = '#modal .lab2', tap = (p, s) => p.locator(s).first().tap({ timeout: 8000 }), shot = (p, f) => OUT && p.screenshot({ path: `${OUT}/${f}.png` });
+const LAB = '#modal .row.top .lab:not(.net)', PANEL = '#modal .lab2', tap = (p, s) => p.locator(s).first().tap({ timeout: 8000 }), shot = (p, f) => OUT && p.screenshot({ path: `${OUT}/${f}.png` });
 (async () => {
   const browser = await chromium.launch();
   async function open(url = PAGE, { gm = false, code = '', size = DEV.iPhone, down = false } = {}) {
@@ -30,7 +30,7 @@ const LAB = '#modal .row.top .lab', PANEL = '#modal .lab2', tap = (p, s) => p.lo
   for (const [who, o] of Object.entries({ 沒有同步碼: {}, 同步碼沒登記: { code: OTHER }, 資料庫連不上: { gm: true, down: true } })) for (const q of ['', '?demo=1', '?test=1', '?test']) {
     const { p, ctx, db, lab, errs } = await open(PAGE + q, o); await p.waitForSelector('[data-do=start]'); await p.waitForTimeout(700);
     if (!o.down) assert.ok(asked(db, 'rk_tejiu')); if (o.code) assert.ok(asked(db, 'gm_keys/' + OTHER));
-    assert.deepEqual([await p.locator(LAB).count(), await p.locator(PANEL).count(), await p.getByText('測試模式').count(), await p.locator('#modal .row.top button').count(), lab.length], [0, 0, 0, 1, 0], who + q);
+    assert.deepEqual([await p.locator(LAB).count(), await p.locator(PANEL).count(), await p.getByText('測試模式').count(), await p.locator('#modal .row.top button').count(), lab.length, await p.locator('[data-do=online]').count()], [0, 0, 0, 1, 0, 0], who + q);
     if (who === '沒有同步碼' && q === '?demo=1') { await shot(p, 'player_home'); await p.evaluate(() => { const b = document.createElement('button'); b.dataset.do = 'demo'; b.id = 'x'; document.querySelector('#modal .sheet').prepend(b); b.click(); }); await p.waitForTimeout(300); assert.equal(lab.length, 0, '自己加按鈕也打不開'); await p.evaluate(() => document.querySelector('#x').remove()); }
     await tap(p, '[data-do=start]'); await p.waitForFunction(() => document.querySelectorAll('#hand button').length >= 13); await bar(p, '[data-act=menu]'); assert.equal(await p.locator('[data-do^=demo]').count(), 0, who + ' 選單'); assert.deepEqual(errs, []); await ctx.close();
   }
@@ -38,7 +38,7 @@ const LAB = '#modal .row.top .lab', PANEL = '#modal .lab2', tap = (p, s) => p.lo
 
   /* GM：按鈕出現，?demo=1 直接打開，播報試聽可用 */
   for (const [name, size] of Object.entries(DEV)) {
-    const { p, ctx, errs } = await open(PAGE, { gm: true, size }); await p.waitForSelector(LAB); assert.equal(await p.locator('#modal .row.top button').count(), 2);
+    const { p, ctx, errs } = await open(PAGE, { gm: true, size }); await p.waitForSelector(LAB); assert.equal(await p.locator('#modal .row.top button').count(), 3);
     const box = await p.evaluate(() => { const s = document.querySelector('#modal .sheet'); return [s.scrollWidth - s.clientWidth, ...[...document.querySelectorAll('#modal .row.top button')].map((b) => b.scrollWidth - b.clientWidth)]; }); assert.ok(box.every((x) => x <= 0), name + box); if (name === 'iPhone') await shot(p, 'gm_home');
     await tap(p, LAB); await p.waitForSelector(PANEL); await tap(p, '[data-do="demo:tab:vo"]'); assert.equal(await p.locator('[data-vo]').count(), 71); if (name === 'iPhone') await shot(p, 'gm_voice');
     await tap(p, '[data-do="demo:tab:ym"]'); await tap(p, '[data-do="demo:go:daisangen"]'); await p.waitForSelector('[data-act=ron]'); await bar(p, '[data-act=menu]'); assert.ok(await p.locator('[data-do^="demo:t:"]').count() >= 3, '對局中的測試工具'); await tap(p, '[data-do=home]'); assert.equal(await p.locator(LAB).count(), 1); assert.deepEqual(errs, []); await ctx.close();

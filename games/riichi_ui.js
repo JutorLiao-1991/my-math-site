@@ -1,7 +1,8 @@
 /* 鳩特立直麻將：單人模式畫面與流程（第 2 階段）。規則在 riichi_core.js、電腦在 riichi_ai.js 與 riichi_pro.js、
    配樂音效在 riichi_music.js 與 riichi_audio.js、日文播報在 riichi_voice.js、和牌演出與秀牌在 riichi_show.js、說明視窗在 riichi_info.js；這裡不判斷規則。
    新手教學（riichi_tutorial.js）與測試模式（riichi_demo.js）按了才載入，透過最下面的 JutorRiichi 接進來。
-   座位 0 是玩家。畫面只讀 viewOf(G, 0)；電腦只拿到自己的 viewOf。 */
+   座位 0 是玩家。畫面只讀 viewOf(G, 0)；電腦只拿到自己的 viewOf。
+   線上對戰（riichi_online.js）也是按了才載入：net 是它的接口，這時 G 是轉好座位、蓋掉別人手牌的牌局，動作交給 net.send，不在這裡推進。 */
 (function () {
   'use strict';
   const C = window.RiichiCore, AI = window.RiichiAI, SND = window.RiichiAudio, SHOW = window.RiichiShow, VO = window.RiichiVoice, INFO = window.RiichiInfo, TILES = window.RiichiTiles;
@@ -29,7 +30,7 @@
   /* 手機瀏覽器要使用者碰過畫面才准出聲；每次觸控都確認一次，切換 App 或來電後才接得回來 */
   ['touchend', 'click', 'keydown'].forEach((e) => addEventListener(e, () => { A.unlock(); V.unlock(); }, { capture: true, passive: true }));
 
-  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null, guide = null, peek = false, seen = null, told = null, reading = 0, cues = [], sure = false, paused = false, fuAt = 0, fuWas = false;
+  let G = null, levels = pref.levels.slice(), sel = -1, riichiMode = false, sub = null, timer = 0, toastT = 0, bubs = [], shown = false, newest = null, thinking = false, scene = 0, demo = null, guide = null, net = null, peek = false, seen = null, told = null, reading = 0, cues = [], sure = false, paused = false, fuAt = 0, fuWas = false;
 
   /* ───────── 牌 ───────── */
   (function css() {
@@ -47,10 +48,10 @@
   const side = (html) => `<span class="sw">${html}</span>`;
   const mini = (list, f = tile) => list.map((p) => f(p)).join('');
   /* 對手是三隻刺蝟，自己是鳩特標誌 */
-  const av = (seat) => `<span class="av" style="--rc:${COLORS[seat]}" aria-hidden="true">${seat === ME ? '<svg viewBox="0 0 956 936"><use href="#jt"/></svg>' : '🦔'}</span>`;
+  const av = (seat) => `<span class="av" style="--rc:${COLORS[seat]}" aria-hidden="true">${seat === ME ? '<svg viewBox="0 0 956 936"><use href="#jt"/></svg>' : net && net.face(seat) ? esc(net.face(seat)) : '🦔'}</span>`;
   const hog = (say) => `<div class="hog"><span aria-hidden="true">🦔</span><p>${say}</p></div>`;
   /* 教學時叫下家、對家、上家，和說明文字一致 */
-  const pname = (seat) => (seat === ME ? '你' : guide ? ['', '下家', '對家', '上家'][seat] : AI.LEVELS.find((l) => l.id === levels[seat - 1]).stage + BOT_NAMES[seat - 1]);
+  const pname = (seat) => (seat === ME ? '你' : net ? net.name(seat) : guide ? ['', '下家', '對家', '上家'][seat] : AI.LEVELS.find((l) => l.id === levels[seat - 1]).stage + BOT_NAMES[seat - 1]);
   const rel = (seat) => (seat - ME + 4) % 4;
   const wind = (v, seat) => C.WINDS[(seat - v.dealer + 4) % 4];
   function meld(m, cls = '') {
@@ -112,7 +113,7 @@
   function tension(v) { if (v.phase === 'end' || v.phase === 'over') return 0; const r = [0, 1, 2, 3].filter((s) => v.rivers[s].some((x) => x.r)); return r.length > 1 ? 3 : r.includes(ME) ? 2 : r.length; }
   const clearSel = () => { sel = -1; riichiMode = false; sub = null; };
   /** 存檔只給單人模式用；對局結束就清掉 */
-  function save() { if (demo) return; write(SAVE, G && G.phase !== 'over' ? { v: 1, G, levels } : null); }
+  function save() { if (demo || net) return; write(SAVE, G && G.phase !== 'over' ? { v: 1, G, levels } : null); }
   function load() {
     const s = read(SAVE);
     try {
@@ -126,7 +127,7 @@
 
   /** 推進牌局，直到需要玩家決定或這局結束 */
   function pump() {
-    stop(); if (!G) return;
+    stop(); if (!G) return; if (net) return netPump();
     while (G.phase === 'call') {                                         /* 電腦的回應立刻送出，不會讓玩家看出誰在考慮 */
       const w = C.waiting(G), bot = w.find((x) => x !== ME);
       if (bot !== undefined) {
@@ -146,6 +147,23 @@
     if (G.turn !== ME) { botTurn(G.turn); return; }
     const o = C.optionsOf(G, ME);
     if (G.riichi[ME] && !o.tsumo && !o.kan.length) later(fast ? FAST : Math.max(420, SPEED[pref.speed] * 0.8), () => { commit(C.autoAction(G, ME)); pump(); });
+  }
+  /* ───────── 線上對戰：牌局由 riichi_online.js 送進來，這裡只負責顯示、播動畫與聲音 ───────── */
+  let chimed = 0;
+  function netPump() {
+    const o = C.optionsOf(G, ME), ended = G.phase === 'end' || G.phase === 'over';
+    if (o && o.kind === 'call' && pref.nocall && !o.ron) return human({ t: 'pass' });
+    render(); A.duck(ended ? (scene ? 0 : 0.5) : 1);
+    if (ended) { if (!shown) { shown = true; later(scene || 250, showResult); } return; }
+    if (o && o.kind === 'call' && chimed !== G.v) { chimed = G.v; snd('turn'); }
+  }
+  /** 換成新的牌局。a＝造成改變的動作（座位已轉好），照單機的方式播動畫；沒有 a＝直接換過去（重連、漏掉幾步），不補播 */
+  function netSync(g, a) {
+    const g0 = G, was = g0.phase === 'end' || g0.phase === 'over', ended = g.phase === 'end' || g.phase === 'over';
+    if (a && a.t !== 'next' && g.no === g0.no && !(was && !ended)) { const v0 = view(); G = g; if (g.v !== g0.v) { sub = null; riichiMode = false; effects(g0, v0, a); } return pump(); }
+    stop(); SHOW.stop(); hushAll(); clearSel(); scene = 0; bubs = []; newest = null; fuAt = 0; G = g; shown = ended;
+    if (ended) { render(); return showResult(true); }
+    if (was || a || !$('#modal').hidden) closeModal(); if (a) snd('deal'); pump();
   }
   /** 立直後摸牌：先用拇指慢慢秀出來，看完（或點一下跳過）才繼續。秀完之前，手牌、按鈕、提示都不會先透露 */
   function squeeze() {
@@ -168,6 +186,7 @@
   /** 執行電腦的動作；萬一不合法，改用代打動作，牌局不會卡住 */
   function botDo(seat, a) { if (!a || !commit(a)) commit(C.autoAction(G, seat)); }
   function human(a) {
+    if (net) { clearSel(); return net.send(a); }
     const why = guide && guide.gate(G, a); if (why) { snd('error'); toast(why, 3600); return; }
     if (!commit({ seat: ME, v: G.v, ...a })) return; clearSel(); if (guide) { $('#toast').hidden = true; guide.did(G, a); } pump();
   }
@@ -262,7 +281,7 @@
       h += `<div class="side r${r}"><div class="river" style="--k:${rows.length > 3 ? (2.78 / 1.38 / (rows.length - 1)).toFixed(3) : 1}">${rows.map((x) => `<div class="rw">${x.join('')}</div>`).join('')}</div>${v.riichi[s] ? '<div class="stk"></div>' : ''}
         <div class="sc ${s === v.dealer ? 'dl' : ''} ${active ? 'turn' : ''}"><em>${wind(v, s)}</em>${num(v.scores[s])}</div></div>`;
       const ms = v.melds[s];
-      h += `<div class="cor r${r}"><div class="np ${v.riichi[s] ? 'rii' : ''}">${s === v.dealer ? '<i class="av dl">莊</i>' : av(s)}${esc(pname(s))}</div><div class="mds n${ms.length}">${ms.map((m) => meld(m)).join('')}</div></div>`;
+      h += `<div class="cor r${r}"><div class="np ${v.riichi[s] ? 'rii' : ''}">${s === v.dealer ? '<i class="av dl">莊</i>' : av(s)}${esc(pname(s))}${net ? net.tag(s) : ''}</div><div class="mds n${ms.length}">${ms.map((m) => meld(m)).join('')}</div></div>`;
     }
     h += bubs.map((b) => `<div class="bub r${rel(b.seat)} ${b.cls}" style="animation-delay:-${Date.now() - b.t}ms">${b.text}</div>`).join('');
     $('#sq').innerHTML = h;
@@ -301,6 +320,7 @@
     else if (turn) h = '<b>輪到你</b>點一下選牌，再點一次打出';
     else if (o) h = `要拿${pname(v.last.seat)}打的<b>${tname(v.last.p)}</b>嗎？`;
     else h = `等${pname(v.turn)}出牌`;
+    if (net) h = net.hint(v, h);
     e.innerHTML = shanten(v, list) + (thinking && G.phase === 'call' ? '' : h);    /* 別家還在決定要不要鳴牌：先不顯示我的選項 */
   }
   /** 吃、碰、槓按鈕上顯示自己要拿出來的牌 */
@@ -311,7 +331,7 @@
   }
   function drawActs(v) {
     const o = peek || (thinking && G.phase === 'call') ? null : v.options, b = [], add = (act, cls, html) => b.push(`<button type="button" data-act="${act}" class="${cls}">${html}</button>`);
-    if (o && sub) {
+    if (net && net.auto() && v.phase !== 'end' && v.phase !== 'over') b.push(net.auto()); else if (o && sub) {
       sub.list.forEach((m, i) => add('pick:' + i, 'call', `${sub.name} ${mini(useOf(sub.t, m), dt)}`)); add('back', '', '返回');
     } else if (o && o.kind === 'call') {
       if (o.ron) add('ron', 'win', '榮和');
@@ -352,12 +372,12 @@
   function closeModal() { $('#modal').hidden = true; if (paused) { paused = false; if (G) pump(); } }
   const seg = (key, val, items) => `<div class="seg">${items.map(([id, n]) => `<button type="button" data-do="set:${key}:${id}" aria-pressed="${val === id}">${n}</button>`).join('')}</div>`;
   function showHome() {
-    stop(); SHOW.stop(); A.hush(); music(false); demo = guide = null; const sv = load();
+    stop(); SHOW.stop(); A.hush(); music(false); demo = guide = net = null; const sv = load();
     modal(`<div class="hero" aria-hidden="true">${mini(['m1', 'm9', 'p1', 'p9', 's1', 'z1', 'z6', 'z7'])}</div>
       <div class="ttl"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg><h2>鳩特立直麻將</h2></div>
       ${hog('和三隻鳩特刺蝟打日式麻將：湊成四組加一對，還要有役才能和牌。')}
       ${sv ? `<div class="row"><button type="button" class="pri" data-do="resume">繼續上一場（${C.roundName(sv.G)}，你 ${num(sv.G.scores[ME])} 點）</button></div>` : ''}
-      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${GATE.gm ? LAB : ''}</div>
+      <div class="row top"><button type="button" class="tut" data-do="tut">會打台灣麻將？<small>跟著打一場學會日麻</small></button>${GATE.gm ? NET + LAB : ''}</div>
       <h3>一場多長</h3>${seg('len', pref.len, Object.entries(LEN))}
       <h3>三位對手</h3>
       ${BOT_NAMES.map((n, i) => `<div class="bot"><span class="np">${av(i + 1)}${n}</span>${seg('lv' + i, pref.levels[i], AI.LEVELS.map((l) => [l.id, l.stage]))}</div>`).join('')}
@@ -365,12 +385,14 @@
       <div class="row stick"><button type="button" data-do="rules">說明・點數表</button><button type="button" class="hsnd" data-do="snd" aria-label="聲音開關"></button><button type="button" class="${sv ? '' : 'pri'}" data-do="start">${sv ? '重新開始' : '開始'}</button><button type="button" class="plaque" data-do="rank" aria-haspopup="dialog"></button></div>`, true); sndIcon(); plaque();
   }
   const VOLS = [['0', '關'], ['1', '小'], ['2', '中'], ['3', '大']], ONOFF = [['1', '開'], ['0', '關']];
-  function showMenu() {
-    modal(`<h2>選單</h2>${demo && !guide && window.RiichiDemo ? window.RiichiDemo.tools() : ''}<h3>電腦出牌速度</h3>${seg('speed', pref.speed, [['slow', '慢'], ['mid', '普通'], ['fast', '快']])}
-      <h3>配樂音量</h3>${seg('bgm', String(pref.bgm), VOLS)}
+  const setSound = () => `<h3>配樂音量</h3>${seg('bgm', String(pref.bgm), VOLS)}
       <h3>音效音量</h3>${seg('sfx', String(pref.sfx), VOLS)}
       <h3>配樂風格</h3>${seg('song', pref.song, Object.values(SND.SONGS).map((x) => [x.id, x.name]))}
-      <h3>日文播報音量（鳩特老師親錄）</h3>${seg('voice', String(pref.voice), VOLS)}
+      <h3>日文播報音量（鳩特老師親錄）</h3>${seg('voice', String(pref.voice), VOLS)}`;
+  function showMenu() {
+    if (net) return modal(`<h2>選單</h2>${setSound()}${LAND.on() ? '' : `<h3>手牌排成</h3>${seg('rows', String(pref.rows), [['auto', '自動'], ['1', '一排'], ['2', '兩排']])}`}${net.menu()}`);
+    modal(`<h2>選單</h2>${demo && !guide && window.RiichiDemo ? window.RiichiDemo.tools() : ''}<h3>電腦出牌速度</h3>${seg('speed', pref.speed, [['slow', '慢'], ['mid', '普通'], ['fast', '快']])}
+      ${setSound()}
       <h3>立直後用拇指秀牌</h3>${seg('peek', pref.peek ? '1' : '0', ONOFF)}
       ${LAND.on() ? '' : `<h3>手牌排成</h3>${seg('rows', String(pref.rows), [['auto', '自動'], ['1', '一排'], ['2', '兩排']])}`}
       <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="close">繼續打牌</button></div>
@@ -427,17 +449,17 @@
     const nx = res.next;
     h = hog(guide ? guide.comment(res) : comment(res)) + h + deltaTable() + `<div class="row stick">${guide && !(guide.more && guide.more(G)) ? `<button type="button" class="pri" data-do="${guide.done || 'tut:done'}">繼續</button>` : `${demo && !guide ? '<button type="button" data-do="demo">回測試模式</button>' : ''}<button type="button" class="pri" data-do="${nx ? 'next' : 'final'}">${nx ? `下一局：${C.WINDS[nx.wind]}${'一二三四'[nx.kyoku]}局${nx.honba ? ` ${nx.honba} 本場` : ''}` : '看總成績'}</button>`}</div>`;
     modal(h, true);
-    $('#modal .stick .pri').focus({ preventScroll: true }); announce(quiet);
+    if (net) net.result(); $('#modal .stick .pri').focus({ preventScroll: true }); announce(quiet);
   }
   function showFinal() {
     const f = G.final, place = f.order.indexOf(ME) + 1;
     music(false);
     modal(`<h2>${LEN[G.rules.length]}結束：你是第 ${place} 名</h2>${hog(['拿下第一！鳩特刺蝟以你為榮。', '第二名，下一場把第一搶過來！', '第三名，下次多守一點看看。', '這次牌運不好，再打一場討回來！'][place - 1])}
-      <table class="res"><thead><tr><th>名次</th><th style="text-align:left">玩家</th><th>點數</th><th>結算分</th></tr></thead><tbody>${f.order.map((s, i) => `<tr class="${s === ME ? 'me' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(pname(s))}</td><td>${num(f.scores[s])}</td><td class="${f.points[s] >= 0 ? 'pos' : 'neg'}">${f.points[s] > 0 ? '+' : f.points[s] < 0 ? '−' : ''}${Math.abs(f.points[s]).toFixed(1)}</td></tr>`).join('')}</tbody></table>${demo ? '' : '<div id="rkBox"></div>'}
+      <table class="res"><thead><tr><th>名次</th><th style="text-align:left">玩家</th><th>點數</th><th>結算分</th></tr></thead><tbody>${f.order.map((s, i) => `<tr class="${s === ME ? 'me' : ''}"><td>${i + 1}</td><td style="text-align:left">${esc(pname(s))}</td><td>${num(f.scores[s])}</td><td class="${f.points[s] >= 0 ? 'pos' : 'neg'}">${f.points[s] > 0 ? '+' : f.points[s] < 0 ? '−' : ''}${Math.abs(f.points[s]).toFixed(1)}</td></tr>`).join('')}</tbody></table>${demo || net ? '' : '<div id="rkBox"></div>'}
       <p>結算分＝（點數－30,000）÷1,000，再加順位點 +20、+10、−10、−20；第一名補足差額，四家合計為 0。</p>
       <div class="mark"><svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>鳩特數理</div>
-      <div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="start">再打一場</button></div>`, true);
-    snd(place === 1 ? 'win' : 'over'); if (!demo) { write(SAVE, null); offer(); }
+      ${net ? net.final() : '<div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="start">再打一場</button></div>'}`, true);
+    snd(place === 1 ? 'win' : 'over'); if (!demo && !net) { write(SAVE, null); offer(); }
   }
   /* ───────── 排行榜：只有單機的正式對局（測試模式與教學的 demo 不列入）；資料層在 riichi_rank.js ───────── */
   let entry = null;                     /* 這一場的登榜資料：{G, b 分榜, s 最終點數, id 紀錄代號, done} */
@@ -503,19 +525,25 @@
   /* ───────── 按了才載入的部分 ───────── */
   /* 測試模式只給 GM，在哪個網址都一樣。GM 的認法和特鳩模式相同（rummikub_tejiu_gate.js：隱藏同步的同步碼有在資料庫登記）。
      一般玩家看不到按鈕，網址加 ?test=1、?demo=1 也沒有作用；GM 加了就直接打開。 */
-  const GATE = window.RummikubTejiuGate, LAB = '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>只有 GM 看得到</small></button>';
+  const GATE = window.RummikubTejiuGate, LAB = '<button type="button" class="lab" data-do="demo">🧪 測試模式<small>GM 限定</small></button>', NET = '<button type="button" class="lab net" data-do="online">👥 線上對戰<small>GM 限定</small></button>';
   let ask = /[?&](test|demo)\b/.test(location.search);
   /** 認出 GM（要等資料庫回應）就補上按鈕；不再是 GM 就收掉，正在用測試模式的話回開始畫面 */
   function gmUI() {
     const top = $('#modal .row.top'), b = top && top.querySelector('.lab');
-    if (!GATE.gm) { if (b) b.remove(); if ((demo && !guide) || $('#modal .lab2')) showHome(); return; }
-    if (top && !b) top.insertAdjacentHTML('beforeend', LAB);
+    if (!GATE.gm) { if (b) top.querySelectorAll('.lab').forEach((x) => x.remove()); if ((demo && !guide) || $('#modal .lab2')) showHome(); return; }
+    if (top && !b) top.insertAdjacentHTML('beforeend', NET + LAB);
     if (top && ask) { ask = false; doModal('demo'); }
   }
   const add = (f) => new Promise((ok, no) => { const x = document.createElement('script'); x.src = f; x.onload = ok; x.onerror = () => { x.remove(); no(new Error(f)); }; document.body.appendChild(x); });
   async function lazy(name, file, arg) {
     try { if (!window.RiichiStage) await add('riichi_stage.js'); if (!window[name]) await add(file); } catch (_) { return toast('沒有載入成功，請確認網路後再按一次。'); }
     window[name].act(arg);
+  }
+
+  /** 線上對戰：房間邏輯、連線層、畫面三個檔案，按了才載入；單機完全不會用到 */
+  async function online(arg) {
+    try { for (const [k, f] of [['RiichiRoom', 'riichi_room.js'], ['RiichiNet', 'riichi_net.js'], ['RiichiOnline', 'riichi_online.js']]) if (!window[k]) await add(f); } catch (_) { return toast('沒有載入成功，請確認網路後再按一次。'); }
+    window.RiichiOnline.act(arg);
   }
 
   /* ───────── 操作 ───────── */
@@ -552,6 +580,7 @@
     if (d === 'resume') { const s = load(); if (!s) return showHome(); G = s.G; levels = s.levels; demo = guide = null; enter(); return pump(); }
     if (d === 'snd') return setMuted(!pref.muted);
     if (d === 'demo' || d.startsWith('demo:')) return GATE.gm && lazy('RiichiDemo', 'riichi_demo.js', d.slice(5));
+    if (d === 'online') return GATE.gm && online('');
     if (d === 'tut' || d.startsWith('tut:')) return lazy('RiichiTutorial', 'riichi_tutorial.js', d.slice(4));
     if (d === 'gd' || d.startsWith('gd:')) return lazy('RiichiGuided', 'riichi_guided.js', d.slice(3));
     if (d.startsWith('info:')) return showInfo(d.slice(5), info.back);
@@ -559,6 +588,7 @@
     if (d.startsWith('pt:')) { const [, x, han, fu] = d.split(':').map(Number); return repoint({ dealer: !!x, at: { han, fu, limit: INFO.cell(han, fu, !!x).limit } }); }
     if (d.startsWith('pts:')) { const w = G.result.winners[+d.slice(4)]; return showInfo('pts', 'result', { dealer: w.seat === G.dealer, at: { han: w.han, fu: w.fu, limit: w.limit, yakuman: w.yakuman } }); }
     if (d === 'result') return showResult(true);
+    if (net && d === 'next') return net.send({ t: 'next' });
     if (d === 'home') { save(); return showHome(); }
     if (d === 'rules') return showInfo('yaku', 'home');
     if (d === 'rank') return showRank();
@@ -586,6 +616,9 @@
 
   window.JutorRiichi = { get G() { return G; }, set G(g) { G = g; enter(); pump(); }, get levels() { return levels; }, get thinking() { return thinking; }, get worker() { return !!worker; }, pref, audio: A, play(a) { stop(); if (commit(a)) pump(); },
     /** 測試模式與教學用：擺出局面 g；這種牌局不會蓋掉自己的存檔。hooks 見 riichi_tutorial.js；intro＝下一個役滿一定先說開頭台詞 */
-    demo(g, hooks = null, intro = false) { levels = ['easy', 'easy', 'easy']; demo = {}; guide = hooks; G = g; enter(); sure = intro; pump(); }, pause: stop, modal, home: showHome, toast, voice: V, tile, name: tname, mini, hog, info: showInfo };
-  fit(); showHome(); GATE.on(gmUI); gmUI();
+    demo(g, hooks = null, intro = false) { levels = ['easy', 'easy', 'easy']; demo = {}; guide = hooks; G = g; enter(); sure = intro; pump(); },
+    /** 線上對戰用：hooks 是 riichi_online.js 的接口；fresh＝剛開局，播開場 */
+    online(g, hooks, fresh) { net = hooks; G = g; if (fresh) begin(); else { demo = guide = null; const e = g.phase === 'end' || g.phase === 'over'; enter(); if (e) netSync(g); else pump(); } }, sync: netSync, refresh() { if (G && net) render(); },
+    pause: stop, modal, home: showHome, toast, voice: V, tile, name: tname, mini, hog, info: showInfo };
+  fit(); showHome(); GATE.on(gmUI); gmUI(); if (read('mj_room')) online('resume');   /* 上次在線上房間裡關掉網頁：回到原來的位子 */
 })();

@@ -9,6 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 GAMES = ROOT / "games"
 SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js", "riichi_tiles.js", "riichi_tiles_jutor.js", "riichi_info.js", "riichi_land.js", "../audio_guard.js", "board_game_audio.js", "riichi_music.js", "riichi_audio.js", "riichi_voice.js", "riichi_show.js", "riichi_ui.js"]
 LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
+ONLINE = ["riichi_room.js", "riichi_net.js", "riichi_online.js"]  # 線上對戰，按了才載入
 
 SHARED = ["../page_views.js", "../sync.js", "rummikub_tejiu_gate.js", "season.js", "riichi_rank.js", "ceremony.js"]  # 會連網路的：瀏覽次數、隱藏同步、GM 辨識、季度、排行榜資料層、頒獎典禮
 
@@ -93,10 +94,11 @@ class RiichiSoloTests(unittest.TestCase):
     def test_test_mode_is_for_gm_only(self):
         """測試模式只看是不是 GM（認法同特鳩模式），不看網址或參數，按了才載入。實際行為由 e2e_riichi_gm.cjs 檢查。"""
         html, ui = ((GAMES / n).read_text(encoding="utf-8") for n in ("riichi.html", "riichi_ui.js"))
-        for name in LAZY:
+        for name in LAZY + ONLINE:
             self.assertNotIn(name, html)
         self.assertIn("GATE = window.RummikubTejiuGate", ui)
-        self.assertIn("${GATE.gm ? LAB : ''}", ui)
+        self.assertIn("${GATE.gm ? NET + LAB : ''}", ui)
+        self.assertIn("if (d === 'online') return GATE.gm && online('');", ui)  # 線上對戰的入口也只給 GM
         self.assertIn("return GATE.gm && lazy('RiichiDemo'", ui)
         self.assertNotIn("location.hostname", ui)
         self.assertNotIn("GATE.allowed", ui)  # 特鳩開放期間不會連帶打開測試模式
@@ -110,8 +112,8 @@ class RiichiSoloTests(unittest.TestCase):
     def test_only_solo_matches_reach_the_leaderboard(self):
         """登榜只有一個入口：單機正式對局的總成績。測試模式與教學（demo）沒有欄位，也不會呼叫。"""
         ui = (GAMES / "riichi_ui.js").read_text(encoding="utf-8")
-        self.assertIn("if (!demo) { write(SAVE, null); offer(); }", ui)
-        self.assertIn("""${demo ? '' : '<div id="rkBox"></div>'}""", ui)
+        self.assertIn("if (!demo && !net) { write(SAVE, null); offer(); }", ui)
+        self.assertIn("""${demo || net ? '' : '<div id="rkBox"></div>'}""", ui)
         self.assertEqual(len(re.findall(r"\boffer\(\)", ui)), 2)  # 定義與上面那一次
         self.assertEqual(ui.count("RANK.submit("), 1)
         for name in SCRIPTS + LAZY:
@@ -121,13 +123,35 @@ class RiichiSoloTests(unittest.TestCase):
         self.assertEqual(re.findall(r'data-do="(\w+)"', home[home.index("row stick"):]), ["rules", "snd", "start", "rank"])  # 牌匾之外沒有多一顆同層按鈕
         self.assertIn('class="plaque" data-do="rank"', home)
 
+    def test_online_room_logic(self):
+        """線上對戰的房間邏輯：座位、計時、逾時與斷線接管、拿回座位、離開、結算、畫面不外洩，含整場模擬。連線層另有 test_riichi_net_emulator.cjs（要模擬器，不在 CI 跑）。"""
+        result = subprocess.run(["node", "tests/test_riichi_room.cjs", "20"], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_online_never_touches_the_leaderboard(self):
+        """線上對戰不登榜：三個檔案沒有排行榜的路徑與送出函式，只借用名字與不雅字檢查；畫面註明未加密；規則檔只有兩個新節點，而且每條寫入都限定三間房。"""
+        for name in ONLINE:
+            code = (GAMES / name).read_text(encoding="utf-8")
+            self.assertNotRegex(code, r"mj_rank|rk_rank|\.submit\(|\boffer\(|\.boardOf\(", name)
+            self.assertNotIn("GATE", code)
+        online = (GAMES / "riichi_online.js").read_text(encoding="utf-8")
+        self.assertEqual(sorted(set(re.findall(r"\bRANK\.(\w+)", online))), ["badName", "myName"])
+        self.assertIn("NOTICE = '好友同樂，手牌資料未加密'", (GAMES / "riichi_room.js").read_text(encoding="utf-8"))
+        self.assertGreaterEqual(online.count("${NOTE}"), 3)  # 大廳、房間、牌桌選單
+        rules = json.loads((ROOT / "firebase" / "riichi_online.database.rules.json").read_text(encoding="utf-8"))["rules"]
+        self.assertEqual(sorted(rules), ["mj_pres", "mj_rooms"])
+        self.assertIn("/^r[1-3]$/", rules["mj_rooms"]["$rid"][".write"])
+        self.assertIn("/^r[1-3]$/", rules["mj_pres"]["$rid"]["$uid"][".write"])
+        self.assertNotIn(".write", rules["mj_rooms"])
+        self.assertNotIn(".write", rules["mj_pres"])
+
     def test_page_files_exist_and_load_in_order(self):
         html = (GAMES / "riichi.html").read_text(encoding="utf-8")
         scripts = re.findall(r'<script src="([^"]+)"', html)
         self.assertEqual([x for x in scripts if x not in SHARED], SCRIPTS)
         self.assertEqual([x for x in scripts if x in SHARED], SHARED)
         self.assertLess(scripts.index("riichi_rank.js"), scripts.index("riichi_ui.js"))
-        for name in scripts + LAZY + ["riichi_worker.js", "riichi_thumb.svg", "riichi.css", "fonts/iansui-riichi.woff2"]:
+        for name in scripts + LAZY + ONLINE + ["riichi_online.css", "riichi_worker.js", "riichi_thumb.svg", "riichi.css", "fonts/iansui-riichi.woff2"]:
             self.assertTrue((GAMES / name).is_file(), name)
             if name.endswith(".js"):
                 subprocess.run(["node", "--check", str(GAMES / name)], check=True, timeout=60)
