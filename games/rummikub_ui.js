@@ -70,6 +70,10 @@
   /* 回合交界：把 order 對齊目前手牌。自動歸位時整副照理牌重排；手動排列時保留原順序，新進的牌加到最後並標為 xtra */
   function syncOrder() {
     const hand = G.hands[0], h = new Set(hand);
+    if (G.tj) {                                             /* 變色的牌還是同一張：排列位置與標註跟著新的牌 id 走 */
+      const now = new Map(hand.map((id) => [C.baseOf(id), id])), cur = (id) => (h.has(id) || !now.has(C.baseOf(id)) ? id : now.get(C.baseOf(id)));
+      order = order.map(cur); xtra = new Set([...xtra].map(cur)); marks = new Set([...marks].map(cur));
+    }
     if (handMode === 'auto') { order = sortHand(hand, sortMode); xtra.clear(); }
     else {
       order = order.filter((id) => h.has(id));
@@ -174,10 +178,10 @@
       if (s.M && s.M.hist.length !== s.M.round - 1) return null;
       if (g.players !== 4 || g.status !== 'playing' || !(g.turn >= 0 && g.turn < 4) || ![0, 30].includes(g.iceBreakPoints)) return null;
       if (![g.hands, g.pool, g.table, g.iceBroken].every(Array.isArray) || g.hands.length !== 4 || g.iceBroken.length !== 4) return null;
-      const all = [...g.pool, ...g.table.flat(), ...g.hands.flat()];
+      const ids = [...g.pool, ...g.table.flat(), ...g.hands.flat()], all = ids.map(C.baseOf);      /* 變色過的牌還原成原本的編號再核對張數與重複 */
       if (g.tj !== undefined) { if (!GATE.allowed()) return null; g.tj = TJ.norm(g.tj, 4); if (!g.tj) return null; g.tj = TJ.upgrade(g.tj); }
       const jiu = g.tj ? g.tj.jn : 0;                     /* 特鳩模式：召喚過的鳩牌編號接在 106 之後 */
-      if (all.length !== C.RULES.tileCount + jiu || new Set(all).size !== all.length || !all.every((id) => C.isTileId(id) && id < C.JIU_BASE + jiu)) return null;
+      if (all.length !== C.RULES.tileCount + jiu || new Set(all).size !== all.length || !ids.every((id) => C.isTileId(id) && C.baseOf(id) < C.JIU_BASE + jiu && (g.tj || !C.isDyed(id)))) return null;
       if (!g.table.every((m) => Array.isArray(m) && C.isValidMeld(m))) return null;
       if (s.bots !== undefined && !C.botsComplete(s.bots)) return null;
       return s;
@@ -683,7 +687,7 @@
     const r = TJ.pick(G, k); if (!r.ok) return snd('error');
     G = r.state; snd('tjget'); save(); render({ noAnim: true });
   }
-  /** 用卡：a = {c, tile?, t?}。草稿作廢，這回合直接結束 */
+  /** 用卡：a = {c, tile?, color?, t?}。草稿作廢，這回合直接結束 */
   async function tjUse(a) {
     if (phase !== 'human' || !G.tj) return;
     if (NET) return netSend(() => NET.card(a), 'tap');
@@ -692,7 +696,7 @@
     G = r.state; draft = null; hist = []; sel.clear(); drawn = new Set(G.hands[0].filter((id) => !old.hands[0].includes(id)));
     lastAct[0] = ''; phase = 'bots'; syncOrder(); save();
     await TU.fx(r.ev, old, G); if (my !== run) return;
-    render({ from: $('#pool').getBoundingClientRect(), dur: 420 }); tjSkipped();
+    render({ from: a.c === 'bianse' ? null : $('#pool').getBoundingClientRect(), dur: 420 }); tjSkipped();      /* 變色的牌留在原地，不從牌堆飛來 */
     await sleep(reduce ? 50 : 350); if (my !== run) return;
     await afterHuman();
   }
@@ -715,7 +719,7 @@
       if (!GATE.allowed()) return;
       const fest = scene === 'home'; rules = { ...rules, tj: fest || !rules.tj }; snd('tap'); if (fest) showSetup(false); else drawSetup();
     },
-    cards: () => modal(`<div class="tut"><h2>特鳩模式的 8 張功能卡</h2>${TU.rulesHTML()}<div class="row"><button type="button" class="pri" data-tj="back">返回設定</button></div></div>`, true),
+    cards: () => modal(`<div class="tut"><h2>特鳩模式的 ${TJ.IDS.length} 張功能卡</h2>${TU.rulesHTML()}<div class="row"><button type="button" class="pri" data-tj="back">返回設定</button></div></div>`, true),
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tj]'), a = b && b.dataset.tj;
@@ -853,7 +857,7 @@
       <div class="seg rnds">${C.MATCH_ROUNDS.map((r) => `<button type="button" class="${(rules.rounds || 1) === r ? 'on' : ''}" data-rounds="${r}">${C.ROUND_NAMES[r]}</button>`).join('')}</div>
       ${GATE.allowed() ? `<p class="stp">節慶特別企劃</p>
       <button type="button" class="tjsw ${rules.tj ? 'on' : ''}" data-tj="mode" role="switch" aria-checked="${rules.tj}"><img src="${TJ.imgOf('back')}" alt=""><span><b>特鳩模式</b>每 3 回合抽功能卡：凍結、跳過、換牌、召喚鳩牌…</span><i>${rules.tj ? '開' : '關'}</i></button>` : ''}
-      ${rules.tj ? '<p class="sum"><button type="button" class="lnk" data-tj="cards">看 8 張功能卡與規則</button></p>' : ''}
+      ${rules.tj ? '<p class="sum"><button type="button" class="lnk" data-tj="cards">看 ${TJ.IDS.length} 張功能卡與規則</button></p>' : ''}
       <p class="sum" id="rkHint">${ranked ? '這個設定的成績可以登上排行榜。' : rules.tj ? '特鳩模式不列入排行榜。' : '排行榜只收「標準破冰」的一局、三局；這個設定不列入排行榜。'}</p>
       <div class="row"><button class="pri" data-do="next">下一步：選對手</button>${inGame ? '<button type="button" data-do="cancel">繼續目前這局</button>' : ''}</div>
       <div class="row"><button type="button" data-do="home">返回主目錄</button></div>`, !inGame);
@@ -1233,7 +1237,7 @@
     }
     if (newGame) TU.reset();
     if (seqOk && G.tj && o.last && o.last.a === 'card' && o.anim) {          /* 有人用卡：先播動畫，播完才換成新牌面 */
-      const my = run, at = from || $('#pool').getBoundingClientRect();
+      const my = run, at = o.last.c === 'bianse' ? null : from || $('#pool').getBoundingClientRect();
       TU.fx({ s: o.last.p, c: o.last.c, t: o.last.t }, oldG, G).then(() => { if (my === run) { render({ from: at, dur: 420 }); if (G.tj.sk.length) tjSkipped(); } });
     } else if (animate) {
       const rect = oppEl.getBoundingClientRect(), my = run;

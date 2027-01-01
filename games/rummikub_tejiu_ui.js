@@ -1,4 +1,4 @@
-/* 鳩特拉密「特鳩模式」的畫面：用卡面板、八張卡的用卡動畫、冰框、節慶配色。卡牌列、抽卡翻牌、大卡圖等共用部分在 tejiu_cards.js。
+/* 鳩特拉密「特鳩模式」的畫面：用卡面板、各張卡的用卡動畫、冰框、節慶配色。卡牌列、抽卡翻牌、大卡圖等共用部分在 tejiu_cards.js。
    只負責顯示與收集選擇；牌局狀態在 rummikub_ui.js（單人）或房間（連線），規則在 rummikub_tejiu.js。
    一般模式（牌局沒有 tj）時，這裡的元素全部隱藏、配色也不套用。 */
 (function () {
@@ -7,6 +7,7 @@
   const $ = (s) => document.querySelector(s);
   const ART = '<svg viewBox="0 0 956 936" aria-hidden="true"><use href="#jt"/></svg>';
   const JNAME = ['紅鬼牌', '黑鬼牌'];
+  const CNAME = ['黑', '藍', '紅', '橘'], CORDER = [2, 1, 3, 0];      /* 顏色名稱照規則說明的叫法；CORDER 是變色面板的排列 */
   const K = window.TejiuCards({ T, snd: (n) => app.snd(n), pick: (k) => app.pick(k) });
   const { esc, sleep, reduce, buzz, el, img, preload, mid, fly, say, note, hidePick, clearFx } = K;
   /* 遊戲標題：特鳩模式把「特鳩」印章蓋在「鳩特」上；螢幕閱讀讀 aria-label */
@@ -16,7 +17,7 @@
 
   /** app：rummikub_ui.js 提供的接口 {G, phase, names(p), seatEl(p), face(id), use(a), pick(k), modal, closeModal, snd, sorted(ids), look() 依目前畫面套主題, home 主目錄是否開著} */
   let app = null, detT = 0;
-  let sh = null;                                           /* 用卡面板：{c, tile, t} */
+  let sh = null;                                           /* 用卡面板：{c, tile, color, t, msg 選錯牌的說明} */
 
   function theme(on) {
     document.body.classList.toggle('tj', !!on);
@@ -57,7 +58,7 @@
 
   /* ───────── 用卡面板：放大看卡圖與說明，選手牌、選對手後使用 ───────── */
   function closeSheet() { sh = null; if (document.querySelector('#modal .tjsheet')) app.closeModal(); }
-  function open(c) { sh = { c, tile: null, t: null }; app.modal('<div class="tjsheet"></div>'); drawSheet(); }
+  function open(c) { sh = { c, tile: null, color: null, t: null, msg: '' }; app.modal('<div class="tjsheet"></div>'); drawSheet(); }
   function drawSheet() {
     const box = document.querySelector('#modal .tjsheet'), G = app.G;
     if (!box || $('#modal').hidden) { sh = null; return; }
@@ -68,24 +69,27 @@
     if (sh.t !== null && !ts.includes(sh.t)) sh.t = null;
     if (sh.t === null && ts.length === 1) sh.t = ts[0];
     if (sh.tile !== null && !G.hands[0].includes(sh.tile)) sh.tile = null;
+    if (sh.tile === null || sh.color === C.colorOf(sh.tile)) sh.color = null;
     const top = box.scrollTop;
-    const tiles = !why && def.tile ? `<p class="stp"><b>選一張手牌</b></p><div class="tjtiles">${app.sorted(G.hands[0]).map((id) => `<button type="button" class="${sh.tile === id ? 'on' : ''}" data-tj="tile" data-id2="${id}">${app.face(id, T.asleep(G, id))}</button>`).join('')}</div>` : '';
+    const tiles = !why && def.tile ? `<p class="stp"><b>選一張${def.color ? '要變色的' : ''}手牌</b></p><div class="tjtiles">${app.sorted(G.hands[0]).map((id) => `<button type="button" class="${sh.tile === id ? 'on' : ''}${def.color && C.isJoker(id) ? ' no' : ''}"${def.color && C.isJoker(id) ? ' aria-disabled="true"' : ''} data-tj="tile" data-id2="${id}">${app.face(id, T.asleep(G, id))}</button>`).join('')}</div>${def.color ? `<p class="tjwhy" role="status">${sh.msg}</p>` : ''}` : '';
+    const dye = !why && def.color && sh.tile !== null ? `<p class="stp"><b>變成什麼顏色</b></p><div class="tjdye">${CORDER.map((k) => { const own = k === C.colorOf(sh.tile); return `<button type="button" class="${sh.color === k ? 'on' : ''}" data-tj="color" data-k="${k}" aria-pressed="${sh.color === k}" ${own ? 'disabled' : ''}>${app.face(C.dye(sh.tile, k))}<b>${CNAME[k]}</b>${own ? '<small>現在的顏色</small>' : ''}</button>`; }).join('')}</div>` : '';
     const who = !why && def.target ? `<p class="stp"><b>指定${c === 'jiaohuan' ? '玩家' : '對手'}</b></p><div class="tjwho">${G.hands.map((h, i) => (i === 0 || (!h.length && !ts.includes(i)) ? '' : `<button type="button" class="${sh.t === i ? 'on' : ''}" data-tj="who" data-p="${i}" ${ts.includes(i) ? '' : 'disabled'}><b>${esc(app.names(i))}</b><small>${ts.includes(i) ? h.length + ' 張' : '🛡 這輪已被指定'}</small></button>`)).join('')}</div>` : '';
-    const ok = !why && (!def.tile || sh.tile !== null) && (!def.target || sh.t !== null);
-    box.innerHTML = `<div class="tjtop">${img(c, 'big')}<div><h2>${def.name}</h2><p>${def.desc}</p><p class="tjwarn">用卡後這回合直接結束，不能出牌也不能抽牌。</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : tiles + who}
-      <div class="row"><button type="button" class="pri" data-tj="use" ${ok ? '' : 'disabled'}>使用</button><button type="button" data-tj="close">關閉</button></div>`;
+    const ok = !why && (!def.tile || sh.tile !== null) && (!def.color || sh.color !== null) && (!def.target || sh.t !== null);
+    box.innerHTML = `<div class="tjtop">${img(c, 'big')}<div><h2>${def.name}</h2><p>${def.desc}</p><p class="tjwarn">用卡後這回合直接結束，不能出牌也不能抽牌。</p></div></div>${why ? `<p class="tjwhy">${why}</p>` : tiles + dye + who}
+      <div class="row"><button type="button" class="pri" data-tj="use" ${ok ? '' : 'disabled'}>${def.color ? '確認變色' : '使用'}</button><button type="button" data-tj="close">${def.color ? '取消' : '關閉'}</button></div>`;
     box.scrollTop = top;
   }
-  /** 八張卡一覽（開局設定、規則說明用） */
-  const rulesHTML = () => `<p>每 3 個自己的回合抽 2 張功能卡、選 1 張留下，手上最多 3 張。<b>用卡那回合不能出牌也不能抽牌</b>，用完就換下一位。</p>
+  /** 全部卡片一覽（開局設定、規則說明用） */
+  const rulesHTML = () => `<p>每 3 個自己的回合抽 2 張功能卡、選 1 張留下，手上最多 3 張。功能卡共 ${T.IDS.length} 種，每種抽到的機會都一樣。<b>用卡那回合不能出牌也不能抽牌</b>，用完就換下一位。</p>
     <p>凍結、跳過、連抽、交換是指定型：同一位玩家一輪最多被指定一次（🛡）。</p>
+    <p>變色後的牌就一直是新顏色，組牌、破冰和計分都照新顏色算，打到桌上、被拆開重組也不會變回來。</p>
     <p>召喚來的鳩牌會先沉睡（🔒 旁邊的數字是還剩幾回合）：<b>召喚那回合不算，之後你自己的 ${T.LOCK} 個回合都不能打出</b>，再下一回合才能用。被換到別人手上時，剩下的回合由新主人接著數。</p>${K.gallery()}`;
 
   /* ───────── 動畫 ───────── */
   const bk = `<span class="tjbk">${ART}</span>`;
   /**
    * 用卡動畫。ev = {s, c, t}（座位以我為 0），before／after 是用卡前後的牌局，用來算「我自己」看得到的結果（換到哪張牌）。
-   * 別人換牌、交換時只看得到牌背，不洩漏內容。
+   * 別人換牌、變色、交換時只看得到牌背，不洩漏內容。
    */
   async function fx(ev, before, after) {
     const { s, c, t } = ev, seat = (p) => (p === 0 ? $('#tjTray') : app.seatEl(p)), iAm = s === 0, hitMe = t === 0;
@@ -121,6 +125,13 @@
     } else if (c === 'zhaohuan') {
       out(); app.snd('tjget'); buzz([30, 40, 90]);
       const d = document.createElement('div'); d.className = 'tjrays'; d.innerHTML = app.face(C.JIU_BASE, after.tj.v ? T.LOCK : 0); box.appendChild(d); await ms(950); if (!live()) return; fly(box, d.innerHTML, d, seat(s), 0, 500); d.remove(); await ms(450);
+    } else if (c === 'bianse') {
+      /* 自己：舊顏色轉一圈變成新顏色；別人只看到一張牌背在變，不知道是哪張、變成什麼顏色 */
+      out(); app.snd('tjwhoosh');
+      const mine = iAm && lost.length && got.length, d = document.createElement('div');
+      d.className = 'tjdyefx'; d.innerHTML = `<div class="old">${mine ? face(lost[0]) : bk}</div><div class="new">${mine ? face(got[0]) : bk}</div>`; box.appendChild(d);
+      if (mine) say(box, `${face(lost[0])} 變成 ${face(got[0])}`); else say(box, `${esc(app.names(s))}把一張手牌變色了`);
+      await ms(900); if (!live()) return; app.snd('tjget'); buzz(60); await ms(900);
     } else if (c === 'zhence') {
       if (iAm) { detect(after.tj.intel[0]); out(); } else say(box, '只有他看得到結果'); await ms(900);
     }
@@ -147,9 +158,13 @@
     if (!app.G || !app.G.tj) return;
     if (a === 'open') { app.snd('tap'); return open(b.dataset.c); }
     if (!sh) return;
-    if (a === 'tile') { sh.tile = +b.dataset.id2; app.snd('tap'); return drawSheet(); }
+    if (a === 'tile') {
+      const id = +b.dataset.id2, no = T.CARDS[sh.c].color && C.isJoker(id);      /* 鬼牌、鳩牌不能變色：不選取，直接說明 */
+      sh.msg = no ? T.WHY.TJ_WILD : ''; if (!no) sh.tile = id; app.snd(no ? 'error' : 'tap'); return drawSheet();
+    }
+    if (a === 'color') { sh.color = +b.dataset.k; app.snd('tap'); return drawSheet(); }
     if (a === 'who') { sh.t = +b.dataset.p; app.snd('tap'); return drawSheet(); }
-    if (a === 'use') { const x = { c: sh.c }; if (T.CARDS[x.c].tile) x.tile = sh.tile; if (T.CARDS[x.c].target) x.t = sh.t; closeSheet(); return app.use(x); }
+    if (a === 'use') { const x = { c: sh.c }; if (T.CARDS[x.c].tile) x.tile = sh.tile; if (T.CARDS[x.c].color) x.color = sh.color; if (T.CARDS[x.c].target) x.t = sh.t; closeSheet(); return app.use(x); }
   });
 
   window.RummikubTejiuUI = { md: K.md, gmState: K.gmState, gmForm: K.gmForm, gmRun: K.gmRun, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, rulesHTML, title };

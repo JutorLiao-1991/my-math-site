@@ -107,6 +107,18 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   await setup(sa, ['huizhuan']); await use(a, 'huizhuan'); await b.waitForFunction(() => window.JutorRummikub.state.G.tj.dir === -1);
   ok('跳過、換牌（對手只看到牌背）、連抽、迴轉都同步');
 
+  /* 變色：本人立刻看到新顏色；另一台只知道「用了變色」，畫面與廣播都沒有是哪張、什麼顏色；打出後兩邊都是新顏色 */
+  { await b.waitForFunction(() => window.JutorRummikub.state.phase !== 'sending'); const g = await db('rk_rooms/r1/g'), keep = [55, 56, 5], list = (o) => Object.values(o || {}); let free = list(g.pool); const hands = [0, 1, 2].map((i) => list(g.hands[i]).filter((x) => !keep.includes(x)));
+    hands[sa] = [...keep, ...hands[sa].slice(0, 4)]; const held = new Set([...hands.flat(), ...list(g.table).flatMap(list)]); free = [...Array(106).keys()].filter((x) => !held.has(x)); await db('rk_rooms/r1/g', 'PATCH', { hands, pool: free, table: [], ice: [true, true, true] });
+    await setup(sa, ['bianse'], { sl: [0, 0, 0, 0] }); const dyed = 170 + 5 * 4 + 2, sayB = b.waitForFunction(() => { const e = document.querySelector('#tjFx'); return e && e.querySelector('.tjdyefx') && { t: e.innerText, tiles: e.querySelectorAll('.tile').length }; });
+    await a.click('#tjTray .tjcard[data-c="bianse"]'); await a.click('.tjtiles [data-id2="5"]'); await a.click('.tjdye [data-k="2"]'); await a.click('[data-tj="use"]');
+    const seenB = await (await sayB).jsonValue(); assert.equal(seenB.t.trim(), '阿明把一張手牌變色了'); assert.equal(seenB.tiles, 0, '動畫裡沒有牌面'); await b.screenshot({ path: path.join(OUT, 'tjnet_bianse_other.png') });
+    await a.waitForSelector(`#hand .tile.c2[data-id="${dyed}"]`); const last = await db('rk_rooms/r1/g/last'); assert.deepEqual([last.a, last.c, last.t], ['card', 'bianse', -1]); assert.deepEqual(Object.keys(last).filter((k) => /tile|color|id/.test(k)), []);
+    await b.waitForFunction((p) => /用變色/.test(document.querySelector(`.opp[data-p="${p}"]`).innerText), loc(sb, sa)); assert.equal(await b.evaluate((id) => document.querySelectorAll(`[data-id="${id}"],[data-id2="${id}"]`).length, dyed), 0); assert.deepEqual(list((await db('rk_rooms/r1/g/hands'))[sa]), (await state(a)).hands[0]);
+    await a.reload(); await a.waitForSelector(`#hand .tile.c2[data-id="${dyed}"]`); ok('變色：本人看到新顏色、重新整理後一致；對手只看到「用了變色」，畫面與廣播都不含是哪張、什麼顏色');
+    await setup(sa, []); assert.equal(await a.evaluate((d) => window.JutorRummikub.moveTo([55, 56, d], { fresh: true }), dyed), true); await a.evaluate(() => window.JutorRummikub.render()); await a.click('#bSubmit:not([disabled])');
+    await Promise.all([a, b].map((p) => p.waitForSelector(`#melds .tile.c2[data-id="${dyed}"]`))); const g9 = await db('rk_rooms/r1/g'); assert.ok(list(g9.table).flatMap(list).includes(dyed)); ok('變色的牌打出後，兩台裝置的桌面都是新顏色'); await a.waitForTimeout(2500); }
+
   /* 電腦座位由房主代出：可以抽卡、用卡 */
   const g2 = await db('rk_rooms/r1/g'); await db('rk_rooms/r1/g', 'PATCH', { tj: { ...g2.tj, dir: 1, offer: { s: bot, c: ['lianchou', 'tiaoguo'] }, cards: [0, 1, 2].map((i) => (i === bot ? [] : ['zhence'])) }, turn: bot, ts: 0, v: g2.v + 1, last: { s: bot, a: 'draw', n: 1, brk: 0, v: g2.v + 1 } });
   await a.waitForFunction((v) => window.JutorRummikubOnline.state.room.g.v >= v, g2.v + 3); assert.equal(Object.values((await db('rk_rooms/r1/g/tj')).cards[bot] || {}).length <= 1, true);
@@ -117,7 +129,7 @@ const db = (p, method = 'GET', v) => fetch(`http://127.0.0.1:9000/${p}.json?ns=$
   assert.equal((await x.evaluate((d) => window.RummikubTejiuGate.save(d, d), today)).ok, false);
   const y = await player('阿花', false, null); await set(true); await x.waitForSelector('.rcard[data-room="r1"] .ri:has-text("特鳩模式")');
   await x.click('[data-net="join"][data-r="r3"]'); await x.click('[data-k="tj"][data-v="true"]:not([disabled])'); await y.click('[data-net="join"][data-r="r3"]:not([disabled])'); await y.waitForSelector('#modal h2 .tjtag');
-  const c3 = await db('rk_rooms/r3'); assert.equal(c3.cfg.tj, 2); assert.ok(Object.values(c3.mem).every((m) => !('tj' in m)));
+  const c3 = await db('rk_rooms/r3'); assert.equal(c3.cfg.tj, 3); assert.ok(Object.values(c3.mem).every((m) => !('tj' in m)));
   await set(false); await x.waitForSelector('[data-k="tj"]', { state: 'detached' }); await y.waitForFunction(() => !document.querySelector('#modal').innerText.includes('特鳩')); assert.ok(!('tj' in (await db('rk_rooms/r3/cfg'))));
   ok('開放期間：GM 設定後一般玩家就能開特鳩房；還沒開打就關閉，房間自動改回一般模式');
   await set(true); await x.click('[data-k="tj"][data-v="true"]:not([disabled])'); await y.waitForSelector('#modal h2 .tjtag'); await y.click('[data-net="ready"]'); await x.click('[data-net="ready"]'); await x.click('[data-net="start"]:not([disabled])');

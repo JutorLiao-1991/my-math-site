@@ -49,7 +49,7 @@
       sAnchor = -1; sOpt = -1; sUb = 0;
       for (let t = 0; t < NT; t++) {
         const c = cnt[t], r = rq[t];
-        buf[t] = 48 + c * 3 + r;
+        buf[t] = 48 + c * 16 + r;                     /* 變色後同一種牌最多 8 張，c、r 都要分得開 */
         if (r > 0 && sAnchor < 0) sAnchor = t;
         if (c > 0 && sOpt < 0) sOpt = t;
         sUb += (c - r) * 10 * ((t >> 2) + 1);
