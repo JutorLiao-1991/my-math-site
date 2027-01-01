@@ -20,9 +20,9 @@
     rv: { levels: L5, wins: [[1955, 2000], [1931, 2000], [1943, 4000], [213, 2000], [30, 1000]] },
     wm: { levels: L5, wins: [[1986, 2000], [1551, 2000], [1082, 4000], [14, 1000], [15, 1000]] },
     ld: { levels: ['嬰兒', '青年', '大師'], wins: [[58708, 60000], [49127, 60000], [27786, 60000]] },       /* 對一、二、三位電腦各 20,000 局合計 */
-    rk: { levels: L4, wins: [[3905, 4000], [976, 4000], [344, 2000], [200, 2000]] },
+    rk: { levels: L4, wins: [[3905, 4000], [976, 4000], [344, 2000], [328, 2000]] },
     hf: { levels: L4, wins: [[15517, 20000], [9684, 20000], [8780, 20000], [1478, 4000]] },
-    mj: { levels: L4, wins: [[2000, 4000], [1000, 4000], [450, 3000], [250, 2000]] },
+    mj: { levels: L4, wins: [[1981, 4000], [1025, 4000], [696, 3000], [410, 2000]] },
   };
   const weightFrom = (young, rate) => Math.round(Math.min(MAX, Math.max(MIN, rate > 0 ? YOUNG * (young / rate) ** POWER : MAX)) * 10) / 10;
   const WEIGHTS = Object.fromEntries(Object.entries(SIM).map(([g, { levels, wins }]) => { const p = wins.map(([w, n]) => w / n), young = p[levels.indexOf('青年')]; return [g, p.map((x) => weightFrom(young, x))]; }));
