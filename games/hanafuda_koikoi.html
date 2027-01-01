@@ -208,6 +208,7 @@ button.mini{min-height:28px;padding:2px 10px;font-size:13px}
 .rk-row:first-child{font-size:20px}
 .rk-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rk-pt{white-space:nowrap;text-align:right}
+.rk-nm small{display:block;font:400 11px/1.3 -apple-system,"PingFang TC",sans-serif;opacity:.8;white-space:normal}
 .rk-pt small{display:block;font:400 11px/1.2 -apple-system,"PingFang TC",sans-serif;opacity:.8}
 .rk-row.me{outline:3px solid #b8332a;outline-offset:1px}
 .rk-row.me .rk-nm{text-decoration:underline 2px;text-underline-offset:4px}
@@ -236,6 +237,7 @@ button.mini{min-height:28px;padding:2px 10px;font-size:13px}
 <script src="../page_views.js" defer></script>
 <script src="../sync.js" defer></script>
 <script src="season.js"></script>
+<script src="rank_weight.js"></script>
 <script src="ceremony.js" data-game="hanafuda" defer></script>
 </head>
 <body>
@@ -901,18 +903,12 @@ function showRoundEnd(w,list,base,mul,notes){
  STAMP.skip=()=>{if(STAMP.tok!==tok)return;try{speechSynthesis.cancel()}catch(e){}body.style.transitionDuration='0ms';body.style.height=full+'px';rows.forEach(r=>r.classList.add('show','still'));if(seal)seal.classList.add('show');finish()};
  setTimeout(step,ms+300);
 }
-/* ===== 排行榜（Firebase，所有人共用） ===== */
-const RK_ROUNDS=[3,6,12];
-const rkCat=(d,r)=>`d${d}_r${r}`;
+/* ===== 排行榜（Firebase，所有人共用）：一款一張加權總榜，加權分＝總文數 × 對手難度權重；權重與讀寫在 rank_weight.js ===== */
+const RANK=globalThis.JutorRankWeight,RKG='hf',RKTITLE='加權排行榜';
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function rkReady(ms=6000){return new Promise((res,rej)=>{if(window.HFRank)return res(window.HFRank);const t=setTimeout(()=>rej(new Error('offline')),ms);addEventListener('hfrank-ready',()=>{clearTimeout(t);res(window.HFRank)},{once:true})})}
-const rkTimeout=(pr,ms=8000)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
-async function rkTop(cat){const H=await rkReady();return rkTimeout(H.top(cat))}
-async function rkSubmit(cat,rec){const H=await rkReady();return rkTimeout(H.submit(cat,rec))}
-function rkErr(e){return /denied|PERMISSION/i.test(String(e&&e.message||e))?'排行榜尚未開通（需要在 Firebase 加入權限規則）。':'目前連不上排行榜，請確認網路後再試。'}
 const KNUM=['一','二','三','四','五','六','七','八','九','十'];
 function rkScroll(title,list,hi){
- const rows=!list?'':list.length?list.map((x,i)=>`<div class="rk-row medal m${i<3?i+1:i<5?4:5}${x.id===hi?' me':''}${i<3?' top':''}" style="--i:${i}"><b class="rk-no">${KNUM[i]||i+1}</b><span class="rk-nm">${esc(x.n)}</span><span class="rk-pt">${x.s} 文<small>對手 ${x.o} 文</small></span>${x.id===hi?`<img class="rk-seal" src="${BRAND.seal}" alt="">`:''}</div>`).join('')
+ const rows=!list?'':list.length?list.map((x,i)=>`<div class="rk-row medal m${i<3?i+1:i<5?4:5}${x.id===hi?' me':''}${i<3?' top':''}" style="--i:${i}"><b class="rk-no">${KNUM[i]||i+1}</b><span class="rk-nm">${esc(x.n)}<small>${RANK.tag(RKG,x.lv)}・${x.r} 局</small></span><span class="rk-pt">${RANK.num(x.w)} 分<small>原始 ${x.s} 文</small></span>${x.id===hi?`<img class="rk-seal" src="${BRAND.seal}" alt="">`:''}</div>`).join('')
   :'<div class="sc-row note">還沒有人上榜，<br>搶第一吧！</div>';
  return `<div class="sc rk-sc"><div class="sc-head"><span class="sc-label">${title}</span></div><div class="sc-body"><div class="sc-paper">${rows}</div></div><div class="sc-roll"></div></div>`}
 function rkShow(host,title,list,hi){
@@ -927,30 +923,30 @@ function rkShow(host,title,list,hi){
  const seal=sc.querySelector('.rk-seal');
  if(seal)setTimeout(()=>{if(seal.isConnected){seal.classList.add('show');sfx('stamp')}},ms?ms*.55+list.length*70+450:0);
 }
-const rkTitle=(d,r)=>`排行榜・${DIFFN[d]}・${r} 局`;
 function rkFinal(){
- const el=$('rkBox');if(!el)return;const cat=rkCat(G.diff,G.rounds),score=G.totals[0],g=G;
+ const el=$('rkBox');if(!el)return;const score=G.totals[0],lv=[G.diff],w=RANK.weigh(RKG,score,lv),g=G;
  if(G.seedManual){el.innerHTML='<p class="pill">手動輸入牌局編號的對局不列入排行榜。</p>';return}
- el.innerHTML=rkScroll(rkTitle(g.diff,g.rounds),null)+'<p class="pill">讀取排行榜中…</p>';
- rkTop(cat).then(list=>{if(G!==g)return;const ok=score>0&&(list.length<10||score>list[list.length-1].s);
-  let nm='';try{nm=localStorage.getItem('hf_name')||''}catch(e){}
-  el.innerHTML=`${ok?`<div class="rk-f"><input id="rkName" maxlength="12" placeholder="輸入你的名字" value="${esc(nm)}"><button class="pri" data-act="rksubmit">登上排行榜</button></div>`:`<p class="pill">${score>0?`再多 ${list[list.length-1].s-score+1} 文就能進前十！`:'這場沒有得分，下次加油！'}</p>`}<div id="rkList"></div>`;rkShow($('rkList'),rkTitle(g.diff,g.rounds),list);
- }).catch(e=>{el.innerHTML=`<p class="pill">${rkErr(e)}</p>`});
+ if(!(score>0)){el.innerHTML='<p class="pill">這場沒有得分，下次加油！</p>';return}
+ const mine=`<p class="pill">加權 ${RANK.num(w)} 分（${score} 文・${RANK.tag(RKG,lv)}）</p>`;
+ g.rkId=g.rkId||RANK.newId();
+ el.innerHTML=mine+rkScroll(RKTITLE,null)+'<p class="pill">讀取排行榜中…</p>';
+ RANK.top(RKG,true).then(list=>{if(G!==g)return;const ok=RANK.fits(list,w);
+  let nm=RANK.myName();try{nm=localStorage.getItem('hf_name')||nm}catch(e){}
+  el.innerHTML=`${mine}${ok?`<div class="rk-f"><input id="rkName" maxlength="12" placeholder="輸入你的名字" value="${esc(nm)}"><button class="pri" data-act="rksubmit">登上排行榜</button></div>`:`<p class="pill">加權分再多 ${list[list.length-1].w-w+1} 分就能進前十！</p>`}<div id="rkList"></div>`;rkShow($('rkList'),RKTITLE,list);
+ }).catch(e=>{if(G===g)el.innerHTML=mine+`<p class="pill">${RANK.errText(e)}</p>`});
 }
 function rkDoSubmit(){
- const inp=$('rkName');if(!inp)return;const n=inp.value.trim().slice(0,12);if(!n){inp.focus();return toast('請輸入名字')}if(badName(n)){inp.focus();return toast('名字含有不適當的字詞，請換一個')}
+ const inp=$('rkName');if(!inp)return;const g=G,n=RANK.cleanName(inp.value);if(!n){inp.focus();return toast('請輸入名字')}if(badName(n)){inp.focus();return toast('名字含有不適當的字詞，請換一個')}
  try{localStorage.setItem('hf_name',n)}catch(e){}
- const cat=rkCat(G.diff,G.rounds),btn=document.querySelector('[data-act=rksubmit]');if(btn){btn.disabled=true;btn.textContent='送出中…'}
- rkSubmit(cat,{n,s:G.totals[0],o:G.totals[1],sd:G.seed}).then(id=>rkTop(cat).then(list=>{$('rkBox').innerHTML=`<p class="pill">已登上排行榜！</p><div id="rkList"></div>`;rkShow($('rkList'),rkTitle(G.diff,G.rounds),list,id)}))
-  .catch(e=>{if(btn){btn.disabled=false;btn.textContent='登上排行榜'}toast('送出失敗');const f=$('rkBox');f&&f.insertAdjacentHTML('beforeend',`<p class="pill">${rkErr(e)}</p>`)});
+ const btn=document.querySelector('[data-act=rksubmit]');if(btn){btn.disabled=true;btn.textContent='送出中…'}
+ RANK.submit(RKG,{n,s:g.totals[0],lv:[g.diff],r:g.rounds,o:g.totals[1],sd:g.seed},g.rkId).then(id=>RANK.top(RKG,true).then(list=>{if(G!==g||!$('rkBox'))return;$('rkBox').innerHTML=`<p class="pill">已登上排行榜！</p><div id="rkList"></div>`;rkShow($('rkList'),RKTITLE,list,id)}))
+  .catch(e=>{if(btn){btn.disabled=false;btn.textContent='登上排行榜'}toast('送出失敗');const f=$('rkBox');f&&f.insertAdjacentHTML('beforeend',`<p class="pill">${RANK.errText(e)}</p>`)});
 }
-let RKV={d:1,r:6};
 function showRank(){
- const o=(k,v,t)=>`<button data-act="rkopt" data-k="${k}" data-v="${v}" class="${RKV[k]===v?'on':''}">${t}</button>`;
- modal(`<h2>排行榜</h2><p class="pill">每個分類依最終文數排名，取前十名。手動輸入牌局編號的對局不列入。</p>
- <div class="opts">${DIFFN.map((n,i)=>o('d',i,n)).join('')}</div><div class="opts">${RK_ROUNDS.map(r=>o('r',r,r+' 局')).join('')}</div>
- <div id="rkView" class="rk" style="width:auto">${rkScroll(rkTitle(RKV.d,RKV.r),null)}<p class="pill">讀取中…</p></div><div class="btns"><button class="pri" data-act="menu">返回</button></div>`,'rank');
- const cat=rkCat(RKV.d,RKV.r);rkTop(cat).then(list=>{if(rkCat(RKV.d,RKV.r)===cat){rkShow($('rkView'),rkTitle(RKV.d,RKV.r),list);JutorSeason.decorate($('rkView'),'hanafuda',cat)}}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill">${rkErr(e)}</p>`});
+ modal(`<h2>排行榜</h2><p class="pill">本季前十名，三局、六局、十二局一起排。${RANK.NOTE}手動輸入牌局編號的對局不列入。</p>
+ <p class="pill">${RANK.table(RKG)}</p>
+ <div id="rkView" class="rk" style="width:auto">${rkScroll(RKTITLE,null)}<p class="pill">讀取中…</p></div><div class="btns"><button class="pri" data-act="menu">返回</button></div>`,'rank');
+ RANK.top(RKG).then(list=>{if($('rkView')){rkShow($('rkView'),RKTITLE,list);JutorSeason.decorate($('rkView'),'hanafuda',RKG)}}).catch(e=>{if($('rkView'))$('rkView').innerHTML=`<p class="pill">${RANK.errText(e)}</p>`});
 }
 function showFinal(){
  if(G.net)return netFinal();
@@ -1159,7 +1155,6 @@ function act(a,el){
  if(a==='next'){clearTimeout(NET.nextT);if(!G||G.phase!=='end')return;closeModal();return startRound()}
  if(a==='rksubmit')return rkDoSubmit();
  if(a==='rank')return showRank();
- if(a==='rkopt'){RKV[el.dataset.k]=+el.dataset.v;return showRank()}
  if(a==='final'){clearTimeout(NET.nextT);if(!G||G.done)return;return showFinal()}
  if(a==='rematch'){hideFinale();return newGame(OPT.diff,OPT.rounds,1+Math.floor(Math.random()*999999))}
  if(a==='stop'){if(!G||G.phase!=='decide')return;closeModal();if(G.net)netLocal({a:'k',v:0});if(G.tut)TUT.next();return endRound(0)}
@@ -1199,21 +1194,16 @@ else{
 }
 </script>
 <script type="module">
-/* 排行榜與雙人對決連線：沿用元素 JUNO 的 Firebase 即時資料庫。排行榜在 hanafuda_rank/，對戰房在 hf_rooms/、出牌紀錄在 hf_moves/。
-   只在需要時連線：排行榜讀寫完就斷線，雙人對決離開大廳後也會斷線，以免佔用同時連線數。 */
+/* 雙人對決連線：沿用元素 JUNO 的 Firebase 即時資料庫，對戰房在 hf_rooms/、出牌紀錄在 hf_moves/（排行榜在 rank_weight.js）。
+   只在需要時連線，離開大廳後就斷線，以免佔用同時連線數。 */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-import { getDatabase, ref, push, query, orderByChild, limitToLast, get, update, remove, onValue, onChildAdded, onDisconnect, runTransaction, serverTimestamp, goOnline, goOffline } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+import { getDatabase, ref, push, get, update, remove, onValue, onChildAdded, onDisconnect, runTransaction, serverTimestamp, goOnline, goOffline } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 const app=initializeApp({apiKey:"AIzaSyA7TJh1sfGLUVGQgFhdvFLd9Xm5_l447Ug",authDomain:"element-uno.firebaseapp.com",databaseURL:"https://element-uno-default-rtdb.firebaseio.com",projectId:"element-uno",storageBucket:"element-uno.firebasestorage.app",messagingSenderId:"665324599764",appId:"1:665324599764:web:d151cd9014e600fcd53e41"},"hanafuda-rank");
 const db=getDatabase(app);
 let users=0,offT=0;
 const use=()=>{users++;clearTimeout(offT);goOnline(db)};
 const release=()=>{users=Math.max(0,users-1);clearTimeout(offT);if(!users)offT=setTimeout(()=>{if(!users)goOffline(db)},1500)};
 const once=async f=>{use();try{return await f()}finally{release()}};
-window.HFRank={
- top:cat=>once(async()=>{const snap=await get(query(ref(db,JutorSeason.path("hanafuda_rank",cat)),orderByChild("s"),limitToLast(10)));const a=[];snap.forEach(c=>{const v=c.val();if(v&&JutorSeason.inSeason(v))a.push({id:c.key,...v})});return a.sort((x,y)=>y.s-x.s||(x.t||0)-(y.t||0))}),
- submit:(cat,rec)=>once(async()=>{const r=await push(ref(db,JutorSeason.path("hanafuda_rank",cat)),{...rec,t:serverTimestamp()});return r.key})
-};
-dispatchEvent(new Event("hfrank-ready"));
 const subs={},R=rid=>ref(db,"hf_rooms/"+rid),PL=(rid,uid)=>ref(db,`hf_rooms/${rid}/players/${uid}`);
 const ok=p=>p&&typeof p.n==="string";
 const tx=async(r,f)=>(await runTransaction(r,f)).committed;

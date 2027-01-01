@@ -5,7 +5,7 @@
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2], DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
-const L = require('../games/leaderboard.js'), K = L.seasonOf(Date.now()), PAGE = { rv: 'reversi', wm: 'watermelon', ld: 'ludo' };
+const L = require('../games/leaderboard.js'), W = require('../games/rank_weight.js'), K = L.seasonOf(Date.now()), PAGE = { rv: 'reversi', wm: 'watermelon', ld: 'ludo' };
 const seed = async (p, v) => { const r = await fetch(`${DB}/${p}.json?${NS}`, { method: 'PUT', headers: owner, body: JSON.stringify(v) }); assert.ok(r.ok, await r.text()); };
 const dump = async p => (await fetch(`${DB}/${p}.json?${NS}`, { headers: owner })).json(), rec = (n, s, r, l, x, o = 1, t = Date.now()) => ({ n, s, r, l, o, x, t });
 (async () => {
@@ -31,7 +31,7 @@ const dump = async p => (await fetch(`${DB}/${p}.json?${NS}`, { headers: owner }
   /* 牌匾三種狀態、面板、名人堂、降級與鍵盤操作 */
   async function ui() {
     /* 用「下個月」這一季放假資料，不影響同時在跑的對局測試 */
-    const next = L.seasonOf(L.range(K)[1] + 1), t = L.range(next)[0] + 5 * 864e5, q = `&season_now=${next}-20`, D = { rv: [rec('小明', 165, 'w', 4, 52, 1, t), rec('小明', 84, 'w', 3, 40, 1, t + 1), rec('鳩特高手', 163, 'w', 4, 30, 1, t), rec('小安', 41, 'w', 2, 18, 1, t), rec('十二個字的名字會不會太長', 22, 'w', 1, 20, 1, t), rec('<img src=x>', 160, 'w', 4, 0, 1, t)], wm: [rec('小美', 165, 'w', 4, 6, 1, t), rec('小安', 43, 'w', 2, 4, 1, t)], ld: [rec('小華', 120, 'w', 2, 1, 3, t), rec('小安', 60, 'w', 1, 1, 3, t), rec('阿德', 4, 'l', 2, 2, 3, t)] };
+    const next = L.seasonOf(L.range(K)[1] + 1), t = L.range(next)[0] + 5 * 864e5, q = `&season_now=${next}-20`, D = { rv: [rec('小明', 45, 'w', 4, 52, 1, t), rec('小明', 44, 'w', 3, 40, 1, t + 1), rec('鳩特高手', 163, 'w', 4, 30, 1, t), rec('小安', 41, 'w', 2, 18, 1, t), rec('十二個字的名字會不會太長', 22, 'w', 1, 20, 1, t), rec('<img src=x>', 160, 'w', 4, 0, 1, t)], wm: [rec('小美', 165, 'w', 4, 6, 1, t), rec('小安', 43, 'w', 2, 4, 1, t)], ld: [rec('小華', 120, 'w', 2, 1, 3, t), rec('小安', 60, 'w', 1, 1, 3, t), rec('阿德', 4, 'l', 2, 2, 3, t)] };
     await Promise.all(Object.keys(D).map(async id => {
       await seed(`bg_rank/${id}/${next}`, null); let p = await open(id, { q }); await plaque(p, /^🏆 贏鳩特一局，搶下本季第一名›$/); await shot(p, `${PAGE[id]}_3_empty`);
       await p.click('.lb-plaque'); await p.waitForSelector('text=本季還沒有人登榜'); await shot(p, `${PAGE[id]}_panel_empty`); await p.context().close();
@@ -42,7 +42,7 @@ const dump = async p => (await fetch(`${DB}/${p}.json?${NS}`, { headers: owner }
       const b = await p.locator('.lb-plaque').boundingBox(); assert.ok(b.height >= 44); assert.match(await p.getAttribute('.lb-plaque', 'aria-label'), /榜首.*你第.*排行榜/); assert.equal(await p.evaluate(() => document.querySelector('.lb-plaque').tagName), 'BUTTON');
       /* 面板：焦點進到對話框、背景不能操作、Esc 只關面板並把焦點還給牌匾 */
       await p.focus('.lb-plaque'); await p.keyboard.press('Enter'); await p.waitForSelector('.lb-row.me'); assert.equal(await p.evaluate(() => document.querySelector('.lb-sheet').contains(document.activeElement) && document.getElementById('modal').inert), true); await shot(p, `${PAGE[id]}_panel`);
-      assert.match(await p.textContent('.lb-me'), /小安・第 \d 名/); assert.equal(await p.locator('.lb-table img').count(), 0); assert.deepEqual(await p.locator('.lb-row.th [role=columnheader]').allTextContents(), ['名次', '名字', '積分', '勝場', '對手', '結果', '日期']);
+      assert.match(await p.textContent('.lb-me'), /小安・第 \d 名/); assert.equal(await p.locator('.lb-table img').count(), 0); assert.deepEqual(await p.locator('.lb-row.th [role=columnheader]').allTextContents(), ['名次', '名字', '積分', '勝場', '原始分', '對手', '結果', '日期']); assert.match(await p.textContent('.lb-row.me .lb-f'), /鳩特 ×\d\.\d$/, '難度標籤帶權重'); assert.match(await p.textContent('.lb-row.me .lb-o'), /^原始 \d+$/); assert.ok((await p.textContent('.lb-note')).includes(W.table(id)) && /最高的 20 局/.test(await p.textContent('.lb-note')));
       await p.keyboard.press('Escape'); assert.equal(await p.locator('.lb-panel').count(), 0); assert.ok(await p.locator('.menu-items').isVisible()); assert.equal(await p.evaluate(() => document.activeElement.className.includes('lb-plaque') && !document.getElementById('modal').inert), true);
       await p.click('.lb-plaque'); await p.mouse.click(195, 20); assert.equal(await p.locator('.lb-panel').count(), 0, '點背景關閉');
       await p.click('.lb-plaque'); await p.click('text=歷屆前三名人堂'); await p.waitForSelector('.lb-hall,.lb-msg b'); await p.context().close();

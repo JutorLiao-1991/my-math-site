@@ -338,7 +338,7 @@
       }
     }
     const cardHTML = (x, i, B) => x
-      ? `<div class="card"><span class="md">${MEDAL[i]}</span><span class="nm">${esc(x.n)}</span><span class="sc">${esc(B.f(x.s))}</span></div>`
+      ? `<div class="card"><span class="md">${MEDAL[i]}</span><span class="nm">${esc(x.n)}</span><span class="sc">${esc(B.f(x.s, x))}</span></div>`
       : `<div class="card none"><span class="md">${MEDAL[i]}</span><span class="nm">從缺</span></div>`;
 
     async function sequence() {
@@ -369,7 +369,7 @@
       if (!alive) return;
       if (rest.length || data.vacant) {
         const full = rest, empty = data.empty;
-        const vac = data.vacant && data.fallback ? `<div class="mini vac"><b>👑 ${esc(S.topOf(g).n)}</b>虛位以待<br>${esc(S.vacText(g))}</div>` : '';
+        const vac = data.vacant && data.fallback ? `<div class="mini vac"><b>👑 ${esc(S.topOf(g, k).n)}</b>虛位以待<br>${esc(S.vacText(g))}</div>` : '';
         st.innerHTML = `<div class="head"><small>${season.label}</small><h3>${rest.length ? '其他項目' : '下一季的挑戰'}</h3></div>
           <div class="grid">${vac}${full.map(x => `<div class="mini"><b>${esc(x.B.n)}</b>${[0, 1, 2].map(i => x.list[i] ? `${MEDAL[i]} ${esc(x.list[i].n)}` : `<span class="x">${MEDAL[i]} 從缺</span>`).join('<br>')}</div>`).join('')}
           ${empty ? `<div class="mini"><b>其餘 ${empty} 項</b><span class="x">全部從缺</span></div>` : ''}</div>`;

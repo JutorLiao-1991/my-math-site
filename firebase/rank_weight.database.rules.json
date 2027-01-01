@@ -1,0 +1,45 @@
+{
+  "rules": {
+    "wt_rank": {
+      "$game": {
+        "$season": {
+          ".read": "$game.matches(/^(rk|hf|mj)$/) && $season.matches(/^20[0-9][0-9]Q[1-4]$/)",
+          ".indexOn": [
+            "w"
+          ],
+          "$id": {
+            ".write": "$game.matches(/^(rk|hf|mj)$/) && $season.matches(/^20[0-9][0-9]Q[1-4]$/) && $id.length <= 40 && !data.exists() && newData.exists()",
+            ".validate": "newData.hasChildren(['n', 's', 'w', 'lv', 't']) && ($game === 'mj' || newData.hasChild('r'))",
+            "n": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 12 && !newData.val().matches(/[<>]/)"
+            },
+            "s": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() > 0 && (($game === 'rk' && newData.val() <= 2400) || ($game === 'hf' && newData.val() <= 3000) || ($game === 'mj' && newData.val() <= 400000 && newData.val() % 100 === 0))"
+            },
+            "w": {
+              ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= newData.parent().child('s').val() * 0.5 - 1 && newData.val() <= newData.parent().child('s').val() * 3 + 1"
+            },
+            "lv": {
+              ".validate": "newData.isString() && (($game === 'hf' && newData.val().matches(/^[0-3]$/)) || ($game !== 'hf' && newData.val().matches(/^[0-3][0-3][0-3]$/)))"
+            },
+            "r": {
+              ".validate": "newData.isNumber() && (($game === 'rk' && (newData.val() === 1 || newData.val() === 3)) || ($game === 'hf' && (newData.val() === 3 || newData.val() === 6 || newData.val() === 12)))"
+            },
+            "o": {
+              ".validate": "$game === 'hf' && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 3000"
+            },
+            "sd": {
+              ".validate": "$game === 'hf' && newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 4294967295"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -897,79 +897,63 @@
     if (d === 'solo') return showSetup(false);
     if (d === 'tutorial') return startTutorial();
     if (d === 'rank') return showRank();
-    if (d === 'rkopt') { RKV[b.dataset.k] = +b.dataset.v; return showRank(); }
     if (d === 'rules') return showRules(true);
     if (d === 'tutquit') return tutQuit();
     if (d === 'tutnext') return TUT.next();
     if (d === 'rksubmit') return rkDoSubmit();
   });
   /* ───────── 排行榜：只有單人模式有（比照鳩特花牌：連線對局不顯示、不記錄） ─────────
-     分榜＝破冰規則 × 三位對手中最低的難度（C.soloBoard）；成績＝贏牌時拿到的點數（其他三家剩牌點數總和），每個分榜取前十名。
-     贏牌且進得了前十，結算畫面會出現填名字「登上排行榜」；資料走 rummikub_net.js 的 soloTop／soloSubmit（季度路徑、讀寫完就斷線）。 */
-  const RK_LV = ['幼年', '青年', '成年', '大師'];          /* 與開局選對手的難度（C.BOT_STAGES）同名 */
-  let RKV = { r: 1, d: 3 };
-  function rkNet(ms = 6000) {
-    return new Promise((res, rej) => {
-      if (window.RKNet) return res(window.RKNet);
-      const t = setTimeout(() => rej(new Error('offline')), ms);
-      addEventListener('rknet-ready', () => { clearTimeout(t); res(window.RKNet); }, { once: true });
-    });
-  }
-  const rkTimeout = (pr, ms = 8000) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
-  const rkTop = async (board) => rkTimeout((await rkNet()).soloTop(board, 10));
-  const rkErr = (e) => (/permission|denied/i.test(String(e && e.message || e)) ? '排行榜尚未開通（資料庫權限）。' : '目前連不上排行榜，請確認網路後再試。');
+     一款一張加權總榜：加權分＝整場累計點數 × 三位對手權重的平均，一局、三局一起排，取前十名。能不能登榜由 C.soloBoard 判斷（標準破冰的一局、三局）。
+     累計為正且進得了前十，結算畫面會出現填名字「登上排行榜」；權重與讀寫在 rank_weight.js。 */
+  const RANK = () => window.JutorRankWeight, RKG = 'rk', rkLv = () => bots.map((b) => C.BOT_STAGES.findIndex((x) => x.id === b.id));
   function rkTable(list, hi) {
-    if (!list.length) return '<p>本季這個分榜還沒有人上榜，搶第一吧！</p>';
+    if (!list.length) return '<p>本季還沒有人上榜，搶第一吧！</p>';
     const medal = (i) => 'medal m' + (i < 3 ? i + 1 : i < 5 ? 4 : 5);
-    return `<table class="res rank"><tr><th>#</th><th>玩家</th><th>點數</th></tr>${list.map((x, i) => `<tr class="${medal(i)}${x.id === hi ? ' me' : ''}"><td>${i + 1}</td><td class="rk-nm">${esc(x.n)}</td><td>${x.s}</td></tr>`).join('')}</table>`;
+    return `<table class="res rank"><tr><th>#</th><th>玩家</th><th>加權分</th></tr>${list.map((x, i) => `<tr class="${medal(i)}${x.id === hi ? ' me' : ''}"><td>${i + 1}</td><td><span class="rk-nm">${esc(x.n)}</span><small>${RANK().detail(RKG, x)}</small></td><td>${RANK().num(x.w)}</td></tr>`).join('')}</table>`;
   }
-  /** 主目錄「戰功彪炳」：單人模式各分榜的本季前十名（上方季別列＋歷屆前三）。只有標準破冰；局數只有一局、三局 */
+  /** 主目錄「戰功彪炳」：單人模式的本季前十名（上方季別列＋歷屆前三）。只有標準破冰；局數只有一局、三局 */
   function showRank() {
-    const o = (k, v, t) => `<button type="button" data-do="rkopt" data-k="${k}" data-v="${v}" class="${RKV[k] === v ? 'on' : ''}">${t}</button>`;
-    const bOf = () => `i30_d${RKV.d}` + (RKV.r === 1 ? '' : '_r' + RKV.r), board = bOf();
-    modal(`<h2>🏆 戰功彪炳</h2><p class="sum">單人模式排行榜（標準破冰）：整場累計點數。依局數（一局／三局）與「三位對手中最弱的難度」分榜，各取前十名；免破冰點數、五局與多人對戰不列入。</p>
-      <div class="seg">${C.RANK_ROUNDS.map((r) => o('r', r, C.ROUND_NAMES[r])).join('')}</div>
-      <div class="seg">${[3, 2, 1, 0].map((d) => o('d', d, d === 3 ? '全大師' : RK_LV[d] + '以上')).join('')}</div>
+    modal(`<h2>🏆 戰功彪炳</h2><p class="sum">單人模式（標準破冰的一局、三局）整場累計點數，取前十名；免破冰點數、五局與多人對戰不列入。${RANK().MIX}</p>
+      <p class="sum">${RANK().table(RKG)}</p>
       <div id="rkRank"><p>讀取中…</p></div>
       <div class="row"><button type="button" class="pri" data-do="home">返回主目錄</button></div>`, true);
-    rkTop(board).then((list) => {
-      const el = $('#rkRank'); if (!el || bOf() !== board) return;
+    RANK().top(RKG).then((list) => {
+      const el = $('#rkRank'); if (!el) return;
       el.innerHTML = rkTable(list);
-      if (window.JutorSeason) window.JutorSeason.decorate(el, 'rummikub', board);
-    }).catch((e) => { const el = $('#rkRank'); if (el) el.innerHTML = `<p>${rkErr(e)}</p>`; });
+      if (window.JutorSeason) window.JutorSeason.decorate(el, 'rummikub', RKG);
+    }).catch((e) => { const el = $('#rkRank'); if (el) el.innerHTML = `<p>${RANK().errText(e)}</p>`; });
   }
-  /** 單人結算（整場最後一局）：累計點數為正且進得了該分榜前十名，就讓玩家填名字登上排行榜 */
-  function rkFinal(score, board) {
-    const el = $('#rkBox'); if (!el || !board) return;
-    const g = G, title = `<p class="sum">排行榜・${C.soloBoardName(board)}</p>`;
-    if (!(score > 0)) { el.innerHTML = ''; return; }
+  /** 單人結算（整場最後一局）：累計點數為正且加權分進得了前十名，就讓玩家填名字登上排行榜 */
+  function rkFinal(score, rounds) {
+    const el = $('#rkBox'), R = RANK(); if (!el) return;
+    const g = G, lv = rkLv(), w = R.weigh(RKG, score, lv), title = `<p class="sum">排行榜・加權 <b>${R.num(w)}</b> 分（${score} 點・${R.tag(RKG, lv)}）</p>`;
     el.innerHTML = title + '<p>讀取排行榜中…</p>';
-    rkTop(board).then((list) => {
+    R.top(RKG, true).then((list) => {
       if (G !== g || !$('#rkBox')) return;
-      const ok = list.length < 10 || score > list[list.length - 1].s;
-      let nm = ''; try { nm = localStorage.getItem('rk_name') || ''; } catch (_) { /* */ }
+      const ok = R.fits(list, w);
+      let nm = R.myName(); try { nm = localStorage.getItem('rk_name') || nm; } catch (_) { /* */ }
       $('#rkBox').innerHTML = title + (ok
         ? `<div class="row"><input id="rkSoloName" maxlength="12" autocomplete="nickname" placeholder="輸入你的名字" value="${esc(nm)}"><button type="button" class="pri" data-do="rksubmit">登上排行榜</button></div>`
-        : `<p>再多 ${list[list.length - 1].s - score + 1} 點就能進前十！</p>`) + `<div id="rkList">${rkTable(list)}</div>`;
-      g.rkPending = ok ? { board, score } : null;
-    }).catch((e) => { const b = $('#rkBox'); if (b) b.innerHTML = title + `<p>${rkErr(e)}</p>`; });
+        : `<p>加權分再多 ${list[list.length - 1].w - w + 1} 分就能進前十！</p>`) + `<div id="rkList">${rkTable(list)}</div>`;
+      g.rkPending = ok ? { rec: { s: score, lv, r: rounds }, title, id: R.newId() } : null;
+    }).catch((e) => { const b = $('#rkBox'); if (b) b.innerHTML = title + `<p>${R.errText(e)}</p>`; });
   }
   async function rkDoSubmit() {
     const inp = $('#rkSoloName'), p = G && G.rkPending; if (!inp || !p) return;
-    const ON = window.JutorRummikubOnline, n = inp.value.replace(/[\u0000-\u001f<>&"'`]/g, '').trim().slice(0, 12);
+    const R = RANK(), n = R.cleanName(inp.value);
     if (!n) { inp.focus(); return toastMsg('請輸入名字'); }
-    if (ON && ON.badName && ON.badName(n)) { inp.focus(); return toastMsg('名字含有不適當的字詞，請換一個'); }
+    if (R.badName(n)) { inp.focus(); return toastMsg('名字含有不適當的字詞，請換一個'); }
     try { localStorage.setItem('rk_name', n); } catch (_) { /* */ }
     const btn = document.querySelector('[data-do="rksubmit"]'); if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
     const g = G;
     try {
-      const net = await rkNet(), id = await rkTimeout(net.soloSubmit(p.board, { n, s: p.score }));
+      await R.submit(RKG, { n, ...p.rec }, p.id);
       g.rkPending = null;
-      const list = await rkTop(p.board), box = $('#rkBox');
-      if (G === g && box) box.innerHTML = `<p class="sum">排行榜・${C.soloBoardName(p.board)}</p><p>已登上排行榜！</p>${rkTable(list, id)}`;
+      const list = await R.top(RKG, true), box = $('#rkBox');
+      if (G === g && box) box.innerHTML = `${p.title}<p>已登上排行榜！</p>${rkTable(list, p.id)}`;
     } catch (e) {
       if (btn) { btn.disabled = false; btn.textContent = '登上排行榜'; }
-      toastMsg('送出失敗：' + rkErr(e));
+      toastMsg('送出失敗：' + R.errText(e));
     }
   }
   function toastMsg(m) { const ON = window.JutorRummikubOnline; if (ON && ON.toast) ON.toast(m); else alert(m); }
@@ -1000,7 +984,7 @@
     setTimeout(() => {
       if (net && (!NET || phase !== 'over')) return;
       modal(`${mine ? STAMP : ''}${head}<h2>${mine ? '你贏了' : esc(names[G.winner]) + ' 獲勝'}</h2>${G.stalemate ? '<p>牌堆用完、沒人能出牌：剩牌點數最低者獲勝。</p>' : ''}${net && net.note ? `<p>${net.note}</p>` : ''}<table class="res"><tr><th></th><th>剩牌點數</th><th>本局</th>${multi ? '<th>累計</th>' : ''}</tr>${rows}</table>${champ}${noRank}${!net && last ? '<div id="rkBox"></div>' : ''}<div class="row">${btns}</div>`, !net && !last);
-      if (board && score > 0) rkFinal(score, board);
+      if (board && score > 0) rkFinal(score, C.boardRounds(board));
       if (mine && A) { const sv = document.querySelector('.stamp svg'); A.stampOnLand(sv, G, { reduce }); }
     }, 500);
   }

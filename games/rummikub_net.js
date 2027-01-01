@@ -2,19 +2,15 @@
    - 房間：rk_rooms/r1～r3（固定三間房，比照五子棋／花牌；整個房間一個節點，所有變動都走 transaction ＋ rummikub_online_core.js 的純函式驗證）
    - 在線狀態：rk_pres/房間/uid = {on, t}（onDisconnect 自動標成離線並記下伺服器時間，用來算「保留座位 30 秒」）
    - 表情：rk_pres/房間/uid/em = {e, t}（只留最後一個、每次覆寫；離線或離開時跟著在線紀錄一起清掉，不留聊天紀錄）
-   - 排行榜（只有單人模式，比照鳩特花牌；連線對局不記錄）：JutorSeason 季度路徑下的 rk_rank/{分榜}/{推送 id} = {n, s, t}
+   - 排行榜只有單人模式，在 rank_weight.js；連線對局不記錄
    這支檔案只定義工廠 RummikubNetFactory(fb, db)；fb 是 firebase-database 的函式集合，瀏覽器由 rummikub.html 的 module 注入，
    Node 測試則傳入 npm 版 firebase，直接對 Firebase 模擬器跑同一份程式。 */
 (function (root) {
   'use strict';
   const O = root.RummikubOnline || (typeof require === 'function' ? require('./rummikub_online_core.js') : null);
-  const RC = root.RummikubCore || (typeof require === 'function' ? require('./rummikub_core.js') : null);
 
   function RummikubNetFactory(fb, db, opt = {}) {
-    const { ref, get, set, push, query, orderByChild, limitToLast, onValue, onDisconnect, runTransaction, serverTimestamp, goOnline, goOffline } = fb;
-    const S = root.JutorSeason || null;
-    /* 季度路徑（比照站上其他遊戲，用 season.js）：2026Q4 是 rk_rank/{分榜}，之後是 ss/{季別}/rk_rank/{分榜}。k 省略＝本季 */
-    const season = opt.season || (S ? (b, k) => S.path('rk_rank', b, k) : (b) => 'rk_rank/' + b);
+    const { ref, get, set, onValue, onDisconnect, runTransaction, serverTimestamp, goOnline, goOffline } = fb;
     const R = (rid) => ref(db, 'rk_rooms/' + rid), P = (rid, uid) => ref(db, `rk_pres/${rid}/${uid}`);
     let offset = 0, users = 0, offT = 0;
     const subs = {};
@@ -119,26 +115,6 @@
       /** 只停止房間相關的監聽（大廳的 rooms／pres 保留） */
       unwatchMine() { if (subs.me) { try { subs.me(); } catch (_) { /* */ } delete subs.me; } },
       unwatch() { for (const k of Object.keys(subs)) { if (k === 'clock') continue; try { subs[k](); } catch (_) { /* */ } delete subs[k]; } presAll = {}; rooms = {}; },
-
-      /* ───────── 排行榜（只有單人模式，比照鳩特花牌的 HFRank：讀寫完就斷線） ───────── */
-      /** 讀某個單人分榜（k 省略＝本季）的前 limit 名：分數 s 高者在前、同分先上榜者在前；只承認落在該季內的成績 */
-      soloTop: (board, limit = 10, k) => once(async () => {
-        if (!RC.isSoloBoard(board)) throw new Error('bad board');
-        let snap;
-        try { snap = await get(query(ref(db, season(board, k)), orderByChild('s'), limitToLast(limit))); } catch (e) {
-          if (!/index/i.test(String(e && e.message))) throw e;
-          snap = await get(ref(db, season(board, k)));                  /* 尚未設索引時整包讀 */
-        }
-        const list = [];
-        snap.forEach((c) => { const v = c.val(); if (v && typeof v.s === 'number' && (!S || S.inSeason(v, k))) list.push({ id: c.key, ...v, n: O.cleanName(v.n) }); });
-        return list.sort((a, b) => b.s - a.s || (a.t || 0) - (b.t || 0)).slice(0, limit);
-      }),
-      /** 單人模式贏牌後登上排行榜：rec = {n, s}；t 用伺服器時間（決定算哪一季）。回傳新紀錄的 id */
-      soloSubmit: (board, rec) => once(async () => {
-        if (!RC.isSoloBoard(board)) throw new Error('bad board');
-        const r = await push(ref(db, season(board)), { n: O.cleanName(rec.n), s: rec.s, t: serverTimestamp() });
-        return r.key;
-      }),
     };
     return api;
   }

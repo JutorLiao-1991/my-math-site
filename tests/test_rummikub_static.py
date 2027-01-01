@@ -55,7 +55,7 @@ class RummikubStaticTest(unittest.TestCase):
     def test_match_rounds_and_rank_rounds(self):
         # 一／三／五局；排行榜只收標準破冰的一局、三局（免破冰、五局不列入）
         self.assertIn("C.MATCH_ROUNDS.map", UI)
-        self.assertIn("C.RANK_ROUNDS.map", UI)
+        self.assertIn("rkFinal(score, C.boardRounds(board))", UI)     # 登榜紀錄帶局數，兩種局數同一張榜
         self.assertIn("C.soloBoard(G.iceBreakPoints, bots.map((b) => b.id), M ? M.rounds : 1)", UI)
         self.assertNotIn("data-k=\"i\"", UI)
         self.assertNotIn("o('i',", UI)

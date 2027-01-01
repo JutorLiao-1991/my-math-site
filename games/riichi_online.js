@@ -6,7 +6,7 @@
    - 線上對戰不登排行榜。入口對所有玩家開放。 */
 (function () {
   'use strict';
-  const R = window.RiichiRoom, C = window.RiichiCore, AI = window.RiichiAI, UI = window.JutorRiichi, RANK = window.JutorRiichiRank, $ = (q) => document.querySelector(q);
+  const R = window.RiichiRoom, C = window.RiichiCore, AI = window.RiichiAI, UI = window.JutorRiichi, RANK = window.JutorRankWeight, $ = (q) => document.querySelector(q);
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } }, write = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* 無痕模式：重新整理就認不回座位 */ } };
   const SDK = 'https://www.gstatic.com/firebasejs/10.7.1/', DB = 'https://element-uno-default-rtdb.firebaseio.com';   /* 和站上其他線上遊戲同一個資料庫與公開設定 */

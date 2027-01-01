@@ -39,7 +39,7 @@ async function finish(ds, rid, ms) {
   for (const d of ds) await d.p.waitForSelector('#modal [data-do=final]', { timeout: ms }).catch(async () => { throw new Error(d.name + ' 卡住 ' + JSON.stringify(await d.g())); });
   const g = R.fromDb(await dump('mj_rooms/' + rid)).g; assert.equal(g.final.scores.reduce((a, b) => a + b), 100000);
   for (const d of ds) { await d.tap('#modal [data-do=final]'); await d.see('#modal', /線上對戰不列入排行榜/); const r = await d.p.evaluate(() => ({ me: RiichiOnline.state.me, rows: [...document.querySelectorAll('#modal .res tbody tr')].map((x) => [x.className === 'me', x.children[2].textContent.replace(/,/g, '')]) })); assert.deepEqual(r.rows.map((x) => +x[1].replace('−', '-')), g.final.order.map((s) => g.final.scores[s]), d.name + ' 的名次與點數'); assert.equal(r.rows.findIndex((x) => x[0]), g.final.order.indexOf(r.me)); assert.equal(await d.p.locator('#rkBox').count(), 0); }
-  assert.equal(await dump('mj_rank'), null, '沒有寫排行榜'); assert.equal(await dump('ss'), null); return g;
+  assert.equal(await dump('mj_rank'), null, '沒有寫排行榜'); assert.equal(await dump('ss'), null); assert.equal(await dump('wt_rank'), null); return g;
 }
 const closeAll = async () => { for (const d of all) assert.deepEqual(d.errs, []); for (const d of all.splice(0)) { await d.ctx.close(); d.srv.close(); } };
 

@@ -109,9 +109,9 @@ class RummikubOnlineTests(unittest.TestCase):
         # 季度榜比照其他遊戲：共用 season.js、頒獎典禮、名次牌面、季別列與名人堂（單人榜）
         self.assertIn('<script src="ceremony.js" data-game="rummikub" defer></script>', PAGE)
         self.assertIn('href="rank_medals.css"', PAGE)
-        self.assertIn("JutorSeason.decorate(el, 'rummikub', board)", UI)
+        self.assertIn("JutorSeason.decorate(el, 'rummikub', RKG)", UI)
         self.assertIn('class="rk-nm"', UI)                        # 上季前三的獎牌掛在名字前
-        self.assertIn("S.path('rk_rank', b, k)", NET)             # 季度路徑
+        self.assertNotIn("_rank", NET)                            # 連線層沒有排行榜；單人榜在 rank_weight.js
         season = (ROOT / "games/season.js").read_text(encoding="utf-8")
         self.assertIn("rummikub: { name: '鳩特拉密'", season)
         self.assertIn("'rummikub'", season[season.index("const ORDER"):season.index("const ORDER") + 200])

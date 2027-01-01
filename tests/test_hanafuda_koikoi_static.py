@@ -36,12 +36,12 @@ class HanafudaKoikoiStaticTest(unittest.TestCase):
         self.assertIn("allow:'stop'", PAGE)
 
     def test_leaderboard_wired(self):
-        self.assertIn('hanafuda_rank/', PAGE)
+        self.assertIn("RANK=globalThis.JutorRankWeight,RKG='hf'", PAGE)
         self.assertIn('data-act="rank">排行榜</button>', PAGE)
         self.assertIn("G.seedManual", PAGE)
         self.assertIn("const esc=", PAGE)
-        for r in ("3", "6", "12"):
-            self.assertIn(r, PAGE.split("const RK_ROUNDS=")[1].split(";")[0])
+        self.assertIn("lv:[g.diff],r:g.rounds", PAGE)  # 登榜紀錄帶難度與局數
+        self.assertNotIn("HFRank", PAGE)
 
     def test_engine_plays_full_games(self):
         script = PAGE.split("<script>")[1].split("</script>")[0]
