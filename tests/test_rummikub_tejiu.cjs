@@ -362,6 +362,19 @@ test('開放期間：讀不到就維持原狀、換同步碼重新確認、GM �
   mode = 'deny'; await g.refresh(true); assert.equal(g.gm, false); assert.match((await g.save('2027-01-03', '2027-02-01')).msg, /不是 GM/);
   mode = 'ok'; m['jutor-sync-v1'] = null; await g.tick(); assert.equal(g.gm, false);
 });
+test('開放期間・全站共用：開著的頁面自己跟上別處的修改；舊畫面不會把時間改回去', async () => {
+  const A = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', db = { rk_tejiu: { from: '2027-01-01', to: '2027-01-02' }, ['gm_keys/' + A]: true }, sent = []; let now = Date.parse('2027-01-01T12:00:00+08:00'), reads = 0, off = false;
+  const page = () => { const m = { 'jutor-sync-v1': JSON.stringify({ code: A }) }; return Gate.make({ now: () => now, get: (k) => m[k] || null, set: (k, v) => { m[k] = v; }, url: (p) => p, fetch: async (p, o) => {
+    if (off) throw new Error('offline'); let v = db[p]; if (o.method === 'PATCH') { const b = JSON.parse(o.body); sent.push(b); db.rk_tejiu = b.rk_tejiu; } else if (p === 'rk_tejiu') reads++; return { ok: true, status: 200, json: async () => (v === undefined ? null : v) }; } }); };
+  const rk = page(), ld = page(); await rk.refresh(true); await ld.refresh(true); assert.deepEqual(rk.win, ld.win); const was = Gate.keyOf(rk.win); assert.equal(was, '2027-01-01,2027-01-02');
+  assert.deepEqual(await ld.save('2027-01-01', '2027-01-03', was), { ok: true }); const n = reads;
+  now += 30000; await rk.tick(); assert.equal(reads, n, '一分鐘內不重讀'); now += 31000; await rk.tick(); assert.equal(rk.win.to, '2027-01-03', '開著不動也會跟上');
+  await ld.save('2027-01-01', '2027-01-04', Gate.keyOf(ld.win)); now += 5000; await rk.back(); assert.equal(rk.win.to, '2027-01-04', '切回頁面立刻重讀'); { const k = reads; now += 1000; await rk.back(); assert.equal(reads, k); }
+  /* 面板上還是舊的那一份：不寫、帶回新的；再按一次（面板已經換成新的那一份）才寫 */
+  const k = sent.length, r = await rk.save('2027-01-01', '2027-01-02', was); assert.equal(r.ok, false); assert.match(r.msg, /2027-01-01～2027-01-04/); assert.equal(sent.length, k); assert.equal(db.rk_tejiu.to, '2027-01-04');
+  db.rk_tejiu = null; assert.match((await rk.save('2027-01-01', '2027-01-02', Gate.keyOf(rk.win))).msg, /關閉了/); assert.equal(rk.win, null); assert.deepEqual(await rk.save('2027-01-01', '2027-01-02', ''), { ok: true });
+  off = true; assert.match((await rk.save('2027-01-01', '2027-01-09', Gate.keyOf(rk.win))).msg, /連線失敗/); assert.equal(rk.win.to, '2027-01-02');
+});
 test('開放期間・連線：期間外一般玩家開不了、進不去；GM 可以；期間內大家都行；開打後照打完', () => {
   const j = (r, uid, who = {}, cfg) => O.joinRoom(r, { rid: 'r1', uid, name: uid, now: 0, cfg, ...who }), GM = { gm: true }, OPEN = { open: true };
   let r = rt(j(null, 'ua', {}, { tj: true }).room);                                       /* 記住的設定有 tj 也不生效 */
