@@ -142,5 +142,5 @@ window.LudoTejiuUI = function (app) {
     if (a === 'who') { sh.p = +b.dataset.p; S.sfx('tap'); return draw(); }
     if (a === 'use') { const { c, p } = sh; closeSheet(); if (!app.free()) return app.redraw(); if (T.CARDS[c].tok || T.CARDS[c].cell) { S.sfx('tap'); return startAim(c); } return app.use(T.CARDS[c].target ? { c, p } : { c }); }
   });
-  return { PLATE: '<em class="tjtag">特鳩</em>', stamp, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, theme, paint, reset, fx, bump, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
+  return { PLATE: '<em class="tjtag">特鳩</em>', stamp, again: () => K.hidePick(), md: K.md, gmForm: K.gmForm, gmRun: K.gmRun, gmSync: K.gmSync, theme, paint, reset, fx, bump, fall, news, rules, toggle, markText, get aiming() { return !!aim; } };
 };

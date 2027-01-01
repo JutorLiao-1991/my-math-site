@@ -62,6 +62,19 @@ class LudoTejiuTests(unittest.TestCase):
             self.assertNotRegex(text, r"rk_tejiu['\"/]|gm_keys|gm_proof|jutor-sync|get\('tejiu'\)", path)
             self.assertNotRegex(text, r"\bJT[A-Z0-9]{22,38}\b", path)
 
+    def test_only_one_window_setting_on_the_whole_site(self):
+        """開放期間全站一份：資料庫路徑只出現在共用閘門；用到特鳩卡牌的頁面都要載入它。"""
+        for path in sorted((ROOT / "games").glob("*.*")):
+            if path.suffix not in (".js", ".html"):
+                continue
+            text = path.read_text(encoding="utf-8")
+            if path.name != "rummikub_tejiu_gate.js":
+                self.assertNotRegex(text, r"(?:read|fetch|ref|url)\([^)\n]*\w*tejiu['\"`/?.]", path.name)
+            if path.suffix == ".html" and "tejiu_cards.js" in text:
+                self.assertIn('src="rummikub_tejiu_gate.js"', text, path.name)
+        for path in ("games/ludo_tejiu_ui.js", "games/rummikub_tejiu_ui.js"):
+            self.assertIn("gmSync: K.gmSync", (ROOT / path).read_text(encoding="utf-8"), path)
+
     def test_page_source_does_not_mention_the_mode(self):
         self.assertNotIn("特鳩模式", PAGE)
 

@@ -167,5 +167,5 @@
     if (a === 'use') { const x = { c: sh.c }; if (T.CARDS[x.c].tile) x.tile = sh.tile; if (T.CARDS[x.c].color) x.color = sh.color; if (T.CARDS[x.c].target) x.t = sh.t; closeSheet(); return app.use(x); }
   });
 
-  window.RummikubTejiuUI = { md: K.md, gmState: K.gmState, gmForm: K.gmForm, gmRun: K.gmRun, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, rulesHTML, title };
+  window.RummikubTejiuUI = { md: K.md, gmState: K.gmState, gmForm: K.gmForm, gmRun: K.gmRun, gmSync: K.gmSync, init(a) { app = a; }, theme, paint, badge, fx, note, asleep, zzTag, zzText, reset, rulesHTML, title };
 })();

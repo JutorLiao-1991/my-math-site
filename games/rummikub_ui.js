@@ -724,7 +724,7 @@
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tj]'), a = b && b.dataset.tj;
     if (a === 'back') drawSetup();
-    else if (a === 'gm' && GATE.gm) { snd('tap'); showGm(); }
+    else if (a === 'gm' && GATE.gm) { snd('tap'); showGm(); GATE.refresh(true); }
     else if (a === 'gmsave' || a === 'gmclear') TU.gmRun(GATE, a, showGm, () => !$('#modal').hidden);
   });
 
@@ -739,7 +739,7 @@
     tjWas = ok;
     if (NET || $('#modal').hidden) return;
     if (home) showHome(); else if (setup) drawSetup();
-    else if (document.querySelector('.gmp') && !GATE.gm) showHome();
+    else if (document.querySelector('.gmp')) { if (GATE.gm) TU.gmSync(GATE, showGm); else showHome(); }
   });
 
   async function afterHuman() {

@@ -267,7 +267,7 @@
   /* 讀到新的開放期間、到了開關的時刻、辨識出 GM：更新正在看的選單；已經開打的那一局不動 */
   GATE.on(() => {
     if (N.active || !S.modalOpen()) return; const has = q => $('modal').querySelector(q);
-    if (has('.menu-items')) showMenu(); else if (has('[data-act=start]') || (has('.tjgal') && !GATE.allowed())) showSetup(); else if (has('.gmp') && !GATE.gm) showMenu();
+    if (has('.menu-items')) showMenu(); else if (has('[data-act=start]') || (has('.tjgal') && !GATE.allowed())) showSetup(); else if (has('.gmp')) GATE.gm ? X.gmSync(GATE, showGm) : showMenu();
   });
   let party = false;
   function showSetup() {
@@ -284,7 +284,7 @@
     if (a === 'roll') { if (canRoll()) act('r'); else if (G.tut && !G.over) lost(); return; }
     if (a === 'menu') return showMenu();
     if (a === 'close') { if (N.active && G.preview) return; if (!G || G.preview) return showMenu(); S.hideModal(); return render(); }
-    if (a === 'tjgm') return GATE.gm ? showGm() : showMenu(); if (a === 'tjmode' || a === 'tjmenu') { if (GATE.allowed()) OPT.tj = OPT.tj ? 0 : 1; S.savePrefs(); return a === 'tjmenu' ? showMenu() : showSetup(); } if (a === 'tjcards') return showCards(); if (a === 'tjback') return showSetup();
+    if (a === 'tjgm') { if (!GATE.gm) return showMenu(); showGm(); GATE.refresh(true); return; } if (a === 'tjmode' || a === 'tjmenu') { if (GATE.allowed()) OPT.tj = OPT.tj ? 0 : 1; S.savePrefs(); return a === 'tjmenu' ? showMenu() : showSetup(); } if (a === 'tjcards') return showCards(); if (a === 'tjback') return showSetup();
     if (a === 'solo' || a === 'party') { party = a === 'party'; return showSetup(); }
     if (a === 'set') { OPT[el.dataset.k] = Number(el.dataset.v); S.savePrefs(); return showSetup(); }
     if (a === 'start') { S.savePrefs(); return newGame(OPT.total, OPT.humans, OPT.level, OPT.rush, tjOn()); }

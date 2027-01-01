@@ -130,4 +130,5 @@ node tests/test_ludo_tejiu.cjs && node tests/test_ludo_tejiu_online.cjs && node 
 node tests/e2e_ludo_tejiu.cjs        # 需要 playwright 與 http.server 8123
 node tests/e2e_ludo_tejiu_online.cjs # 兩台裝置連線，另外需要本機模擬器
 node tests/e2e_rummikub_tejiu.cjs
+node tests/e2e_tejiu_shared.cjs     # 兩款的開放時間同步
 ```
