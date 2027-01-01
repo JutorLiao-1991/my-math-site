@@ -9,11 +9,12 @@
     ".read": false,
     ".write": "newData.child('k').isString() && newData.child('k').val().matches(/^[A-Z0-9]{24,40}$/) && root.child('gm_keys').child(newData.child('k').val()).val() === true",
     ".validate": "newData.hasChildren(['k', 't']) && newData.child('t').val() === now",
+    "was": { ".validate": "newData.isNumber()" },
     "$other": { ".validate": "$other === 'k' || $other === 't'" }
   },
   "rk_tejiu": {
     ".read": true,
-    ".write": "newData.parent().child('gm_proof/t').val() === now && root.child('gm_keys').child(newData.parent().child('gm_proof/k').val()).val() === true",
+    ".write": "newData.parent().child('gm_proof/t').val() === now && root.child('gm_keys').child(newData.parent().child('gm_proof/k').val()).val() === true && newData.parent().child('gm_proof/was').val() === (data.child('t').isNumber() ? data.child('t').val() : 0)",
     ".validate": "newData.hasChildren(['from', 'to', 't']) && newData.child('from').isString() && newData.child('from').val().matches(/^20[0-9][0-9]-[0-1][0-9]-[0-3][0-9]$/) && newData.child('to').isString() && newData.child('to').val().matches(/^20[0-9][0-9]-[0-1][0-9]-[0-3][0-9]$/) && newData.child('from').val() <= newData.child('to').val() && newData.child('t').val() === now",
     "$other": { ".validate": "$other === 'from' || $other === 'to' || $other === 't'" }
   }

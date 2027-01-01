@@ -6,6 +6,7 @@
    - GM：沿用隱藏同步（sync.js，連點標題六下）的同步碼。任何人都能自己產生同步碼，所以「有開同步」不等於 GM；
      要在資料庫 gm_keys/{同步碼} 登記為 true 的那一組才是（只能從 Firebase 主控台登記，網頁寫不進去）。
    - GM 寫入期間時，同一次寫入要附上同步碼（gm_proof，任何人都讀不到），由資料庫規則核對，所以改網頁程式也冒充不了。
+   - 儲存與關閉都會核對版本：別處剛改過就不寫，先顯示最新值；舊頁面（不附版本）由資料庫規則擋下。
    - 鳩特立直麻將的測試模式也用這裡的 gm（只看是不是 GM，和開放期間無關）。
    - 這支只決定「看不看得到入口、開不開得了」，不碰牌局。規則片段與登記步驟見 firebase/README.md。 */
 (function (root) {
@@ -44,17 +45,29 @@
       ]);
       if (my === seq) emit();
     }
-    /** was＝設定面板打開時看到的期間（keyOf）：資料庫裡已經不是這一份，代表別處剛改過，先不寫，免得用舊畫面把時間改回去 */
-    async function write(w, was) {
-      if (!gm || !code) return { ok: false, msg: '這台裝置不是 GM。' };
-      if (was !== undefined) {
-        let cur; try { cur = normWin(await read('rk_tejiu')); } catch (_) { return { ok: false, msg: '連線失敗，設定沒有改變，請再試一次。' }; }
-        if (keyOf(cur) !== was) { seq++; keep(cur); emit(); return { ok: false, msg: `還沒儲存：開放期間剛剛在別的地方${cur ? `改成 ${cur.from}～${cur.to}` : '關閉了'}。要用你選的日期，請再按一次儲存。` }; }
-      }
-      const t = { '.sv': 'timestamp' };
-      let r; try { r = await env.fetch(env.url(''), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gm_proof: { k: code, t }, rk_tejiu: w && { ...w, t } }) }); } catch (_) { return { ok: false, msg: '連線失敗，設定沒有改變，請再試一次。' }; }
-      if (!r.ok) return { ok: false, msg: r.status === 401 || r.status === 403 ? '資料庫拒絕寫入，設定沒有改變。請確認資料庫規則已更新。' : '寫入失敗，設定沒有改變，請再試一次。' };
-      seq++; keep(w); emit(); return { ok: true };                    /* seq++：更早送出、還沒回來的讀取作廢 */
+    /** 儲存與關閉都走這裡（w 是 null＝關閉）。was＝設定面板上看到的期間（keyOf），沒給就用這一頁最後讀到的。
+        兩道核對，免得用舊畫面蓋掉別處剛改的設定：
+        1. 先讀現值，和 was 不同就不寫，帶回最新的讓 GM 確認。
+        2. 寫入時附上「改的是哪一版」（gm_proof.was＝現值的 t，沒有設定是 0），由資料庫規則在寫入的那一刻核對；不附的舊頁面一律寫不進去。 */
+    async function write(w, was = keyOf(win)) {
+      const fail = (msg, more) => ({ ok: false, msg, ...more }), OFF = '連線失敗，設定沒有改變，請再試一次。', t = { '.sv': 'timestamp' };
+      if (!gm || !code) return fail('這台裝置不是 GM。');
+      const now = async () => { const raw = await read('rk_tejiu'); return { w: normWin(raw), t: raw && typeof raw.t === 'number' ? raw.t : 0 }; };
+      const put = (proof) => env.fetch(env.url(''), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gm_proof: { k: code, t, ...proof }, rk_tejiu: w && { ...w, t } }) });
+      const take = (v) => { seq++; keep(v); emit(); };                  /* seq++：更早送出、還沒回來的讀取作廢 */
+      const stale = (v) => { take(v); return fail(`還沒${w ? '儲存' : '關閉'}：開放期間剛剛在別的地方${v ? `改成 ${v.from}～${v.to}` : '關閉了'}，畫面已同步最新值。${w ? '要改成別的日期，請確認後再按一次儲存。' : v ? '確定要關閉，請再按一次。' : ''}`, { stale: true }); };
+      const no = (r) => r.status === 401 || r.status === 403;
+      let r, cur;
+      try {
+        cur = await now(); if (keyOf(cur.w) !== was) return stale(cur.w);
+        r = await put({ was: cur.t });
+        if (no(r)) {
+          const v = await now(); if (v.t !== cur.t) return stale(v.w);   /* 讀完到寫入之間，別處剛好改了 */
+          r = await put({});                                             /* 正式規則還沒更新時不認得 was：照舊格式寫。新規則發布後舊格式一律被拒，這行就沒有作用，可以刪掉 */
+        }
+      } catch (_) { return fail(OFF); }
+      if (!r.ok) return fail(no(r) ? '資料庫拒絕寫入，設定沒有改變。請確認資料庫規則已更新。' : '寫入失敗，設定沒有改變，請再試一次。');
+      take(w); return { ok: true };
     }
     return {
       refresh, isOpen, phase, get gm() { return gm; }, get win() { return win; }, allowed: () => gm || isOpen(), now: () => clock(),
@@ -63,7 +76,7 @@
       tick() { if (codeOf(env.get(SYNC)) !== code) return refresh(true); emit(); return refresh(); },
       back() { emit(); return refresh(false, BACK); },                /* 切回這個頁面 */
       save(from, to, was) { const w = normWin({ from, to }); return w ? write(w, was) : Promise.resolve({ ok: false, msg: isDate(from) && isDate(to) ? '結束日不能早於起始日。' : '請選好起始日和結束日。' }); },
-      clear: () => write(null),
+      clear: (was) => write(null, was),
     };
   }
 

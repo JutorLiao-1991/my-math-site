@@ -50,6 +50,7 @@ class RummikubTejiuTests(unittest.TestCase):
         self.assertNotIn(".read", rules["gm_keys"])
         self.assertIs(rules["gm_proof"][".read"], False)
         self.assertIn("gm_keys", rules["rk_tejiu"][".write"])
+        self.assertIn("child('gm_proof/was').val() === (data.child('t').isNumber() ? data.child('t').val() : 0)", rules["rk_tejiu"][".write"])  # 不附版本的舊頁面寫不進去
 
     def test_normal_mode_starts_without_any_theme(self):
         for tag in re.findall(r'<[^>]+id="tj(?:Tag|Tray)"[^>]*>', PAGE):

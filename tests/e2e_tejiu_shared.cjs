@@ -43,14 +43,22 @@ const GAMES = {
   await minute(rk, ld, gl); await same(4, '拉密再改', rk, ld, gr, gl); ok('在拉密改截止日：十字戲同樣跟著變');
 
   /* 面板開著舊日期、別處剛改過：第一次不寫、顯示新日期，再按一次才寫 */
-  for (const [p, n] of [[gr, 6], [gl, 7]]) {
-    await panel(p); await p.waitForTimeout(150); await p.fill('#gmTo', day(1)); db.win = { from: day(-2), to: day(n) }; const puts = db.puts;
-    await press(p, '剛剛在別的地方改成'); assert.equal(db.puts, puts); assert.equal(db.win.to, day(n), '沒有把時間改回去・' + p.game); assert.equal(await p.inputValue('#gmTo'), day(1), '保留剛才選的日期'); if (p === gr) await shot(p, 'gm_conflict');
-    await press(p, '已儲存'); assert.equal(db.win.to, day(1)); await p.tap(p.g.back);
+  for (const [p, n, to] of [[gr, 6, 1], [gl, 7, 2]]) {
+    await panel(p); await p.waitForTimeout(150); await p.fill('#gmTo', day(to)); db.win = { from: day(-2), to: day(n) }; const puts = db.puts;
+    await press(p, '剛剛在別的地方改成'); assert.equal(db.puts, puts); assert.equal(db.win.to, day(n), '沒有把時間改回去・' + p.game); assert.equal(await p.inputValue('#gmTo'), day(to), '保留剛才選的日期'); if (p === gr) await shot(p, 'gm_conflict');
+    await press(p, '已儲存'); assert.equal(db.win.to, day(to)); await p.tap(p.g.back);
   }
   /* 面板開著、沒動過日期：自己換成新的 */
   await panel(gl); await gl.waitForTimeout(150); db.win = { from: day(-2), to: day(3) }; await minute(gl); assert.equal(await gl.inputValue('#gmTo'), day(3)); await gl.tap(gl.g.back);
-  ok('舊畫面不會把別處剛改的時間蓋回去');
+  /* 立即關閉也要核對：舊面板第一次關不掉，留在面板上的是最新日期；再按一次才關 */
+  for (const [p, n] of [[gr, 5], [gl, 6]]) {
+    db.win = { from: day(-2), to: day(3) }; await p.evaluate(() => window.RummikubTejiuGate.refresh(true)); await panel(p); await p.waitForTimeout(150); db.win = { from: day(-2), to: day(n) }; const puts = db.puts;
+    await p.tap('.gmp [data-tj="gmclear"]'); await p.waitForFunction(() => document.querySelector('.gmsg').textContent.includes('還沒關閉')); assert.equal(db.puts, puts); assert.equal(db.win.to, day(n), '沒有關掉新設定・' + p.game); assert.equal(await p.inputValue('#gmTo'), day(n), '面板換成最新值'); if (p === gl) await shot(p, 'gm_clear_conflict'); await p.tap(p.g.back);
+    /* 沒動過日期就按儲存：同樣先擋下，面板換成最新值 */
+    await panel(p); await p.waitForTimeout(150); db.win = { from: day(-2), to: day(n + 1) }; await press(p, '還沒儲存'); assert.equal(db.win.to, day(n + 1)); assert.equal(await p.inputValue('#gmTo'), day(n + 1)); await p.tap(p.g.back);
+  }
+  await minute(rk, ld, gr, gl); await same(7, '衝突之後', rk, ld, gr, gl);
+  ok('舊面板的儲存與立即關閉都不會蓋掉別處剛改的時間；兩款截止日仍一致');
 
   /* 關閉：兩款的一般玩家都看不到，GM 都還看得到 */
   await panel(gr); await gr.tap('.gmp [data-tj="gmclear"]'); await gr.waitForFunction(() => document.querySelector('.gmsg').textContent.includes('已關閉')); await gr.tap(gr.g.back); await minute(rk, ld, gl);

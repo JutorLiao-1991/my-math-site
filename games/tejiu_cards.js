@@ -97,11 +97,11 @@ window.TejiuCards = function (cfg) {
   }
   /** 按下儲存或立即關閉（a 是 gmsave／gmclear）；show(訊息, 失敗) 由各款遊戲重畫面板，open() 面板還開著嗎 */
   async function gmRun(g, a, show, open) {
-    const q = (s) => document.querySelector(s), box = q('.gmp'); if (!box) return; const from = q('#gmFrom').value, to = q('#gmTo').value;
+    const q = (s) => document.querySelector(s), box = q('.gmp'); if (!box) return; const ins = ['#gmFrom', '#gmTo'].map(q), [from, to] = ins.map((i) => i.value), edited = ins.some((i) => i.value !== i.defaultValue);
     box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); box.querySelector('.gmsg').textContent = '儲存中…';
-    const r = await (a === 'gmsave' ? g.save(from, to, box.dataset.was) : g.clear()); if (!box.isConnected || !open()) return;
+    const r = await (a === 'gmsave' ? g.save(from, to, box.dataset.was) : g.clear(box.dataset.was)); if (!box.isConnected || !open()) return;
     snd(r.ok ? 'tjget' : 'error'); show(!r.ok ? r.msg : a === 'gmsave' ? '已儲存，所有玩家的裝置都會照這個期間開放。' : '已關閉，一般玩家看不到特鳩模式了。', !r.ok);
-    if (!r.ok) { q('#gmFrom').value = from; q('#gmTo').value = to; }      /* 沒寫成功：保留剛才選的日期 */
+    if (!r.ok && (edited || !r.stale)) { q('#gmFrom').value = from; q('#gmTo').value = to; }      /* 沒寫成功：保留剛才選的日期；沒改過日期、只是畫面太舊，就留著最新值 */
   }
   /** 設定面板開著時，別處改了期間：還沒動過日期就換成新的；動過的不打斷，儲存時會再核對 */
   function gmSync(g, show) {
