@@ -1,4 +1,4 @@
-/* 鳩特拉密「特鳩模式」規則引擎測試：八張卡、限制、防集火、鳩牌計分、電腦用卡與不偷看手牌、整局模擬。執行：node tests/test_rummikub_tejiu.cjs */
+/* 鳩特拉密「特鳩模式」規則引擎測試：九張卡、限制、防集火、鳩牌計分、電腦用卡與不偷看手牌、整局模擬。執行：node tests/test_rummikub_tejiu.cjs */
 const assert = require('node:assert/strict');
 const C = require('../games/rummikub_core.js'), T = require('../games/rummikub_tejiu.js'), Gate = require('../games/rummikub_tejiu_gate.js');
 const stats = { games: 0, cards: {}, picks: 0, turns: 0, stale: 0, plays: 0 };
@@ -13,12 +13,12 @@ const G0 = (o = {}) => {
   return T.init(s, o.seed || 7, { give: o.give || {}, draw: o.draw });
 };
 const all = (s) => [...s.pool, ...s.table.flat(), ...s.hands.flat()];
-const conserve = (s) => { const a = all(s); assert.equal(new Set(a).size, a.length); assert.equal(a.length, 106 + s.tj.jn); };
+const conserve = (s) => { const a = all(s).map(C.baseOf); assert.equal(new Set(a).size, a.length); assert.equal(a.length, 106 + s.tj.jn); };
 const use = (s, a) => { const r = T.card(s, a); assert.ok(r.ok, r.code); conserve(r.state); return r.state; };
 const tl = C.makeTileId;
 
-test('八張卡、每張都有名稱、說明與卡圖檔', () => {
-  assert.equal(T.IDS.length, 8);
+test('九張卡、每張都有名稱、說明與卡圖檔', () => {
+  assert.equal(T.IDS.length, 9);
   const fs = require('node:fs'), path = require('node:path');
   for (const c of [...T.IDS, 'back']) assert.ok(fs.existsSync(path.join(__dirname, '../games', T.imgOf(c))), c);
   for (const c of T.IDS) assert.ok(T.CARDS[c].name && T.CARDS[c].desc && T.FX_MS[c] > 0);
@@ -41,10 +41,10 @@ test('功能卡已滿 3 張：第 3 回合不抽', () => {
   for (let k = 0; k < 8; k++) s = T.draw(s);
   assert.equal(s.turn, 0); assert.equal(s.tj.tc[0], 3); assert.equal(s.tj.offer, null);
 });
-test('抽卡等機率：8 張卡出現次數接近', () => {
-  const n = Object.fromEntries(T.IDS.map((c) => [c, 0])), N = 8000;
+test('抽卡等機率：9 張卡出現次數接近', () => {
+  const n = Object.fromEntries(T.IDS.map((c) => [c, 0])), N = 9000;
   for (let i = 0; i < N; i++) { const s = G0({ seed: i * 7919 + 1 }); s.tj.tc[0] = 2; T.begin(s, 0); s.tj.offer.c.forEach((c) => n[c]++); }
-  for (const c of T.IDS) assert.ok(Math.abs(n[c] - N / 4) < N / 4 * 0.1, c + ' ' + n[c]);
+  for (const c of T.IDS) assert.ok(Math.abs(n[c] - N * 2 / 9) < N * 2 / 9 * 0.1, c + ' ' + n[c]);
 });
 test('用卡就結束回合：不出牌、不抽牌、卡片用掉、換下一位；沒有的卡不能用', () => {
   const s = G0({ give: { 0: ['zhence'] } }), r = use(s, { c: 'zhence' });
@@ -140,7 +140,7 @@ function sim(seed, players = 4, onCard = () => {}) {
   assert.equal(C.scoreRound(s.hands, s.winner).reduce((x, y) => x + y, 0), 0);
   return s;
 }
-test('電腦整局模擬：一定收尾、牌數守恆、手牌上限 3、八張卡都有人用', () => {
+test('電腦整局模擬：一定收尾、牌數守恆、手牌上限 3、九張卡都有人用', () => {
   for (let seed = 100; seed < 160; seed++) sim(seed, 2 + (seed % 3));
   for (const c of T.IDS) assert.ok(stats.cards[c] > 0, c);
   console.log('   ' + JSON.stringify(stats));
@@ -148,7 +148,7 @@ test('電腦整局模擬：一定收尾、牌數守恆、手牌上限 3、八張
 test('電腦不偷看：把別人的手牌和牌池整個洗過，抽卡與用卡決定都不變', () => {
   const rngOf = (k) => C.mulberry32(k);
   for (let seed = 1; seed <= 200; seed++) {
-    const s = G0({ seed, give: { 0: [T.IDS[seed % 8], T.IDS[(seed * 3 + 1) % 8]] } });
+    const s = G0({ seed, give: { 0: [T.IDS[seed % 9], T.IDS[(seed * 2 + 1) % 9]] } });
     s.hands[1 + (seed % 3)].splice(0, 5 + (seed % 8));        /* 有人快出完 */
     const h = JSON.parse(JSON.stringify(s)), bag = C.shuffle([...h.pool, ...h.hands[1], ...h.hands[2], ...h.hands[3]], rngOf(seed));
     for (const i of [1, 2, 3]) h.hands[i] = bag.splice(0, h.hands[i].length); h.pool = bag;
@@ -224,6 +224,92 @@ test('舊存檔、舊局：單人存檔升級成新規則（已召喚的照舊�
   const s = summoned(), old = JSON.parse(JSON.stringify(s)); for (const k of ['v', 'sl', 'sz']) delete old.tj[k];
   old.tj = T.norm(old.tj, 3); assert.ok(!('v' in old.tj) && !('sl' in old.tj)); assert.equal(T.asleep(old, J), 0); assert.ok(tryJ(T.draw(T.draw(old))).ok); assert.ok(!('sl' in T.draw(old).tj));
   const up = { ...old, tj: T.upgrade(old.tj) }; assert.deepEqual([up.tj.v, up.tj.sl], [T.VER, [0]]); up.tj.cards[1] = ['zhaohuan']; assert.deepEqual(use(up, { c: 'zhaohuan' }).tj.sl, [0, 3]); assert.equal(T.upgrade(s.tj), s.tj);
+});
+
+/* ───────── 變色 ───────── */
+const SCATTER = [[tl(0, 1), tl(1, 13)], [tl(0, 9), tl(2, 2)]];      /* 對手的手牌，用不到 */
+const dyeGame = (hand, o = {}) => G0({ hands: [hand, ...SCATTER], give: { 0: ['bianse'] }, ...o });
+test('變色的牌 id：104 張 × 4 色都不重複，數字不變、顏色照指定；變回原色就是原本的牌；鬼牌、鳩牌變不了', () => {
+  const seen = new Set();
+  for (let id = 0; id < 104; id++) for (let c = 0; c < 4; c++) {
+    const d = C.dye(id, c); assert.ok(C.isTileId(d) && !seen.has(d)); seen.add(d);
+    assert.deepEqual([C.colorOf(d), C.numOf(d), C.tileValue(d), C.baseOf(d), C.isJoker(d), C.isJiu(d)], [c, C.numOf(id), C.numOf(id), id, false, false]);
+    for (let k = 0; k < 4; k++) assert.equal(C.dye(d, k), C.dye(id, k)); assert.equal(C.dye(d, C.colorOf(id)), id);
+  }
+  for (const j of [104, 105, 106, 169]) { assert.equal(C.dye(j, 1), -1); assert.ok(C.isJoker(j)); }
+  for (const bad of [170 + tl(2, 5) * 4 + 2, 170 + 416, -1, 200.5]) assert.equal(C.isTileId(bad), false, '不合法的牌 id ' + bad);
+});
+test('變色：只改選的那張的顏色；用卡代價是這回合不能出牌也不抽牌；不觸發防集火', () => {
+  const s = dyeGame([tl(2, 4), tl(2, 5), tl(0, 6), 104], { hands: undefined }), x = s.hands[0].find((id) => !C.isJoker(id)), c = (C.colorOf(x) + 1) % 4, r = use(s, { c: 'bianse', tile: x, color: c });
+  assert.deepEqual(r.hands[0], s.hands[0].map((id) => (id === x ? C.dye(x, c) : id))); assert.deepEqual(r.hands.slice(1), s.hands.slice(1));
+  assert.deepEqual([r.pool, r.table], [s.pool, s.table], '不出牌、不抽牌'); assert.equal(r.turn, 1); assert.deepEqual(r.tj.cards[0], []); assert.deepEqual(r.tj.hit, s.tj.hit); assert.equal(C.handPoints(r.hands[0]), C.handPoints(s.hands[0]));
+  assert.ok(!T.CARDS.bianse.target); assert.equal(s.hands[0].includes(x), true, '原本的牌局物件不變');
+});
+test('變色：剛好能出完也一樣，用卡那回合不能出牌，要等下一個自己的回合', () => {
+  let s = dyeGame([tl(2, 4), tl(2, 5), tl(0, 6)]); s = use(s, { c: 'bianse', tile: tl(0, 6), color: 2 }); const run = [tl(2, 4), tl(2, 5), C.dye(tl(0, 6), 2)];
+  assert.equal(s.status, 'playing'); assert.equal(s.turn, 1); assert.ok(!T.play(s, { table: [run], hand: [] }).ok, '已經不是他的回合');
+  s = nextOwn(s, 0); const extra = s.hands[0].filter((x) => !run.includes(x)), r = T.play(s, { table: [...s.table, run], hand: extra }); assert.ok(r.ok, r.code); assert.equal(r.state.status, 'finished'); assert.equal(r.state.winner, 0);
+});
+test('變色：鬼牌、鳩牌、別人的牌、同一個顏色、亂填的顏色都擋下；手上只有萬用牌時不能用', () => {
+  const hand = [tl(1, 7), 104, J], s = dyeGame(hand); s.tj.jn = 1; s.tj.sl = [0]; const code = (a) => T.card(s, { c: 'bianse', ...a }).code;
+  assert.equal(code({ tile: 104, color: 1 }), 'TJ_WILD'); assert.equal(code({ tile: J, color: 1 }), 'TJ_WILD'); assert.equal(code({ tile: tl(0, 1), color: 1 }), 'TJ_BAD_TILE');
+  for (const color of [1, 4, -1, 1.5, '2', null, undefined]) assert.equal(code({ tile: tl(1, 7), color }), 'TJ_BAD_COLOR', String(color));
+  assert.ok(T.card(s, { c: 'bianse', tile: tl(1, 7), color: 0 }).ok); s.hands[0] = [104, J]; assert.equal(T.blocked(s, 0, 'bianse'), 'TJ_NO_NUM');
+  for (const k of ['TJ_WILD', 'TJ_NO_NUM', 'TJ_BAD_COLOR']) assert.ok(T.WHY[k]);
+});
+test('變色後組牌照新顏色：順子、同號組都用新顏色判定，原本的顏色不再算數', () => {
+  const x = C.dye(tl(0, 6), 2);                               /* 黑 6 → 紅 6 */
+  assert.ok(C.isValidMeld([tl(2, 4), tl(2, 5), x])); assert.ok(!C.isValidMeld([tl(0, 4), tl(0, 5), x])); assert.ok(C.isValidMeld([tl(0, 6, 1), tl(1, 6), x])); assert.ok(!C.isValidMeld([tl(2, 6), tl(1, 6), x]), '同號組不能有兩張紅');
+  assert.ok(C.isValidMeld([x, 104, tl(2, 8)])); assert.deepEqual(C.layoutMeld([x, tl(2, 5), tl(2, 4)]).map((t) => t.id), [tl(2, 4), tl(2, 5), x]); assert.ok(!C.isValidMeld([x, tl(2, 6), tl(2, 7)]), '紅 6 重複');
+});
+test('變色後破冰照新牌組的點數算：30 點過、27 點不過', () => {
+  const go = (ns) => { let s = dyeGame([...ns.slice(0, 2).map((n) => tl(2, n)), tl(0, ns[2]), tl(3, 1)]); s.iceBroken[0] = false; s = nextOwn(use(s, { c: 'bianse', tile: tl(0, ns[2]), color: 2 }), 0); const m = [tl(2, ns[0]), tl(2, ns[1]), C.dye(tl(0, ns[2]), 2)]; return T.play(s, { table: [...s.table, m], hand: s.hands[0].filter((x) => !m.includes(x)) }); };
+  assert.ok(go([9, 10, 11]).ok); const low = go([8, 9, 10]); assert.deepEqual([low.code, low.points], ['ICE_POINTS', 27]);
+  const ok30 = C.validateTurn({ table: [], hand: [tl(0, 10), tl(1, 10), C.dye(tl(0, 10, 1), 3)], iceBroken: false }, { table: [[tl(0, 10), tl(1, 10), C.dye(tl(0, 10, 1), 3)]], hand: [] }); assert.deepEqual([ok30.ok, ok30.points], [true, 30]);
+});
+test('變色是永久的：打出後、別人拆桌重組後、換手後、回牌池再抽到都是新顏色；結算點數照數字', () => {
+  const x = C.dye(tl(0, 6), 2); let s = dyeGame([tl(2, 4), tl(2, 5), tl(0, 6), tl(3, 1)], { hands: [[tl(2, 4), tl(2, 5), tl(0, 6), tl(3, 1)], [tl(0, 6, 1), tl(1, 6), tl(2, 7), tl(3, 13)], SCATTER[1]] });
+  s = nextOwn(use(s, { c: 'bianse', tile: tl(0, 6), color: 2 }), 0); s = T.play(s, { table: [...s.table, [tl(2, 4), tl(2, 5), x]], hand: s.hands[0].filter((i) => ![tl(2, 4), tl(2, 5), x].includes(i)) }).state; conserve(s);
+  s.iceBroken[1] = true; if (s.tj.offer) s = T.pick(s, 0).state;
+  const ext = T.play(s, { table: [[tl(2, 4), tl(2, 5), x, tl(2, 7)]], hand: s.hands[1].filter((i) => i !== tl(2, 7)) }); assert.ok(ext.ok, ext.code);
+  const back = T.play(s, { table: [[tl(2, 4), tl(2, 5), tl(0, 6)]], hand: s.hands[1] }); assert.ok(!back.ok, '不能當成原本的顏色交回去');
+  /* 拆開重組：紅 6（變色）改去配黑 6、藍 6；紅 4、5 改配別的牌就不行，所以補一張 */
+  const g = { table: [[tl(2, 3), tl(2, 4), tl(2, 5), x]], hand: [tl(0, 6, 1), tl(1, 6), tl(3, 13)], iceBroken: true }; assert.ok(C.validateTurn(g, { table: [[tl(2, 3), tl(2, 4), tl(2, 5)], [x, tl(0, 6, 1), tl(1, 6)]], hand: [tl(3, 13)] }).ok);
+  const sw = G0({ hands: [[x], [tl(1, 2)]], give: { 0: ['jiaohuan'], 1: ['huanpai'] } }); sw.pool = sw.pool.filter((i) => i !== tl(0, 6)); const t = use(sw, { c: 'jiaohuan', tile: x, t: 1 }); assert.deepEqual(t.hands[1], [x]);
+  const p = use(t, { c: 'huanpai', tile: x }); assert.ok(p.pool.includes(x)); p.pool = [x]; const d = T.draw({ ...p, pool: [x] }); assert.ok(d.hands[0].includes(x));
+  assert.deepEqual(C.scoreRound([[], [x, 104]], 0), [36, -36]);
+});
+test('抽卡：新開的局抽得到變色；改版前開的局（v2、沒有版本）只抽原本 8 張，照舊打完', () => {
+  const draws = (v) => { const got = new Set(); for (let i = 0; i < 400; i++) { const s = G0({ seed: i + 1 }); s.tj = T.init({ hands: s.hands, turn: 0 }, i, { v }).tj; s.tj.tc[0] = 2; T.begin(s, 0); s.tj.offer.c.forEach((c) => got.add(c)); } return got; };
+  assert.equal(draws(undefined).size, 9); for (const v of [2, 0]) { const g = draws(v); assert.equal(g.size, 8); assert.ok(!g.has('bianse')); }
+  const s = G0(); s.tj.v = 2; s.tj.jn = 1; s.tj.sl = [2]; assert.equal(T.norm(JSON.parse(JSON.stringify(s.tj)), 4).v, 2); const up = T.upgrade(s.tj); assert.deepEqual([up.v, up.sl], [T.VER, [2]], '單人存檔升級後，沉睡回合不變');
+});
+const draw = { action: 'draw' }, half = () => 0.5;
+const think = (hand, o = {}) => { const s = dyeGame(hand, o); if (o.setup) o.setup(s); return { s, a: T.aiCard(T.pub(s, 0), o.mv || C.aiChooseMove(T.viewOf(s, 0), 'normal'), half) }; };
+test('電腦用變色：能多組出一組才用，用完真的組得出來，而且一樣付出這回合不能出牌的代價', () => {
+  for (const hand of [[tl(2, 4), tl(2, 5), tl(0, 6), tl(3, 11)], [tl(0, 8), tl(1, 8), tl(1, 8, 1), tl(3, 2)], [tl(0, 10), tl(0, 12), tl(3, 11), tl(1, 3)]]) {
+    const { s, a } = think(hand); assert.equal(a.c, 'bianse'); const r = use(s, a); assert.equal(r.turn, 1); assert.equal(r.table.length, 0); assert.equal(r.hands[0].length, hand.length); assert.equal(C.aiChooseMove({ ...T.viewOf(r, 0) }, 'normal').action, 'play');
+  }
+});
+test('電腦用變色：組不出新牌組、只少一張死牌、這回合本來就能出牌，都不用', () => {
+  assert.equal(think([tl(0, 1), tl(1, 5), tl(2, 9), tl(3, 13)]).a, null, '完全湊不起來'); assert.equal(think([tl(0, 1), 104, tl(2, 9)]).a, null, '不為了配鬼牌去變色');
+  const run4 = [tl(2, 4), tl(2, 5), tl(2, 6), tl(0, 7), tl(3, 13)]; assert.equal(think(run4, { mv: draw }).a, null, '只多接一張不值得'); assert.equal(think([tl(2, 4), tl(2, 5), tl(2, 6), tl(1, 9), tl(1, 10), tl(0, 11)]).a, null, '能出牌就出牌');
+  assert.equal(think([tl(2, 4), tl(2, 5), tl(0, 6)], { table: [[tl(0, 3), tl(0, 4), tl(0, 5)]], mv: draw, setup: (s) => { s.table.push([tl(2, 1), tl(2, 2), tl(2, 3)]); } }).a, null, '原本就都接得上桌，變色沒有幫助');
+  const z = think([tl(2, 4), tl(0, 6), J], { setup: (s) => { s.tj.jn = 1; s.tj.sl = [3]; } }); assert.equal(z.a, null, '沉睡中的鳩牌不列入考慮');
+});
+test('電腦用變色：隨機手牌逐一驗證——用了就一定多一組或少兩張死牌，沒用就代表找不到這種變法', () => {
+  let used = 0, idle = 0; const t0 = Date.now(); let worst = 0;
+  for (let seed = 1; seed <= 150; seed++) {
+    const s = G0({ seed, give: { 0: ['bianse'] } }); s.hands[0] = s.hands[0].filter((id) => !C.isJoker(id)).slice(0, 5 + (seed % 9)); if (seed % 2) s.iceBroken[0] = true;
+    const v = T.pub(s, 0), t1 = Date.now(), d = T.aiDye(v); worst = Math.max(worst, Date.now() - t1); const was = T.deadwood(v, v.hand), gain = (id, c) => { const now = T.deadwood(v, v.hand.map((x) => (x === id ? C.dye(id, c) : x))); return was.n - now.n >= 2 || (was.n > now.n && now.melds > was.melds); };
+    if (d) { used++; assert.ok(gain(d.tile, d.color)); assert.notEqual(d.color, C.colorOf(d.tile)); } else { idle++; for (const id of v.hand) for (let c = 0; c < 4; c++) if (c !== C.colorOf(id)) assert.ok(!gain(id, c), `seed ${seed} 漏掉 ${id}→${c}`); }
+  }
+  assert.ok(used > 20 && idle > 20, used + '/' + idle); console.log(`   值得變色 ${used} 手、不值得 ${idle} 手，最慢 ${worst} 毫秒，共 ${Date.now() - t0} 毫秒`);
+});
+test('成年以上的電腦：變色後同一種牌超過兩張，重組搜尋仍然正確', () => {
+  const Hd = require('../games/rummikub_hard.js'), r5 = [tl(2, 5), tl(2, 5, 1), C.dye(tl(0, 5), 2), C.dye(tl(1, 5), 2)];      /* 四張紅 5 */
+  const v = { table: [[tl(2, 3), tl(2, 4), r5[0]], [tl(2, 4, 1), r5[1], tl(2, 6)]], hand: [r5[2], r5[3], tl(0, 5, 1), tl(1, 5, 1), tl(3, 5), tl(3, 5, 1), tl(2, 7)], iceBroken: true, iceBreakPoints: 30 };
+  const m = Hd.aiChooseMoveHard(v, { timeLimitMs: 800, maxDissolve: 5 }); assert.equal(m.action, 'play'); assert.ok(C.validateTurn(v, m).ok); assert.equal(m.table.flat().filter((i) => r5.includes(i)).length, r5.length - m.hand.filter((i) => r5.includes(i)).length); assert.ok(m.hand.length <= 1, '剩 ' + m.hand);
 });
 
 /* ───────── 連線房狀態機（rummikub_online_core.js） ───────── */
@@ -325,9 +411,9 @@ test('連線：電腦補位整場三局打完（抽卡、用卡都走 bot 動作
     while (r.g.status === 'playing') {
       assert.ok(++steps < 3000); const g = r.g, s = g.turn, out = (i) => g.seats[i].out, pub = T.pub(g, s, out), human = g.seats[s].k === 'h';
       let mv; if (pub.offer) { mv = { action: 'pick', k: T.aiPick(pub, rng) }; picks++; } else { mv = C.aiChooseMove(T.viewOf(g, s), 'easy'); const a = T.aiCard(pub, mv, rng); if (a) { mv = { action: 'card', ...a }; used++; } }
-      const a = !human ? { t: 'bot', mv } : mv.action === 'pick' ? { t: 'pick', k: mv.k } : mv.action === 'card' ? { t: 'card', c: mv.c, tile: mv.tile, target: mv.t } : mv.action === 'play' ? { t: 'play', table: mv.table, hand: mv.hand } : { t: 'draw' };
+      const a = !human ? { t: 'bot', mv } : mv.action === 'pick' ? { t: 'pick', k: mv.k } : mv.action === 'card' ? { t: 'card', c: mv.c, tile: mv.tile, color: mv.color, target: mv.t } : mv.action === 'play' ? { t: 'play', table: mv.table, hand: mv.hand } : { t: 'draw' };
       const x = act(r, human ? g.seats[s].uid : 'ua', a); assert.ok(x.ok, x.code + JSON.stringify(a).slice(0, 200)); r = x.room;
-      const ids = all(r.g); assert.equal(ids.length, 106 + r.g.tj.jn); assert.equal(new Set(ids).size, ids.length);
+      const ids = all(r.g).map(C.baseOf); assert.equal(ids.length, 106 + r.g.tj.jn); assert.equal(new Set(ids).size, ids.length);
     }
     assert.equal(r.m.hist[rd - 1].reduce((x, y) => x + y, 0), 0);
     if (rd < 3) { const x = O.act(r, 'ua', { t: 'round', gid: r.g.gid }, r.g.end + 1, PRES); assert.ok(x.ok); r = rt(x.room); assert.ok(r.g.tj); }
@@ -354,5 +440,35 @@ test('連線・新舊頁面：舊頁面不認得新房間的標記（當一般�
   r.g.hands[1 - s] = [13, 14, 15]; r.g.ice = [true, true]; r.g.table = []; r = act(r, cur(r), { t: 'play', table: [[13, 14, 15]], hand: [] }).room; assert.equal(r.g.status, 'finished');
   r = rt(O.act(r, 'ua', { t: 'round', gid: r.g.gid }, r.g.end + 1, PRES).room); assert.ok(r.g.tj && !('v' in r.g.tj), '下一局不會中途換規則');
   let f = room({ tj: true, rds: 3 }); f.g.hands[f.g.turn] = [13, 14, 15]; f.g.ice = [true, true]; f = act(f, cur(f), { t: 'play', table: [[13, 14, 15]], hand: [] }).room; f = rt(O.act(f, 'ua', { t: 'round', gid: f.g.gid }, f.g.end + 1, PRES).room); assert.equal(f.g.tj.v, T.VER);
+});
+test('連線：變色寫進房間、每台裝置一致、重連後不變；該回合不能再出牌', () => {
+  let r = room({ tj: true }, ['ua', 'ub', 'uc']); const s = r.g.turn, me = cur(r), x = r.g.hands[s].find((id) => !C.isJoker(id)), color = (C.colorOf(x) + 2) % 4, y = C.dye(x, color); r.g.tj.cards[s] = ['bianse'];
+  for (const [a, code] of [[{ tile: x, color: C.colorOf(x) }, 'TJ_BAD_COLOR'], [{ tile: x }, 'TJ_BAD_COLOR'], [{ tile: r.g.hands[(s + 1) % 3][0], color }, 'TJ_BAD_TILE']]) assert.equal(act(r, me, { t: 'card', c: 'bianse', ...a }).code, code);
+  const w = JSON.parse(JSON.stringify(r)); w.g.hands[s][0] = 104; for (const h of w.g.hands) h.forEach((id, i) => { if (id === 104 && !(h === w.g.hands[s] && i === 0)) h[i] = 105; }); assert.equal(act(w, me, { t: 'card', c: 'bianse', tile: 104, color }).code, 'TJ_WILD');
+  const before = r, got = act(r, me, { t: 'card', c: 'bianse', tile: x, color }); assert.ok(got.ok, got.code); r = got.room;
+  assert.deepEqual(r.g.hands[s], before.g.hands[s].map((id) => (id === x ? y : id))); assert.deepEqual([r.g.pool, r.g.table], [before.g.pool, before.g.table]); assert.notEqual(r.g.turn, s); assert.equal(act(r, me, { t: 'draw' }).code, 'NOT_YOUR_TURN');
+  for (const u of ['ua', 'ub', 'uc']) assert.deepEqual(rt(O.joinRoom(r, { rid: 'r1', uid: u, name: u, now: 99 }).room).g.hands, r.g.hands, '重連後一致');
+});
+test('連線：變色不洩漏——除了本人那份手牌，房間資料和「變別張、變別色」時完全相同；廣播只有卡名與座位', () => {
+  const r = room({ tj: true }, ['ua', 'ub', 'uc']), s = r.g.turn, me = cur(r); r.g.tj.cards[s] = ['bianse']; const seen = new Set(), now = r.g.ts + 10;
+  for (const x of r.g.hands[s].filter((id) => !C.isJoker(id))) for (let color = 0; color < 4; color++) {
+    if (color === C.colorOf(x)) continue; const g = O.toDb(act(r, me, { t: 'card', c: 'bianse', tile: x, color }, now).room).g;
+    assert.deepEqual(Object.keys(g.last).sort(), ['a', 'an', 'brk', 'c', 'n', 's', 'sm', 't', 'v']); assert.deepEqual([g.last.a, g.last.c, g.last.s, g.last.t, g.last.n], ['card', 'bianse', s, -1, 0]); assert.equal(g.hands[s].length, 14); delete g.hands[s]; seen.add(JSON.stringify(g));
+  }
+  assert.equal(seen.size, 1);
+  for (const o of [0, 1, 2]) if (o !== s) { const a = act(r, me, { t: 'card', c: 'bianse', tile: r.g.hands[s].find((i) => !C.isJoker(i)), color: 0 }, now), b = act(r, me, { t: 'card', c: 'bianse', tile: r.g.hands[s].filter((i) => !C.isJoker(i)).at(-1), color: 1 }, now); if (a.ok && b.ok) assert.deepEqual(T.pub(a.room.g, o), T.pub(b.room.g, o), '電腦對手也分不出來'); }
+});
+test('連線：變色的牌打出後大家看到的都是新顏色，之後被拆開重組、重連都不會變回來', () => {
+  let r = room({ tj: true }); const s = r.g.turn, o = 1 - s, x = tl(0, 6), y = C.dye(x, 2), mine = [tl(2, 4), tl(2, 5), x, tl(3, 1)], his = [tl(0, 6, 1), tl(1, 6), tl(2, 3), tl(3, 13)], bag = new Set([...mine, ...his]);
+  r.g.pool = C.createDeck().filter((i) => !bag.has(i)); r.g.hands[s] = mine; r.g.hands[o] = his; r.g.ice = [true, true]; r.g.tj.cards[s] = ['bianse'];
+  const ready = () => { if (r.g.tj.offer) r = act(r, cur(r), { t: 'pick', k: 0 }).room; }, go = (a) => { const z = act(r, cur(r), a); assert.ok(z.ok, z.code + z.rule); r = z.room; ready(); };
+  go({ t: 'card', c: 'bianse', tile: x, color: 2 }); go({ t: 'draw' }); go({ t: 'play', table: [[tl(2, 4), tl(2, 5), y]], hand: r.g.hands[s].filter((i) => ![tl(2, 4), tl(2, 5), y].includes(i)) }); assert.ok(r.g.table[0].includes(y));
+  const next = [[tl(2, 3), tl(2, 4), tl(2, 5)], [y, tl(0, 6, 1), tl(1, 6)]]; go({ t: 'play', table: next, hand: r.g.hands[o].filter((i) => !next.flat().includes(i)) }); assert.equal(C.colorOf(r.g.table.flat().find((i) => C.baseOf(i) === x)), 2);
+  const ids = all(r.g).map(C.baseOf); assert.equal(new Set(ids).size, 106 + r.g.tj.jn);
+});
+test('連線・新舊頁面（變色）：改版前開打的 v2 局照舊規則打完整場，抽不到變色、沉睡照算；舊頁面的 v2 房間當一般模式', () => {
+  let r = room({ tj: true, rds: 3 }); assert.ok(!('tj' in O.normRoom({ ...r, cfg: { ...r.cfg, tj: 2 } }).cfg));
+  r.g.tj.v = 2; r = rt(r); assert.equal(r.g.tj.v, 2); const s = r.g.turn; r.g.tj.cards[s] = ['zhaohuan']; r = act(r, cur(r), { t: 'card', c: 'zhaohuan' }).room; assert.deepEqual(r.g.tj.sl, [3]);
+  r.g.hands[1 - s] = [13, 14, 15]; r.g.ice = [true, true]; r.g.table = []; r = act(r, cur(r), { t: 'play', table: [[13, 14, 15]], hand: [] }).room; r = rt(O.act(r, 'ua', { t: 'round', gid: r.g.gid }, r.g.end + 1, PRES).room); assert.deepEqual([r.g.tj.v, r.g.tj.sl], [2, []]);
 });
 (async () => { for (const j of jobs) await j(); console.log(count + ' Rummikub tejiu checks passed'); })().catch((e) => { console.error(e); process.exit(1); });

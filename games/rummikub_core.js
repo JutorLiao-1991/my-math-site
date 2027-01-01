@@ -1,5 +1,6 @@
 /* 鳩特拉密：核心規則引擎（純函式，無 UI／網路依賴；單人、多人與 Cloud Functions 權威端共用同一份）
-   牌 id：0..103 = color*26 + copy*13 + (num-1)；104、105 = Joker；106 起＝特鳩模式召喚出來的鳩牌（用法同 Joker，一般模式的牌堆不會有）。顏色索引 0..3 對應哪種顏色由 UI 決定。
+   牌 id：0..103 = color*26 + copy*13 + (num-1)；104、105 = Joker；106 起＝特鳩模式召喚出來的鳩牌（用法同 Joker，一般模式的牌堆不會有）；
+   170 起＝特鳩模式「變色」過的數字牌：170 + 原本的牌 id*4 + 新顏色，所以新顏色跟著牌走，出牌、重組、同步都不用另外記。顏色索引 0..3 對應哪種顏色由 UI 決定。
    牌組 Meld = id[]（順序無意義）；桌面 Table = Meld[]。
    規格依據：拉密牌正式版派工包（破冰 30 點、破冰前不可動桌牌、桌牌不可回手牌、零和計分且 Joker 計 30）。 */
 (function (root) {
@@ -10,14 +11,20 @@
   /* ───────── 牌基礎 ───────── */
   const JOKER_IDS = [104, 105];
   const JIU_BASE = 106, JIU_MAX = 64, JIU_VALUE = 50;      /* 鳩牌：萬用牌，留在手上扣 50 */
-  const isJoker = (id) => id >= 104;
-  const isJiu = (id) => id >= JIU_BASE;
-  const colorOf = (id) => (id >= 104 ? -1 : Math.floor(id / 26));
-  const numOf = (id) => (id >= 104 ? 0 : (id % 13) + 1);
+  const DYE_BASE = JIU_BASE + JIU_MAX, DYE_END = DYE_BASE + 104 * 4;      /* 變色過的牌 */
+  const isDyed = (id) => id >= DYE_BASE;
+  const isJoker = (id) => id >= 104 && id < DYE_BASE;
+  const isJiu = (id) => id >= JIU_BASE && id < DYE_BASE;
+  /** 變色前原本的牌 id（沒變過色就是自己）：同一張實體牌不管變幾次色都一樣 */
+  const baseOf = (id) => (isDyed(id) ? Math.floor((id - DYE_BASE) / 4) : id);
+  const colorOf = (id) => (isDyed(id) ? (id - DYE_BASE) % 4 : isJoker(id) ? -1 : Math.floor(id / 26));
+  const numOf = (id) => (isJoker(id) ? 0 : (baseOf(id) % 13) + 1);
+  /** 數字牌換成 color 色後的牌 id；變回原本的顏色就是原本的 id。鬼牌、鳩牌不能變色，回傳 -1 */
+  const dye = (id, color) => { const b = baseOf(id); return isJoker(id) ? -1 : color === Math.floor(b / 26) ? b : DYE_BASE + b * 4 + color; };
   const tileValue = (id) => (isJiu(id) ? JIU_VALUE : isJoker(id) ? RULES.jokerValue : numOf(id));
   const makeTileId = (color, num, copy = 0) => color * 26 + copy * 13 + (num - 1);
   const createDeck = () => Array.from({ length: RULES.tileCount }, (_, i) => i);
-  const isTileId = (x) => Number.isInteger(x) && x >= 0 && x < JIU_BASE + JIU_MAX;
+  const isTileId = (x) => Number.isInteger(x) && x >= 0 && x < DYE_END && (!isDyed(x) || dye(x, colorOf(x)) === x);
 
   function mulberry32(seed) {
     return function () {
@@ -484,9 +491,9 @@
   }
 
   const RK = {
-    RULES, JOKER_IDS, JIU_BASE, JIU_MAX, isJoker, isJiu, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
+    RULES, JOKER_IDS, JIU_BASE, JIU_MAX, isJoker, isJiu, isDyed, baseOf, dye, colorOf, numOf, tileValue, makeTileId, createDeck, isTileId, mulberry32, shuffle,
     analyzeMeld, isValidMeld, layoutMeld, handPoints, scoreRound, validateTurn, isDraftPristine, checkDraft,
-    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, planAwake, brokenOriginals, planTable, ANIM, stepMoving, animPlan, netAnim, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
+    newGame, viewOf, applyPlay, applyDraw, stalemateWinner, AI_PRESETS, aiChooseMove, planAwake, attachToTable, brokenOriginals, planTable, ANIM, stepMoving, animPlan, netAnim, BOT_STAGES, BOT_SEATS, isBotLevel, botsComplete, botNames,
     soloBoard, isSoloBoard, SOLO_BOARDS, soloBoardName, boardRounds, boardLevel, MATCH_ROUNDS, RANK_ROUNDS, ROUND_NAMES, isMatchRounds,
   };
   if (typeof module === 'object' && module.exports) module.exports = RK;

@@ -1,8 +1,9 @@
-/* 鳩特拉密「特鳩模式」單人端到端：開關、抽卡、八張卡逐一使用、凍結、存檔續玩、整局打完、一般模式不受影響、手機版面。
+/* 鳩特拉密「特鳩模式」單人端到端：開關、抽卡、九張卡逐一使用、凍結、存檔續玩、整局打完、一般模式不受影響、手機版面。
    前置：python3 -m http.server 8123（不需要模擬器；外部連線一律擋掉）。執行：node tests/e2e_rummikub_tejiu.cjs [截圖資料夾]
    GM 強制給卡：?tj_cards=（自己開局的卡）、?tj_bot=（第一位電腦開局的卡）、?tj_draw=（接下來抽到的卡），以逗號分隔卡片代號。 */
 const assert = require('node:assert/strict'), path = require('node:path');
 const { chromium } = require('playwright');
+const C = require('../games/rummikub_core.js');
 const OUT = process.argv[2] || '/tmp', URL0 = 'http://127.0.0.1:8123/games/rummikub.html?ceremony=0';
 let n = 0;
 const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
@@ -59,10 +60,10 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       assert.equal(await p.locator('.tjsw').getAttribute('aria-checked'), 'true'); assert.ok(await p.locator('#modal h2 .tjtag').isVisible());
       assert.ok((await p.locator('#rkHint').innerText()).includes('不列入排行榜'));
       await p.screenshot({ path: path.join(OUT, 'tj_setup.png') });
-      await p.click('[data-tj="cards"]'); assert.equal(await p.locator('.tjgal img').count(), 8); await p.click('[data-tj="back"]');
+      await p.click('[data-tj="cards"]'); assert.equal(await p.locator('.tjgal img').count(), 9); assert.match(await p.locator('#modal').innerText(), /9 張功能卡[\s\S]*共 9 種[\s\S]*變色/); await p.click('[data-tj="back"]');
       await p.click('[data-do="next"]'); for (let k = 0; k < 3; k++) await p.click(`.chip[data-lv="${k}:easy"]`); await p.click('[data-do="go"]');
       await myTurn(p); assert.ok((await G(p)).tj); assert.ok(await p.locator('#rkTitle .tjtag').isVisible()); assert.equal(await p.locator('#tjTray .tjslot').count(), 3);
-      ok('開局設定可開特鳩模式：標題蓋上「特鳩」印章、八張卡說明、節慶配色');
+      ok('開局設定可開特鳩模式：標題蓋上「特鳩」印章、九張卡說明、節慶配色');
     })(),
     /* 開放期間外：一般玩家完全沒有入口，記住的開關、特鳩存檔、測試參數都不生效；開放後自動恢復 */
     (async () => {
@@ -166,6 +167,33 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
       await p.click('#bSubmit:not([disabled])'); assert.ok((await G(p)).table.flat().includes(106));
       ok('召喚的鳩牌沉睡三回合：鎖頭倒數 3、2、1，拖曳、點選、按「+」都擋下並說明，重新整理後倒數還在；第四回合打得出去');
     })(),
+    /* 變色：選手牌（鬼牌、鳩牌擋下並說明）→ 選顏色 → 取消／確認；手牌立即換色、排列位置與標註不變、存檔續玩後還在，下一回合組得出新牌組 */
+    (async () => {
+      const p = await open('&tj_cards=bianse,zhence'); await start(p); await myTurn(p);
+      await p.evaluate(() => {                                   /* 我：紅 4、紅 5、黑 6、鬼牌、鳩牌＋散牌；電腦只有出不了的牌 */
+        const s = window.JutorRummikub.state.G, all = [...s.pool, ...s.hands.flat()], mine = [55, 56, 5, 104, 21, 90], junk = [[2, 40], [4, 42], [7, 44]], used = new Set([...mine, ...junk.flat()]);
+        s.hands = [[...mine, 106], ...junk]; s.pool = all.filter((x) => !used.has(x)); s.iceBroken = [true, true, true, true]; s.tj.jn = 1; s.tj.sl = [0]; window.JutorRummikub.save();
+      });
+      const back = async () => { await p.reload(); await p.waitForFunction(() => window.JutorRummikub && window.RummikubTejiuGate.gm); await p.evaluate(() => { window.RummikubTejiu.aiCard = () => null; window.RummikubCore.aiChooseMove = () => ({ action: 'draw' }); const R = window.JutorRummikub; R.resume(R.loadSave()); }); await myTurn(p); };
+      await back(); const a = await G(p), dyed = 170 + 5 * 4 + 2;
+      const [f] = await boxes(p, '#hand .tile[data-id="5"]'), [t] = await boxes(p, '#hand .tile[data-id="90"]'); await p.mouse.move(f.x + f.w / 2, f.y + f.h / 2); await p.mouse.down(); await p.mouse.move(t.x + 3, t.y + t.h / 2, { steps: 6 }); await p.mouse.up();      /* 手動排過：變色後留在原位 */
+      await p.click('#bMark'); await p.click('#hand .tile[data-id="5"]'); await p.click('#bMark'); const h0 = await p.evaluate(() => window.JutorRummikub.hand); assert.equal(h0.mode, 'manual');
+      await p.click('#tjTray .tjcard[data-c="bianse"]'); const use = p.locator('[data-tj="use"]'); assert.equal(await use.innerText(), '確認變色'); assert.equal(await use.isDisabled(), true); assert.equal(await p.locator('.tjdye').count(), 0);
+      for (const j of [104, 106]) { await p.click(`.tjtiles [data-id2="${j}"]`, { force: true }); assert.equal(await p.locator('.tjsheet .tjwhy').innerText(), '鬼牌和鳩牌不能變色，請選一張數字牌。'); assert.equal(await p.locator('.tjtiles .on, .tjdye').count(), 0); assert.equal(await use.isDisabled(), true); }
+      await p.screenshot({ path: path.join(OUT, 'tj_bianse_joker.png') });
+      await p.click('.tjtiles [data-id2="5"]'); assert.equal(await p.locator('.tjsheet .tjwhy').isVisible(), false); assert.deepEqual(await p.locator('.tjdye button > b').allInnerTexts(), ['紅', '藍', '橘', '黑']); assert.equal(await p.locator('.tjdye [data-k="0"]').isDisabled(), true); assert.equal(await use.isDisabled(), true);
+      await p.click('.tjdye [data-k="2"]'); assert.equal(await use.isDisabled(), false); await use.scrollIntoViewIfNeeded(); await p.screenshot({ path: path.join(OUT, 'tj_bianse_sheet.png') });
+      await p.click('[data-tj="close"]'); assert.deepEqual((await G(p)).hands, a.hands); assert.deepEqual((await G(p)).tj.cards[0], ['bianse', 'zhence']); assert.equal(await p.evaluate(() => window.JutorRummikub.state.phase), 'human');
+      ok('變色・選牌：鬼牌、鳩牌當場擋下並說明；現在的顏色不能選；取消後牌和卡都不變、還是我的回合');
+      await p.click('#tjTray .tjcard[data-c="bianse"]'); assert.equal(await p.locator('.tjtiles .on').count(), 0, '重開面板不留上次的選擇'); await p.click('.tjtiles [data-id2="5"]'); await p.click('.tjdye [data-k="2"]'); await use.click();
+      await p.waitForSelector('#tjFx:not([hidden]) .tjbig img'); assert.ok(await p.evaluate(() => { const i = document.querySelector('#tjFx .tjbig img'); return i.complete && i.naturalWidth === 540 && /card-bianse\.webp$/.test(i.src); }), '變色卡圖載入'); const b = await G(p);
+      assert.equal(b.turn, 1); assert.deepEqual(b.hands[0], a.hands[0].map((x) => (x === 5 ? dyed : x))); assert.deepEqual([b.pool, b.table, b.tj.hit], [a.pool, a.table, a.tj.hit]); await p.waitForSelector('.tjdyefx'); await p.waitForTimeout(950); await p.screenshot({ path: path.join(OUT, 'tj_bianse_fx.png') });
+      await p.waitForSelector(`#hand .tile.c2.mark[data-id="${dyed}"]`); assert.equal(await p.locator('#hand .tile[data-id="5"]').count(), 0); const h1 = await p.evaluate(() => window.JutorRummikub.hand); assert.deepEqual([h1.mode, h1.order.slice(0, h0.order.length), h1.xtra.includes(dyed)], ['manual', h0.order.map((x) => (x === 5 ? dyed : x)), false]);
+      ok('變色・使用：手牌立即換成新顏色、留在原位、標註還在；這回合不出牌也不抽牌');
+      await myTurn(p); await back(); assert.ok((await G(p)).hands[0].includes(dyed)); await p.waitForTimeout(400);
+      for (const id of [55, 56, dyed]) await p.click(`#hand .tile[data-id="${id}"]`); const [tb] = await boxes(p, '#table'); await p.mouse.click(tb.x + tb.w - 20, tb.b - 20); await p.waitForSelector('.meld.valid'); await p.screenshot({ path: path.join(OUT, 'tj_bianse_meld.png') }); await p.click('#bSubmit:not([disabled])');
+      assert.ok((await G(p)).table.flat().includes(dyed)); await p.waitForSelector(`#melds .tile.c2[data-id="${dyed}"]`); ok('變色・組牌：重新整理續玩後顏色還在，下一回合照新顏色組成順子，打到桌上仍是新顏色');
+    })(),
     /* ④ 連抽、交換、凍結；防集火在畫面上鎖住 */
     (async () => {
       const p = await open('&tj_cards=lianchou,jiaohuan,dongjie'); await start(p);
@@ -249,6 +277,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
           if (a) {
             document.querySelector(`#tjTray .tjcard[data-c="${a.c}"]`).click();
             if (a.tile !== undefined) document.querySelector(`.tjtiles [data-id2="${a.tile}"]`).click();
+            if (a.color !== undefined) document.querySelector(`.tjdye [data-k="${a.color}"]`).click();
             if (a.t !== undefined) document.querySelector(`.tjwho [data-p="${a.t}"]`).click();
             document.querySelector('[data-tj="use"]').click(); log.cards++;
           } else if (mv.action === 'play') { draft.table = mv.table; draft.hand = mv.hand; R.render({ noAnim: true }); document.querySelector('#bSubmit').click(); } else document.querySelector('#bDraw').click();
@@ -259,7 +288,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
         return { log, status: g.status, winner: g.winner, hands: g.hands, hist, text: document.querySelector('#modal').innerText, over: !document.querySelector('#modal').hidden };
       });
       assert.equal(r.status, 'finished', JSON.stringify(r.log)); assert.ok(r.over); assert.ok(r.log.picks > 0 && Object.keys(r.log.bot).length > 0, JSON.stringify(r.log));
-      const pts = r.hands.map((h) => h.reduce((s, id) => s + (id >= 106 ? 50 : id >= 104 ? 30 : (id % 13) + 1), 0));
+      const pts = r.hands.map((h) => h.reduce((s, id) => s + C.tileValue(id), 0));
       r.hist.forEach((d, i) => { if (i !== r.winner) assert.equal(d, pts[i] ? -pts[i] : 0); }); assert.equal(r.hist.reduce((x, y) => x + y, 0), 0);
       if (k === 1) assert.ok(!r.text.includes('登上排行榜'));
       ok(`整局打完並結算（${k === 1 ? '一局' : '三局賽第一局'}）：我 ${r.log.turns} 回合、用卡 ${r.log.cards} 次、抽卡 ${r.log.picks} 次；電腦用過 ${Object.keys(r.log.bot).join('、')}`);

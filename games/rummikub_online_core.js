@@ -11,7 +11,7 @@
      開放期間（rummikub_tejiu_gate.js）由各裝置帶進來：open＝現在開放中、gm＝這台是 GM。GM 進房時成員資料多一個 tj:true，一般玩家不變。
      開放期間外，房內真人全是 GM 才能開特鳩模式，其他人也進不了特鳩房；已經開打的那一場不受影響，可以打完、可以重連。
      開房後房主改設定會取消其他人的「準備」；舊版頁面按「準備」時會把不認得的 cfg.tj 去掉，房間自動回到一般模式，所以新舊頁面混在一起也不會開出壞掉的特鳩局。
-     規則改版時 T.VER 加一，兩邊互不認得對方的 cfg.tj（第一版存的是 true），一律當一般模式。改版前就開打的局（g.tj 沒有 v）照舊規則打完整場。
+     規則改版時 T.VER 加一，兩邊互不認得對方的 cfg.tj（第一版存的是 true），一律當一般模式。改版前就開打的局（g.tj.v 較小或沒有 v）照舊規則打完整場。
    一場（一／三／五局，cfg.rds）m：{ rds 總局數, rd 目前第幾局, f0 第 1 局先手座位, hist:[[每局各座位得失分]], end 整場已結束 }
      座位（g.seats）整場固定；每局結束零和計分（core.scoreRound）記進 hist，累計＝hist 加總。
      局間由房主按「下一局」（act t:'round'）開下一局；房主超過 20 秒沒按，座位上線上的真人也能代按（避免整場卡住）。
@@ -346,7 +346,7 @@
       status: 'playing', winner: null, stalemate: false, res: null, last: null, wait: {}, hold: {},
     };
     setTurn(r.g, firstSeat(seats, m.f0, m.rd), now);
-    if (old.tj) T.init(r.g, seed, { old: !old.tj.v });                                    /* 特鳩模式：每局重新開始，功能卡不帶到下一局 */
+    if (old.tj) T.init(r.g, seed, { v: old.tj.v || 0 });                                  /* 特鳩模式：每局重新開始，功能卡不帶到下一局 */
   }
 
   /* ───────── 牌局 ───────── */
@@ -421,6 +421,7 @@
     if (!g.tj) return 'BAD_ARG';
     const p = g.turn, r = T.doCard(g, a, outOf(g)); if (r.err) return r.err;
     const an = T.FX_MS[a.c] + C.ANIM.netLag;
+    /* 只公開用了哪張卡、指定了誰：換掉或變色的是哪張牌、變成什麼顏色都不寫進 last */
     g.v++; g.last = { s: p, a: 'card', c: a.c, t: T.CARDS[a.c].target ? a.t : -1, n: 0, brk: 0, v: g.v, an };
     setTurn(g, T.next(g, p, outOf(g), r.again), now + an);
     return null;
@@ -429,7 +430,7 @@
   /**
    * 牌局動作。a.t：
    *   play {v, table, hand}｜draw {v}：輪到的真人自己操作；上一手出牌的過場動畫（g.ts 之前）還沒結束時不能出（ANIM，容許 0.5 秒時鐘誤差）
-   *   pick {v, k}｜card {v, c, tile?, target?}：特鳩模式的抽卡二選一、用卡（用卡＝結束回合）
+   *   pick {v, k}｜card {v, c, tile?, color?, target?}：特鳩模式的抽卡二選一、用卡（用卡＝結束回合）
    *   bot {v, mv}：房主替電腦座位（含「電腦接管」的座位）送出；房主超過 8 秒沒動作時其他真人可代送；mv = core.aiChooseMove 的結果
    *   timeout {v}：有限時且已過期限，任何人都能代為執行「自動抽一張並結束回合」（同版本只會成功一次）
    *   decide {seat, choice:'hold'|'bot'|'remove'|'end'}：房主處理斷線滿 30 秒的玩家；
@@ -486,7 +487,7 @@
         if (now < g.ts - LIMITS.animEarlyMs) return no('ANIM');
         if (g.dl && now > g.dl + LIMITS.timeGraceMs) return no('TIME_UP');
         if (held(g, me)) delete g.hold[me];                         /* 本人已經回來操作：擱置自動取消 */
-        if (a.t === 'pick' || a.t === 'card') { const e = a.t === 'pick' ? doPick(g, a.k) : doCard(g, { c: a.c, tile: a.tile, t: a.target }, now); if (e) return no(e); break; }
+        if (a.t === 'pick' || a.t === 'card') { const e = a.t === 'pick' ? doPick(g, a.k) : doCard(g, { c: a.c, tile: a.tile, color: a.color, t: a.target }, now); if (e) return no(e); break; }
         if (a.t === 'draw' && g.tj && g.tj.offer) return no('TJ_PICK');
         if (a.t === 'draw') doDraw(g, now, 'draw');
         else { const e = doPlay(g, a, now); if (e) return { ...no('BAD_MOVE'), rule: e, msg: ERR[e] || ERR.BAD_MOVE }; }

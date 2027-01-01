@@ -38,6 +38,8 @@ body.tj .opp .ck{align-self:flex-end}
 /* 用卡面板 */
 .tjtiles{display:flex;flex-wrap:wrap;gap:5px;--tw:34px}.sheet .tjtiles button{padding:0;min-height:0;background:none!important;border-radius:6px}
 .tjtiles .tile{cursor:pointer}.tjtiles button.on{outline:3px solid var(--gold);outline-offset:1px;translate:0 -3px}
+.tjsheet .tjwhy:empty{display:none}.tjtiles button.no{opacity:.4}.tjtiles button.no .tile{cursor:not-allowed}
+.tjdye{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;--tw:34px}.sheet .tjdye button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;min-height:0}.sheet .tjdye button.on{background:#1f5c3c;color:#fff3dc;outline:3px solid var(--gold);outline-offset:1px}.tjdye button:disabled{opacity:.45}.tjdye small{font-size:11px;line-height:1.2}
 
 /* 用卡動畫 */
 .tjbk{display:grid;place-items:center;width:var(--tw);height:calc(var(--tw)*1.32);border-radius:calc(var(--tw)*.14);background:#a62a22;color:#ffcf57;box-shadow:inset 0 0 0 2px #ffcf57,0 2px 0 #0006}
@@ -62,6 +64,11 @@ body.tj .opp .ck{align-self:flex-end}
 .tjrub.done:not(.hid) .cover{transform:translateY(110%);animation:none;transition:transform .18s}.tjrub.hid.done .cover{transform:none;animation:none}
 .tjrub.done .thumb{opacity:0;animation:none}
 @keyframes tjshow{from{transform:scale(.9)}40%{transform:scale(1.18)}to{transform:none}}
+/* 變色：舊牌轉到側面消失，新牌接著轉出來 */
+.tjdyefx{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);--tw:104px}
+.tjdyefx::before{content:"";position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px;border-radius:50%;background:conic-gradient(#e5484d,#f5a524,#6fdc8c,#3b9eff,#a06bff,#e5484d);opacity:.55;-webkit-mask:radial-gradient(#000,transparent 68%);mask:radial-gradient(#000,transparent 68%);animation:tjturn 3s linear infinite}
+.tjdyefx>div{position:relative}.tjdyefx .old{position:absolute;inset:0;animation:tjdye .7s ease-in both}.tjdyefx .new{animation:tjdye .5s ease-out .7s reverse both}
+@keyframes tjdye{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 /* 冰塊外框：被凍結的玩家整個畫面 */
 #tjIce{position:fixed;inset:0;z-index:52;pointer-events:none;box-shadow:inset 0 0 46px 14px #a9e4ffaa}
 #tjIce::before{content:"";position:absolute;inset:0;border:11px solid transparent;background:repeating-linear-gradient(115deg,#ffffffcc 0 2px,transparent 2px 23px) border-box,linear-gradient(135deg,#f4fcff,#8fd6ff 22%,#e4f7ff 38%,#6fc1f2 55%,#f0fbff 72%,#86cff8) border-box;
@@ -82,4 +89,4 @@ body.tj:has(#tjIce:not([hidden])) #app{padding:calc(11px + env(safe-area-inset-t
  body.net.tj #app{grid-template-rows:auto auto auto auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "nb nb" "op ic" "tb tj" "tb hn" "tb br"}
  #tjTray{grid-area:tj;height:42px;padding:0 10px 3px}.tjcard,.tjslot{width:28px;height:38px}
 }
-@media (prefers-reduced-motion:reduce){.tjrays,.tjrays::before,.tjrub *,#tjIce.grow{animation:none!important}.tjrub .old{opacity:0}.tjrub .cover{display:none}.tjrub.hid .cover{display:grid}}
+@media (prefers-reduced-motion:reduce){.tjrays,.tjrays::before,.tjrub *,.tjdyefx::before,.tjdyefx>div,#tjIce.grow{animation:none!important}.tjdyefx .old{opacity:0}.tjrub .old{opacity:0}.tjrub .cover{display:none}.tjrub.hid .cover{display:grid}}

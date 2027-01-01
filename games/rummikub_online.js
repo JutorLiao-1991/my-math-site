@@ -541,7 +541,7 @@
     play: (next) => net.act(S.rid, uid, { t: 'play', v: S.room.g.v, table: next.table, hand: next.hand }),
     draw: () => net.act(S.rid, uid, { t: 'draw', v: S.room.g.v }),
     pick: (k) => net.act(S.rid, uid, { t: 'pick', v: S.room.g.v, k }),
-    card: (a) => { const n = S.room.g.seats.length, x = { t: 'card', v: S.room.g.v, c: a.c }; if (a.tile !== undefined) x.tile = a.tile; if (a.t !== undefined) x.target = (O.seatOf(S.room.g, uid) + a.t) % n; return net.act(S.rid, uid, x); },
+    card: (a) => { const n = S.room.g.seats.length, x = { t: 'card', v: S.room.g.v, c: a.c }; if (a.tile !== undefined) x.tile = a.tile; if (a.color !== undefined) x.color = a.color; if (a.t !== undefined) x.target = (O.seatOf(S.room.g, uid) + a.t) % n; return net.act(S.rid, uid, x); },
     emoji: (e) => { if (S.conn && S.rid) net.react(S.rid, uid, e); },   /* 斷線時不送，免得重連後才補送舊表情 */
     toast,
     menu() {

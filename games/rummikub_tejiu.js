@@ -16,7 +16,7 @@
      sk    上一次換人時被跳過的座位
      intel 每個座位最近一次偵測的結果 [紅鬼牌, 黑鬼牌]：座位、-1 牌池、-2 桌面、-9 不知道（只給該座位自己用）
      fo    測試用：指定接下來會抽到的卡
-     v     規則版本（VER）。沒有這個欄位＝舊版頁面開的局，照舊規則打完：召喚的鳩牌馬上能用，也沒有 sl、sz
+     v     規則版本（VER）。2＝還沒有「變色」的局，照舊只從 8 張卡抽到打完；沒有這個欄位＝更早的局：召喚的鳩牌馬上能用，也沒有 sl、sz
      sl    每張鳩牌（106 起依序）還要沉睡幾回合，0＝可以打出。跟著牌走：換到誰手上就用誰的回合繼續數
      sz    這回合開始時就在手上的沉睡鳩牌；只有這些在回合結束時扣 1，所以召喚或換到手的那一回合不算
    } */
@@ -27,9 +27,9 @@
   const { EVERY, HAND, NEVER, rint } = D;
   const LOCK = 3;                                          /* LOCK：召喚的鳩牌之後幾個自己的回合不能打出 */
   /* 規則版本。連線房的 cfg.tj 也存這個數字：舊版頁面只認得 true，會把房間當一般模式，不會和新頁面混打不同規則 */
-  const VER = 2;
+  const VER = 3, VER_SLEEP = 2;                            /* VER_SLEEP：從這一版起召喚的鳩牌會沉睡 */
 
-  /* tile＝要選自己一張手牌；target＝指定型（防集火只管這四張） */
+  /* tile＝要選自己一張手牌；color＝還要選顏色；target＝指定型（防集火只管這四張） */
   const CARDS = {
     huanpai: { name: '換牌', tile: true, desc: '選自己一張手牌，搓成牌池裡隨機的一張牌。' },
     zhence: { name: '偵測', desc: '看兩張鬼牌現在在誰手上，或還在牌池。只有你看得到結果，也不會看到其他手牌。' },
@@ -39,12 +39,14 @@
     jiaohuan: { name: '交換', tile: true, target: true, desc: '指定一位玩家和自己一張手牌，和他隨機一張手牌交換。' },
     lianchou: { name: '連抽', target: true, desc: '指定一位對手，讓他立刻抽兩張牌。' },
     zhaohuan: { name: '召喚鳩牌', img: 'zhaohuan-jiupai', desc: '召喚一張萬用鳩牌到手上，用法和鬼牌一樣，但召喚後三回合不可打出。結算時還留在手上算 50 分（鬼牌是 30 分）。' },
+    bianse: { name: '變色', tile: true, color: true, desc: '選自己一張數字牌，永久換成你指定的顏色，數字不變。鬼牌和鳩牌不能變色。' },
   };
   const IDS = Object.keys(CARDS);
+  const poolOf = (tj) => (tj.v >= VER ? IDS : IDS.filter((c) => c !== 'bianse'));      /* 這一局會抽到的卡 */
   const isCard = (c) => Object.prototype.hasOwnProperty.call(CARDS, c);
   const imgOf = (c) => `images/rummikub_tejiu/card-${c === 'back' ? 'back' : CARDS[c].img || c}.webp`;
   /* 用卡動畫長度（毫秒）：連線房的下一位從動畫結束才開始計時 */
-  const FX_MS = { huanpai: 4200, zhence: 2600, dongjie: 3000, tiaoguo: 2600, huizhuan: 2800, jiaohuan: 3200, lianchou: 2900, zhaohuan: 3100 };
+  const FX_MS = { huanpai: 4200, zhence: 2600, dongjie: 3000, tiaoguo: 2600, huizhuan: 2800, jiaohuan: 3200, lianchou: 2900, zhaohuan: 3100, bianse: 3400 };
 
   const none = () => false;
   const iceOf = (s) => s.iceBroken || s.ice;
@@ -55,14 +57,14 @@
   const sleepers = (s, p) => s.hands[p].filter((id) => asleep(s, id) > 0);
 
   /* ───────── 開局與換人 ───────── */
-  /** 開局：s.turn 要先設好。opt.give＝{座位:[卡]}、opt.draw＝[卡…] 是單人測試用的強制給卡；opt.old＝延續舊版規則的多局賽 */
+  /** 開局：s.turn 要先設好。opt.give＝{座位:[卡]}、opt.draw＝[卡…] 是單人測試用的強制給卡；opt.v＝延續多局賽原本的規則版本（0＝沒有版本標記的舊局） */
   function init(s, seed, opt = {}) {
-    const n = s.hands.length, give = opt.give || {};
+    const n = s.hands.length, give = opt.give || {}, v = opt.v === undefined ? VER : opt.v;
     s.tj = {
       dir: 1, n: 0, tc: Array(n).fill(0), cards: Array.from({ length: n }, (_, i) => (give[i] || []).filter(isCard).slice(0, HAND)),
       frz: Array(n).fill(false), skip: Array(n).fill(false), hit: Array(n).fill(NEVER), offer: null,
       rs: (seed ^ 0x7e11a55) >>> 0, jn: 0, sk: [], intel: Array.from({ length: n }, () => [-9, -9]), fo: (opt.draw || []).filter(isCard),
-      ...(opt.old ? {} : { v: VER, sl: [], sz: [] }),
+      ...(v ? { v, sl: [], sz: [] } : {}),
     };
     begin(s, s.turn);
     return s;
@@ -72,7 +74,7 @@
     const tj = s.tj;
     tj.tc[p]++;
     if (tj.sl) tj.sz = sleepers(s, p);
-    if (D.due(tj.tc[p], tj.cards[p])) tj.offer = { s: p, c: D.two(tj, IDS) };
+    if (D.due(tj.tc[p], tj.cards[p])) tj.offer = { s: p, c: D.two(tj, poolOf(tj)) };
   }
   /** p 的回合結束，找下一位（照目前方向、略過被移出與被跳過的座位）並開始他的回合。again＝p 再行動一次 */
   function next(s, p, out = none, again = false) {
@@ -110,7 +112,7 @@
     TJ_PICK: '先從兩張卡中選一張。', TJ_FROZEN: '你被凍結了，這回合只能出自己手牌的組合或抽牌。', TJ_NO_CARD: '你沒有這張功能卡。',
     TJ_NO_POOL: '牌池已經空了，這張卡現在用不了。', TJ_NO_TARGET: '對手這一輪都被指定過了，下一輪才能再指定。',
     TJ_BAD_TARGET: '不能指定這位玩家。', TJ_BAD_TILE: '請選自己的一張手牌。', TJ_MAX: '這局的鳩牌已經召喚完了。',
-    TJ_ASLEEP: '鳩牌沉睡中，還不能打出。',
+    TJ_ASLEEP: '鳩牌沉睡中，還不能打出。', TJ_WILD: '鬼牌和鳩牌不能變色，請選一張數字牌。', TJ_NO_NUM: '手上沒有數字牌可以變色。', TJ_BAD_COLOR: '請選一個和現在不同的顏色。',
   };
   /** 這張卡現在能不能用；可以回傳 ''，不行回傳原因代碼 */
   function blocked(s, p, c, out = none) {
@@ -119,6 +121,7 @@
     if (tj.frz[p]) return 'TJ_FROZEN';
     if (!isCard(c) || !tj.cards[p].includes(c)) return 'TJ_NO_CARD';
     if ((c === 'huanpai' || c === 'lianchou') && !s.pool.length) return 'TJ_NO_POOL';
+    if (c === 'bianse' && s.hands[p].every(C.isJoker)) return 'TJ_NO_NUM';
     if (c === 'zhaohuan' && tj.jn >= C.JIU_MAX) return 'TJ_MAX';
     if (CARDS[c].target && !targets(s, p, c, out).length) return 'TJ_NO_TARGET';
     return '';
@@ -142,12 +145,14 @@
     tj.cards[o.s].push(o.c[k]); tj.offer = null;
     return '';
   }
-  /** 目前輪到的人用卡：a = {c, tile?, t?}。成功後只改效果，換人由呼叫端呼叫 next(s, p, out, again)；回傳 {err} 或 {again} */
+  /** 目前輪到的人用卡：a = {c, tile?, color?, t?}。成功後只改效果，換人由呼叫端呼叫 next(s, p, out, again)；回傳 {err} 或 {again} */
   function doCard(s, a, out = none) {
     const tj = s.tj, p = s.turn, c = a && a.c, err = blocked(s, p, c, out);
     if (err) return { err };
     const def = CARDS[c], me = s.hands[p], t = a.t;
     if (def.tile && !me.includes(a.tile)) return { err: 'TJ_BAD_TILE' };
+    if (def.color && C.isJoker(a.tile)) return { err: 'TJ_WILD' };
+    if (def.color && (!Number.isInteger(a.color) || a.color < 0 || a.color > 3 || a.color === C.colorOf(a.tile))) return { err: 'TJ_BAD_COLOR' };
     if (def.target && !targets(s, p, c, out).includes(t)) return { err: 'TJ_BAD_TARGET' };
     tj.cards[p].splice(tj.cards[p].indexOf(c), 1);
     if (def.target) tj.hit[t] = tj.n;
@@ -157,7 +162,8 @@
       const got = s.pool.splice(rint(tj, s.pool.length), 1)[0];              /* 先抽再放回，不會搓回同一張 */
       me[me.indexOf(a.tile)] = got;
       s.pool.splice(rint(tj, s.pool.length + 1), 0, a.tile);
-    } else if (c === 'zhence') tj.intel[p] = locate(s);
+    } else if (c === 'bianse') me[me.indexOf(a.tile)] = C.dye(a.tile, a.color);
+    else if (c === 'zhence') tj.intel[p] = locate(s);
     else if (c === 'dongjie') tj.frz[t] = true;
     else if (c === 'tiaoguo') tj.skip[t] = true;
     else if (c === 'huizhuan') { tj.dir = -tj.dir; again = seats(s, out).length === 2; }
@@ -200,7 +206,7 @@
   }
 
   /* ───────── 電腦：只拿得到公開資訊＋自己的手牌與卡片 ───────── */
-  /** 給電腦看的資料：別人只有張數，牌池只有張數；intel 是自己用「偵測」查到的 */
+  /** 給電腦看的資料：別人只有張數，牌池只有張數；intel 是自己用「偵測」查到的；table 桌面大家都看得到，zz 是自己沉睡中的鳩牌 */
   function pub(s, p, out = none) {
     const tj = s.tj, n = s.hands.length, usable = {};
     for (const c of tj.cards[p]) if (!blocked(s, p, c, out)) usable[c] = targets(s, p, c, out);
@@ -208,7 +214,7 @@
     const onTable = new Set(s.table.flat());
     return {
       me: p, hand: s.hands[p].slice(), cards: tj.cards[p].slice(), offer: tj.offer && tj.offer.s === p ? tj.offer.c.slice() : null,
-      counts: s.hands.map((h) => h.length), opps: seats(s, out).filter((i) => i !== p), ice: iceOf(s).slice(), pool: s.pool.length, usable, next: nx,
+      counts: s.hands.map((h) => h.length), opps: seats(s, out).filter((i) => i !== p), ice: iceOf(s).slice(), pool: s.pool.length, usable, next: nx, table: s.table.map((m) => m.slice()), zz: sleepers(s, p),
       intel: tj.intel[p].map((x, k) => (onTable.has(C.JOKER_IDS[k]) ? -2 : x)),
     };
   }
@@ -226,14 +232,41 @@
     }, 0);
     return real.map((id) => ({ id, w: link(id) - C.numOf(id) / 20 })).sort((a, b) => a.w - b.w)[0].id;
   }
+  /** 手上打不出去的牌：先用手牌自己組牌組，破冰後剩下的再接到桌上。回傳 {n 張數, pts 點數, melds 手牌自己組得出幾組} */
+  function deadwood(v, hand) {
+    const mv = C.aiChooseMove({ table: [], hand, iceBroken: true, iceBreakPoints: 0 }, 'easy'), play = mv.action === 'play';
+    let rest = play ? mv.hand : hand;
+    if (v.ice[v.me]) rest = C.attachToTable(v.table, rest).hand;
+    return { n: rest.length, pts: C.handPoints(rest), melds: play ? mv.table.length : 0 };
+  }
+  /** 變色要變哪一張、變什麼色：回傳 {tile, color, cut 少幾張死牌} 或 null。
+      只有「多組出一組而且死牌變少」或「死牌至少少 2 張」才值得付出一個回合；鬼牌本來就能補缺口，不為了配鬼牌去變色 */
+  function aiDye(v) {
+    const hand = v.hand.filter((id) => !v.zz.includes(id)), real = hand.filter((id) => !C.isJoker(id));
+    const cells = new Map(); for (const id of real) { const k = C.colorOf(id) * 14 + C.numOf(id); cells.set(k, (cells.get(k) || 0) + 1); }
+    const fits = (id, color) => {                            /* 變過去之後，手上有沒有牌能和它湊成三張 */
+      const n = C.numOf(id), own = C.colorOf(id), has = (c, x) => (cells.get(c * 14 + x) || 0) - (c === own && x === n ? 1 : 0) > 0;
+      return [-2, -1, 0].some((d) => [0, 1, 2].every((k) => d + k === 0 || (n + d + k >= 1 && n + d + k <= 13 && has(color, n + d + k)))) || [0, 1, 2, 3].filter((c) => c !== color && has(c, n)).length >= 2;
+    };
+    const was = deadwood(v, hand), seen = new Set(); let best = null;
+    for (const id of real) for (let color = 0; color < 4; color++) {
+      const key = C.colorOf(id) * 56 + C.numOf(id) * 4 + color;
+      if (color === C.colorOf(id) || seen.has(key) || !fits(id, color)) continue;
+      seen.add(key);
+      const now = deadwood(v, hand.map((x) => (x === id ? C.dye(id, color) : x))), cut = was.n - now.n, pts = was.pts - now.pts;
+      if (!(cut >= 2 || (cut > 0 && now.melds > was.melds))) continue;
+      if (!best || cut > best.cut || (cut === best.cut && pts > best.pts)) best = { tile: id, color, cut, pts };
+    }
+    return best && { tile: best.tile, color: best.color, cut: best.cut };
+  }
   /** 抽卡二選一：回傳 0／1 */
   function aiPick(v, rng = Math.random) {
-    const L = v.counts[lead(v)], base = { zhaohuan: 7, lianchou: 5.5, tiaoguo: 5, dongjie: 4.5, jiaohuan: 3, huanpai: 3, huizhuan: 2.5, zhence: 1.5 };
+    const L = v.counts[lead(v)], base = { zhaohuan: 7, lianchou: 5.5, tiaoguo: 5, dongjie: 4.5, jiaohuan: 3, huanpai: 3, huizhuan: 2.5, zhence: 1.5, bianse: 3 };
     const val = (c) => base[c] + (CARDS[c].target && c !== 'jiaohuan' && L <= 5 ? 3 : 0) - (c === 'zhaohuan' && L <= 3 ? 5 : 0) - (v.cards.includes(c) ? 1.5 : 0) + rng() * 0.8;
     return val(v.offer[0]) >= val(v.offer[1]) ? 0 : 1;
   }
   /**
-   * 要不要用卡：mv＝這回合原本想出的牌（draw＝出不了）。回傳 {c, tile?, t?} 或 null（照 mv 走）。
+   * 要不要用卡：mv＝這回合原本想出的牌（draw＝出不了）。回傳 {c, tile?, color?, t?} 或 null（照 mv 走）。
    * 能出牌就以出牌為主，只有對手快出完時才改成攻擊；出不了牌時，用卡通常比抽一張好。
    */
   function aiCard(v, mv, rng = Math.random) {
@@ -251,6 +284,7 @@
         a.t = t;
       } else if (canPlay) continue;
       else if (c === 'zhaohuan') w = L <= 3 ? -1 : 7;
+      else if (c === 'bianse') { const d = aiDye(v); if (!d) continue; a.tile = d.tile; a.color = d.color; w = 4 + Math.min(4, d.cut) * 0.6; }
       else if (c === 'huanpai') { w = 3 + (v.hand.length >= 8 ? 1.5 : 0); a.tile = worstTile(v, L <= 3); }
       else if (c === 'jiaohuan') {
         const holder = v.intel.filter((x) => ts.includes(x)).sort((x, y) => v.counts[x] - v.counts[y])[0];   /* 偵測到鬼牌在他手上，而且還能指定 */
@@ -277,11 +311,11 @@
       frz: each((i) => at(x.frz, i) === true), skip: each((i) => at(x.skip, i) === true), hit: each((i) => int(at(x.hit, i), NEVER)),
       offer: oc.length === 2 && int(o.s, -1) >= 0 && o.s < n ? { s: o.s, c: oc } : null, rs: int(x.rs, 1) >>> 0, jn,
       sk: list(x.sk).filter((i) => Number.isInteger(i) && i >= 0 && i < n), intel: each((i) => [0, 1].map((k) => int(at(at(x.intel, i), k), -9))), fo: list(x.fo).filter(isCard),
-      ...(x.v === VER ? { v: VER, sl: Array.from({ length: jn }, (_, k) => Math.min(LOCK, Math.max(0, int(at(x.sl, k), 0)))), sz: list(x.sz).filter((id) => Number.isInteger(id) && id >= C.JIU_BASE && id < C.JIU_BASE + jn) } : {}),
+      ...(x.v === VER || x.v === VER_SLEEP ? { v: x.v, sl: Array.from({ length: jn }, (_, k) => Math.min(LOCK, Math.max(0, int(at(x.sl, k), 0)))), sz: list(x.sz).filter((id) => Number.isInteger(id) && id >= C.JIU_BASE && id < C.JIU_BASE + jn) } : {}),
     };
   }
   /** 單人的舊存檔換成新規則：已經召喚的鳩牌照舊能用，之後召喚的才會沉睡（單人沒有新舊頁面混打的問題） */
-  const upgrade = (tj) => (tj.v ? tj : { ...tj, v: VER, sl: Array(tj.jn).fill(0), sz: [] });
+  const upgrade = (tj) => (tj.v === VER ? tj : { ...tj, v: VER, sl: tj.sl || Array(tj.jn).fill(0), sz: tj.sz || [] });
   /** 連線房：座位轉成「我是 0 號」 */
   function rotate(tj, me) {
     const n = tj.tc.length, loc = (i) => (i - me + n) % n, turn = (a) => a.map((_, i) => a[(me + i) % n]);
@@ -289,7 +323,7 @@
       offer: tj.offer ? { s: loc(tj.offer.s), c: tj.offer.c } : null, sk: tj.sk.map(loc) };
   }
 
-  const TJ = { EVERY, HAND, LOCK, VER, asleep, upgrade, CARDS, IDS, isCard, imgOf, FX_MS, WHY, init, begin, next, drop, immune, targets, blocked, viewOf, locate, doPick, doCard, play, draw, pick, card, pub, aiPick, aiCard, worstTile, norm, rotate };
+  const TJ = { EVERY, HAND, LOCK, VER, asleep, upgrade, CARDS, IDS, isCard, imgOf, FX_MS, WHY, init, begin, next, drop, immune, targets, blocked, viewOf, locate, doPick, doCard, play, draw, pick, card, pub, aiPick, aiCard, aiDye, deadwood, worstTile, norm, rotate };
   if (typeof module === 'object' && module.exports) module.exports = TJ;
   else root.RummikubTejiu = TJ;
 })(typeof window !== 'undefined' ? window : globalThis);

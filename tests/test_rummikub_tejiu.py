@@ -8,7 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 PAGE = (ROOT / "games/rummikub.html").read_text(encoding="utf-8")
 ENGINE = (ROOT / "games/rummikub_tejiu.js").read_text(encoding="utf-8")
 CSS = (ROOT / "games/rummikub_tejiu.css").read_text(encoding="utf-8")
-CODES = ["huanpai", "zhence", "dongjie", "tiaoguo", "huizhuan", "jiaohuan", "lianchou", "zhaohuan-jiupai"]
+CODES = ["huanpai", "zhence", "dongjie", "tiaoguo", "huizhuan", "jiaohuan", "lianchou", "zhaohuan-jiupai", "bianse"]
 
 
 class RummikubTejiuTests(unittest.TestCase):
