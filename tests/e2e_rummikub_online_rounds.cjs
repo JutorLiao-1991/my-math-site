@@ -42,6 +42,7 @@ const uidOf = (p) => p.evaluate(() => window.JutorRummikubOnline.uid);
 
 (async () => {
   await fetch(`${DB}/.json?${NS}`, { method: 'DELETE', headers: owner });          /* 乾淨的模擬器 */
+  await require('./emu_rules.cjs')(['rummikub', 'rank_weight']);                     /* 自己載入規則，不受前一支測試影響 */
   const browser = await chromium.launch();
   const A = await player(browser, 'A'), B = await player(browser, 'B');
   const pa = A.page, pb = B.page;
