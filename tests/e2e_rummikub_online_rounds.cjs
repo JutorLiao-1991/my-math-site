@@ -10,7 +10,7 @@ const fs = require('node:fs'), path = require('node:path');
 const { chromium } = require('playwright');
 const C = require('../games/rummikub_core.js'), O = require('../games/rummikub_online_core.js');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';
-const PAGE = 'http://127.0.0.1:8123/games/rummikub.html?rk_emu=127.0.0.1:9000';
+const PAGE = 'http://127.0.0.1:8123/games/rummikub.html?rk_emu=127.0.0.1:9000&ceremony=0';   /* 開季 14 天內會播頒獎典禮蓋住畫面，這裡關掉，哪一天跑都一樣 */
 const DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
 let n = 0;
 const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
@@ -42,6 +42,7 @@ const uidOf = (p) => p.evaluate(() => window.JutorRummikubOnline.uid);
 
 (async () => {
   await fetch(`${DB}/.json?${NS}`, { method: 'DELETE', headers: owner });          /* 乾淨的模擬器 */
+  await require('./emu_rules.cjs')(['rummikub', 'rank_weight']);                     /* 自己載入規則，不受前一支測試影響 */
   const browser = await chromium.launch();
   const A = await player(browser, 'A'), B = await player(browser, 'B');
   const pa = A.page, pb = B.page;
@@ -157,7 +158,7 @@ const uidOf = (p) => p.evaluate(() => window.JutorRummikubOnline.uid);
   assert.equal((await room()).m, null);
   ok('回房間：局數設定保留，可再開新的一場');
 
-  assert.equal(await (await fetch(`${DB}/rk_rank.json?${NS}`, { headers: owner })).json(), null);
+  for (const at of ['rk_rank', 'ss', 'wt_rank']) assert.equal(await (await fetch(`${DB}/${at}.json?${NS}`, { headers: owner })).json(), null, at);
   ok('多人成績不進排行榜');
   assert.deepEqual([...A.errors, ...B.errors], []);
   ok('沒有頁面錯誤');

@@ -22,7 +22,7 @@ class LeaderboardTests(unittest.TestCase):
         config = read("games/leaderboard_config.js")
         for name, key in GAMES.items():
             page = read(f"games/{name}.html")
-            order = [page.index(f'src="{n}.js"') for n in ("leaderboard_config", "leaderboard", "board_shell")]
+            order = [page.index(f'src="{n}.js"') for n in ("rank_weight", "leaderboard_config", "leaderboard", "board_shell")]
             self.assertEqual(order, sorted(order))
             self.assertIn(f"key: '{key}'", read(f"games/{name}.js"))
             self.assertRegex(config, rf"\n    {key}: \{{")

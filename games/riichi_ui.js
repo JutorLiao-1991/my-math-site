@@ -7,7 +7,7 @@
   'use strict';
   const C = window.RiichiCore, AI = window.RiichiAI, SND = window.RiichiAudio, SHOW = window.RiichiShow, VO = window.RiichiVoice, INFO = window.RiichiInfo, TILES = window.RiichiTiles;
   const $ = (q) => document.querySelector(q);
-  const RANK = window.JutorRiichiRank;
+  const RANK = window.JutorRankWeight, MJ = 'mj', lvOf = (list) => list.map((l) => AI.LEVELS.findIndex((x) => x.id === l));   /* 排行榜：每位對手的難度編號（0 幼年～3 大師） */
   const ME = 0, SAVE = 'riichi_save', PREF = 'riichi_pref';
   const BOT_NAMES = ['小廖', '小鳩', '小特'], COLORS = ['#8a5a9c', '#b8892b', '#4a9a5b', '#3b78c4'];
   const SPEED = { slow: 1100, mid: 650, fast: 260 }, FAST = 45, LEN = { one: '一局', east: '東風戰', south: '半莊' };
@@ -461,38 +461,38 @@
       ${net ? net.final() : '<div class="row"><button type="button" data-do="home">回開始畫面</button><button type="button" class="pri" data-do="start">再打一場</button></div>'}`, true);
     snd(place === 1 ? 'win' : 'over'); if (!demo && !net) { write(SAVE, null); offer(); }
   }
-  /* ───────── 排行榜：只有單機的正式對局（測試模式與教學的 demo 不列入）；資料層在 riichi_rank.js ───────── */
-  let entry = null;                     /* 這一場的登榜資料：{G, b 分榜, s 最終點數, id 紀錄代號, done} */
-  /** 開始畫面最底下的牌匾：依目前選的對手，顯示那個難度榜的本季榜首 */
+  /* ───────── 排行榜：只有單機的正式對局（測試模式與教學的 demo 不列入）；一款一張加權總榜，權重與資料層在 rank_weight.js ───────── */
+  let entry = null;                     /* 這一場的登榜資料：{G, lv 三家難度, s 最終點數, w 加權分, id 紀錄代號, done} */
+  /** 開始畫面最底下的牌匾：顯示本季榜首 */
   function plaque() {
     const el = $('#modal .plaque'); if (!el) return;
-    const b = RANK.boardOf(pref.levels), put = (t, name = '') => { el.innerHTML = `<span>🏆 ${RANK.boardName(b)}</span><span class="who">${t}${name ? `<b>${esc(name)}</b>` : ''}</span><i>›</i>`; el.setAttribute('aria-label', `${RANK.boardName(b)}，${t}${name}，打開排行榜`); };
-    el.dataset.b = b; put('排行榜');
-    RANK.top(b).then((l) => { if (el.isConnected && el.dataset.b === b) put(l.length ? '本季榜首 ' : '還沒有人上榜，搶第一吧', l.length ? l[0].n : ''); }).catch(() => { /* 連不上：牌匾照樣可以點 */ });
+    const put = (t, name = '') => { el.innerHTML = `<span>🏆 加權總榜</span><span class="who">${t}${name ? `<b>${esc(name)}</b>` : ''}</span><i>›</i>`; el.setAttribute('aria-label', `加權總榜，${t}${name}，打開排行榜`); };
+    put('排行榜');
+    RANK.top(MJ).then((l) => { if (el.isConnected) put(l.length ? '本季榜首 ' : '還沒有人上榜，搶第一吧', l.length ? l[0].n : ''); }).catch(() => { /* 連不上：牌匾照樣可以點 */ });
   }
   function rankTable(list, hi) {
-    if (!list.length) return '<p>本季這個分榜還沒有人上榜，搶第一吧！</p>';
-    return `<table class="res top10"><thead><tr><th>名次</th><th>玩家</th><th>最終點數</th></tr></thead><tbody>${list.map((x, i) => `<tr class="${x.id === hi ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td class="rk-nm">${esc(x.n)}</td><td>${num(x.s)}</td></tr>`).join('')}</tbody></table>`;
+    if (!list.length) return '<p>本季還沒有人上榜，搶第一吧！</p>';
+    return `<table class="res top10"><thead><tr><th>名次</th><th>玩家</th><th>加權分</th></tr></thead><tbody>${list.map((x, i) => `<tr class="${x.id === hi ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td><span class="rk-nm">${esc(x.n)}</span><small>${RANK.detail(MJ, x)}</small></td><td>${num(x.w)}</td></tr>`).join('')}</tbody></table>`;
   }
-  function showRank(b = RANK.boardOf(pref.levels)) {
-    const sheet = modal(`<div class="lb"><h2>🏆 戰功彪炳</h2><p>單機模式打完整場的最終點數，每個分榜取前十名。依「三位對手中最弱的難度」分榜，一局、東風戰、半莊一起排，每季換新榜。</p>
-      <div class="seg">${RANK.BOARDS.map((x) => `<button type="button" data-do="rank:${x}" aria-pressed="${x === b}">${RANK.boardName(x)}</button>`).join('')}</div>
+  function showRank() {
+    const sheet = modal(`<div class="lb"><h2>🏆 戰功彪炳</h2><p>單機模式打完整場，取前十名；一局、東風戰、半莊一起排，每季換新榜。${RANK.MIX}</p>
+      <p>${RANK.table(MJ)}</p>
       <div id="rkRank"><p>讀取中…</p></div></div>
       <div class="row stick"><button type="button" class="pri" data-do="home">回開始畫面</button></div>`, true), el = sheet.querySelector('#rkRank');
-    RANK.top(b).then((l) => { if (!el.isConnected) return; el.innerHTML = rankTable(l); window.JutorSeason.decorate(el, 'riichi', b); }).catch((e) => { el.innerHTML = `<p>${RANK.errText(e)}</p>`; });
+    RANK.top(MJ).then((l) => { if (!el.isConnected) return; el.innerHTML = rankTable(l); window.JutorSeason.decorate(el, 'riichi', MJ); }).catch((e) => { el.innerHTML = `<p>${RANK.errText(e)}</p>`; });
   }
-  /** 結算：進得了該分榜前十名就可以填名字登榜；同一場只能登一次 */
+  /** 結算：加權分進得了前十名就可以填名字登榜；同一場只能登一次 */
   function offer() {
-    if (!entry || entry.G !== G) entry = { G, b: RANK.boardOf(levels), s: G.final.scores[ME], id: RANK.newId(), done: false };
-    const my = entry, el = $('#rkBox'), head = `<h3>排行榜・${RANK.boardName(my.b)}</h3>`; if (!el || !my.b) return;
-    if (!RANK.isScore(my.s)) { el.innerHTML = head + '<p>最終點數大於 0 才能登榜，下一場再來。</p>'; return; }
+    if (!entry || entry.G !== G) entry = { G, lv: lvOf(levels), s: G.final.scores[ME], w: RANK.weigh(MJ, G.final.scores[ME], lvOf(levels)), id: RANK.newId(), done: false };
+    const my = entry, el = $('#rkBox'), head = `<h3>排行榜・加權 ${num(Math.max(0, my.w))} 分</h3><p>${num(my.s)} 點・${RANK.tag(MJ, my.lv)}</p>`; if (!el) return;
+    if (!RANK.isScore(MJ, my.s)) { el.innerHTML = head + '<p>最終點數大於 0 才能登榜，下一場再來。</p>'; return; }
     el.innerHTML = head + '<p>讀取中…</p>';
-    RANK.top(my.b, true).then((l) => {
+    RANK.top(MJ, true).then((l) => {
       if (!el.isConnected) return;
       if (my.done) { el.innerHTML = head + rankTable(l, my.id); return; }
-      el.innerHTML = head + (RANK.fits(l, my.s) ? `<p>${num(my.s)} 點可以排第 ${l.filter((x) => x.s >= my.s).length + 1} 名！填名字登上排行榜，名字會公開顯示，用暱稱就好。</p>
+      el.innerHTML = head + (RANK.fits(l, my.w) ? `<p>可以排第 ${l.filter((x) => x.w >= my.w).length + 1} 名！填名字登上排行榜，名字會公開顯示，用暱稱就好。</p>
         <div class="row rkf"><input id="rkName" maxlength="${RANK.NAME_MAX}" autocomplete="nickname" aria-label="登榜的名字" placeholder="輸入你的名字" value="${esc(RANK.myName())}"><button type="button" class="pri" data-do="rksend">登上排行榜</button></div><p class="rke" role="status"></p>`
-        : `<p>再多 ${num(l[l.length - 1].s - my.s + 100)} 點就能進前十。</p>`) + rankTable(l);
+        : `<p>加權分再多 ${num(l[l.length - 1].w - my.w + 1)} 分就能進前十。</p>`) + rankTable(l);
     }).catch((e) => { el.innerHTML = head + `<p>${RANK.errText(e)}</p>`; });
   }
   async function sendRank() {
@@ -501,11 +501,11 @@
     if (!n) { inp.focus(); return say('請輸入名字。'); }
     if (RANK.badName(n)) { inp.focus(); return say('名字含有不適當的字詞，請換一個。'); }
     RANK.keepName(n); inp.disabled = btn.disabled = true; btn.textContent = '送出中…'; say('');
-    try { await RANK.submit(my.b, { n, s: my.s }, my.id); my.done = true; } catch (_) {
+    try { await RANK.submit(MJ, { n, s: my.s, lv: my.lv }, my.id); my.done = true; } catch (_) {
       inp.disabled = btn.disabled = false; btn.textContent = '再送一次'; return say('排行榜暫時連不上，這場還沒登榜，請再送一次。');
     }
-    const ok = `<h3>排行榜・${RANK.boardName(my.b)}</h3><p>已登上排行榜！</p>`; if (el.isConnected) el.innerHTML = ok; snd('stamp', { big: true });
-    RANK.top(my.b, true).then((l) => { if (el.isConnected) el.innerHTML = ok + rankTable(l, my.id); }).catch(() => { /* 已經寫進去了，名次之後再看 */ });
+    const ok = `<h3>排行榜・加權 ${num(my.w)} 分</h3><p>已登上排行榜！</p>`; if (el.isConnected) el.innerHTML = ok; snd('stamp', { big: true });
+    RANK.top(MJ, true).then((l) => { if (el.isConnected) el.innerHTML = ok + rankTable(l, my.id); }).catch(() => { /* 已經寫進去了，名次之後再看 */ });
   }
   /* ───────── 說明：役種、點數表、規則 ───────── */
   let info = null;
@@ -592,7 +592,6 @@
     if (d === 'home') { save(); return showHome(); }
     if (d === 'rules') return showInfo('yaku', 'home');
     if (d === 'rank') return showRank();
-    if (d.startsWith('rank:')) return showRank(d.slice(5));
     if (d === 'rksend') return sendRank();
     if (d === 'close') { closeModal(); return; }
     if (d === 'final') return showFinal();

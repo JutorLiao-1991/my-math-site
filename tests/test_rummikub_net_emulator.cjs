@@ -5,11 +5,10 @@
      2. npm 的 firebase@10（NODE_PATH 指到它的 node_modules）
    執行：RK_EMULATOR=127.0.0.1:9000 NODE_PATH=…/node_modules node tests/test_rummikub_net_emulator.cjs */
 const assert = require('node:assert/strict');
-const fs = require('node:fs'), path = require('node:path');
 const { initializeApp } = require('firebase/app');
 const fb = require('firebase/database');
 const O = require('../games/rummikub_online_core.js');
-const SEASON = require('../games/season.js');                    /* 用站上真正的季度模組（會設定 globalThis.JutorSeason） */
+const SEASON = require('../games/season.js'), W = require('../games/rank_weight.js'), load = require('./emu_rules.cjs');   /* 用站上真正的季度與排行榜模組 */
 const { RummikubNetFactory } = require('../games/rummikub_net.js');
 
 const EMU = process.env.RK_EMULATOR || '127.0.0.1:9000', [HOST, PORT] = EMU.split(':');
@@ -37,9 +36,8 @@ const RID = 'r1';
 const code = RID;
 
 (async () => {
-  const rules = fs.readFileSync(path.join(__dirname, '../firebase/rummikub.database.rules.json'), 'utf8');
-  const put = await fetch(`http://${EMU}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: rules });
-  assert.equal(put.status, 200, 'load rules into emulator');
+  await load(['rummikub', 'rank_weight'], NS, EMU);
+  const noRank = async () => { for (const at of ['rk_rank', 'ss', 'wt_rank']) assert.equal(await (await fetch(`http://${EMU}/${at}.json?ns=${NS}`, { headers: { Authorization: 'Bearer owner' } })).json(), null, at); };   /* 排行榜一筆都沒有，哪一季都一樣 */
   await fetch(`http://${EMU}/.json?ns=${NS}`, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } });
   const rest = (p, method, body) => fetch(`http://${EMU}/${p}.json?ns=${NS}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 
@@ -91,6 +89,7 @@ const code = RID;
   const cl = (uid) => (uid === A.uid ? A : B);
   async function step() {                                          /* 推進一手：真人抽牌、電腦由房主出 */
     const g = A.room.g, v = g.v, who = turnUid();
+    await until(() => clock() >= g.ts, 8000, 'animation');       /* 上一手出牌的過場動畫還沒播完不能出（ANIM），等它播完；電腦有沒有出牌看發牌，每次不同 */
     let r;
     if (who === 'bot') { const s = g.turn; const mv = require('../games/rummikub_core.js').aiChooseMove({ table: g.table, hand: g.hands[s], iceBroken: g.ice[s], iceBreakPoints: g.iceBreakPoints }, 'easy'); r = await A.net.act(code, A.uid, { t: 'bot', v, mv }); }
     else r = await cl(who).net.act(code, who, { t: 'draw', v });
@@ -143,7 +142,7 @@ const code = RID;
     const nx = await A.net.act(code, A.uid, { t: 'next' }); assert.equal(nx.ok, true);
     await until(() => B.room.st === 'lobby', 5000, 'back to lobby');
     assert.equal(A.net.record, undefined); assert.equal(A.net.top, undefined);   /* 連線層沒有線上排行榜 */
-    assert.equal(await (await fetch(`http://${EMU}/rk_rank.json?ns=${NS}`, { headers: { Authorization: 'Bearer owner' } })).json(), null);              /* 打完連線對局，排行榜一筆都沒有 */
+    await noRank();
     const hack = await fetch(`http://${EMU}/rk_rank/online/${B.uid}.json?ns=${NS}`, { method: 'PUT', body: JSON.stringify({ n: 'x', w: 1, g: 1, p: 30, t: 1 }) });
     assert.equal(hack.status, 401);                                /* 舊的線上榜路徑已關閉 */
     const junk = await fetch(`http://${EMU}/rk_rooms/${code}/st.json?ns=${NS}`, { method: 'PUT', body: '"hacked"' });
@@ -189,10 +188,10 @@ const code = RID;
     await until(() => B.room.m.end === true && O.matchDone(B.room), 5000, 'match ended');
     const nx = await A.net.act(code, A.uid, { t: 'next' }); assert.equal(nx.ok, true);
     await until(() => B.room.st === 'lobby' && B.room.m === null && B.room.cfg.rds === 3, 5000, 'back to lobby');
-    assert.equal(await (await fetch(`http://${EMU}/rk_rank.json?ns=${NS}`, { headers: { Authorization: 'Bearer owner' } })).json(), null);   /* 多人成績不進排行榜 */
+    await noRank();                                                /* 多人成績不進排行榜 */
   });
 
-  await test('單人排行榜規則：只能新增合法分榜的紀錄，不能改寫、刪除（2026Q4 與之後季度的路徑都一樣）', async () => {
+  await test('封存的舊分榜規則（2026Q4 名人堂仍要讀）：只能新增合法分榜的紀錄，不能改寫、刪除', async () => {
     const TS = { '.sv': 'timestamp' };
     for (const base of ['rk_rank/i30_d3', 'rk_rank/i30_d0_r3', 'ss/2027Q1/rk_rank/i30_d1_r3']) {
       const r = await rest(base, 'POST', { n: '測試', s: 42, t: TS }); assert.equal(r.status, 200, base + ' create');
@@ -212,24 +211,21 @@ const code = RID;
     await assert.rejects(fb.set(fb.ref(A.db, 'rk_rank/i30_d3'), null), /permission/i);
   });
 
-  await test('單人排行榜：soloSubmit／soloTop（本季前十、高分在前）；名人堂讀單人分榜', async () => {
-    await assert.rejects(C.net.soloTop('online'), /bad board/);
-    await assert.rejects(C.net.soloSubmit('online', { n: 'x', s: 1 }), /bad board/);
-    const ids = [];
-    for (const [n, s] of [['小D', 120], ['小E', 300], ['小F', 120]]) ids.push(await D.net.soloSubmit('i30_d2', { n, s }));
-    const top = await C.net.soloTop('i30_d2', 10);
-    assert.deepEqual(top.map((x) => [x.n, x.s]), [['小E', 300], ['小D', 120], ['小F', 120]]);   /* 同分先上榜者在前 */
-    assert.equal(top[0].id, ids[1]);
-    assert.equal((await C.net.soloTop('i30_d2', 2)).length, 2);
-    /* 名人堂／頒獎典禮用的 season.js 前三名（REST），導到模擬器讀；本季 = 2026Q4 時就是 rk_rank/{分榜} */
-    const real = globalThis.fetch;
+  await test('單人加權總榜：登榜與前十走 REST；名人堂依季別讀加權榜或封存的舊分榜', async () => {
+    for (const gone of ['soloTop', 'soloSubmit']) assert.equal(C.net[gone], undefined, '連線層不碰排行榜');
+    const real = globalThis.fetch, k = SEASON.cur().key, owner = { Authorization: 'Bearer owner' };                       /* 本季照今天的日期，不寫死 */
     globalThis.fetch = (url, o) => real(String(url).startsWith(SEASON.DB + '/') ? String(url).replace(SEASON.DB + '/', `http://${EMU}/`).replace(/\.json(\?|$)/, `.json?ns=${NS}&`) : url, o);
     try {
-      const k = SEASON.cur().key;
-      const pod = await SEASON.podium('rummikub', 'i30_d2', k);
-      assert.deepEqual(pod, [{ n: '小E', s: 300 }, { n: '小D', s: 120 }, { n: '小F', s: 120 }]);
-      const st = await SEASON.stage('rummikub', k);
-      assert.equal(st.main.B.b, 'i30_d3'); assert.ok(st.others.some((x) => x.B.b === 'i30_d2'));
+      await W.submit('rk', { n: '小D', s: 120, lv: [1, 1, 1], r: 1 }, 'd'); await W.submit('rk', { n: '小E', s: 100, lv: [3, 3, 3], r: 3 }, 'e'); await W.submit('rk', { n: '小F', s: 120, lv: [1, 1, 1], r: 1 }, 'f');
+      const big = W.weigh('rk', 100, [3, 3, 3]), mid = W.weigh('rk', 120, [1, 1, 1]); assert.ok(big > mid);
+      assert.deepEqual((await W.top('rk', true)).map((x) => [x.id, x.n, x.s, x.w]), [['e', '小E', 100, big], ['d', '小D', 120, mid], ['f', '小F', 120, mid]], '依加權分；同分先上榜者在前');
+      assert.equal((await rest(`wt_rank/rk/${k}/e`, 'DELETE')).status, 401); assert.equal((await rest(`wt_rank/rk/${k}/e/s`, 'PUT', 500)).status, 401);
+      /* 名人堂／頒獎典禮用的 season.js 前三名：本季讀加權總榜 */
+      const pod = await SEASON.podium('rummikub', 'rk', k); assert.deepEqual(pod.map((x) => [x.n, x.s]), [['小E', big], ['小D', mid], ['小F', mid]]); assert.match(pod[0].d, /原始 100 點・三家大師/);
+      const st = await SEASON.stage('rummikub', k); assert.equal(st.main.B.b, 'rk'); assert.deepEqual([st.others.length, st.empty, st.vacant], [0, 0, false]);
+      /* 2026Q4 讀封存的舊分榜，主榜是有人上榜的最高難度 */
+      const t = SEASON.info('2026Q4').end - 864e5; await real(`http://${EMU}/rk_rank.json?ns=${NS}`, { method: 'PUT', headers: owner, body: JSON.stringify({ i30_d3: { a: { n: '老手', s: 86, t } }, i30_d2: { b: { n: '小G', s: 300, t } } }) });
+      const old = await SEASON.stage('rummikub', '2026Q4'); assert.equal(old.main.B.b, 'i30_d3'); assert.deepEqual(old.main.list.map((x) => [x.n, x.s]), [['老手', 86]]); assert.ok(old.others.some((x) => x.B.b === 'i30_d2'));
     } finally { globalThis.fetch = real; }
   });
 

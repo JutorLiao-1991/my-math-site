@@ -116,7 +116,7 @@ const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 
   const noT = (x) => { const o = JSON.parse(x); delete o.t; return o; };   /* 只比牌局內容（進教學前會把暫停的單人局再存一次，時間戳會變） */
   assert.deepEqual(noT(await p.evaluate(() => localStorage.getItem('rk_save'))), noT(saveBefore));
-  assert.ok(!writes.some((u) => /rk_rank/.test(u)), writes.join('\n'));
+  assert.ok(!writes.some((u) => /rk_rank|wt_rank/.test(u)), writes.join('\n'));
   ok('教學不動原本的單人存檔，也沒有寫排行榜');
 
   /* 再玩一次 → 中途跳過 → 主目錄；單人模式還能繼續原本那局 */

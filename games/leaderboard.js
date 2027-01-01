@@ -1,4 +1,4 @@
-/* 鳩特遊戲共用排行榜：戰功牌匾（主選單入口）＋榜單面板＋結算登榜＋Firebase 讀寫（單檔自帶樣式，設定在 leaderboard_config.js）。
+/* 鳩特遊戲共用排行榜：戰功牌匾（主選單入口）＋榜單面板＋結算登榜＋Firebase 讀寫（單檔自帶樣式，計分設定在 leaderboard_config.js，難度權重在 rank_weight.js）。
    用法：
      const lb = JutorLeaderboard.create('rv', { onTap() {} });   // 代號對應 leaderboard_config.js 的 GAMES
      lb.plaque(el);            // 把牌匾掛在 el（主選單最底下那一列）的正下方；絕對定位，不推動 el 與其他內容
@@ -6,14 +6,16 @@
        result：{r: 'w' 勝｜'d' 和｜'l' 沒贏, l: 等級（0 起算）, o: 對手人數（省略＝1）, x: 各款的附加數字, quit: 認輸, help: 用過悔棋或提示}
        同一局請傳同一個物件，重畫結算時才不會重複登榜。雙人、多人真人座位、線上與教學不要呼叫。
      lb.open(); lb.close();    // 榜單面板
-   資料：bg_rank/{遊戲代號}/{季別 YYYY-MM，台灣時間}/{紀錄代號} = {n 名字, s 得分, r, l, o, x, t 伺服器時間}
-     比照鳩特拉密 rk_rank：只能新增，不能改寫或刪除；t 由伺服器填，讀取時只承認落在該季內的紀錄。
-     一筆就是一局，榜單在讀取時把同名的紀錄加總。走 REST，讀寫完就斷線，不佔即時連線數。
+   資料：bg_rank/{遊戲代號}/{季別 YYYY-MM，台灣時間}/{紀錄代號} = {n 名字, s 原始分（2026-12 是當時的得分）, r, l 對手難度, o, x, t 伺服器時間}
+     只能新增，不能改寫或刪除；t 由伺服器填，讀取時只承認落在該季內的紀錄。
+     一筆就是一局。2027-01 起，榜單在讀取時照 r、l、o、x 算出加權分，同名取最高的 20 局加總；沒有難度的紀錄不計入。2026-12 照舊制全部加總。
+     走 REST，讀寫完就斷線，不佔即時連線數。
    連不上或規則還沒發布時：牌匾只寫「排行榜」仍可點，面板顯示暫時無法載入，都不影響主選單與對局。
    網址加 ?season_now=2027-01-02 可模擬日期（只影響顯示）、?bg_emu=localhost:9000 改連本機模擬器（只接受 localhost）。 */
 (function (root) {
   'use strict';
   const CONFIG = root.JutorLeaderboardConfig || (typeof require === 'function' ? require('./leaderboard_config.js') : { FIRST: '2026-12', GAMES: {} });
+  const W = root.JutorRankWeight || (typeof require === 'function' ? require('./rank_weight.js') : null);
   const DB = 'https://element-uno-default-rtdb.firebaseio.com', H8 = 8 * 3600e3, DAY = 864e5, NAME_MAX = 12, SHOW = 50, ROWS = 5000, HALL = 12;
 
   /* ---------- 季別：台灣時間每月 1 日零點換季 ---------- */
@@ -30,30 +32,34 @@
 
   /* ---------- 積分 ---------- */
   const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-  /* 一局的得分 {base, bonus, s}；結果不合理就回傳 null */
-  function score(G, { r, l, o = 1, x = 0 }) {
-    const P = G.points, multi = !!P.places; if (!['w', 'd', 'l'].includes(r) || !int(l, 0, G.levels.length - 1) || !int(o, 1, multi ? P.places.length : 1) || !int(x, 0, 64)) return null;
+  const weighted = k => k >= CONFIG.WEIGHTED_FROM, rules = (G, k) => weighted(k) ? G.raw : G.points;
+  /* 一局在 k 這一季的得分 {base, bonus, raw 原始分, wt 難度權重, s 得分}；結果不合理就回傳 null。舊制的季沒有權重，s 就是原始分 */
+  function score(G, { r, l, o = 1, x = 0 }, k) {
+    const P = rules(G, k), multi = !!P.places; if (!['w', 'd', 'l'].includes(r) || !int(l, 0, G.levels.length - 1) || !int(o, 1, multi ? P.places.length : 1) || !int(x, 0, 64)) return null;
     if (multi && (r === 'w' ? x !== 1 : r !== 'l' || !int(x, 2, o + 1))) return null;
     const base = r === 'w' ? (multi ? P.win[l][o - 1] : P.win[l]) : r === 'd' ? P.draw[l] : multi ? P.places[o - 1][x - 2] : P.loss[l];
     const bonus = r === 'w' && P.bonus ? Math.min(P.bonus.cap, Math.floor(x / P.bonus.per)) : 0;
-    return { base, bonus, s: base + bonus };
+    const raw = base + bonus; return weighted(k) ? { base, bonus, raw, wt: W.weight(G.id, [l]), s: W.weigh(G.id, raw, [l]) } : { base, bonus, raw, wt: null, s: raw };
   }
-  /* 資料庫讀回來的一筆：形狀不對、不在這一季、名字不雅的丟掉；分數不會高過照規則算出來的分數 */
+  /* 資料庫讀回來的一筆：形狀不對、不在這一季、名字不雅、沒有難度的丟掉。加權季的分數一律由結果重算，不看寫入的數字；舊制的季不會高過照規則算出來的分數 */
   function record(G, k, id, v) {
     if (!v || typeof v !== 'object') return null; const [from, to] = range(k), n = cleanName(v.n), rec = { r: v.r, l: v.l, o: v.o === undefined ? 1 : v.o, x: v.x === undefined ? 0 : v.x };
     if (!n || badName(n) || typeof v.t !== 'number' || v.t < from || v.t >= to || !int(v.s, 1, 1e6)) return null;
-    const p = score(G, rec); return p && { id, n, t: v.t, ...rec, s: Math.min(v.s, p.s) };
+    const p = score(G, rec, k); return p && { id, n, t: v.t, ...rec, raw: p.raw, wt: p.wt, s: weighted(k) ? p.s : Math.min(v.s, p.s) };
   }
-  /* 同名加總：積分高者在前，同分比勝場，再比誰先達到。best 是得分最高的一局（同分取新的） */
-  function rank(G, list) {
-    const cap = G.points.seasonCap || {}, by = new Map();
-    for (const x of list.slice().sort((a, b) => a.t - b.t)) {
-      let p = by.get(x.n); if (!p) by.set(x.n, p = { n: x.n, s: 0, w: 0, games: 0, l: 0, d: 0, best: x, t: x.t });
+  /* 同名加總：積分高者在前，同分比勝場，再比誰先達到。best 是得分最高的一局（同分取新的）。
+     加權季每人只取得分最高的 BEST 局，勝場、局數也只算這幾局；敗場與和棋超過每季上限的部分不給分，也不佔名額 */
+  function rank(G, list, k) {
+    const cap = rules(G, k).seasonCap || {}, max = weighted(k) ? CONFIG.BEST : Infinity, by = new Map();
+    for (const x of list.slice().sort((a, b) => (weighted(k) ? b.s - a.s : 0) || a.t - b.t)) {
+      let p = by.get(x.n); if (!p) by.set(x.n, p = { n: x.n, s: 0, raw: 0, w: 0, games: 0, l: 0, d: 0, best: x, t: 0 });
+      if (x.s > p.best.s || (x.s === p.best.s && x.t > p.best.t)) p.best = x;
       const add = x.r === 'w' || cap[x.r] === undefined ? x.s : Math.max(0, Math.min(x.s, cap[x.r] - p[x.r]));
+      if (weighted(k) && (!add || p.games >= max)) continue;
       if (x.r === 'w') p.w++; else p[x.r] += add;
-      p.games++; if (add) { p.s += add; p.t = x.t; } if (x.s >= p.best.s) p.best = x;
+      p.games++; p.raw += x.raw; if (add) { p.s += add; p.t = Math.max(p.t, x.t); }
     }
-    return [...by.values()].sort((a, b) => b.s - a.s || b.w - a.w || a.t - b.t).map((p, i) => ({ n: p.n, s: p.s, w: p.w, games: p.games, best: p.best, rank: i + 1 }));
+    return [...by.values()].sort((a, b) => b.s - a.s || b.w - a.w || a.t - b.t).map((p, i) => ({ n: p.n, s: p.s, raw: p.raw, w: p.w, games: p.games, best: p.best, rank: i + 1 }));
   }
   /* 牌匾上的字：[前段, 榜首名字, 後段]。list 是 null 表示還沒載入或載入失敗 */
   function plaqueText(list, me) {
@@ -81,12 +87,12 @@
       const list = Object.entries(r.body || {}).map(([i, v]) => record(G, k, i, v)).filter(Boolean); mem[k] = { at: now(), list }; return list;
     }
     return {
-      board: async (k, force) => rank(G, await load(k, force)),
-      peek: k => mem[k] ? rank(G, mem[k].list) : null,
+      board: async (k, force) => rank(G, await load(k, force), k),
+      peek: k => mem[k] ? rank(G, mem[k].list, k) : null,
       /* 已結束的季只留前三名，讀過就存在這台裝置 */
       async podium(k) {
         const key = `jutor_lb_pod_${id}_${k}`, done = now() > range(k)[1] + 3600e3; if (done) try { const c = JSON.parse(LS.get(key)); if (Array.isArray(c)) return c; } catch (e) { /* 壞掉就重讀 */ }
-        const top = rank(G, await load(k)).slice(0, 3).map(({ n, s, w }) => ({ n, s, w })); if (done) LS.set(key, JSON.stringify(top)); return top;
+        const top = rank(G, await load(k), k).slice(0, 3).map(({ n, s, w }) => ({ n, s, w })); if (done) LS.set(key, JSON.stringify(top)); return top;
       },
       /* 紀錄代號由這一局固定，重送不會變成兩筆；回應掉了就回頭看資料庫裡有沒有 */
       async add(rec, rid) {
@@ -125,7 +131,7 @@
 .lb-row.th{margin-top:0;padding-block:2px;font-size:12.5px;color:var(--lb-soft);background:none}
 .lb-k{grid-area:k;text-align:center;font-weight:700}.lb-row:not(.th).top .lb-k{font-size:23px;line-height:1.2}.lb-n{grid-area:n;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.lb-s{grid-area:s;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.lb-w{grid-area:w;text-align:right;font-variant-numeric:tabular-nums}
 .lb-row:not(.th) .lb-s{font-size:18px}.lb-row.th>*{font-weight:400}
-.lb-b{grid-area:b;display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;color:var(--lb-soft)}.lb-row.th .lb-b{display:none}
+.lb-b{grid-area:b;display:flex;flex-wrap:wrap;gap:0 10px;font-size:13px;color:var(--lb-soft)}.lb-row.th .lb-b{display:none}.lb-o i{font-style:normal}
 .lb-note,.lb-msg p{margin:8px 4px 0;font-size:13px;line-height:1.6;color:var(--lb-soft)}
 .lb-msg{display:grid;place-items:center;align-content:center;gap:4px;min-height:200px;padding:20px;text-align:center}.lb-msg b{font-size:18px}.lb-msg i{font-size:42px;font-style:normal;line-height:1.2}.lb-sheet .lb-msg button{margin-top:12px;color:var(--lb-on-ink);background:var(--lb-on)}
 .lb-hall{margin:0 0 12px;padding:10px 12px;border-radius:14px;background:var(--lb-row)}.lb-hall h3{margin:0 0 4px;font-size:16px}.lb-hall ol{margin:0;padding:0;list-style:none}.lb-hall li{display:flex;align-items:center;gap:8px;min-height:32px}.lb-hall li b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lb-hall li span{flex:none;font-size:13.5px;color:var(--lb-soft)}
@@ -134,7 +140,7 @@
 .box .lb-claim p{margin:0;font-size:13px;line-height:1.55;color:var(--lb-soft)}.box .lb-claim .lb-got{font-size:16px;font-weight:700;color:var(--lb-text)}.box .lb-claim .lb-err{font-weight:700;color:var(--lb-text)}
 .lb-form{display:flex;gap:8px;margin:8px 0 4px}.lb-form input{flex:1;min-width:0;box-sizing:border-box;height:46px;margin:0;padding:0 12px;border:1.5px solid var(--lb-line);border-radius:12px;font:inherit;font-size:16px;color:#222;background:#fffdf5}
 .lb-claim button{all:unset;box-sizing:border-box;flex:none;min-height:46px;padding:4px 14px;border-radius:12px;font-size:15px;font-weight:700;color:var(--lb-on-ink);background:var(--lb-on);cursor:pointer;touch-action:manipulation}.lb-claim button:disabled{opacity:.55;cursor:default}.lb-claim button:focus-visible{outline:3px solid var(--lb-line);outline-offset:2px}.lb-claim>button{margin-top:8px}
-@media(min-width:700px){.lb-panel{align-items:center;padding:20px}.lb-sheet{height:min(80dvh,720px);border-radius:22px}.lb-row{grid-template-columns:44px minmax(0,1fr) 60px 48px 118px 104px 46px;column-gap:14px;grid-template-areas:"k n s w f r d"}.lb-b,.lb-row.th .lb-b{display:contents}.lb-b>*{font-size:14px}.lb-row.th .lb-b>*{font-size:12.5px}.lb-f{grid-area:f}.lb-r{grid-area:r}.lb-d{grid-area:d;text-align:right}}
+@media(min-width:700px){.lb-panel{align-items:center;padding:20px}.lb-sheet{height:min(80dvh,720px);border-radius:22px}.lb-row{grid-template-columns:40px minmax(0,1fr) 54px 36px 48px 126px 100px 42px;column-gap:10px;grid-template-areas:"k n s w o f r d"}.lb-b,.lb-row.th .lb-b{display:contents}.lb-b>*{font-size:14px}.lb-row.th .lb-b>*{font-size:12.5px}.lb-o{grid-area:o;text-align:right}.lb-o i{display:none}.lb-f{grid-area:f}.lb-r{grid-area:r}.lb-d{grid-area:d;text-align:right}}
 @media(max-height:480px){.lb-sheet{height:100dvh;border-radius:0}.lb-head{padding-top:8px}.lb-head small{display:inline;margin-left:8px}.lb-me{padding-block:5px}}
 @keyframes lbUp{from{transform:translateY(100%)}}@keyframes lbFade{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.lb-panel,.lb-sheet{animation:none}.lb-plaque{transition:none!important}}`;
@@ -149,7 +155,7 @@
     if (!doc.getElementById('lb-css')) { const st = h('style', '', CSS); st.id = 'lb-css'; doc.head.append(st); }
     const T = G.theme, vars = { bg: T.bg, ink: T.ink, accent: T.accent, nail: T.nail, frame: T.frame, sheet: T.sheet, text: T.text, soft: T.soft, line: T.line, row: T.row, on: T.on, 'on-ink': T.onInk };
     const skin = el => { for (const k in vars) el.style.setProperty('--lb-' + k, vars[k]); return el; };
-    const foe = b => G.foe ? G.foe(b) : G.levels[b.l];
+    const foe = b => (G.foe ? G.foe(b) : G.levels[b.l]) + (b.wt ? ' ' + W.times(b.wt) : '');
     let btn = null, panel = null;
 
     /* ---------- 牌匾 ---------- */
@@ -167,9 +173,9 @@
     /* ---------- 面板 ---------- */
     const msg = (icon, title, text, again) => { const e = h('div', 'lb-msg', h('i', '', icon), h('b', '', title), h('p', '', text)); e.firstChild.setAttribute('aria-hidden', 'true'); if (again) { const b = h('button', '', '再試一次'); b.addEventListener('click', again); e.append(b); } return e; };
     const cell = (cls, role, text) => { const e = h('span', cls, text); e.setAttribute('role', role); return e; };
-    function row(cls, role, [k, n, s, w, f, r, d]) { const b = h('span', 'lb-b', cell('lb-f', role, f), cell('lb-r', role, r), cell('lb-d', role, d)), e = h('div', 'lb-row ' + cls, cell('lb-k', role, k), cell('lb-n', role, n), cell('lb-s', role, s), cell('lb-w', role, w), b); b.setAttribute('role', 'presentation'); e.setAttribute('role', 'row'); return e; }
+    function row(cls, role, [k, n, s, w, o, f, r, d]) { const raw = cell('lb-o', role, o); if (role === 'cell') raw.prepend(h('i', '', '原始 ')); const b = h('span', 'lb-b', raw, cell('lb-f', role, f), cell('lb-r', role, r), cell('lb-d', role, d)), e = h('div', 'lb-row ' + cls, cell('lb-k', role, k), cell('lb-n', role, n), cell('lb-s', role, s), cell('lb-w', role, w), b); b.setAttribute('role', 'presentation'); e.setAttribute('role', 'row'); return e; }
     function table(list) {
-      const t = h('div', 'lb-table', row('th', 'columnheader', ['名次', '名字', '積分', '勝場', '對手', '結果', '日期']), ...list.slice(0, SHOW).map(p => row((p.rank < 4 ? 'top' : '') + (p.n === myName() ? ' me' : ''), 'cell', [MEDAL[p.rank - 1] || String(p.rank), p.n, String(p.s), String(p.w), foe(p.best), G.result(p.best), day(p.best.t)])));
+      const t = h('div', 'lb-table', row('th', 'columnheader', ['名次', '名字', '積分', '勝場', '原始分', '對手', '結果', '日期']), ...list.slice(0, SHOW).map(p => row((p.rank < 4 ? 'top' : '') + (p.n === myName() ? ' me' : ''), 'cell', [MEDAL[p.rank - 1] || String(p.rank), p.n, String(p.s), String(p.w), String(p.raw), foe(p.best), G.result(p.best), day(p.best.t)])));
       t.setAttribute('role', 'table'); t.setAttribute('aria-label', '本季排行榜'); return t;
     }
     const left = () => { const n = Math.ceil((range(current())[1] - now()) / DAY); return n <= 1 ? '本季最後一天' : `本季倒數 ${n} 天`; };
@@ -196,7 +202,7 @@
         }
         try {
           const list = await db.board(k, force); if (panel && panel.el === el) { me(list); paintPlaque(list); } if (!live()) return;
-          body.replaceChildren(...(list.length ? [table(list), h('p', 'lb-note', `積分是本季每一局的加總，對手、結果與日期是得分最高的那一局。${list.length > SHOW ? `這裡列出前 ${SHOW} 名。` : ''}`)] : [msg('🏆', '本季還沒有人登榜', '對戰鳩特贏一局，填上名字，第一名就是你！')]));
+          body.replaceChildren(...(list.length ? [table(list), h('p', 'lb-note', `${weighted(k) ? `一局的得分＝原始分 × 對手難度權重（${W.table(id)}）。積分是本季得分最高的 ${CONFIG.BEST} 局加總，原始分與勝場也只算這幾局；` : '積分是本季每一局的加總；'}對手、結果與日期是得分最高的那一局。${list.length > SHOW ? `這裡列出前 ${SHOW} 名。` : ''}`)] : [msg('🏆', '本季還沒有人登榜', '對戰鳩特贏一局，填上名字，第一名就是你！')]));
         } catch (e) { if (panel && panel.el === el) say('暫時無法載入'); fail(); }
       }
       /* 面板開著時，後面的主選單或結算畫面不能操作；Esc 只關面板 */
@@ -213,23 +219,23 @@
     /* ---------- 結算登榜 ---------- */
     function claim(el, res) {
       const box = skin(h('div', 'lb-claim')), say = (...kids) => { box.replaceChildren(...kids); return box; }, p = (t, cls) => h('p', cls || '', t); el.replaceChildren(box);
-      if (res.quit) return say(p('認輸的對局不計入排行榜。')); if (res.help && G.points.noAssist) return say(p('使用過悔棋或提示的對局不計入排行榜。'));
-      const rec = { r: res.r, l: res.l, o: res.o || 1, x: res.x || 0 }, got = score(G, rec); if (!got) return el.replaceChildren();
+      if (res.quit) return say(p('認輸的對局不計入排行榜。')); const K = current(), P = rules(G, K); if (res.help && P.noAssist) return say(p('使用過悔棋或提示的對局不計入排行榜。'));
+      const rec = { r: res.r, l: res.l, o: res.o || 1, x: res.x || 0 }, got = score(G, rec, K); if (!got) return el.replaceChildren();
       const look = () => { const b = h('button', '', '看排行榜'); b.addEventListener('click', () => { tap(); open(); }); return b; };
       const done = async () => {
-        say(p('已登上排行榜！', 'lb-got'), look()); try { const list = await db.board(current(), true), me = list.find(q => q.n === res.name); if (me) say(p(`已登上排行榜！本季第 ${me.rank} 名`, 'lb-got'), p(`${me.n}・累計 ${me.s} 分・${me.w} 勝`), look()); } catch (e) { /* 已經寫進去了，名次之後再看 */ }
+        say(p('已登上排行榜！', 'lb-got'), look()); try { const list = await db.board(current(), true), me = list.find(q => q.n === res.name); if (me) say(p(`已登上排行榜！本季第 ${me.rank} 名`, 'lb-got'), p(`${me.n}・本季積分 ${me.s} 分・${me.w} 勝`), look()); } catch (e) { /* 已經寫進去了，名次之後再看 */ }
       };
       if (res.name) return done();
-      const cap = rec.r !== 'w' && (G.points.seasonCap || {})[rec.r], input = h('input'), send = h('button', '', '登上排行榜'), err = p('名字會公開顯示，用暱稱就好。');
+      const cap = rec.r !== 'w' && (P.seasonCap || {})[rec.r], input = h('input'), send = h('button', '', '登上排行榜'), err = p('名字會公開顯示，用暱稱就好。');
       input.maxLength = NAME_MAX; input.autocomplete = 'nickname'; input.placeholder = '輸入你的名字'; input.setAttribute('aria-label', '登榜的名字'); input.value = myName(); err.setAttribute('role', 'status');
       const warn = t => { err.textContent = t; err.className = 'lb-err'; };
       async function submit() {
         if (send.disabled) return; const n = cleanName(input.value); if (!n) { input.focus(); return warn('請輸入名字。'); } if (badName(n)) { input.focus(); return warn('名字含有不適當的字詞，請換一個。'); }
         LS.set(NAME, n); input.disabled = send.disabled = true; send.textContent = '送出中…'; res.rid = res.rid || now().toString(36) + '-' + Array.from({ length: 10 }, () => Math.floor(Math.random() * 36).toString(36)).join('');
-        try { await db.add({ n, s: got.s, ...rec }, res.rid); res.name = n; return done(); } catch (e) { input.disabled = send.disabled = false; send.textContent = '再送一次'; warn('排行榜暫時連不上，這局還沒登榜，請稍後再送一次。'); }
+        try { await db.add({ n, s: got.raw, ...rec }, res.rid); res.name = n; return done(); } catch (e) { input.disabled = send.disabled = false; send.textContent = '再送一次'; warn('排行榜暫時連不上，這局還沒登榜，請稍後再送一次。'); }
       }
       send.addEventListener('click', submit); input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
-      return say(p(`這局得 ${got.s} 分`, 'lb-got'), p(`${rec.r === 'w' ? '贏' : rec.r === 'd' ? '和' : '挑戰'}${foe(rec).replace(/^(?=\d)/, ' ')} ${got.base} 分${got.bonus ? `＋${G.points.bonus.label} ${got.bonus} 分` : ''}${cap ? `（${rec.r === 'd' ? '和棋' : '沒贏的對局'}每季最多累計 ${cap} 分）` : ''}`), h('div', 'lb-form', input, send), err);
+      return say(p(`這局得 ${got.s} 分`, 'lb-got'), p(`${rec.r === 'w' ? '贏' : rec.r === 'd' ? '和' : '挑戰'}${foe(rec).replace(/^(?=\d)/, ' ')} ${got.base} 分${got.bonus ? `＋${P.bonus.label} ${got.bonus} 分` : ''}${got.wt ? `，難度 ${W.times(got.wt)}` : ''}${cap ? `（${rec.r === 'd' ? '和棋' : '沒贏的對局'}每季最多累計 ${cap} 分）` : ''}`), h('div', 'lb-form', input, send), err);
     }
     return { plaque, claim, open, close };
   }
