@@ -52,7 +52,7 @@ Lite 不能單獨當主力，「Lite＋每題驗證」的成本和時間又都�
 | `public/subjects.js` | 開放的科目，伺服器與前端共用 |
 | `public/` | 前端，純 ES module，不需要建置。KaTeX 與 QR 產生器放在 `vendor/`，不連外部 CDN |
 | `public/desk/` | 學生首頁「虛擬自習室」：`boot.js` 進場方式、`desk.js` 書桌與降級、`logic.js` 狀態與便利貼規則、`layout.js` 座標、`scene.js` 模型與動畫、`gl.js` WebGL2 層、`*.webp` 靜態圖 |
-| `demo/` | 驗收頁與 3D 效能測試頁，只用假資料；Worker 不會部署這個資料夾 |
+| `demo/` | 學生端驗收頁、3D 效能測試頁、老師後台驗收預覽（`demo/admin/`），只用假資料；Worker 不會部署這個資料夾 |
 
 ### 虛擬自習室（學生首頁）
 
@@ -85,6 +85,18 @@ node scripts/render-desk-stills.mjs
 ```
 
 **驗收頁**：用任何靜態伺服器開 repo 根目錄，進 `photo-ask/demo/`。它載入真的 `public/index.html` 與 `app.js`，只把 `/api` 換成假資料；左側「驗收」可以切換所有狀態。`photo-ask/demo/perf.html` 量幀率。
+
+### 老師後台驗收預覽
+
+用任何靜態伺服器開 repo 根目錄，進 `photo-ask/demo/admin/`。畫面是真的 `public/admin.js`，只把 `/api/admin` 換成瀏覽器記憶體裡的假資料，重新整理就還原；頁面的安全政策只准連自己這個網站。登入用公開的示範密碼（已填好），和正式後台無關。
+
+| 檔案 | 內容 |
+| --- | --- |
+| `index.html`、`demo.js` | 外殼、假資料標示、示範密碼、自習計時的缺口說明 |
+| `data.js` | 假學生、題目、講法、自習紀錄，欄位和 D1 資料表相同；「今天」固定是 2026-12-31，數字才對得起來 |
+| `api.js` | 後台 API 的瀏覽器版。試算、上限、欄位檢查直接用 `src/` 的程式 |
+
+改了後台 API 的回傳欄位時，`api.js` 要一起改；`tests/e2e/demo-admin.test.mjs` 會把同一份假資料灌進真的後台比對，漏改會失敗。
 
 ### 請學生翻拍詳解
 
@@ -229,7 +241,7 @@ npm run test:e2e
 npm run test:ui
 ```
 
-`npm test` 不用安裝任何套件，repo 原有的 CI 會經由 `tests/test_photo_ask.py` 執行。`test:e2e` 含後台測試 `teacher.test.mjs`，`test:ui` 含後台畫面 `teacher-ui.mjs` 與自習室 `desk-ui.mjs`（後面可以接情境名稱只跑一部分，例如 `node tests/e2e/desk-ui.mjs 進場 降級`）。後兩個指令會啟動真的 `wrangler dev`，配上假的 Gemini 與推播伺服器，不在 CI 內。
+`npm test` 不用安裝任何套件，repo 原有的 CI 會經由 `tests/test_photo_ask.py` 執行。`test:e2e` 含後台測試 `teacher.test.mjs`，`test:ui` 含後台畫面 `teacher-ui.mjs` 、驗收預覽 `demo-admin-ui.mjs`（可接網址，改測線上的預覽）與自習室 `desk-ui.mjs`（後面可以接情境名稱只跑一部分，例如 `node tests/e2e/desk-ui.mjs 進場 降級`）。後兩個指令會啟動真的 `wrangler dev`，配上假的 Gemini 與推播伺服器，不在 CI 內。
 
 要在本機接真的 Gemini：把 `.dev.vars.example` 複製成 `.dev.vars` 填好，跑一次 `npx wrangler d1 migrations apply jutor-photo-ask --local`，再 `npm run dev`。
 
@@ -272,4 +284,4 @@ Gemini 3.6 Flash 正式牌價（2027-01-01 起）：輸入 US$1.50、輸出含�
 - 斜線分數靠提示詞加前端轉換，巢狀括號等少見寫法可能漏網。
 - 現用的 `generateContent` 在 Google 文件標為 Legacy（新的是 Interactions API），目前查到的資料沒有停用日期。
 - 成本是估算，中途中斷的呼叫可能沒有回報用量。
-- 現有網站把整個 repo 當靜態檔發佈，合併後 `jutor-lecture.pages.dev/photo-ask/` 底下看得到這些原始碼（repo 本來就公開，沒有機密）。App 本身在那裡不會運作，只有 `demo/` 的驗收頁可以操作，內容是假資料，也設了不讓搜尋引擎收錄。
+- 現有網站把整個 repo 當靜態檔發佈，合併後 `jutor-lecture.pages.dev/photo-ask/` 底下看得到這些原始碼（repo 本來就公開，沒有機密）。App 本身在那裡不會運作，只有 `demo/` 的驗收頁（含 `demo/admin/` 後台預覽）可以操作，內容是假資料，也設了不讓搜尋引擎收錄。

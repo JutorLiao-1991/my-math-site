@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <!-- 比照 public/_headers 的安全政策：只能連自己這個網站，所以不可能呼叫 Gemini 或任何外部服務。import map 只能寫在行內，script-src 才多了 unsafe-inline -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>老師後台驗收預覽（假資料）</title>
+  <link rel="icon" href="../../public/icons/icon-192.png">
+  <link rel="stylesheet" href="../../public/vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="../../public/app.css">
+  <style>
+    #demo-bar { position: sticky; top: 0; z-index: 6; display: flex; gap: 4px 12px; align-items: center; justify-content: center; padding: 6px 12px; background: var(--warm); color: var(--ink); font-size: .85rem; line-height: 1.45; }
+    #demo-bar button { flex: none; min-height: 40px; padding: 4px 12px; font-size: .85rem; background: transparent; color: var(--ink); border-color: var(--ink); }
+  </style>
+  <!-- 正式後台的模組用網站根目錄的路徑，這裡對應回 public/。畫面全部來自 public/admin.js，沒有另一份 -->
+  <script type="importmap">
+  { "imports": {
+    "/common.js": "../../public/common.js",
+    "/render.js": "../../public/render.js",
+    "/photo.js": "../../public/photo.js",
+    "/subjects.js": "../../public/subjects.js",
+    "/vendor/qrcode.mjs": "../../public/vendor/qrcode.mjs"
+  } }
+  </script>
+  <script defer src="../../public/vendor/katex/katex.min.js"></script>
+  <script type="module" src="demo.js"></script>
+</head>
+<body class="admin">
+  <div id="demo-bar" role="note"><span><strong>假資料驗收預覽</strong>　不是正式後台。改動不會存檔，重新整理就還原。</span><button type="button">還原</button></div>
+  <main id="app"><p class="muted center">載入中…</p></main>
+</body>
+</html>
