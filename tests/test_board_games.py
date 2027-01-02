@@ -114,8 +114,8 @@ class BoardGamesTests(unittest.TestCase):
         for js in (page, online):
             self.assertIn("沒有棋子可動時，該回合必擲出 6；出發後換下一位，不再擲骰", js)
         self.assertIn("humans: 1, rush: 1 }", page)
-        self.assertIn("S.choice('rush', [[1, '開'], [0, '關']]", page)
-        self.assertIn("pick('rush', [[1, '開'], [0, '關']])", online)
+        self.assertIn("S.choice('rush', [[1, tr('開')], [0, tr('關')]]", page)
+        self.assertIn("pick('rush', ON)", online)
         self.assertEqual(page.count("E.cast("), 2)
         self.assertIn("<b>出發後停在起點，這回合就結束</b>，換下一位，不再擲骰", page)
         self.assertNotIn("照樣再得一回合", page)
@@ -126,7 +126,7 @@ class BoardGamesTests(unittest.TestCase):
         for name in GAMES:
             with self.subTest(name):
                 page = (ROOT / f"games/{name}.html").read_text(encoding="utf-8")
-                self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^":]+)"', page), ["board_game_theme.css"] + (["tejiu_cards.css", "ludo_tejiu.css"] if name == "ludo" else []))  # 十字戲另有節慶「特鳩模式」的兩份樣式
+                self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^":]+)"', page), ["board_game_theme.css"] + (["tejiu_cards.css", "ludo_tejiu.css", "ludo_lang.css"] if name == "ludo" else []))  # 十字戲另有節慶「特鳩模式」的兩份樣式，以及介面語言的一份
                 self.assertIn(f'<body class="{name}', page)
                 self.assertLess(page.index("board_game_audio.js"), page.index("board_shell.js"))
                 script = (ROOT / f"games/{name}.js").read_text(encoding="utf-8")

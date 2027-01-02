@@ -14,10 +14,13 @@
   <script src="../audio_guard.js" defer></script>
   <link rel="stylesheet" href="tejiu_cards.css">
   <link rel="stylesheet" href="ludo_tejiu.css">
+  <link rel="stylesheet" href="ludo_lang.css">
   <script src="../page_views.js" defer></script>
   <script src="../sync.js" defer></script>
   <script src="board_game_audio.js" defer></script>
   <script src="board_game_music.js" defer></script>
+  <script src="ludo_ja.js" defer></script>
+  <script src="ludo_lang.js" defer></script>
   <script src="ludo_engine.js" defer></script>
   <script src="tejiu_deck.js" defer></script>
   <script src="ludo_tejiu.js" defer></script>
@@ -82,7 +85,7 @@
         <ul id="seats" aria-label="各玩家進度"></ul>
         <div class="record-head"><b>紀錄</b></div>
         <ol id="kifu" aria-label="擲骰與走子紀錄"></ol>
-        <div class="panel-foot"><button class="linkish" data-act="rules"><svg class="ic"><use href="#i-book"/></svg>規則說明</button><span class="seal-small" aria-hidden="true">鳩特<br>數理</span></div>
+        <div class="panel-foot"><button class="linkish" data-act="rules"><svg class="ic"><use href="#i-book"/></svg>規則說明</button><div id="panelLang"></div><span class="seal-small" aria-hidden="true">鳩特<br>數理</span></div>
       </aside>
     </main>
   </div>

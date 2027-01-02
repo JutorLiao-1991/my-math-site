@@ -95,11 +95,11 @@
      畫面發亮的位置才會往下走；點錯由 miss() 說明現在該做什麼，不推進。隨時可以跳到結局或離開。
      host：load(n) 直接擺出第 n 個動作之前的局面；play(m, n) 演出一個動作，回傳 Promise；render() 重畫；start 開始對戰的按鈕動作 */
   function Tutor({ S, key, engine, host }) {
-    const D = DATA[key], list = plies(key), me = mine(key, engine); let part = 0, i = 0, at = 0, run = 0, ready = false, on = false;
+    const { tr } = S, D = DATA[key], list = plies(key), me = mine(key, engine); let part = 0, i = 0, at = 0, run = 0, ready = false, on = false;
     const P = () => D.parts[part], next = n => { while (n < P().to && !me[n]) n++; return n; };
-    const label = () => P().steps[i].play ? '示範這步' : i + 1 < P().steps.length ? '下一步' : '看結局', more = () => part + 1 < D.parts.length && i + 1 < P().steps.length;
-    const tools = () => S.mode('tut', `<button data-act="tutprev" ${part || i ? '' : 'disabled'}>上一步</button><button class="pri" data-act="tutnext" ${on && (ready || !P().steps[i].play) ? '' : 'disabled'}>${label()}</button>${more() ? '<button data-act="tutskip">跳到結局</button>' : ''}<button data-act="tutquit">離開</button>`);
-    function miss(want) { S.sfx('error'); S.toast(ready ? want : P().steps[i].play ? '等這一步走完' : `看完說明，再按「${label()}」`); }
+    const label = () => tr(P().steps[i].play ? '示範這步' : i + 1 < P().steps.length ? '下一步' : '看結局'), more = () => part + 1 < D.parts.length && i + 1 < P().steps.length;
+    const tools = () => S.mode('tut', `<button data-act="tutprev" ${part || i ? '' : 'disabled'}>${tr('上一步')}</button><button class="pri" data-act="tutnext" ${on && (ready || !P().steps[i].play) ? '' : 'disabled'}>${label()}</button>${more() ? `<button data-act="tutskip">${tr('跳到結局')}</button>` : ''}<button data-act="tutquit">${tr('離開')}</button>`);
+    function miss(want) { S.sfx('error'); S.toast(ready ? want : P().steps[i].play ? tr('等這一步走完') : tr`看完說明，再按「${label()}」`); }
     function show() { ready = !!P().steps[i].play; tools(); host.render(); }
     function go(p, k) { part = p; i = k; run++; on = true; at = next(P().from); for (let j = 0; j < k; j++) if (P().steps[j].play) at = next(at + 1); host.load(at); S.hideModal(); show(); }
     async function hit() {
@@ -109,11 +109,11 @@
     }
     function step(d) { if (d < 0) return i ? go(part, i - 1) : part && go(part - 1, D.parts[part - 1].steps.length - 1); if (P().steps[i].play) return hit(); if (i + 1 < P().steps.length) { i++; return show(); } if (part + 1 < D.parts.length) go(part + 1, 0); }
     function stop() { if (!on) return; on = ready = false; run++; S.mode(''); }
-    const choose = () => S.modal(`<h2 id="modalTitle">新手教學</h2><p>跟著真實的棋譜一步一步走。中盤很長，所以只練開頭和結局。</p><div class="lessons">${D.parts.map((p, n) => `<button data-act="tutgo" data-v="${n}"><b>${p.name}</b><small>${p.learn}</small><span>${p.steps.filter(x => x.play).length} 步</span></button>`).join('')}</div><div class="actions"><button data-act="menu">返回</button></div>`);
-    const finish = (title, reason, art = '') => S.modal(`<div class="finish win"><small class="eyebrow">新手教學・結局</small><h2 id="modalTitle" class="finish-title">獲勝</h2><div class="hog"><span aria-hidden="true">🦔</span><p>${title}</p></div>${art}<p class="reason">${reason}</p>
-      <div class="actions"><button data-act="tutmenu">再練一次</button><button class="pri" data-act="${host.start}">開始對戰鳩特</button><button data-act="menu">選單</button></div></div>`, 'result');
+    const choose = () => S.modal(`<h2 id="modalTitle">${tr('新手教學')}</h2><p>${tr('跟著真實的棋譜一步一步走。中盤很長，所以只練開頭和結局。')}</p><div class="lessons">${D.parts.map((p, n) => `<button data-act="tutgo" data-v="${n}"><b>${tr(p.name)}</b><small>${tr(p.learn)}</small><span>${tr`${p.steps.filter(x => x.play).length} 步`}</span></button>`).join('')}</div><div class="actions"><button data-act="menu">${tr('返回')}</button></div>`);
+    const finish = (title, reason, art = '') => S.modal(`<div class="finish win"><small class="eyebrow">${tr('新手教學・結局')}</small><h2 id="modalTitle" class="finish-title">${tr('獲勝')}</h2><div class="hog"><span aria-hidden="true">🦔</span><p>${title}</p></div>${art}<p class="reason">${reason}</p>
+      <div class="actions"><button data-act="tutmenu">${tr('再練一次')}</button><button class="pri" data-act="${host.start}">${tr('開始對戰鳩特')}</button><button data-act="menu">${tr('選單')}</button></div></div>`, 'result');
     function action(a, el) { if (a === 'tutmenu') { stop(); return choose(); } if (a === 'tutgo') return go(Number(el.dataset.v), 0); if (a === 'tutprev') return step(-1); if (a === 'tutnext') return step(1); if (a === 'tutskip') return go(part + 1, 0); if (a === 'tutquit') { stop(); host.quit(); } }
-    return { action, stop, finish, hit, miss, get on() { return on; }, want: () => ready ? list[at] : null, list, text: () => ({ title: `${P().name} ${i + 1}／${P().steps.length}`, say: P().steps[i].say }) };
+    return { action, stop, finish, hit, miss, relang: () => { if (on) tools(); }, get on() { return on; }, want: () => ready ? list[at] : null, list, text: () => ({ title: `${tr(P().name)} ${i + 1}／${P().steps.length}`, say: tr(P().steps[i].say) }) };
   }
   const api = { DATA, plies, mine, Tutor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BoardTutorials = api;
