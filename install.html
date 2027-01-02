@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <script src="install_gate.js" data-page="install"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>安裝鳩特數位教具</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="鳩特教具">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" href="/icons/icon-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); background: #0f172a; color: #f1f5f9; font-family: -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif; line-height: 1.6; }
+    main { width: min(460px, 100%); }
+    .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+    .brand img { width: 68px; height: 68px; border-radius: 16px; flex: none; }
+    h1 { margin: 0; font-size: 1.35rem; line-height: 1.35; }
+    .brand p { margin: 2px 0 0; color: #cbd5e1; font-size: .95rem; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 18px 16px; }
+    h2 { margin: 0 0 12px; font-size: 1.12rem; }
+    .card > p { margin: 0 0 12px; }
+    ol { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+    ol li { counter-increment: s; display: grid; grid-template-columns: 26px 1fr 48px; gap: 10px; align-items: center; padding: 11px 0; border-top: 1px solid #334155; }
+    ol li:first-child { border-top: 0; padding-top: 0; }
+    ol li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; background: #38bdf8; color: #0f172a; font-weight: 800; font-size: .92rem; display: grid; place-items: center; }
+    ol b { color: #fff; }
+    ol small { display: block; color: #b6c3d4; font-size: .86rem; line-height: 1.5; }
+    .pic { width: 48px; height: 48px; border-radius: 12px; background: #f1f5f9; color: #0a6fe0; display: grid; place-items: center; font-weight: 700; font-size: .95rem; }
+    .pic svg { width: 28px; height: 28px; }
+    .pic img { width: 48px; height: 48px; border-radius: 12px; display: block; }
+    .btn { font: inherit; font-weight: 700; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 10px 16px; border-radius: 12px; border: 1px solid #64748b; background: transparent; color: #f1f5f9; cursor: pointer; text-decoration: none; text-align: center; }
+    .btn.pri { border: 0; background: #38bdf8; color: #0f172a; font-size: 1.12rem; }
+    .btn + .btn, .btn + ol, ol + .btn, .url + .btn { margin-top: 12px; }
+    .btn:focus-visible, summary:focus-visible { outline: 3px solid #fde68a; outline-offset: 3px; }
+    .url { font: inherit; font-size: .88rem; width: 100%; min-height: 44px; margin-top: 12px; padding: 8px 10px; border-radius: 10px; border: 1px solid #475569; background: #0b1324; color: #e2e8f0; }
+    .note { margin: 14px 2px 0; color: #b6c3d4; font-size: .9rem; }
+    .msg { min-height: 1.5em; margin: 8px 2px 0; color: #fde68a; font-size: .92rem; }
+    .msg:empty { display: none; }
+    .desk { margin-top: 14px; }
+    details { margin-top: 14px; color: #cbd5e1; font-size: .92rem; }
+    summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+    details ul { margin: 0; padding-left: 1.2em; } details li { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><img src="/icons/icon-192.png" alt="鳩特 logo"><div><h1>先把「鳩特數位教具」<br>裝到桌面</h1><p>免費，不用帳號，裝好就能使用。</p></div></div>
+    <div id="guide" aria-live="polite"></div>
+    <p class="msg" id="msg" role="status"></p>
+    <div id="more"></div>
+    <noscript><div class="card"><p>請開啟瀏覽器的 JavaScript，再重新整理這一頁。</p></div></noscript>
+  </main>
+  <script src="install_page.js"></script>
+</body>
+</html>

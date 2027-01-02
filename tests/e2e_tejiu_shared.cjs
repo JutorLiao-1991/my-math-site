@@ -1,7 +1,7 @@
 /* 特鳩模式開放時間全站共用：拉密與十字戲兩款一起開，截止日一致、在任一款改另一款跟著變、一般玩家只在開放期間看得到入口（不在 CI 跑）。
    前置：python3 -m http.server 8123；執行：node tests/e2e_tejiu_shared.cjs [截圖資料夾]（BASE=預覽站網址 可改測預覽站，資料庫仍然是假的） */
 'use strict';
-const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('./pw_app.cjs');
 const BASE = (process.env.BASE || 'http://127.0.0.1:8123').replace(/\/$/, ''), OUT = process.argv[2];
 const CODE = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', T0 = Date.parse('2027-01-01T12:00:00+08:00'), DAY = 864e5;
 const day = (n) => new Date(T0 + 8 * 36e5 + n * DAY).toISOString().slice(0, 10), md = (n) => day(n).slice(5).split('-').map(Number).join('/');

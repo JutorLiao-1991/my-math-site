@@ -5,7 +5,7 @@
    執行：node tests/e2e_riichi_rank.cjs [截圖資料夾]（BASE=預覽站網址 可改測預覽站，資料庫仍然是本機模擬器） */
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright'), { fake } = require('./riichi_page.cjs'), R = require('../games/rank_weight.js'), S = require('../games/season.js');
+const { chromium } = require('./pw_app.cjs'), { fake } = require('./riichi_page.cjs'), R = require('../games/rank_weight.js'), S = require('../games/season.js');
 const OUT = process.argv[2], BASE = process.env.BASE || 'http://127.0.0.1:8123', URL0 = BASE + '/games/riichi.html', DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m), TS = { '.sv': 'timestamp' };
 const req = (p, method, v, headers) => fetch(`${DB}/${p}.json?${NS}`, { method, headers, body: v === undefined ? undefined : JSON.stringify(v) });

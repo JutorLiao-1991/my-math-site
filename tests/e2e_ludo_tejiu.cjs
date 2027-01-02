@@ -2,7 +2,7 @@
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_ludo_tejiu.cjs [截圖資料夾]
    大部分情境用規則引擎造好局面、放進存檔後按「繼續」；整局那一段把計時器加速。外部連線一律擋掉；開放期間與 GM 名單用假的資料庫回應，不碰正式資料庫。 */
 'use strict';
-const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('playwright'), load = n => require(path.join(__dirname, '../games', n + '.js'));
+const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('./pw_app.cjs'), load = n => require(path.join(__dirname, '../games', n + '.js'));
 const E = load('ludo_engine'), T = load('ludo_tejiu'), BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2], errors = [], B = -1, HOME = 56;
 const make = ({ total = 4, pos = {}, give = {}, draw = [], rush = false, tj = {} } = {}) => { const s = E.start(total, rush); for (const p of s.seats) if (pos[p]) s.pos[p] = pos[p].slice(); const r = T.init(s, 7, { give, draw }); for (const [k, v] of Object.entries(tj)) r.tj[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...r.tj[k], ...v } : v; return r; };
 (async () => {

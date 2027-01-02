@@ -4,7 +4,7 @@
    環境變數：EMU（預設 127.0.0.1:9000）、STK_RULES（完整 stk 規則 JSON {"stk":{...}}，沒給就用下面的簡化版）、SHOTS（截圖資料夾） */
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), cp = require('child_process'), crypto = require('crypto');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const SC = require('../games/stock_core.js');
 const ROOT = path.join(__dirname, '..'), EMU = process.env.EMU || '127.0.0.1:9000', NS = 'stockgift', G = SC.GIFT;
 const KEY = 'gifts/' + G.id, CODE = 'JT-ABCD-2345';

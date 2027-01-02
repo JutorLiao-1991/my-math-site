@@ -11,7 +11,7 @@ SCRIPTS = ["riichi_majiang.js", "riichi_core.js", "riichi_pro.js", "riichi_ai.js
 LAZY = ["riichi_stage.js", "riichi_demo.js", "riichi_tutorial.js", "riichi_guided.js"]  # 按了才載入
 ONLINE = ["riichi_room.js", "riichi_net.js", "riichi_online.js"]  # 線上對戰，按了才載入
 
-SHARED = ["../page_views.js", "../sync.js", "rummikub_tejiu_gate.js", "season.js", "rank_weight.js", "ceremony.js"]  # 會連網路的：瀏覽次數、隱藏同步、GM 辨識、季度、排行榜資料層、頒獎典禮
+SHARED = ["../install_gate.js", "../page_views.js", "../sync.js", "rummikub_tejiu_gate.js", "season.js", "rank_weight.js", "ceremony.js"]  # 會連網路的：瀏覽次數、隱藏同步、GM 辨識、季度、排行榜資料層、頒獎典禮
 
 
 class RiichiSoloTests(unittest.TestCase):

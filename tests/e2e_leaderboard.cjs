@@ -3,7 +3,7 @@
         java -jar firebase-database-emulator.jar --host 127.0.0.1 --port 9000
         node tests/e2e_leaderboard.cjs [截圖資料夾]      PART=rules、ui、reversi、watermelon、ludo 只跑一部分 */
 'use strict';
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('./pw_app.cjs');
 const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2], DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
 const L = require('../games/leaderboard.js'), W = require('../games/rank_weight.js'), K = L.seasonOf(Date.now()), PAGE = { rv: 'reversi', wm: 'watermelon', ld: 'ludo' };
 const seed = async (p, v) => { const r = await fetch(`${DB}/${p}.json?${NS}`, { method: 'PUT', headers: owner, body: JSON.stringify(v) }); assert.ok(r.ok, await r.text()); };

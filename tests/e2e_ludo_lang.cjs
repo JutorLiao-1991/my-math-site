@@ -2,7 +2,7 @@
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 [ONLY=first,switch,…] node tests/e2e_ludo_lang.cjs [截圖資料夾]
    外部連線一律擋掉；開放期間與 GM 名單用假的資料庫回應，不碰正式資料庫。兩台裝置各用一種語言的線上對局在 e2e_ludo_tejiu_online.cjs（PART=lang）。 */
 'use strict';
-const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('playwright'), load = n => require(path.join(__dirname, '../games', n + '.js')), { residue, WATCH } = require('./ludo_lang_probe.cjs');
+const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('./pw_app.cjs'), load = n => require(path.join(__dirname, '../games', n + '.js')), { residue, WATCH } = require('./ludo_lang_probe.cjs');
 const E = load('ludo_engine'), T = load('ludo_tejiu'), BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2], errors = [], B = -1, CODE = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', CARDS = Object.keys(T.CARDS);
 const SPOT = { 0: [10, 20, B, B], 1: [1, 20, B, B], 2: [5, B, B, B], 3: [30, B, B, B] };
 const make = ({ total = 4, pos = SPOT, give = {}, tj = {}, plain } = {}) => { const s = E.start(total, true); for (const p of s.seats) if (pos[p]) s.pos[p] = pos[p].slice(); if (plain) return s; const r = T.init(s, 7, { give }); Object.assign(r.tj, tj); return r; };

@@ -2,7 +2,7 @@
    五子棋、象棋、西洋棋、將棋的本地雙人與對電腦，加上拉密單人；不連任何資料庫。
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_emoji_retrofit.cjs [截圖資料夾] */
 'use strict';
-const assert = require('node:assert/strict'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), { chromium } = require('./pw_app.cjs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2], run = (n) => !process.env.PART || process.env.PART === n; // PART=menu、play 可以分開跑
 const act = (a) => `[data-act="${a}"]`, M = (a) => '#modal ' + act(a);
 /* pvp／ai：開局要點的按鈕；move：走一步；moved：已走幾手；snd：音效開關；seats：[上方, 下方] 座位 */

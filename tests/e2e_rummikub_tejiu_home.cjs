@@ -2,7 +2,7 @@
    從任何畫面返回、重新整理之後，都要和第一次打開時逐項相同；整段流程也不能寫入開放期間、GM 名單等共用資料。
    前置：python3 -m http.server 8123（不需要模擬器；資料庫是假的，絕不連正式資料庫）。執行：node tests/e2e_rummikub_tejiu_home.cjs [截圖資料夾] */
 const assert = require('node:assert/strict'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const OUT = process.argv[2] || '/tmp', URL0 = (process.env.RK_BASE || 'http://127.0.0.1:8123') + '/games/rummikub.html?ceremony=0';
 const CODE = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG', TPE = (n = 0) => new Date(Date.now() + 8 * 36e5 + n * 864e5).toISOString().slice(0, 10);
 const OPEN = { from: TPE(-1), to: TPE(1) }, bad = [], errors = [];

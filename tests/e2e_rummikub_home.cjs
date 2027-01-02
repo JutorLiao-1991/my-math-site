@@ -4,7 +4,7 @@
    執行：FIREBASE_SDK=… node tests/e2e_rummikub_home.cjs [截圖資料夾] */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const S = require('../games/season.js'), W = require('../games/rank_weight.js'), rules = require('./emu_rules.cjs');
 const CUR = S.cur().key, AT = 'wt_rank/rk/' + CUR;                  /* 賽季照今天的日期，不寫死 */
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';

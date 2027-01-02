@@ -2,7 +2,7 @@
    前置同 e2e_rummikub_online.cjs：python3 -m http.server 8123、Firebase 模擬器 127.0.0.1:9000、FIREBASE_SDK。
    執行：FIREBASE_SDK=… node tests/e2e_rummikub_tejiu_online.cjs [截圖資料夾] */
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp', NS = 'element-uno-default-rtdb';
 const PAGE = 'http://127.0.0.1:8123/games/rummikub.html?rk_emu=127.0.0.1:9000&ceremony=0';
 let n = 0;

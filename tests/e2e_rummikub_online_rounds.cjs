@@ -7,7 +7,7 @@
    每一局用模擬器把「輪到的人」手牌換成一組順子，再由他自己的頁面送出出完牌，測局間流程、先手輪替、累計與整場結算畫面。 */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const C = require('../games/rummikub_core.js'), O = require('../games/rummikub_online_core.js');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';
 const PAGE = 'http://127.0.0.1:8123/games/rummikub.html?rk_emu=127.0.0.1:9000&ceremony=0';   /* 開季 14 天內會播頒獎典禮蓋住畫面，這裡關掉，哪一天跑都一樣 */

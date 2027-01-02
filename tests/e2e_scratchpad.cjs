@@ -2,7 +2,7 @@
  *   python3 -m http.server 8400 &   然後   node tests/e2e_scratchpad.cjs [http://localhost:8400]
  */
 const assert = require('node:assert');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const base = process.argv[2] || 'http://localhost:8400';
 const PAGE = '/junior/math/factorization_grade8.html';
 

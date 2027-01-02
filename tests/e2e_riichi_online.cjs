@@ -4,7 +4,7 @@
    執行：FIREBASE_SDK=<npm 的 firebase@10.7.1 資料夾> node tests/e2e_riichi_online.cjs [lobby,play,cut,slow,drops,match,deny] [截圖資料夾]（BASE=預覽站網址 可改測預覽站，資料庫仍然是本機模擬器） */
 'use strict';
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), tcp = require('node:net');
-const { chromium } = require('playwright'), { fake, CODE, bar } = require('./riichi_page.cjs'), R = require('../games/riichi_room.js');
+const { chromium } = require('./pw_app.cjs'), { fake, CODE, bar } = require('./riichi_page.cjs'), R = require('../games/riichi_room.js');
 const ONLY = (process.argv[2] || '').split(',').filter(Boolean), OUT = process.argv[3], EMU = +(process.env.EMU || 9000), SDK = process.env.FIREBASE_SDK, BASE = process.env.BASE || 'http://127.0.0.1:8123', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' };
 let n = 0, browser; const ok = (m) => console.log('ok ' + (++n) + ' ' + m), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const req = (p, method = 'GET', v) => fetch(`http://127.0.0.1:${EMU}/${p}.json?${NS}`, { method, headers: owner, body: v === undefined ? undefined : JSON.stringify(v) }), dump = async (p) => (await req(p)).json(), rules = (f) => ((j) => j.rules || j)(JSON.parse(fs.readFileSync(path.join(__dirname, '../firebase/' + f + '.database.rules.json'), 'utf8')));

@@ -2,7 +2,7 @@
    前置：在專案根目錄執行 python3 -m http.server 8123
    執行：node tests/e2e_riichi_show.cjs [截圖資料夾]（CHROME=瀏覽器路徑、ONLY=只跑哪幾段，都可省略） */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright'), { fake, bar } = require('./riichi_page.cjs');
+const { chromium } = require('./pw_app.cjs'), { fake, bar } = require('./riichi_page.cjs');
 const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 } };

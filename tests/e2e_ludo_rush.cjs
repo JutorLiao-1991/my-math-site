@@ -2,7 +2,7 @@
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_ludo_rush.cjs [截圖資料夾]
    線上部分另需本機模擬器（同 test_board_net_emulator.cjs），設 FIREBASE_SDK=…/node_modules/firebase、EMU=127.0.0.1:9000 才會跑 */
 'use strict';
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('./pw_app.cjs');
 const BASE = process.env.BASE || 'http://127.0.0.1:8123', OUT = process.argv[2], SDK = process.env.FIREBASE_SDK, EMU = process.env.EMU || '127.0.0.1:9000', NS = 'element-uno-default-rtdb', errors = [];
 const FAIR = [1, 2, 3, 4, 5, 6], SIX = [6, 6, 6, 6, 6, 6];
 (async () => {

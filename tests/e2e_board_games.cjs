@@ -2,7 +2,7 @@
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_board_games.cjs [截圖資料夾]
    PART=emoji、layout、sound、play 可以只跑其中一部分（分開同時跑比較快） */
 'use strict';
-const assert = require('node:assert/strict'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), { chromium } = require('./pw_app.cjs');
 const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2];
 (async () => {
   const browser = await chromium.launch(), errors = [];

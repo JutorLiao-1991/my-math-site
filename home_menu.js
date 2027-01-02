@@ -99,6 +99,9 @@ function jutorUpdatedText(value, now) {
     }
   } catch (_) { /* Start at all when saved state is unavailable. */ }
   apply();
+  /* iPad 的桌面 App 和 Safari 各有自己的儲存空間，教室 iPad 要在 App 裡重新註冊；App 沒有網址列，所以這裡給入口 */
+  const app = window.JutorInstall;
+  if (app && app.isInstalled(window) && app.platformOf(app.envOf(window)).ipad) $('ipad-register').hidden = false;
   /* 瀏覽次數：讀一次全部頁面的計數，填在各卡片右下角 */
   if (window.JutorViews) JutorViews.all().then(counts => {
     if (!counts) return;

@@ -6,7 +6,7 @@
    執行：FIREBASE_SDK=… node tests/e2e_rummikub_tutorial.cjs [截圖資料夾] */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';
 const PAGE = 'http://127.0.0.1:8123/games/rummikub.html?rk_emu=127.0.0.1:9000&ceremony=0';
 let n = 0;

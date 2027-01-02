@@ -1,7 +1,7 @@
 /* 真瀏覽器：單機對電腦時，電腦擲的骰子照難度加權、真人的骰子均勻（不在 CI 跑，需要 playwright）。規則與連線的部分在 test_ludo_bots.cjs。
    在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_ludo_bots.cjs */
 'use strict';
-const assert = require('node:assert/strict'), { chromium } = require('playwright'), E = require('../games/ludo_engine.js'), BASE = process.env.BASE || 'http://127.0.0.1:8123', LUCK = ['非常差', '比較差', '正常'], LV = ['嬰兒', '青年', '大師'];
+const assert = require('node:assert/strict'), { chromium } = require('./pw_app.cjs'), E = require('../games/ludo_engine.js'), BASE = process.env.BASE || 'http://127.0.0.1:8123', LUCK = ['非常差', '比較差', '正常'], LV = ['嬰兒', '青年', '大師'];
 const mean = c => c.reduce((n, x, i) => n + x * (i + 1), 0) / c.reduce((a, b) => a + b, 0), fits = (c, w, what) => { const n = c.reduce((a, b) => a + b, 0), sum = w.reduce((a, b) => a + b, 0); c.forEach((x, i) => { const p = w[i] / sum; assert.ok(Math.abs(x / n - p) < 4.5 * Math.sqrt(p * (1 - p) / n), `${what} 擲出 ${i + 1}：${x}/${n}`); }); };
 (async () => {
   const browser = await chromium.launch(), errors = [];

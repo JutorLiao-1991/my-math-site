@@ -3,7 +3,7 @@
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_audio_guard.cjs
    NOGUARD=1 模擬 audio_guard.js 載入失敗：每頁原本的音效仍要有聲，再觸發時自己叫醒 */
 'use strict';
-const { chromium } = require('playwright'), { execSync } = require('node:child_process');
+const { chromium } = require('./pw_app.cjs'), { execSync } = require('node:child_process');
 const BARE = !!process.env.NOGUARD, BASE = process.env.BASE || 'http://localhost:8123', PAGES = execSync('git grep -l "audio_guard.js\\" *defer\\|audio_guard.js\\"></script>" -- "*.html"', { cwd: __dirname + '/..', encoding: 'utf8' }).trim().split('\n').map(f => f.replace(/^\.\.\//, ''));
 /* 觸發一聲的方法；沒列的頁面用全站答題音效 */
 const S = {

@@ -2,7 +2,7 @@
    前置：python3 -m http.server 8123 與本機 Firebase 模擬器 127.0.0.1:9000（全程不連正式資料庫）。
    執行：node tests/e2e_hanafuda_rank.cjs [截圖資料夾] */
 'use strict';
-const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), path = require('node:path'), { chromium } = require('./pw_app.cjs');
 const S = require('../games/season.js'), W = require('../games/rank_weight.js'), rules = require('./emu_rules.cjs');
 const OUT = process.argv[2], DB = 'http://127.0.0.1:9000', NS = 'ns=element-uno-default-rtdb', owner = { Authorization: 'Bearer owner' }, CUR = S.cur().key, AT = 'wt_rank/hf/' + CUR;
 const seed = async (p, v) => assert.ok((await fetch(`${DB}/${p}.json?${NS}`, { method: 'PUT', headers: owner, body: JSON.stringify(v) })).ok), dump = async (p) => (await fetch(`${DB}/${p}.json?${NS}`, { headers: owner })).json();

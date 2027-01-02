@@ -1,7 +1,7 @@
 /* 真瀏覽器端對端測試（不在 CI 跑，需要 playwright）：首頁「遊戲」分類的圖示網格與大小切換。
    用法：在專案根目錄開 python3 -m http.server 8123，再執行 node tests/e2e_home_game_icons.cjs [截圖資料夾] */
 'use strict';
-const assert = require('node:assert/strict'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), { chromium } = require('./pw_app.cjs');
 const BASE = process.env.BASE || 'http://localhost:8123', OUT = process.argv[2], KEY = 'jutor-game-icon-size';
 (async () => {
   const browser = await chromium.launch(), errors = [];

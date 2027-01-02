@@ -2,7 +2,7 @@
    前置：python3 -m http.server 8123（不需要模擬器；外部連線一律擋掉）。執行：node tests/e2e_rummikub_tejiu.cjs [截圖資料夾]
    GM 強制給卡：?tj_cards=（自己開局的卡）、?tj_bot=（第一位電腦開局的卡）、?tj_draw=（接下來抽到的卡），以逗號分隔卡片代號。 */
 const assert = require('node:assert/strict'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const C = require('../games/rummikub_core.js');
 const OUT = process.argv[2] || '/tmp', URL0 = 'http://127.0.0.1:8123/games/rummikub.html?ceremony=0';
 let n = 0;

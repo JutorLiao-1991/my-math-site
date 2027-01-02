@@ -6,7 +6,7 @@
    執行：FIREBASE_SDK=… node tests/e2e_rummikub_online.cjs [截圖資料夾] */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const O = require('../games/rummikub_online_core.js'), R1 = O.roomName('r1');
 const S = require('../games/season.js'), W = require('../games/rank_weight.js'), rules = require('./emu_rules.cjs');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';

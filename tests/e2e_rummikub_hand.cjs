@@ -6,7 +6,7 @@
    執行：FIREBASE_SDK=… node tests/e2e_rummikub_hand.cjs [截圖資料夾] */
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium } = require('./pw_app.cjs');
 const RC = require('../games/rummikub_core.js');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2] || '/tmp';
 const NS = 'element-uno-default-rtdb', EMU = 'http://127.0.0.1:9000';

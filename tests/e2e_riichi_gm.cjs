@@ -2,7 +2,7 @@
    前置：在專案根目錄執行 python3 -m http.server 8123（資料庫是假的，不會連到正式站）
    執行：node tests/e2e_riichi_gm.cjs [截圖資料夾]（BASE=預覽站網址，可省略） */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright'), { CODE, fake, bar } = require('./riichi_page.cjs');
+const { chromium } = require('./pw_app.cjs'), { CODE, fake, bar } = require('./riichi_page.cjs');
 const OUT = process.argv[2], BASE = process.env.BASE || 'http://127.0.0.1:8123', PAGE = BASE + '/games/riichi.html', HOST = new URL(BASE).hostname, OTHER = 'ZZZZAAAABBBBCCCCDDDDEEEEFFFF';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 const DEV = { iPhone: { width: 390, height: 664 }, 小手機: { width: 375, height: 553 }, 手機橫放: { width: 844, height: 340 }, iPad: { width: 820, height: 1106 } };

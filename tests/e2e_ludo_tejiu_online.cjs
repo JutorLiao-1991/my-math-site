@@ -2,7 +2,7 @@
    前置同 e2e_board_online.cjs。執行：FIREBASE_SDK=… [PART=whole|cards1|cards2|misc|freeze|late|hide|shield|lang] node tests/e2e_ludo_tejiu_online.cjs [截圖資料夾]
    前四段各用各的房間；要同時跑時先用 PART=setup 清空一次，再加 KEEP=1。OLD_BASE＝改版前網站的網址（有給才測舊版頁面）。 */
 'use strict';
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright'), load = n => require('../games/' + n + '.js'), { WATCH, residue } = require('./ludo_lang_probe.cjs');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('./pw_app.cjs'), load = n => require('../games/' + n + '.js'), { WATCH, residue } = require('./ludo_lang_probe.cjs');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2], EMU = '127.0.0.1:9000', NS = 'element-uno-default-rtdb', BASE = process.env.BASE || 'http://127.0.0.1:8123', OLD_BASE = process.env.OLD_BASE, CODE = 'JTAAAABBBBCCCCDDDDEEEEFFFFGGGG';
 const E = load('ludo_engine'), T = load('ludo_tejiu'), O = load('board_online_core').create('ld', E, T), sleep = ms => new Promise(r => setTimeout(r, ms)), errors = [], warns = [], /* 頁面自己發現畫面對不上、重新載入的次數：正常要是 0 */ only = process.env.PART;
 const own = (p, method = 'GET', body) => fetch(`http://${EMU}/${p}.json?ns=${NS}`, { method, headers: { Authorization: 'Bearer owner' }, body: body === undefined ? undefined : JSON.stringify(body) }).then(async r => { assert.ok(r.ok, p + ' ' + r.status); return r.json(); }); // 直接改模擬器的資料，不經過規則

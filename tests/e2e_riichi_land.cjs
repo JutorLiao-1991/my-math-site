@@ -3,7 +3,7 @@
    前置：在專案根目錄執行 python3 -m http.server 8123
    執行：node tests/e2e_riichi_land.cjs [截圖資料夾]（CHROME=瀏覽器路徑、SHOTS=1 每個尺寸每個局面都截圖、ONLY=尺寸代號，都可省略） */
 const assert = require('node:assert/strict');
-const { chromium } = require('playwright'), { fake } = require('./riichi_page.cjs');
+const { chromium } = require('./pw_app.cjs'), { fake } = require('./riichi_page.cjs');
 const OUT = process.argv[2] || '/tmp', URL = 'http://127.0.0.1:8123/games/riichi.html';
 let n = 0; const ok = (m) => console.log('ok ' + (++n) + ' ' + m);
 /* safe＝左、右、下的安全邊界（瀏海與底部橫條） */

@@ -2,7 +2,7 @@
    前置：python3 -m http.server 8123；模擬器同 test_board_net_emulator.cjs；FIREBASE_SDK 指到 npm 的 node_modules/firebase
    執行：FIREBASE_SDK=… [GAME=reversi|watermelon|ludo] node tests/e2e_board_online.cjs [截圖資料夾] */
 'use strict';
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('playwright');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { chromium } = require('./pw_app.cjs');
 const SDK = process.env.FIREBASE_SDK, OUT = process.argv[2], EMU = '127.0.0.1:9000', NS = 'element-uno-default-rtdb', BASE = process.env.BASE || 'http://127.0.0.1:8123';
 const sleep = ms => new Promise(r => setTimeout(r, ms)), errors = [];
 (async () => {
