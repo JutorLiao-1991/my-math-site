@@ -93,8 +93,9 @@ class LudoTejiuTests(unittest.TestCase):
 
     def test_trap_owner_is_never_named(self):
         view = (ROOT / "games/ludo_tejiu_ui.js").read_text(encoding="utf-8")
-        self.assertIn("def.cell ? '有人使用「落穴」'", view)
-        self.assertIn("log(def.cell ? null : seat, def.cell ? '有人埋了一個落穴'", SCRIPT)
+        self.assertIn("def.cell ? tr('有人使用「落穴」')", view)
+        self.assertIn("log(def.cell ? null : seat, ", SCRIPT)
+        self.assertIn("return def.cell ? tr('有人埋了一個落穴')", SCRIPT)
 
 
 if __name__ == "__main__":

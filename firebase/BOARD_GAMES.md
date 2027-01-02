@@ -132,3 +132,11 @@ node tests/e2e_ludo_tejiu_online.cjs # 兩台裝置連線，另外需要本機�
 node tests/e2e_rummikub_tejiu.cjs
 node tests/e2e_tejiu_shared.cjs     # 兩款的開放時間同步
 ```
+
+# 十字戲的介面語言（中文／日本語）
+
+- 每位玩家各自切換，只存在自己裝置的 `localStorage` 鍵 `ld_lang`（`zh` 或 `ja`）。沒選過時看瀏覽器語言，`ja` 開頭用日本語，其他用中文。
+- 語言不寫進 `bg_rooms`、`bg_pres`、`bg_rank`，也不在 `sync.js` 的同步清單裡；切換時不送出任何資料，所以不用改資料庫規則，同一個房間可以各用各的語言。
+- 原始碼裡的中文就是譯文的鍵：寫成 `tr('輪到你了')` 或 `` tr`擲 ${n}，不能走` ``，日文寫在 `games/ludo_ja.js`。改了中文要一起改那裡，漏掉的 `tests/test_ludo_lang.cjs`（CI 會跑）會列出來。
+- 卡圖是中文的。日本語模式在縮圖下方寫卡名與一行效果（`ludo_ja.js` 的 `brief`），點開的大圖旁邊是完整說明。
+- 畫面測試：`node tests/e2e_ludo_lang.cjs`；中、日文各一台的連線對局：`PART=lang node tests/e2e_ludo_tejiu_online.cjs`。

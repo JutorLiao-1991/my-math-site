@@ -3,7 +3,8 @@
      const emo = JutorEmoji.create({
        onSend(emoji, playerId) {},   // 本機玩家送出時呼叫；連線版在這裡寫進房間
        muted: () => false,           // 跟隨遊戲的音效開關
-       audio: () => audioContext     // 選填：共用遊戲的 AudioContext；沒給就自己開一個
+       audio: () => audioContext,    // 選填：共用遊戲的 AudioContext；沒給就自己開一個
+       tr                            // 選填：翻譯讀屏文字的函式（十字戲的日本語介面用）；切換語言後呼叫 emo.relabel()
      });
      emo.setPlayers([{ id, name, anchor, tip, canSend }]);   // 可重複呼叫，只更新有變的部分
        id：玩家編號；name：念給讀屏聽的名字；anchor：名牌元素，按鈕會加在它裡面最後；
@@ -44,11 +45,12 @@
 @media(max-width:351px){.je-menu{grid-template-columns:repeat(5,46px);gap:4px;padding:8px}.je-menu button{width:46px;height:46px}}`;
 
   function create(cfg = {}) {
+    const tr = cfg.tr || (s => s);
     const doc = root.document, FADE = 300, duration = cfg.duration || 2500, gate = limiter(cfg.cooldown ?? 2000), players = new Map(), bubbles = new Map();
     if (!doc.getElementById('je-css')) { const st = doc.createElement('style'); st.id = 'je-css'; st.textContent = CSS; doc.head.appendChild(st); }
     const layer = doc.createElement('div'); layer.className = 'je-layer'; layer.setAttribute('aria-live', 'polite');
     const menu = doc.createElement('div'); menu.className = 'je-menu'; menu.hidden = true; menu.setAttribute('role', 'group');
-    for (const [e, name] of LIST) { const b = doc.createElement('button'); b.type = 'button'; b.textContent = e; b.dataset.emoji = e; b.setAttribute('aria-label', name); menu.appendChild(b); }
+    for (const [e, name] of LIST) { const b = doc.createElement('button'); b.type = 'button'; b.textContent = e; b.dataset.emoji = e; b.setAttribute('aria-label', tr(name)); menu.appendChild(b); }
     doc.body.append(menu, layer);
     let openId = null, raf = 0, own = null;
 
@@ -85,7 +87,7 @@
 
     function close(focus) { if (openId === null) return; const p = players.get(openId); openId = null; menu.hidden = true; if (p && p.btn) { p.btn.setAttribute('aria-expanded', 'false'); if (focus) p.btn.focus(); } }
     function open(id) {
-      close(); const p = players.get(id); openId = id; menu.hidden = false; menu.setAttribute('aria-label', (p.name || '') + '的表情'); p.btn.setAttribute('aria-expanded', 'true');
+      close(); const p = players.get(id); openId = id; menu.hidden = false; menu.setAttribute('aria-label', (p.name || '') + tr('的表情')); p.btn.setAttribute('aria-expanded', 'true');
       const r = p.btn.getBoundingClientRect(), W = doc.documentElement.clientWidth, H = root.innerHeight, w = menu.offsetWidth, h = menu.offsetHeight;
       menu.style.left = clamp(r.right - w, 6, Math.max(6, W - w - 6)) + 'px'; menu.style.top = clamp(r.top - h - 8 >= 6 ? r.top - h - 8 : r.bottom + 8, 6, Math.max(6, H - h - 6)) + 'px'; menu.firstChild.focus({ preventScroll: true });
     }
@@ -112,12 +114,13 @@
           const b = p.btn = doc.createElement('button'); b.type = 'button'; b.className = 'je-btn'; b.textContent = '😊'; b.dataset.player = n.id; b.setAttribute('aria-haspopup', 'true'); b.setAttribute('aria-expanded', 'false');
           b.addEventListener('click', () => openId === n.id ? close() : open(n.id)); p.anchor.appendChild(b);
         }
-        if (p.btn) p.btn.setAttribute('aria-label', (n.name || '') + '送表情');
+        if (p.btn) p.btn.setAttribute('aria-label', (n.name || '') + tr('送表情'));
       }
     }
+    const relabel = () => LIST.forEach(([, name], i) => menu.children[i].setAttribute('aria-label', tr(name)));
     function clear() { close(); for (const id of [...bubbles.keys()]) drop(id); gate.clear(); }
     function destroy() { clear(); setPlayers([]); if (raf) root.cancelAnimationFrame(raf); layer.remove(); menu.remove(); for (const k of ['pointerdown', 'click']) doc.removeEventListener(k, outside, true); doc.removeEventListener('keydown', esc, true); root.removeEventListener('resize', shut); root.removeEventListener('scroll', shut, true); }
-    return { setPlayers, showReaction, send, close: () => close(), clear, destroy };
+    return { setPlayers, showReaction, send, relabel, close: () => close(), clear, destroy };
   }
   const api = { EMOJIS: LIST.map(x => x[0]), normalize, limiter, create };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.JutorEmoji = api;

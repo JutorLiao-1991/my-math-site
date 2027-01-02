@@ -1,0 +1,61 @@
+/* 鳩特十字戲的介面語言：切換鈕，以及日本語模式才有的字型與卡牌列。html[lang=ja] 以外的規則只有切換鈕本身，中文模式的版面不受影響。 */
+.langsw{position:relative;display:flex;width:max-content;margin:-4px 0 2px auto;padding:0 2px}
+.langsw:before{content:"";position:absolute;inset:3px 0;border-radius:11px;background:#0004}
+/* 按鈕高 44px 好按；看得到的部分只有中間 34px，上下是透明的邊 */
+.langsw button,.box .langsw button{all:unset;box-sizing:border-box;position:relative;min-width:48px;height:44px;padding:0 9px;border:solid #0000;border-width:5px 0;border-radius:9px/14px;background-clip:padding-box!important;font-size:13px;font-weight:700;line-height:34px;text-align:center;white-space:nowrap;color:#f6ecd2;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:#0000}
+.langsw button[aria-pressed=true],.box .langsw button[aria-pressed=true]{color:#2a1c06;background:linear-gradient(180deg,#ffe39c,#e0ac45);;box-shadow:none!important}
+.langsw button:focus-visible{outline:3px solid #ffd76b;outline-offset:1px}
+/* 主選單：放在右上角，不占選單的高度 */
+#modal.menu .langsw{position:absolute;top:-9px;right:0;z-index:2;margin:0}
+#panelLang .langsw{margin:-4px 0}
+
+/* 日本語：手寫體用同一家族的 Klee One，內文用日文黑體 */
+html[lang=ja]{--kai:"Klee One","LXGW WenKai TC","Hiragino Maru Gothic ProN","YuKyokasho","Noto Serif CJK JP",serif}
+html[lang=ja] body{font-family:-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP",sans-serif}
+html[lang=ja] .ludo #kifu:empty:after{content:"まだ誰もサイコロを振っていません"}
+html[lang=ja] #banner span{letter-spacing:.04em;text-indent:.04em;font-size:clamp(28px,8vw,46px)}
+html[lang=ja] .result .finish-title{letter-spacing:.06em;text-indent:.06em;font-size:clamp(36px,10.5vw,56px)}
+html[lang=ja] .box h2,html[lang=ja] .box h3{letter-spacing:.02em}
+html[lang=ja] .box{line-break:strict}
+
+/* 日本語的卡牌列：卡圖是中文的，所以三張各占一欄，縮圖下方寫卡名與一行效果；說明移到上面一行 */
+.tjcap{display:grid;gap:1px;min-width:0;text-align:center;line-height:1.25;color:#fff3dc}.tjcap b{font-size:12px;color:var(--gold);white-space:nowrap}.tjcap small{font-size:10.5px;word-break:keep-all;overflow-wrap:anywhere;color:#fff3dc}
+html[lang=ja] .ludo #tjTray{flex-wrap:wrap;align-content:center;gap:5px 8px;height:140px;padding:6px 8px}
+html[lang=ja] #tjTray .tjinfo{min-height:32px;font-size:11.5px;min-width:0}
+html[lang=ja] #tjTray .tjhand{order:9;flex:0 0 100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html[lang=ja] #tjTray .tjcard,html[lang=ja] #tjTray .tjslot{width:auto;height:88px}
+html[lang=ja] #tjTray .tjcard{display:grid;justify-items:center;align-content:start;gap:2px;padding:3px 2px;border-radius:9px;background:#0003!important}
+html[lang=ja] #tjTray .tjcard img{width:36px;height:48px;border-radius:4px}
+/* 主選單與用卡面板：日文比較長，字收小一點 */
+html[lang=ja] .menu-item b{font-size:clamp(17px,4.9vw,22px);letter-spacing:.02em}html[lang=ja] .menu-item .tjtag{margin-left:5px}html[lang=ja] .menu-resume b{letter-spacing:.02em;white-space:nowrap}
+html[lang=ja] .tjtop .big{width:min(36%,160px)}html[lang=ja] .tjtop p{font-size:14.5px;line-height:1.5}html[lang=ja] .sheet .tjwarn{font-size:12px}
+@media(max-width:360px){html[lang=ja] .menu-item:after{display:none}html[lang=ja] .box .menu-resume small{font-size:12px}html[lang=ja] .seat .who b{font-size:11.5px;letter-spacing:-.02em}}
+@media(max-height:620px){html[lang=ja] .tjtop .big{width:28%}html[lang=ja] .tjtop p{font-size:13px;line-height:1.42}html[lang=ja] .sheet .tjwarn{font-size:11.5px}html[lang=ja] .tjtop h2{font-size:22px;margin:0}}
+/* 抽 2 選 1：翻開後才出現，不先透露 */
+#tjPick .tjcap{visibility:hidden}#tjPick .tjflip.open+.tjcap{visibility:visible}
+html[lang=ja] .tjtwo{display:grid;grid-template-columns:repeat(2,max-content);grid-template-rows:auto auto;grid-auto-flow:column;gap:6px 14px;justify-items:center}
+#tjPick .tjcap b{font-size:15px}#tjPick .tjcap small{font-size:12.5px}
+html[lang=ja] .tjdesc{min-height:7.5em;font-size:13.5px}
+.tjsay .tjfxs{flex:0 0 100%;text-align:center;font-size:14px;color:#ffe9b8}
+html[lang=ja] #tjNote{max-width:calc(100vw - 24px);white-space:normal;text-align:center;font-size:16px}
+/* 矮螢幕：還是寫在縮圖下方，只把縮圖和字縮小，把高度留給棋盤 */
+@media(max-height:700px){
+  html[lang=ja] .ludo #tjTray{height:106px;padding:4px 6px;gap:2px 6px}html[lang=ja] #tjTray .tjinfo{min-height:29px;line-height:1.25}
+  html[lang=ja] #tjTray .tjcard,html[lang=ja] #tjTray .tjslot{height:67px}html[lang=ja] #tjTray .tjcard{gap:1px;padding:2px 1px}html[lang=ja] #tjTray .tjcard img{width:27px;height:36px}
+  html[lang=ja] #tjTray .tjcap{gap:0;line-height:1.2}html[lang=ja] #tjTray .tjcap b{font-size:11px}html[lang=ja] #tjTray .tjcap small{font-size:10px;letter-spacing:-.02em;white-space:nowrap}
+}
+html[lang=ja] .menu-foot{gap:4px 10px}html[lang=ja] .seat:has(.je-btn){gap:3px}html[lang=ja] .seat:has(.je-btn) .who b{font-size:clamp(10.5px,calc(var(--board)*.034),20px);letter-spacing:-.05em}
+@media(max-width:360px){html[lang=ja] .menu-foot{gap:0}html[lang=ja] .menu-foot button,html[lang=ja] .menu-foot a{padding-inline:6px;font-size:13px}}
+html[lang=ja] .menu-resume small{text-wrap:balance;word-break:keep-all}html[lang=ja] #tjTray .tjdir{margin-block:-5px 0;line-height:1.1}
+/* 最窄的手機：自己的座位有表情鈕，收起色點讓「あなた」放得下（色點的位置還要留給表情泡泡定位） */
+@media(max-width:340px){html[lang=ja] .seat:has(.je-btn){gap:0}html[lang=ja] .seat:has(.je-btn) .seat-dot{width:0;overflow:hidden}}
+/* 說明那一行最多兩行字，再長就收起來，不把卡片擠出去 */
+html[lang=ja] #tjTray .tjhand~.tjinfo{max-height:32px;overflow:hidden}@media(max-width:340px){html[lang=ja] #tjTray:has(.tjpass) .tjinfo{font-size:10.5px;letter-spacing:-.03em}html[lang=ja] #tjTray .tjpass{padding:0 6px;font-size:11px}}
+/* 「換下一位」和卡片同時出現時：按鈕縮進說明那一行，感應範圍往上加大到 44px，卡片列的高度不變 */
+html[lang=ja] #tjTray .tjpass{position:relative;min-height:0;height:31px;padding:0 10px;font-size:12px;line-height:1.15}html[lang=ja] #tjTray .tjpass:before{content:"";position:absolute;inset:-12px -4px -2px}html[lang=ja] #tjTray .tjpass br{display:none}
+/* 橫放的手機：側欄原本收起最下面一行，留下切換鈕（捲到側欄底部） */
+@media(orientation:landscape) and (min-width:640px) and (max-height:460px){.ludo .panel-foot{display:flex}.ludo .panel-foot>:not(#panelLang){display:none}html[lang=ja] body.ludo.tj #panel{max-height:max(56px,calc(var(--board) - 262px))}}
+/* 淺色視窗（大廳、房間、線上選單）裡的切換鈕：沒選的那個改用深色字 */
+#modal:not(.menu) .langsw:before{background:#2b356b1f}#modal:not(.menu) .langsw button[aria-pressed=false]{color:#2b356b}
+/* 很矮的直式畫面沒有徽章，標題和切換鈕同一行：標題讓到左邊 */
+@media(max-height:500px) and (orientation:portrait){#modal.menu .cover{padding-right:110px}}
